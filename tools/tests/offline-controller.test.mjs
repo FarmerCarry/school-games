@@ -82,11 +82,14 @@ function controller(registrations, options = {}) {
     SGUpdateSafe() { return !this.gameOpen; },
     SGUpdateOffer() { return this.gameOpen && !this.roundOpen; } };
   const document = { ...events(), readyState: 'complete', hidden: false,
-    getElementById: id => ({ offlineStatus: status, offlineRetry: retry, updateNote: note, playBar: options.gameOpen ? bar : null })[id] || null };
+    getElementById: id => ({ offlineStatus: status, offlineRetry: retry, updateNote: note, playBar: window.gameOpen ? bar : null })[id] || null };
+  const location = { protocol: options.protocol || 'https:', href: 'https://school.example/sg/', hash: options.hash || '', reload() { reloads++; } };
+  const idleCallbacks = new Map();
+  let nextIdle = 0;
   let now = 1e12;
   const clock = { now: () => now };
-  vm.runInNewContext(source, {
-    window, location: { protocol: options.protocol || 'https:', href: 'https://school.example/sg/', reload() { reloads++; } },
+  const sandbox = {
+    window, location,
     navigator: { serviceWorker }, MessageChannel: Channel, URL, Date: { now: () => clock.now() },
     setInterval(callback, delay) { intervals.push({ callback, delay }); return intervals.length; },
     document,
@@ -96,8 +99,17 @@ function controller(registrations, options = {}) {
       return id;
     },
     clearTimeout: id => timers.delete(id)
-  });
-  return { status, retry, window, document, serviceWorker, timers, timerHistory, session, note, bar, registered, intervals,
+  };
+  if (options.idle) {
+    sandbox.requestIdleCallback = (callback, opts) => {
+      const id = ++nextIdle;
+      idleCallbacks.set(id, { callback, opts });
+      return id;
+    };
+    sandbox.cancelIdleCallback = id => idleCallbacks.delete(id);
+  }
+  vm.runInNewContext(source, sandbox);
+  return { status, retry, window, document, location, serviceWorker, timers, timerHistory, idleCallbacks, session, note, bar, registered, intervals,
     // Moves the page's clock and runs its once-a-minute timer.
     async later(ms) { now += ms; for (const { callback } of intervals) callback(); await flush(); await flush(); },
     get calls() { return calls; }, get reloads() { return reloads; } };
@@ -285,6 +297,9 @@ test('a hard-reloaded uncontrolled page never reloads to the older cached versio
   const old = worker('activated'), next = worker(); old.version = 'page-v0';
   const owner = registration({ active: old, installing: next });
   const page = controller([owner], { controlled: false });
+  // Uncontrolled first load defers SW registration past initial interactive launch.
+  assert.equal(page.calls, 0);
+  [...page.timers.values()].find(timer => timer.delay === 3000).callback();
   await flush();
   assert.equal(page.status['data-state'], 'ready');
   assert.equal(page.reloads, 0);
@@ -562,4 +577,42 @@ test('an offline reload whose register() rejects falls back to its existing acti
   page.window.emit('online');
   await flush(); await flush(); await flush();
   assert.equal(active.latestAsks, 2, 'reconnecting checks version.json immediately');
+});
+
+test('cold uncontrolled visits defer registration via requestIdleCallback and skip while on #/play/*', async () => {
+  // Cold visit on home waits 3s + idle before registering, ignoring premature focus/visibility.
+  const active = worker('activated');
+  const home = controller([registration({ active })], { controlled: false, idle: true });
+  await flush();
+  assert.equal(home.calls, 0, 'does not register immediately on cold uncontrolled load');
+  home.window.emit('focus');
+  home.document.emit('visibilitychange');
+  await flush();
+  assert.equal(home.calls, 0, 'focus/visibility does not bypass cold deferral');
+  const delayTimer = [...home.timers.values()].find(t => t.delay === 3000);
+  assert.ok(delayTimer, 'schedules 3s cold deferral timer');
+  delayTimer.callback();
+  assert.equal(home.calls, 0, 'waits for requestIdleCallback after timeout');
+  assert.equal(home.idleCallbacks.size, 1);
+  [...home.idleCallbacks.values()][0].callback();
+  await flush();
+  assert.equal(home.calls, 1, 'registers once idle on home');
+  assert.equal(home.status['data-state'], 'ready');
+
+  // Direct classroom play link (#/play/*) skips cold registration until returning to home.
+  const playActive = worker('activated');
+  const directPlay = controller([registration({ active: playActive })], {
+    controlled: false, idle: true, gameOpen: true, hash: '#/play/tunnel-blitz'
+  });
+  await flush();
+  assert.equal(directPlay.calls, 0);
+  assert.equal(directPlay.timers.size, 0, 'no cold registration timer while on #/play/*');
+  directPlay.window.gameOpen = false;
+  directPlay.location.hash = '#/';
+  directPlay.window.emit('sg:sessionchange');
+  assert.equal(directPlay.idleCallbacks.size, 1, 'returning to home schedules idle registration');
+  [...directPlay.idleCallbacks.values()][0].callback();
+  await flush();
+  assert.equal(directPlay.calls, 1, 'registers cleanly on return to home');
+  assert.equal(directPlay.status['data-state'], 'ready');
 });

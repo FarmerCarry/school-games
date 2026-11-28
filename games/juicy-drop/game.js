@@ -507,14 +507,11 @@
   });
 
   var loop = null;
-  try {
-    view = JDArt.createView(canvas);
+  newDemo(); show('title'); paintTitle();
+  Kit.webgl.boot(function () {
+    view = JDArt.createView(canvas, { skin: save.skin });
     view.calm = calm();
-    view.setSkin(save.skin);
     fit.resize();
-    newDemo();
-    show('title');
-    paintTitle();
     window.__game = {
       get state() { return snapshot(); },
       get save() { return JSON.parse(JSON.stringify(save)); },
@@ -525,14 +522,15 @@
       jarPoint: function (jx, jy) { var p = view.project(jx, jy, 0); return page(p.x, p.y); },
       drawCalls: function () { return view.info().calls; }
     };
-    render();
     loop = Kit.loop(update, render);
     Kit.ready();
-  } catch (error) {
-    if (loop) loop.stop();
-    for (var k in SCREENS) $(SCREENS[k]).hidden = true;
-    $('hud').hidden = true;
-    $('scrError').hidden = false;
-    Kit.fail(error);
-  }
+  }, {
+    onError: function (error) {
+      if (loop) loop.stop();
+      for (var k in SCREENS) $(SCREENS[k]).hidden = true;
+      $('hud').hidden = true;
+      $('scrError').hidden = false;
+      Kit.fail(error);
+    }
+  });
 })();

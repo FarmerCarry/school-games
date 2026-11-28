@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { distribution, installObservers, summarize } from '../perf.mjs';
-import { compareReports } from '../perf-compare.mjs';
+import { compareReports, formatStepSummary } from '../perf-compare.mjs';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
 
@@ -160,7 +160,7 @@ test('portal useful screen waits for decoded fully opaque artwork, not gradient 
   const page = await observeFixture(t, 'portal', `<!doctype html><style>
     img { width:100px;height:100px;opacity:0;transition:opacity .35s linear }
     .offscreen { position:absolute;top:2000px }
-    </style><input id="q"><div class="catalog-grid"><a class="tile"><img src="${picture}"></a>
+    </style><nav id="chips"><a class="chip" href="#/c/speed">Speed</a></nav><div class="bento-grid"><a class="tile hero-tile"><img src="${picture}"></a>
     <a class="tile offscreen"><img src="data:,"></a></div><script>
     const img=document.querySelector('img'), decode=img.decode.bind(img);
     img.decode=()=>decode().then(()=>new Promise(resolve=>setTimeout(()=>{ window.decodedAt=performance.now();resolve(); },150)));
@@ -176,4 +176,27 @@ test('portal useful screen waits for decoded fully opaque artwork, not gradient 
   assert.equal(result.opacity, '1');
   assert.ok(result.useful >= result.decodedAt && result.useful >= result.opaqueAt);
   assert.ok(result.useful - result.loadAt > 450, 'deferred decode and fade must remain in visible readiness');
+});
+
+test('step summary formats metrics, flags zero-sample targets, and surfaces >=98% budget headroom warnings', () => {
+  const rep = report();
+  rep.config.targets = ['hoop-heads', 'portal'];
+  rep.samples.push({ target: 'portal', repetition: 1, error: 'Timeout', errors: [] });
+  rep.summary = summarize(rep.samples, rep.config.targets);
+  const budgets = {
+    metrics: [
+      { name: 'portal', bytes: 480000, limitBytes: 514000, passed: true },
+      { name: 'offline-precache', bytes: 7880000, limitBytes: 8120000, passed: true },
+      { name: 'shared:webgl', bytes: 8471, limitBytes: 8500, passed: true },
+      { name: 'game:ok', bytes: 50000, limitBytes: 100000, passed: true }
+    ]
+  };
+  const out = formatStepSummary(rep, budgets);
+  assert.deepEqual(out.zeroSampleTargets, ['portal']);
+  assert.equal(out.headroomWarnings.length, 1);
+  assert.equal(out.headroomWarnings[0].name, 'shared:webgl');
+  assert.match(out.markdown, /Software Runtime Performance Summary/);
+  assert.match(out.markdown, /\| `hoop-heads` \| ✅ 5\/5 \|/);
+  assert.match(out.markdown, /\| `portal` \| ❌ 0\/5 \|/);
+  assert.match(out.markdown, /`shared:webgl`.*99\.66%/);
 });

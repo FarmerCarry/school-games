@@ -7,6 +7,7 @@
   if (!status || !retry) return;
   var pageVersion = window.SG_OFFLINE_VERSION, availableVersion = null, reloadedVersion = null, refreshing = false;
   var registration = null, starting = false, startAgain = false, checking = false, checkingRepair = false, queued = false, queuedRepair = false, sequence = 0, installingTimer = 0, observedWorker = null, shown = '';
+  var coldTimer = 0, coldIdle = 0, coldPending = false;
   // offeredVersion: a newer version that is verified on this PC and waits for a tap.
   // activeVersion: the version of the worker that answered last; serverCheckAt: the last look at version.json.
   var offeredVersion = null, activeVersion = null, serverCheckAt = 0, serverChecking = false, serverAgain = false, updatedAt = 0;
@@ -245,7 +246,36 @@
     } catch (e) { /* use the plain address */ }
     return 'sw.js';
   }
+  function onPlayRoute() {
+    return /^#\/play\//.test(String(location.hash || '')) || !!document.getElementById('playBar');
+  }
+  function cancelCold() {
+    if (coldTimer) { clearTimeout(coldTimer); coldTimer = 0; }
+    if (coldIdle && typeof cancelIdleCallback === 'function') { cancelIdleCallback(coldIdle); coldIdle = 0; }
+  }
+  function runColdStart() {
+    coldTimer = 0; coldIdle = 0;
+    if (registration || starting) { coldPending = false; return; }
+    if (onPlayRoute()) { coldPending = true; return; }
+    coldPending = false;
+    start();
+  }
+  function scheduleColdStart(delay) {
+    if (registration || starting || coldTimer || coldIdle) return;
+    if (onPlayRoute()) { coldPending = true; return; }
+    coldPending = true;
+    var queue = function () {
+      coldTimer = 0;
+      if (onPlayRoute()) { coldPending = true; return; }
+      if (typeof requestIdleCallback === 'function') coldIdle = requestIdleCallback(runColdStart, { timeout: 3000 });
+      else runColdStart();
+    };
+    if (delay > 0) coldTimer = setTimeout(queue, delay);
+    else queue();
+  }
   async function start() {
+    cancelCold();
+    coldPending = false;
     if (starting) return;
     if (hasWorker(registration)) return inspect(false);
     // A failed first install can remove the browser's registration while this
@@ -289,7 +319,10 @@
     if (!hasWorker(owner)) return start();
     inspect(true);
   });
-  window.addEventListener('sg:sessionchange', applyUpdate);
+  window.addEventListener('sg:sessionchange', function () {
+    if (!registration && coldPending && !onPlayRoute()) scheduleColdStart(0);
+    applyUpdate();
+  });
   if (note) note.addEventListener('click', function () {
     if (!offeredVersion || offeredVersion !== availableVersion || alreadyReloaded(offeredVersion) || !canOffer()) { paintOffer(); return; }
     // The page opens again on the same address, so an open game comes back in its new version.
@@ -304,10 +337,17 @@
     serverCheckAt = 0;
     if (serverChecking) serverAgain = true;
     if (starting) { startAgain = true; return; }
+    if (!registration && coldPending) { if (!onPlayRoute()) scheduleColdStart(0); return; }
     inspect(shown !== 'ready');
   });
-  window.addEventListener('focus', function () { if (!document.hidden) inspect(false); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) inspect(false); });
-  if (document.readyState === 'complete') start();
-  else window.addEventListener('load', start, { once: true });
+  window.addEventListener('focus', function () { if (!document.hidden && (!coldPending || registration)) inspect(false); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && (!coldPending || registration)) inspect(false); });
+  function boot() {
+    // On a first uncontrolled visit, defer SW install past initial game launch so
+    // background precaching does not compete with a student clicking into a game.
+    if (navigator.serviceWorker.controller) start();
+    else scheduleColdStart(3000);
+  }
+  if (document.readyState === 'complete') boot();
+  else window.addEventListener('load', boot, { once: true });
 }());

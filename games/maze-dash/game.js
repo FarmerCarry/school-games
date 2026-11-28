@@ -992,12 +992,16 @@
       if (G.mode === 'endless') drawGoo(MX, mazeW, cam, TS);
     }
     // ambient side-spill glow + chunky neon arcade bezel flanking the maze
-    var gl = ctx.createLinearGradient(MX - 96, 0, MX, 0);
-    gl.addColorStop(0, 'rgba(0,0,0,0)'); gl.addColorStop(1, pal.ambient);
-    ctx.fillStyle = gl; ctx.fillRect(MX - 96, 0, 96, H);
-    var gr = ctx.createLinearGradient(MX + mazeW, 0, MX + mazeW + 96, 0);
-    gr.addColorStop(0, pal.ambient); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gr; ctx.fillRect(MX + mazeW, 0, 96, H);
+    var bk = pal.ambient + '|' + MX + '|' + mazeW;
+    if (bezelK !== bk) {
+      bezelK = bk;
+      bezelL = ctx.createLinearGradient(MX - 96, 0, MX, 0);
+      bezelL.addColorStop(0, 'rgba(0,0,0,0)'); bezelL.addColorStop(1, pal.ambient);
+      bezelR = ctx.createLinearGradient(MX + mazeW, 0, MX + mazeW + 96, 0);
+      bezelR.addColorStop(0, pal.ambient); bezelR.addColorStop(1, 'rgba(0,0,0,0)');
+    }
+    ctx.fillStyle = bezelL; ctx.fillRect(MX - 96, 0, 96, H);
+    ctx.fillStyle = bezelR; ctx.fillRect(MX + mazeW, 0, 96, H);
     ctx.fillStyle = '#14062a'; ctx.fillRect(MX - 10, 0, 10, H); ctx.fillRect(MX + mazeW, 0, 10, H);
     ctx.strokeStyle = pal.edge; ctx.lineWidth = 4; ctx.globalAlpha = 0.95;
     ctx.beginPath(); ctx.moveTo(MX - 3, 0); ctx.lineTo(MX - 3, H); ctx.moveTo(MX + mazeW + 3, 0); ctx.lineTo(MX + mazeW + 3, H); ctx.stroke();
@@ -1019,8 +1023,8 @@
   // per frame. Rects snap to device pixels, so tiles show no seams at scaled
   // window sizes (such as the portal's 1100×620), and the glow costs nothing per frame.
   var maze = { cv: document.createElement('canvas'), world: null, TS: 0, pal: null, k: 0, y0: 0, y1: -1, top: 0, w: 0, h: 0, genTop: 0 };
-  var glowCache = Object.create(null);
-  function invalidateCaches() { maze.world = null; glowCache = Object.create(null); paintBg(); frameDirty = true; }
+  var glowCache = Object.create(null), bezelK = '', bezelL = null, bezelR = null;
+  function invalidateCaches() { maze.world = null; glowCache = Object.create(null); bezelK = ''; paintBg(); frameDirty = true; }
   [canvas, maze.cv, bgCanvas].forEach(function (c) { c.addEventListener('contextrestored', invalidateCaches); });
 
   function getGlowAtlas(pal, TS, k, isSpike) {

@@ -171,8 +171,7 @@ body {
   pointer-events: auto;
 }
 .screen.dim {
-  background: rgba(12, 11, 30, 0.68);
-  backdrop-filter: blur(5px);
+  background: rgba(12, 11, 30, 0.78);
 }
 .screen.title-screen {
   flex-direction: column;

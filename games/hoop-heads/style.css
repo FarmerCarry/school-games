@@ -563,8 +563,7 @@ body {
 
 /* ---------------------------------------------------------- Modal Cards */
 .modal-overlay {
-  background: rgba(10, 16, 38, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(10, 16, 38, 0.76);
   padding: 16px;
 }
 

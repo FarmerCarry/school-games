@@ -613,23 +613,32 @@
         proj(a, 1, zA); VAX[j] = px; VAY[j] = py;
         proj(a, 1, zB); VBX[j] = px; VBY[j] = py;
       }
-      var fo = fog((zA + zB) * 0.5), fb = fo * boost * (Z.rainbow ? rainbowBoost : 1);
-      for (j = 0; j < N; j++) {
-        var j2 = (j + 1) % N;
-        var s = min(1, faceColor(style, j, k, N, col, time, beat) * fb);
-        g.fillStyle = rgb(bg[0] + (FC[0] - bg[0]) * s, bg[1] + (FC[1] - bg[1]) * s, bg[2] + (FC[2] - bg[2]) * s);
-        g.beginPath();
-        g.moveTo(VAX[j], VAY[j]); g.lineTo(VAX[j2], VAY[j2]); g.lineTo(VBX[j2], VBY[j2]); g.lineTo(VBX[j], VBY[j]);
-        g.closePath(); g.fill();
-        if (starsStyle) {
+      var fo = fog((zA + zB) * 0.5), fb = fo * boost * (Z.rainbow ? rainbowBoost : 1), perF = style === 'lava' || style === 'galaxy';
+      for (var p2 = 0; p2 < (perF ? N : 2); p2++) {
+        var sm = -1; g.beginPath();
+        for (j = perF ? p2 : 0; j < (perF ? p2 + 1 : N); j++) {
+          if (!perF) {
+            var gr2 = style === 'stripes' ? 0 : (style === 'zebra' ? j + k : style === 'candy' ? j * 2 + k : (j + k) * 2) & 2;
+            if (gr2 !== p2 * 2) continue;
+          }
+          if (sm < 0) sm = j;
+          var n2 = (j + 1) % N;
+          g.moveTo(VAX[j], VAY[j]); g.lineTo(VAX[n2], VAY[n2]); g.lineTo(VBX[n2], VBY[n2]); g.lineTo(VBX[j], VBY[j]); g.closePath();
+        }
+        if (sm >= 0) {
+          var s = min(1, faceColor(style, sm, k, N, col, time, beat) * fb);
+          g.fillStyle = rgb(bg[0] + (FC[0] - bg[0]) * s, bg[1] + (FC[1] - bg[1]) * s, bg[2] + (FC[2] - bg[2]) * s);
+          g.fill();
+        }
+      }
+      if (starsStyle) {
+        g.fillStyle = rgba(WHITE, 0.8 * fo);
+        for (j = 0; j < N; j++) {
           var h = ((j * 73856093) ^ (k * 19349663)) >>> 0;
           if (h % 3 === 0) {
-            var u = ((h >> 4) % 100) / 100, w = ((h >> 11) % 100) / 100;
-            var sx = lerp(lerp(VAX[j], VAX[j2], u), lerp(VBX[j], VBX[j2], u), w);
-            var sy = lerp(lerp(VAY[j], VAY[j2], u), lerp(VBY[j], VBY[j2], u), w);
+            var n3 = (j + 1) % N, u = ((h >> 4) % 100) / 100, w = ((h >> 11) % 100) / 100;
             var ss = clamp(10 / zA, 1, 5) * (style === 'galaxy' ? 0.6 + 0.4 * sin(time * 5 + h) : 1);
-            g.fillStyle = rgba(WHITE, 0.8 * fo);
-            g.fillRect(sx - ss / 2, sy - ss / 2, ss, ss);
+            g.fillRect(lerp(lerp(VAX[j], VAX[n3], u), lerp(VBX[j], VBX[n3], u), w) - ss / 2, lerp(lerp(VAY[j], VAY[n3], u), lerp(VBY[j], VBY[n3], u), w) - ss / 2, ss, ss);
           }
         }
       }
@@ -646,9 +655,9 @@
         g.lineWidth = clamp(2.6 / zA, 0.7, 2.2);
         g.beginPath();
         for (j = 0; j < N; j++) {
-          j2 = (j + 1) % N;
-          g.moveTo((VAX[j] + VAX[j2]) * 0.5, (VAY[j] + VAY[j2]) * 0.5);
-          g.lineTo((VBX[j] + VBX[j2]) * 0.5, (VBY[j] + VBY[j2]) * 0.5);
+          n2 = (j + 1) % N;
+          g.moveTo((VAX[j] + VAX[n2]) * 0.5, (VAY[j] + VAY[n2]) * 0.5);
+          g.lineTo((VBX[j] + VBX[n2]) * 0.5, (VBY[j] + VBY[n2]) * 0.5);
         }
         g.stroke();
       }
@@ -933,7 +942,17 @@
   }
 
   /* ------------------------------------------------------------ render */
-  var vignette = null;
+  var vignette = null, vSpr = null, vKey = -1;
+  function drawVortex(g, gx, gy, col, r, a) {
+    var k = ((col[0] & 248) << 16) | ((col[1] & 248) << 8) | (col[2] & 248);
+    if (vKey !== k) {
+      vKey = k; vSpr = vSpr || document.createElement('canvas'); vSpr.width = vSpr.height = 128;
+      var gg = vSpr.getContext('2d'), gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.32, rgba(mix(col, WHITE, 0.5), 0.78)); gr.addColorStop(1, rgba(col, 0));
+      gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128);
+    }
+    g.globalAlpha = a; g.drawImage(vSpr, gx - r, gy - r, r * 2, r * 2); g.globalAlpha = 1;
+  }
   // A paused scene is static, so once its effects settle it is kept instead of redrawn
   // every frame. Resize, context restore, late fonts and motion changes draw it again.
   var frozen = false;
@@ -956,18 +975,12 @@
     g.fillRect(0, 0, W, H);
     g.save();
     if (G.shake > 0.1 && !reduced) g.translate((ran() - 0.5) * G.shake * 2, (ran() - 0.5) * G.shake * 2);
-    // luminous vortex behind the tunnel so walls naturally frame the portal opening
     proj(0, 0, FAR);
     var gx = px, gy = py, col = zoneCol(Z, 0, G.t);
-    function glow(r, a0, a1, c1) {
-      var gr = g.createRadialGradient(gx, gy, 0, gx, gy, r);
-      gr.addColorStop(0, rgba(WHITE, a0)); gr.addColorStop(0.32, rgba(c1, a1)); gr.addColorStop(1, rgba(col, 0));
-      g.fillStyle = gr; g.fillRect(gx - r, gy - r, r * 2, r * 2);
-    }
-    glow(105, 0.92, 0.75 + G.beat * 0.15, mix(col, WHITE, 0.6));
+    drawVortex(g, gx, gy, col, 105, 0.86 + G.beat * 0.14);
     drawTunnel(g, save.tunnel, G.t, G.beat, 0);
     blend(g, 1);
-    glow(54, 0.55 + G.beat * 0.15, 0.24, col);
+    drawVortex(g, gx, gy, col, 54, 0.48 + G.beat * 0.15);
     // speed streaks
     g.lineCap = 'round';
     var sl = clamp(G.v * 0.1, 0.5, 2.5);

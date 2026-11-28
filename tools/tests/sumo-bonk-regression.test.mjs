@@ -55,7 +55,7 @@ async function game(t, { reduce = false, failSaves = false } = {}) {
     const proto = CanvasRenderingContext2D.prototype, main = c => c.canvas.id === 'game';
     const fillText = proto.fillText, drawImage = proto.drawImage, fillRect = proto.fillRect;
     proto.fillText = function (s) { if (main(this)) sumo.texts.push(String(s)); return fillText.apply(this, arguments); };
-    proto.drawImage = function (img) { if (main(this) && img instanceof HTMLCanvasElement) sumo.paints++; return drawImage.apply(this, arguments); };
+    proto.drawImage = function (img, x, y, w, h) { if (main(this) && img instanceof HTMLCanvasElement && x === 0 && y === 0 && w === 1280 && h === 720) sumo.paints++; return drawImage.apply(this, arguments); };
     proto.fillRect = function (x, y, w, h) {
       if (main(this) && x === 0 && y === 0 && w === 1280 && h === 720 && /^rgba\(255, ?255, ?255/.test(String(this.fillStyle))) sumo.flashes++;
       return fillRect.apply(this, arguments);

@@ -90,13 +90,15 @@ function precacheFiles(source) {
   return Object.keys(manifest).sort();
 }
 
+export const HEADROOM_WARN_RATIO = 0.98;
+
 export function checkAssetBudgets({ root, configPath, catalogPath }) {
   const provenance = process.env.GITHUB_ACTIONS === 'true'
     ? { environment: 'github-actions', commit: process.env.GITHUB_SHA ?? null,
       repository: process.env.GITHUB_REPOSITORY ?? null, runId: process.env.GITHUB_RUN_ID ?? null,
       runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null }
     : { environment: 'local' };
-  const report = { format: 1, unit: 'bytes', provenance, metrics: [], failures: [], passed: false };
+  const report = { format: 1, unit: 'bytes', provenance, metrics: [], warnings: [], failures: [], passed: false };
   const fail = message => report.failures.push(message);
   try {
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -127,6 +129,12 @@ export function checkAssetBudgets({ root, configPath, catalogPath }) {
       if (!complete) bytes = null;
       const passed = complete && limitBytes !== null && bytes <= limitBytes;
       report.metrics.push({ name, files, bytes, limitBytes, passed });
+      if (complete && limitBytes !== null && passed) {
+        const ratio = bytes / limitBytes;
+        if (ratio >= HEADROOM_WARN_RATIO) {
+          report.warnings.push({ name, bytes, limitBytes, headroomBytes: limitBytes - bytes, pct: +(ratio * 100).toFixed(2) });
+        }
+      }
       if (complete && limitBytes !== null && !passed) fail(name + ': ' + bytes + ' bytes exceeds limit ' + limitBytes + ' by ' + (bytes - limitBytes));
     };
     measure('portal', ['index.html'], config.portalBytes);
@@ -156,6 +164,7 @@ export function checkAssetBudgets({ root, configPath, catalogPath }) {
       ...Object.keys(config.fontBytes).map(name => 'shared/fonts/' + name)];
     for (const file of required) if (!files.includes(file)) fail('required asset missing from FILES: ' + file);
     measure('offline-precache', files, config.precacheBytes);
+    report.warnings.sort((a, b) => b.pct - a.pct || a.headroomBytes - b.headroomBytes);
   } catch (error) { fail(error.message); }
   report.passed = report.failures.length === 0;
   return report;
@@ -180,8 +189,9 @@ function main(args) {
     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
   }
   for (const metric of report.metrics) console.log(`${metric.passed ? 'PASS' : 'FAIL'} ${metric.name}: ${metric.bytes ?? 'unavailable'} / ${metric.limitBytes ?? 'unconfigured'} bytes`);
+  for (const w of report.warnings) console.warn(`WARN ${w.name}: ${w.bytes} / ${w.limitBytes} bytes (${w.pct.toFixed(2)}%, ${w.headroomBytes} B headroom)`);
   for (const failure of report.failures) console.error('FAIL ' + failure);
-  console.log(`Asset budgets ${report.passed ? 'passed' : 'failed'}: ${report.metrics.length} measurements, ${report.failures.length} failures.`);
+  console.log(`Asset budgets ${report.passed ? 'passed' : 'failed'}: ${report.metrics.length} measurements, ${report.warnings.length} headroom warnings, ${report.failures.length} failures.`);
   if (!report.passed) process.exitCode = 1;
 }
 

@@ -70,9 +70,8 @@ kbd {
   gap: 6px;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(26, 17, 28, 0.74);
+  background: rgba(24, 16, 28, 0.88);
   border: 2px solid rgba(255, 224, 152, 0.28);
-  backdrop-filter: blur(6px);
   color: #fff;
   font-weight: 700;
   font-size: 15px;

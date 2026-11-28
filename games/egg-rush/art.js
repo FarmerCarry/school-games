@@ -99,8 +99,10 @@
       g.computeBoundingSphere();
       return g;
     };
-    var SPH = new T.SphereGeometry(1, 16, 12), SPH_LO = new T.SphereGeometry(1, 10, 8), CYL = new T.CylinderGeometry(1, 1, 1, 12);
-    var CONE = new T.ConeGeometry(1, 1, 12), BOX = new T.BoxGeometry(1, 1, 1), HEMI = new T.SphereGeometry(1, 16, 8, 0, M.PI * 2, 0, M.PI / 2);
+    function mkSph(w, h, p) { return new T.SphereGeometry(1, w, h, 0, M.PI * 2, 0, p || M.PI); }
+    var SPH = mkSph(14, 10), SPH_LO = mkSph(8, 6), SPH_XS = mkSph(6, 4);
+    var CYL = new T.CylinderGeometry(1, 1, 1, 10), CYL_LO = new T.CylinderGeometry(1, 1, 1, 7);
+    var CONE = new T.ConeGeometry(1, 1, 10), BOX = new T.BoxGeometry(1, 1, 1), HEMI = mkSph(14, 7, M.PI / 2), HEMI_LO = mkSph(7, 4, M.PI / 2);
     function hash(x, y, z) { var h = M.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return h - M.floor(h); }
 
     /* --------------------------------------------- sky + clouds */
@@ -291,7 +293,7 @@
 
     // Scenery props per world.
     function treeGeo(c1, c2) {
-      return merge([part(CYL, 0x8a5a33, 0, 1.0, 0, 0, 0, 0, [0.22, 2, 0.22]), part(SPH_LO, c1, 0, 2.6, 0, 0, 0, 0, [1.5, 1.4, 1.5]),
+      return merge([part(CYL_LO, 0x8a5a33, 0, 1.0, 0, 0, 0, 0, [0.22, 2, 0.22]), part(SPH_LO, c1, 0, 2.6, 0, 0, 0, 0, [1.5, 1.4, 1.5]),
         part(SPH_LO, c2, 0.7, 2.2, 0.4, 0, 0, 0, [1.0, 0.9, 1.0]), part(SPH_LO, c2, -0.6, 2.3, -0.3, 0, 0, 0, [0.9, 0.9, 0.9])]);
     }
     function palmGeo() {
@@ -305,7 +307,7 @@
       if (w === 0) {
         return [
           { g: treeGeo(0x4cc35a, 0x3aa84a), n: 60, near: 8, far: 30, s: [0.8, 1.3] },
-          { g: merge([part(SPH_LO, 0x52c75e, 0, 0.4, 0, 0, 0, 0, [0.8, 0.6, 0.8]), part(SPH_LO, 0x45b553, 0.6, 0.3, 0, 0, 0, 0, [0.6, 0.5, 0.6]), part(SPH_LO, 0xff7ab8, 0.3, 0.75, 0.2, 0, 0, 0, 0.12), part(SPH_LO, 0xffe14d, -0.3, 0.7, 0.3, 0, 0, 0, 0.12)]), n: 50, near: 6.8, far: 14, s: [0.8, 1.4] },
+          { g: merge([part(SPH_LO, 0x52c75e, 0, 0.4, 0, 0, 0, 0, [0.8, 0.6, 0.8]), part(SPH_LO, 0x45b553, 0.6, 0.3, 0, 0, 0, 0, [0.6, 0.5, 0.6]), part(BOX, 0xff7ab8, 0.3, 0.75, 0.2, 0, 0, 0, 0.18), part(BOX, 0xffe14d, -0.3, 0.7, 0.3, 0, 0, 0, 0.18)]), n: 50, near: 6.8, far: 14, s: [0.8, 1.4] },
           { g: merge([part(CYL, 0xffffff, 0, 1.6, 0, 0, 0, 0, [0.06, 3.2, 0.06]), part(BOX, 0xff4d4d, 0.45, 2.8, 0, 0, 0, 0, [0.9, 0.55, 0.04]), part(BOX, 0xffffff, 0.45, 2.8, 0, 0, 0, 0, [0.3, 0.56, 0.05])]), n: 14, near: 6.5, far: 7.2, s: [1, 1] }
         ];
       }
@@ -349,16 +351,17 @@
       var rb = tf(tr, 6, 8.38, 0);
       list.push(part(BOX, 0xffffff, rb[0], 0.88, rb[2], 0, -th, 0, [0.1, 0.1, 18]), part(BOX, 0xffd23f, rb[0], 0.44, rb[2], 0, -th, 0, [0.08, 0.78, 18]));
     }
-    // Fans: split jersey body (per-instance team color) + cheerful face/hair/headband head so no spectator looks like a white pin!
-    var fanBodyGeo = merge([part(CYL, 0xffffff, 0, 0.36, 0, 0, 0, 0, [0.24, 0.56, 0.22]), part(SPH_LO, 0xf3f4f6, 0, 0.62, 0, 0, 0, 0, [0.25, 0.12, 0.23]),
-      limb([0.24, 0.52, 0], [0.42, 0.96, -0.06], 0.065, 0xffffff), limb([-0.24, 0.52, 0], [-0.42, 0.96, -0.06], 0.065, 0xffffff),
-      part(new T.TorusGeometry(0.22, 0.04, 6, 12), 0xffffff, 0, 0.96, 0, M.PI / 2, 0, 0)]);
-    var fanHeadGeo = merge([part(SPH_LO, 0xffd4a8, 0, 0.86, 0, 0, 0, 0, 0.23), part(HEMI, 0x4b2e24, 0, 0.91, 0.02, -0.2, 0, 0, [0.24, 0.22, 0.24]),
-      part(SPH_LO, 0x1b1b2a, -0.075, 0.88, -0.2, 0, 0, 0, 0.036), part(SPH_LO, 0x1b1b2a, 0.075, 0.88, -0.2, 0, 0, 0, 0.036),
-      part(SPH_LO, 0xff8fa3, -0.14, 0.82, -0.16, 0, 0, 0, 0.035), part(SPH_LO, 0xff8fa3, 0.14, 0.82, -0.16, 0, 0, 0, 0.035),
-      part(SPH_LO, 0xb8324c, 0, 0.77, -0.2, 0, 0, 0, [0.055, 0.035, 0.03]),
-      part(SPH_LO, 0xffd4a8, 0.43, 0.99, -0.07, 0, 0, 0, 0.07), part(SPH_LO, 0xffd4a8, -0.43, 0.99, -0.07, 0, 0, 0, 0.07)]);
+    // Fans: lean low-poly jersey body (per-instance team color) + cheerful face/hair/headband head.
+    var fanBodyGeo = merge([part(CYL_LO, 0xffffff, 0, 0.36, 0, 0, 0, 0, [0.24, 0.56, 0.22]), part(SPH_XS, 0xf3f4f6, 0, 0.62, 0, 0, 0, 0, [0.25, 0.12, 0.23]),
+      limb([0.24, 0.52, 0], [0.42, 0.96, -0.06], 0.065, 0xffffff, 5), limb([-0.24, 0.52, 0], [-0.42, 0.96, -0.06], 0.065, 0xffffff, 5),
+      part(new T.TorusGeometry(0.22, 0.04, 5, 8), 0xffffff, 0, 0.96, 0, M.PI / 2, 0, 0)]);
+    var fanHeadGeo = merge([part(SPH_LO, 0xffd4a8, 0, 0.86, 0, 0, 0, 0, 0.23), part(HEMI_LO, 0x4b2e24, 0, 0.91, 0.02, -0.2, 0, 0, [0.24, 0.22, 0.24]),
+      part(BOX, 0x1b1b2a, -0.075, 0.88, -0.2, 0, 0, 0, 0.065), part(BOX, 0x1b1b2a, 0.075, 0.88, -0.2, 0, 0, 0, 0.065),
+      part(BOX, 0xff8fa3, -0.14, 0.82, -0.16, 0, 0, 0, 0.06), part(BOX, 0xff8fa3, 0.14, 0.82, -0.16, 0, 0, 0, 0.06),
+      part(BOX, 0xb8324c, 0, 0.77, -0.2, 0, 0, 0, [0.09, 0.055, 0.04]),
+      part(SPH_XS, 0xffd4a8, 0.43, 0.99, -0.07, 0, 0, 0, 0.07), part(SPH_XS, 0xffd4a8, -0.43, 0.99, -0.07, 0, 0, 0, 0.07)]);
     var FANC = [0xff4d4d, 0xffd23f, 0x4cd964, 0x2ea8ff, 0xff6fb5, 0xff9f1c, 0x9b59ff, 0x2dd4bf];
+    var FAN_MAT = new T.MeshLambertMaterial({ vertexColors: true });
 
     function clearWorld() {
       if (!world) return;
@@ -436,31 +439,33 @@
         inst.computeBoundingSphere();
         group.add(inst);
       });
-      // Fans on the bleachers and beside the finish.
-      var fanSpots = [];
-      for (i = 0; i < 24; i++) fanSpots.push([6 - 8 + (i % 8) * 2.1, 9 + M.floor(i / 8) * 1.2, 0.8 + M.floor(i / 8) * 1.0]);
-      for (i = 0; i < 16; i++) fanSpots.push([tr.len - 14 + (i % 8) * 2.4, (i < 8 ? -1 : 1) * 7.6, 0]);
-      var fans = new T.InstancedMesh(fanBodyGeo, new T.MeshLambertMaterial({ vertexColors: true }), fanSpots.length);
-      var fanHeads = new T.InstancedMesh(fanHeadGeo, LIT, fanSpots.length);
-      fans.userData.keep = true; fanHeads.userData.keep = true;
-      fanSpots.forEach(function (f, k) { C.setHex(FANC[(k + M.floor(k / 8) * 3) % FANC.length]); fans.setColorAt(k, C); });
-      if (fans.instanceColor) fans.instanceColor.needsUpdate = true;
-      world.fans = fans; world.fanHeads = fanHeads;
-      world.fanSpots = fanSpots.map(function (f, k) { var P = tf(tr, f[0], f[1], f[2]); return { p: P, th: headingAt(tr, f[0]), side: f[1] > 0 ? 1 : -1, ph: k * 1.7 }; });
-      group.add(fans, fanHeads);
-      // Moving obstacles.
-      if (balls.length) { world.balls = new T.InstancedMesh(getBallGeo(w), LIT, balls.length); world.balls.userData.keep = true; world.ballItems = balls; group.add(world.balls); }
-      if (critters.length) { world.critters = new T.InstancedMesh(getCritterGeo(w), LIT, critters.length); world.critters.userData.keep = true; world.critterItems = critters; group.add(world.critters); }
-      if (sprinklers.length) { world.water = new T.InstancedMesh(waterGeo, waterMat, sprinklers.length); world.water.userData.keep = true; world.sprItems = sprinklers; group.add(world.water); }
-      [world.balls, world.critters, world.water].forEach(function (m) { if (m) m.frustumCulled = false; });
-      fans.frustumCulled = false; fanHeads.frustumCulled = false;
-      // Golden eggs + coin arcs.
-      world.gold = new T.InstancedMesh(goldEggGeo, goldMat, M.max(1, tr.gold.length));
-      world.gold.userData.keep = true; world.gold.frustumCulled = false;
-      group.add(world.gold);
-      world.coins = new T.InstancedMesh(coinGeo, goldMat, M.max(1, tr.coins ? tr.coins.length : 1));
-      world.coins.userData.keep = true; world.coins.frustumCulled = false;
-      group.add(world.coins);
+      // Split start bleachers + finish stands so frustum culling skips off-screen crowds.
+      var sF = [], eF = [];
+      for (i = 0; i < 24; i++) sF.push([i % 8 * 2.1 - 2, 9 + (i / 8 | 0) * 1.2, 0.8 + (i / 8 | 0)]);
+      for (i = 0; i < 16; i++) eF.push([tr.len - 14 + i % 8 * 2.4, (i < 8 ? -1 : 1) * 7.6, 0]);
+      world.fanGroups = [sF, eF].map(function (arr, gi) {
+        var bM = new T.InstancedMesh(fanBodyGeo, FAN_MAT, arr.length), hM = new T.InstancedMesh(fanHeadGeo, LIT, arr.length);
+        var sp = arr.map(function (f, k) {
+          var P = tf(tr, f[0], f[1], f[2]), th = headingAt(tr, f[0]);
+          C.setHex(FANC[(k + gi * 24 + (k / 8 | 0) * 3) % 8]); bM.setColorAt(k, C);
+          MT.compose(V.set(P[0], P[1], P[2]), Q.setFromEuler(E.set(0, -th + (f[1] > 0 ? -M.PI / 2 : M.PI / 2), 0)), S.set(1, 1, 1));
+          bM.setMatrixAt(k, MT); hM.setMatrixAt(k, MT);
+          return [P[1], (k + gi * 24) * 1.7];
+        });
+        [bM, hM].forEach(function (m) {
+          m.userData.keep = true; m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere(); if (m.boundingSphere) m.boundingSphere.radius += 1.5;
+          group.add(m);
+        });
+        if (bM.instanceColor) bM.instanceColor.needsUpdate = true;
+        return { b: bM, h: hM, s: sp };
+      });
+      function mkInst(g, mat, n) { if (!n) return null; var m = new T.InstancedMesh(g, mat, n); m.userData.keep = true; m.frustumCulled = false; group.add(m); return m; }
+      world.balls = mkInst(getBallGeo(w), LIT, balls.length); world.ballItems = balls;
+      world.critters = mkInst(getCritterGeo(w), LIT, critters.length); world.critterItems = critters;
+      world.water = mkInst(waterGeo, waterMat, sprinklers.length); world.sprItems = sprinklers;
+      world.gold = mkInst(goldEggGeo, goldMat, M.max(1, tr.gold.length));
+      world.coins = mkInst(coinGeo, goldMat, M.max(1, tr.coins ? tr.coins.length : 1));
       // Clouds around.
       for (i = 0; i < 10; i++) {
         var a = i / 10 * M.PI * 2 + R();
@@ -761,16 +766,13 @@
         }
         Kit.webgl.shrinkCount(world.coins, cLive);
       }
-      // Fans cheer (harder near the end of the race).
-      var cheer = o.mode === 'result' || (race.over) ? 1 : 0.35;
-      world.fanSpots.forEach(function (f, k) {
-        var j = M.abs(M.sin(t * (4 + cheer * 4) + f.ph)) * 0.35 * cheer;
-        MT.compose(V.set(f.p[0], f.p[1] + j, f.p[2]), Q.setFromEuler(E.set(0, -f.th + (f.side > 0 ? -M.PI / 2 : M.PI / 2), 0)), S.set(1, 1, 1));
-        world.fans.setMatrixAt(k, MT);
-        world.fanHeads.setMatrixAt(k, MT);
+      // Fans cheer by nudging cached matrix Y directly (no per-frame Euler/Matrix compose).
+      var cheer = o.mode === 'result' || race.over ? 1 : 0.35;
+      world.fanGroups.forEach(function (fg) {
+        var ba = fg.b.instanceMatrix.array, ha = fg.h.instanceMatrix.array, sp = fg.s;
+        for (var k = 0; k < sp.length; k++) ba[k * 16 + 13] = ha[k * 16 + 13] = sp[k][0] + M.abs(M.sin(t * (4 + cheer * 4) + sp[k][1])) * 0.35 * cheer;
+        fg.b.instanceMatrix.needsUpdate = fg.h.instanceMatrix.needsUpdate = true;
       });
-      world.fans.instanceMatrix.needsUpdate = true;
-      world.fanHeads.instanceMatrix.needsUpdate = true;
       if (world.sea) world.sea.position.y = -0.25 + M.sin(t * 0.8) * 0.06;
       // Splats fade by shrinking after a while.
       splats.forEach(function (sp) {

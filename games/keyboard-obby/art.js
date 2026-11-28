@@ -77,9 +77,9 @@
     opts = opts || {};
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
-    var wgl = Kit.webgl.createRenderer(canvas, { light: !!opts.light });
+    var wgl = Kit.webgl.createRenderer(canvas, opts.light == null ? {} : { light: !!opts.light });
     var renderer = wgl.renderer, ratio = wgl.ratio;
-    var isSoft = wgl.software || !!opts.light || !!(window.Kit && Kit.gfx && Kit.gfx.light);
+    var isSoft = wgl.software || wgl.light;
     var scene = new T.Scene(), camera = new T.PerspectiveCamera(44, 16 / 9, 0.1, 160);
     scene.fog = new T.Fog(0xffffff, 26, 62);
     var hemi = new T.HemisphereLight(0xffffff, 0xb59bd6, 1.9), sun = new T.DirectionalLight(0xffffff, 1.9);
@@ -472,11 +472,9 @@
         C.setRGB(p.r, p.gg, p.b); partMesh.setColorAt(k, C);
         k++;
       }
-      partMesh.count = k; pCount = k;
-      if (k > 0) {
-        partMesh.instanceMatrix.needsUpdate = true;
-        if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
-      }
+      pCount = k;
+      Kit.webgl.shrinkCount(partMesh, k);
+      if (k > 0) Kit.webgl.uploadRange(partMesh.instanceColor, k * 3);
     }
     view.particleCount = function () { return pCount; };
 
@@ -759,8 +757,12 @@
     // Weak PCs: render fewer pixels if frames come slowly (never more than 1.5 dpr).
     var slow = 0;
     view.frameTime = function (ms) {
-      if (ms > 26) slow++; else slow = _mx(0, slow - 0.5);
-      if (slow > 90 && ratio > 0.75) { ratio = _mx(0.75, ratio - 0.25); renderer.setPixelRatio(ratio); slow = 0; return true; }
+      if (ms > 24) slow++; else slow = _mx(0, slow - 0.5);
+      if (slow > 75 && ratio > 0.6) {
+        ratio = _mx(0.6, +(ratio - 0.15).toFixed(2)); renderer.setPixelRatio(ratio);
+        if (ratio <= 0.62 && !navigator.webdriver) try { localStorage.setItem('sg:site:gfx-light', '1'); } catch (e) {}
+        slow = 0; return true;
+      }
       return false;
     };
     view.ratio = function () { return ratio; };

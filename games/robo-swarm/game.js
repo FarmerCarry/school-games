@@ -531,10 +531,18 @@
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; if (lw) ctx.lineWidth = lw; ctx.stroke(); }
   }
-  function glow(x, y, r0, r1, c0, c1) {
-    var gr = ctx.createRadialGradient(x, y, r0, x, y, r1);
-    gr.addColorStop(0, c0); gr.addColorStop(1, c1);
-    circ(x, y, r1, gr);
+  var glowSprs = {}, titleSpot = null;
+  ['40,231,255', '255,225,74', '255,107,43', '255,62,165'].forEach(function (rgb) {
+    var sp = document.createElement('canvas'); sp.width = 64; sp.height = 64;
+    var gc = sp.getContext('2d'), gr = gc.createRadialGradient(32, 32, 4, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    gc.fillStyle = gr; gc.fillRect(0, 0, 64, 64);
+    glowSprs[rgb] = sp;
+  });
+  function glow(x, y, r1, rgb, a) {
+    var ga = ctx.globalAlpha; ctx.globalAlpha = ga * a;
+    ctx.drawImage(glowSprs[rgb], x - r1, y - r1, r1 * 2, r1 * 2);
+    ctx.globalAlpha = ga;
   }
   function drawShadow(x, y, rx, ry) {
     ctx.fillStyle = 'rgba(5,9,22,0.44)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.28); ctx.fill();
@@ -555,9 +563,11 @@
   function drawTitleBackdrop() {
     var tile = tileSprite(pick.arena), ar = D.arenas[pick.arena], t = titleT;
     for (var y = 0; y < VH; y += TILE) for (var x = 0; x < VW; x += TILE) ctx.drawImage(tile, x, y);
-    var spot = ctx.createRadialGradient(VW * 0.5, VH * 0.48, 40, VW * 0.5, VH * 0.48, 560);
-    spot.addColorStop(0, 'rgba(64,210,255,0.14)'); spot.addColorStop(1, 'rgba(6,10,24,0.34)');
-    ctx.fillStyle = spot; ctx.fillRect(0, 0, VW, VH);
+    if (!titleSpot) {
+      titleSpot = ctx.createRadialGradient(VW * 0.5, VH * 0.48, 40, VW * 0.5, VH * 0.48, 560);
+      titleSpot.addColorStop(0, 'rgba(64,210,255,0.14)'); titleSpot.addColorStop(1, 'rgba(6,10,24,0.34)');
+    }
+    ctx.fillStyle = titleSpot; ctx.fillRect(0, 0, VW, VH);
 
     ctx.save(); ctx.globalAlpha = 0.22;
     circ(VW * 0.5, VH * 0.47, 175, 0, ar.border, 4);
@@ -578,7 +588,7 @@
     var bossX = 955 + Math.cos(t * 1.1) * 14, bossY = 345 + Math.sin(t * 1.6) * 16;
     var aimA = Math.atan2(bossY - hy, bossX - hx), saw = sawSprite();
     drawShadow(hx, hy + 38, 44, 18);
-    glow(hx, hy, 12, 118, 'rgba(40,231,255,0.28)', 'rgba(40,231,255,0)');
+    glow(hx, hy, 118, '40,231,255', 0.28);
     for (var sw = 0; sw < 3; sw++) {
       var sa = t * 3.2 + sw * 2.094, sx = hx + Math.cos(sa) * 112, sy = hy + Math.sin(sa) * 92;
       drawShadow(sx, sy + 22, 18, 8);
@@ -607,7 +617,7 @@
     circ(145, podY, 36 + Math.sin(t * 5) * 3, 0, '#ffe14a', 3);
     ctx.drawImage(podSprite(1), 107, podY - 38);
 
-    glow(bossX, bossY, 20, 150, 'rgba(255,62,165,0.28)', 'rgba(255,62,165,0)');
+    glow(bossX, bossY, 150, '255,62,165', 0.28);
     drawShadow(bossX, bossY + 62, 68, 24);
     var af = ((t * 5) | 0) & 1;
     ctx.save(); ctx.translate(bossX, bossY); ctx.scale(-1.12, 1.12); ctx.drawImage(enemySprite(5, af), -84, -84); ctx.restore();
@@ -654,7 +664,7 @@
     }
     for (i = 0; i < ar.coils.length; i++) {
       var c = ar.coils[i], cs = E.coilState(run, i);
-      glow(c.x, c.y, 14, cs > 0 ? 142 : 76, cs === 2 ? 'rgba(255,225,74,0.45)' : (cs === 1 ? 'rgba(40,231,255,0.34)' : 'rgba(40,231,255,0.22)'), 'rgba(40,231,255,0)');
+      glow(c.x, c.y, cs > 0 ? 142 : 76, cs === 2 ? '255,225,74' : '40,231,255', cs === 2 ? 0.45 : (cs === 1 ? 0.34 : 0.22));
       if (cs > 0) { ctx.save(); ctx.setLineDash([12, 10]); circ(c.x, c.y, 140, 0, cs === 2 ? '#ffe14a' : 'rgba(112,228,255,0.65)', cs === 2 ? 4 : 2.5); ctx.restore(); }
       drawShadow(c.x, c.y + 8, c.r + 3, c.r * 0.72);
       circ(c.x, c.y, c.r, '#1b2c52', '#28e7ff', 4);
@@ -663,13 +673,13 @@
     }
     for (i = 0; i < ar.vents.length; i++) {
       var v = ar.vents[i], vs = E.ventState(run, i);
-      glow(v.x, v.y, 10, v.r * 1.35, vs === 2 ? 'rgba(255,225,74,0.6)' : 'rgba(255,107,43,0.32)', 'rgba(255,107,43,0)');
+      glow(v.x, v.y, v.r * 1.35, vs === 2 ? '255,225,74' : '255,107,43', vs === 2 ? 0.6 : 0.32);
       circ(v.x, v.y, v.r, vs === 2 ? 'rgba(255,90,36,0.65)' : (vs === 1 ? 'rgba(255,155,40,0.35)' : 'rgba(60,20,30,0.75)'), vs === 2 ? '#ffe14a' : '#ff7b3a', vs === 2 ? 5 : 3);
       if (vs === 2) circ(v.x, v.y, v.r * 0.55, '#ffe14a');
     }
     for (i = 0; i < ar.warps.length; i++) {
       var wp = ar.warps[i];
-      glow(wp.x, wp.y, 6, wp.r * 1.5, 'rgba(61,245,255,0.38)', 'rgba(61,245,255,0)');
+      glow(wp.x, wp.y, wp.r * 1.5, '40,231,255', 0.38);
       circ(wp.x, wp.y, wp.r, 'rgba(61,245,255,0.22)', '#3df5ff', 4);
       circ(wp.x, wp.y, wp.r * 0.58, 0, '#ff52b8', 4);
     }

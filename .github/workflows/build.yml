@@ -279,7 +279,6 @@ jobs:
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -297,6 +296,10 @@ jobs:
         with:
           name: site-build
           path: _site
+      - name: Collect asset budget headroom report
+        continue-on-error: true
+        timeout-minutes: 3
+        run: npm run perf:assets -- --report artifacts/asset-budgets.json
       - name: Measure software-rendered startup and active frames (informational)
         continue-on-error: true
         timeout-minutes: 8
@@ -311,6 +314,10 @@ jobs:
           path: artifacts/runtime-performance.json
           if-no-files-found: error
           retention-days: 14
+      - name: Publish performance step summary and verify target coverage
+        if: always()
+        timeout-minutes: 2
+        run: node tools/perf-compare.mjs --step-summary artifacts/runtime-performance.json --budgets artifacts/asset-budgets.json
 
   classroom-windows:
     name: Test downloaded folder on Windows Edge

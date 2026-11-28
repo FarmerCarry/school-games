@@ -186,7 +186,7 @@
   function applyGfx() { if (applyGfxFn) applyGfxFn(); }
 
   Kit.webgl.boot(function boot3D() {
-  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, alpha: false, noGL: true });
+  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, alpha: false, noGL: { callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
   var UI_PR = Kit.webgl.pixelRatio({ low: LQ });
@@ -381,7 +381,10 @@
       idleJobs.push(function () { carGeo(k, 'cab', true); }, function () { carGeo(k, 'mid', true); });
     })(st);
   }
-  var rampGeo = RR.buildRamp(), lowGeo = RR.buildBarrier('low'), highGeo = RR.buildBarrier('high');
+  var rampGeo = null, lowGeo = null, highGeo = null;
+  function getRampGeo() { return rampGeo || (rampGeo = RR.buildRamp()); }
+  function getBarrierGeo(k) { return k === 'low' ? (lowGeo || (lowGeo = RR.buildBarrier('low'))) : (highGeo || (highGeo = RR.buildBarrier('high'))); }
+  idleJobs.unshift(function () { getRampGeo(); getBarrierGeo('low'); getBarrierGeo('high'); });
   var meshPool = [];
   function getMesh(geo) {
     var m = meshPool.pop();
@@ -447,7 +450,7 @@
     var start = d;
     if (o.ramp) {
       var r = newOb('ramp', lane, d, RAMP, 0, TOP, 1.05, true);
-      r.meshes.push({ m: getMesh(rampGeo), off: RAMP / 2 });
+      r.meshes.push({ m: getMesh(getRampGeo()), off: RAMP / 2 });
       start = d + RAMP;
     }
     var len = trainLen(cars);
@@ -467,7 +470,7 @@
   }
   function addBarrier(lane, d, kind) {
     var ob = kind === 'low' ? newOb('low', lane, d - 0.15, 0.3, 0, 1.0, 1.0, false) : newOb('high', lane, d - 0.15, 0.3, 1.2, 2.95, 1.1, false);
-    ob.meshes.push({ m: getMesh(kind === 'low' ? lowGeo : highGeo), off: 0.15 });
+    ob.meshes.push({ m: getMesh(getBarrierGeo(kind)), off: 0.15 });
     return d;
   }
 
@@ -475,10 +478,10 @@
   var MAX_COINS = 320;
   var coinGeo = (function () {
     var b = new RR.Builder();
-    var c18 = new T.CylinderGeometry(0.5, 0.5, 1, 18).toNonIndexed();
-    c18.computeBoundingBox();
-    b.add(c18, '#f0a500', 0, 0, 0, 0.9, 0.12, 0.9, Math.PI / 2, 0, 0);
-    b.add(c18, '#ffd84d', 0, 0, 0, 0.62, 0.17, 0.62, Math.PI / 2, 0, 0);
+    var c12 = new T.CylinderGeometry(0.5, 0.5, 1, 12).toNonIndexed();
+    c12.computeBoundingBox();
+    b.add(c12, '#f0a500', 0, 0, 0, 0.9, 0.12, 0.9, Math.PI / 2, 0, 0);
+    b.add(c12, '#ffd84d', 0, 0, 0, 0.62, 0.17, 0.62, Math.PI / 2, 0, 0);
     b.add(RR.GEO.box, '#fff6c9', 0, 0, 0, 0.09, 0.34, 0.2);
     return b.geometry();
   })();
@@ -514,19 +517,26 @@
   /* ------------------------------------------------------- pickups */
   var PICK_TYPES = ['magnet', 'sneakers', 'doubler', 'board', 'mystery'];
   var PICK_W = [3, 2.2, 2, 1.6, 0.8];
-  var pickMats = {};
+  var pickMats = {}, pickMatsBuilt = false;
+  var blankPickTex = new T.CanvasTexture(RR.canvasTex(2, function () {}));
+  PICK_TYPES.forEach(function (tp) {
+    pickMats[tp] = new T.SpriteMaterial({ map: blankPickTex, transparent: true, depthWrite: false });
+  });
   function makePickMats() {
+    pickMatsBuilt = true;
     PICK_TYPES.forEach(function (tp) {
       var tex = new T.CanvasTexture(RR.canvasTex(128, function (g, s) { RR.drawIcon(g, tp, s, true); }));
       tex.colorSpace = T.SRGBColorSpace;
-      if (pickMats[tp]) { pickMats[tp].map.dispose(); pickMats[tp].map = tex; pickMats[tp].needsUpdate = true; }
-      else pickMats[tp] = new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+      if (pickMats[tp].map && pickMats[tp].map !== blankPickTex) pickMats[tp].map.dispose();
+      pickMats[tp].map = tex;
+      pickMats[tp].needsUpdate = true;
     });
     renderDirty = true;
   }
-  makePickMats();
+  idleJobs.unshift(makePickMats);
   var spritePool = [];
   function addPickup(lane, d, type) {
+    if (!pickMatsBuilt) makePickMats();
     var s = spritePool.pop();
     if (!s) { s = new T.Sprite(pickMats[type]); scene.add(s); }
     s.material = pickMats[type];
@@ -1437,15 +1447,15 @@
   // seconds (median frame > 24 ms in two 2-second windows in a row), render fewer pixels.
   // It only ever steps down (at most to 60 percent of the start), so a PC that holds 60 fps
   // never changes. Disabled under automated testing.
-  var dres = { ratio: PR, min: PR * 0.6, buf: new Float32Array(120), n: 0, last: 0, bad: 0 };
+  var dres = { ratio: PR, min: PR * 0.6, buf: new Float32Array(60), n: 0, last: 0, bad: 0 };
   function dynRes(now, playing) {
     if (!playing || navigator.webdriver || dres.ratio <= dres.min + 0.01) { dres.last = 0; dres.n = 0; return; }
     if (dres.last) { var d = now - dres.last; if (d > 0 && d < 250) dres.buf[dres.n++] = d; }
     dres.last = now;
-    if (dres.n < 120) return;
+    if (dres.n < 60) return;
     dres.n = 0;
-    var med = Array.prototype.slice.call(dres.buf).sort(function (a, b) { return a - b; })[60];
-    dres.bad = med > 24 ? dres.bad + 1 : 0;
+    var med = Array.prototype.slice.call(dres.buf).sort(function (a, b) { return a - b; })[30];
+    dres.bad = med > 22 ? dres.bad + 1 : 0;
     if (dres.bad >= 2) {
       dres.bad = 0;
       dres.ratio = Math.max(dres.min, dres.ratio * 0.8);
@@ -2047,7 +2057,7 @@
   function closeMissions() { S.menu = 'title'; refreshTitle(); show('title'); }
 
   /* ----------------------------------------------------- boot */
-  if (document.fonts && document.fonts.ready) {
+  if (document.fonts && document.fonts.status !== 'loaded' && document.fonts.ready) {
     document.fonts.ready.then(function () { makeIcons(); makePickMats(); for (var i = 0; i < pickups.length; i++) pickups[i].s.material = pickMats[pickups[i].type]; });
   }
   resetPlayer(); resetRun();

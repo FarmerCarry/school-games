@@ -77,8 +77,8 @@
     return skin._spr;
   }
 
-  // Hexagon floor pattern.
-  var pattern = null;
+  // Hexagon floor pattern + pre-baked arena center radial aura sprite.
+  var pattern = null, auraSpr = null;
   function makePattern() {
     var c = mk(180, 104), g = c.getContext('2d');
     g.fillStyle = '#140f33'; g.fillRect(0, 0, 180, 104);
@@ -100,6 +100,13 @@
     for (var i = 0; i < pts.length; i++) hex(pts[i][0], pts[i][1]);
     pattern = ctx.createPattern(c, 'repeat');
     try { pattern.setTransform(new DOMMatrix().scale(0.5)); } catch (e) { /* older browsers: pattern stays 2x */ }
+    var ac = mk(256, 256), ag = ac.getContext('2d');
+    var rg = ag.createRadialGradient(128, 128, 8, 128, 128, 128);
+    rg.addColorStop(0, 'rgba(130,90,255,0.18)');
+    rg.addColorStop(0.55, 'rgba(65,165,255,0.06)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ag.fillStyle = rg; ag.fillRect(0, 0, 256, 256);
+    auraSpr = ac;
   }
 
   /* ---------------------------------------------------------------- setup */
@@ -158,7 +165,7 @@
     for (var i = parts.length - 1; i >= 0; i--) {
       var p = parts[i];
       p.life -= dt;
-      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
       var dr = Math.exp(-p.drag * dt);
       p.vx *= dr; p.vy *= dr;
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -387,22 +394,22 @@
 
     ctx.fillStyle = pattern; ctx.fillRect(vx0, vy0, hw * 2, hh * 2);
 
-    // Subtle radial arena center aura + landmark rings on hex floor for spatial depth
+    // Subtle radial arena center aura (pre-baked sprite) + visible arc landmark rings
     var AR = W.R, dc = Math.sqrt(cx * cx + cy * cy), diag = Math.sqrt(hw * hw + hh * hh);
-    if (dc - diag < 1400) {
-      var rg = ctx.createRadialGradient(0, 0, 80, 0, 0, 1250);
-      rg.addColorStop(0, 'rgba(130,90,255,0.18)');
-      rg.addColorStop(0.55, 'rgba(65,165,255,0.06)');
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg;
-      ctx.fillRect(vx0, vy0, hw * 2, hh * 2);
+    if (dc - diag < 1250 && auraSpr) {
+      ctx.drawImage(auraSpr, -1250, -1250, 2500, 2500);
     }
-    var rings = [650, 1350, 2050, AR - 160];
+    var rings = [650, 1350, 2050, AR - 160], ca = Math.atan2(cy, cx);
     ctx.save();
     for (var ri = 0; ri < rings.length; ri++) {
       var lr = rings[ri];
       if (dc + diag < lr - 40 || dc - diag > lr + 40) continue;
-      ctx.beginPath(); ctx.arc(0, 0, lr, 0, 6.2832);
+      var a0 = 0, a1 = 6.2832;
+      if (dc > diag) {
+        var sp = Math.min(Math.PI, Math.asin(Math.min(1, diag / dc)) + 0.08);
+        a0 = ca - sp; a1 = ca + sp;
+      }
+      ctx.beginPath(); ctx.arc(0, 0, lr, a0, a1);
       ctx.lineWidth = ri === 3 ? 6 : 3;
       ctx.strokeStyle = ri === 3 ? 'rgba(255,90,150,0.22)' : 'rgba(130,115,255,0.16)';
       if (ri < 3) ctx.setLineDash([24, 20]); else ctx.setLineDash([14, 16]);

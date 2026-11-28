@@ -334,19 +334,60 @@ test('reduced motion disables shake, hit-stop and flash, and hit-stop does not c
   assert.equal(spring.sy, 1);
 });
 
-test('fonts.ready rebuilds sprites once, and the minified kit fits artBytes', async () => {
+test('fonts.ready evicts only t:* text sprites, vignette skips tier <= 1, and weak/gfx-light disable overlay blur', async () => {
   let resolveFonts;
   const fonts = { ready: new Promise(resolve => { resolveFonts = resolve; }) };
   const h = harness({ fonts });
+  let measures = 0;
+  const baseCreate = h.document.createElement;
+  h.document.createElement = tag => {
+    const el = baseCreate(tag);
+    if (tag === 'canvas') {
+      const ctx = mockCtx({ measureText: s => { measures++; return { width: s.length * 14 }; } });
+      el.getContext = () => ctx;
+    }
+    return el;
+  };
   h.art.init({ canvas: mockCanvas(), ctx: mockCtx(), mode: '2d' });
   let draws = 0;
-  h.art.sprite('label', 20, 10, () => { draws++; });
+  h.art.sprite('hero', 20, 10, () => { draws++; });
+  const tBefore = h.art.textSprite('+10', '700 28px Fredoka', '#fff', '#1b1640');
   assert.equal(draws, 1);
+  assert.equal(measures, 1);
   resolveFonts();
   await fonts.ready;
   await Promise.resolve();
-  h.art.sprite('label', 20, 10, () => { draws++; });
-  assert.equal(draws, 2);
+  h.art.sprite('hero', 20, 10, () => { draws++; });
+  assert.equal(draws, 1, 'non-text sprites stay cached across fonts.ready');
+  const tAfter = h.art.textSprite('+10', '700 28px Fredoka', '#fff', '#1b1640');
+  assert.notEqual(tAfter.canvas, tBefore.canvas, 't:* text sprites are evicted and rebuilt on fonts.ready');
+  assert.equal(measures, 2);
+
+  // Vignette runs at tier 2, skips on tier <= 1.
+  let vigBlits = 0;
+  const vigCtx = mockCtx({ drawImage: () => { vigBlits++; } });
+  h.art.vignette(vigCtx, 100, 80, 0.3);
+  assert.equal(vigBlits, 1, 'vignette blits on tier 2');
+  const t1 = harness({ stored: { 'sg:art:tier': '1' } });
+  t1.art.init({ canvas: mockCanvas(), ctx: mockCtx(), mode: '2d' });
+  t1.art.vignette(vigCtx, 100, 80, 0.3);
+  assert.equal(vigBlits, 1, 'vignette skips on tier 1');
+  const t0 = harness({ stored: { 'sg:art:tier': '0' } });
+  t0.art.init({ canvas: mockCanvas(), ctx: mockCtx(), mode: '2d' });
+  t0.art.vignette(vigCtx, 100, 80, 0.3);
+  assert.equal(vigBlits, 1, 'vignette skips on tier 0');
+
+  // backdrop-filter disabled on .sg-overlay when weak() or sg:site:gfx-light is active.
+  const style = h.document.getElementById('sg-art');
+  assert.match(style.textContent, /html\[data-sg-art-light\] \.sg-overlay\{backdrop-filter:none\}/);
+  assert.equal(h.document.documentElement.getAttribute('data-sg-art-light'), undefined, 'strong device keeps blur');
+  const weakH = harness({ nav: { hardwareConcurrency: 2, deviceMemory: 8 }, stored: { 'sg:art:tier': '2' } });
+  weakH.art.init({ canvas: mockCanvas(), ctx: mockCtx(), mode: '2d' });
+  assert.equal(weakH.document.documentElement.getAttribute('data-sg-art-light'), '1', 'weak device disables overlay blur even at tier 2');
+  const lightH = harness({ stored: { 'sg:site:gfx-light': 'true' } });
+  lightH.art.init({ canvas: mockCanvas(), ctx: mockCtx(), mode: '2d' });
+  assert.equal(lightH.document.documentElement.getAttribute('data-sg-art-light'), '1', 'sg:site:gfx-light disables overlay blur');
+  assert.equal(lightH.art.quality.tier, 1, 'sg:site:gfx-light starts at tier 1');
 
   const esbuild = require('esbuild');
   const code = esbuild.transformSync(artSource, { loader: 'js', minify: true, target: 'chrome100', legalComments: 'none', charset: 'utf8' }).code;

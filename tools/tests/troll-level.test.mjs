@@ -194,7 +194,7 @@ test('a settled pause stops redrawing until a resize, and reduced motion skips t
     window.draws = 0; window.flashes = 0;
     const ctx = document.getElementById('cv').getContext('2d'), draw = ctx.drawImage, fill = ctx.fillRect;
     ctx.drawImage = function (image) {
-      if (image && image.width >= 600 && image.height >= 300) window.draws++;
+      if (image && image.width === 640 && image.height === 360) window.draws++;
       return draw.apply(this, arguments);
     };
     ctx.fillRect = function (x, y, w, h) {
@@ -251,14 +251,15 @@ test('the baked level canvas is rebaked when its context comes back', async t =>
       return draw.apply(this, arguments);
     };
     __game.start(0); stepGame(1);
-    const centre = () => baked.getContext('2d').getImageData(baked.width >> 1, baked.height >> 1, 1, 1).data[3];
+    // staticC holds the baked solid tiles (sky is drawn separately from Art.backdrop), so sample the solid floor.
+    const floor = () => baked.getContext('2d').getImageData(baked.width >> 1, baked.height - 8, 1, 1).data[3];
     // A same-size width write no longer blanks the bitmap. Shrinking it does,
     // which is the blank a lost context comes back with. The restore handler
     // must paint the level plate again at its real size.
     baked.width = baked.width - 1;
-    const lost = centre();
+    const lost = floor();
     baked.dispatchEvent(new Event('contextrestored')); stepGame(1);
-    return [lost, centre()];
+    return [lost, floor()];
   });
   assert.deepEqual(alpha, [0, 255], 'the level background is painted again');
 });

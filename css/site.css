@@ -112,7 +112,7 @@ h1, h2, h3 { font-weight: 700; margin: 0; }
   border-radius: 14px;
   transition: transform 0.2s cubic-bezier(.3, 1.8, .5, 1);
 }
-.logo:empty { width: 210px; }
+.logo:empty { width: 199px; }
 .logo-svg { display: block; height: 48px; width: auto; overflow: visible; }
 .logo-svg .lw { font-family: var(--font); font-weight: 700; font-size: 36px; text-anchor: middle; }
 .logo-word { animation: logoBob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 80%; }
@@ -305,6 +305,9 @@ body.route-play { --hdr: 48px; }
 .sec { margin: 14px 0 24px; }
 .bento-sec { margin-top: 6px; margin-bottom: 20px; }
 .shelf-sec { margin: 14px 0 20px; }
+.sec:not(.bento-sec) { content-visibility: auto; contain-intrinsic-size: auto 500px; }
+.shelf-sec { contain-intrinsic-size: auto 230px; }
+.app.restoring .sec:not(.bento-sec) { content-visibility: visible; }
 .sec-head {
   display: flex;
   align-items: center;
@@ -440,12 +443,12 @@ body.route-play { --hdr: 48px; }
   inset: 0;
   border-radius: inherit;
   overflow: hidden;
-  container-type: inline-size;
   background:
     radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 42%),
     repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0 14px, rgba(255, 255, 255, 0) 14px 28px),
     linear-gradient(165deg, var(--c) 35%, var(--c2) 100%);
 }
+.tile.noimg .art { container-type: inline-size; }
 .art img {
   position: absolute;
   inset: 0;
@@ -458,6 +461,7 @@ body.route-play { --hdr: 48px; }
   -webkit-user-drag: none;
 }
 .tile.loaded .art img { opacity: 1; }
+.bento-grid .art img { opacity: 1; transition: none; }
 
 /* Fallback art: shown only when the thumbnail can't load. */
 .fb {

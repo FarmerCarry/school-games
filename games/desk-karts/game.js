@@ -749,6 +749,6 @@
   } catch (err) {
     $('scrTitle').hidden = true;
     $('scrError').hidden = false;
-    Kit.ready();
+    Kit.fail(err);
   }
 })();

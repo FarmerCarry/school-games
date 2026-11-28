@@ -16,11 +16,11 @@
   A.reset = () => { cache = {}; tracks = {}; flatC = null; };
 
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
-  A.pic = (c, w, h, ps) => {
+  A.pic = (c, w, h, ps, opq) => {
     var pw = Math.ceil(w * ps), ph = Math.ceil(h * ps), g;
     c = c || canvas(pw, ph);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-    g = c.getContext('2d'); g.setTransform(ps, 0, 0, ps, 0, 0); g.clearRect(0, 0, w, h);
+    g = c.getContext('2d', opq ? { alpha: false } : undefined); g.setTransform(ps, 0, 0, ps, 0, 0); if (!opq) g.clearRect(0, 0, w, h);
     return [c, g];
   };
   function rgba(hex, a) {
@@ -71,6 +71,12 @@
   };
 
   /* --------------------------------------------------------- background */
+  function dotCircles(g, list, r, col) {
+    if (!list.length) return;
+    g.beginPath();
+    for (var i = 0; i < list.length; i += 2) { g.moveTo(list[i] + r, list[i + 1]); g.arc(list[i], list[i + 1], r, 0, TAU); }
+    g.fillStyle = col; g.fill();
+  }
   function background(g, wd, seed) {
     var gr = g.createLinearGradient(0, 0, W * 0.45, H);
     gr.addColorStop(0, wd.bg0); gr.addColorStop(1, wd.bg1);
@@ -81,59 +87,79 @@
     g.fillStyle = gl1; g.fillRect(0, 0, W, H);
     var gl2 = g.createRadialGradient(W * 0.86, H * 0.54, 10, W * 0.86, H * 0.54, 280);
     gl2.addColorStop(0, 'rgba(255,214,80,0.09)'); gl2.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gl2; g.fillRect(0, 0, W, H);
-    // Fine PCB dot grid for tactile depth.
+    g.fillStyle = gl2; g.fillRect(W * 0.86 - 280, H * 0.54 - 280, 560, 560);
+    // Fine PCB dot grid batched into a single path fill.
     var gx, gy;
-    g.fillStyle = rgba(wd.color, 0.1);
-    for (gy = 20; gy < H; gy += 40) for (gx = 20; gx < W; gx += 40) { g.fillRect(gx - 1, gy - 1, 2, 2); }
-    // Glowing layered arcade circuit board: bus traces, chamfered turns, solder pads & IC chips.
+    g.beginPath();
+    for (gy = 20; gy < H; gy += 40) for (gx = 20; gx < W; gx += 40) g.rect(gx - 1, gy - 1, 2, 2);
+    g.fillStyle = rgba(wd.color, 0.1); g.fill();
+    // Glowing layered arcade circuit board: batched bus traces & solder pads.
     var rnd = seeded(seed), i, k;
-    g.lineCap = 'round'; g.lineJoin = 'round';
+    var trLo = [], trHi = [], pLo = [], pHi = [], pTurn = [];
     for (i = 0; i < 58; i++) {
       var x = Math.round(rnd() * 32) * 40, y = Math.round(rnd() * 18) * 40, len = 40 + Math.round(rnd() * 5) * 40, dir = rnd() < 0.5;
-      var hi = i % 4 === 0;
-      g.beginPath(); g.moveTo(x, y);
-      var x2 = dir ? x + len : x, y2 = dir ? y : y + len;
-      g.lineTo(x2, y2);
+      var hi = i % 4 === 0, x2 = dir ? x + len : x, y2 = dir ? y : y + len, pts = [x, y, x2, y2];
       var turn = rnd() < 0.68, x3 = x2, y3 = y2;
       if (turn) {
         var sgn = rnd() < 0.5 ? 1 : -1;
         x3 = x2 + (dir ? 24 : 24 * sgn); y3 = y2 + (dir ? 24 * sgn : 24);
-        g.lineTo(x3, y3);
+        pts.push(x3, y3);
         if (rnd() < 0.45) {
           var len2 = 40 + Math.round(rnd() * 2) * 40;
           x3 += dir ? len2 : 0; y3 += dir ? 0 : len2;
-          g.lineTo(x3, y3);
+          pts.push(x3, y3);
         }
       }
-      g.lineWidth = hi ? 4 : 2.5; g.strokeStyle = rgba(wd.color, hi ? 0.22 : 0.14); g.stroke();
-      // Solder pad / via rings at trace endpoints.
-      A.circle(g, x, y, hi ? 6 : 4.5); g.fillStyle = rgba(wd.color, hi ? 0.34 : 0.2); g.fill();
-      A.circle(g, x, y, hi ? 2.4 : 1.8); g.fillStyle = hi ? 'rgba(255,255,255,0.55)' : wd.bg0; g.fill();
-      if (turn && hi) {
-        A.circle(g, x3, y3, 5); g.fillStyle = rgba(wd.color, 0.28); g.fill();
-        A.circle(g, x3, y3, 2); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fill();
-      }
+      (hi ? trHi : trLo).push(pts);
+      (hi ? pHi : pLo).push(x, y);
+      if (turn && hi) pTurn.push(x3, y3);
     }
-    // Stylized IC-chip silhouettes with metallic legs & soft status LEDs.
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    [[trLo, 2.5, 0.14], [trHi, 4, 0.22]].forEach(b => {
+      g.beginPath();
+      for (i = 0; i < b[0].length; i++) {
+        var pt = b[0][i]; g.moveTo(pt[0], pt[1]);
+        for (k = 2; k < pt.length; k += 2) g.lineTo(pt[k], pt[k + 1]);
+      }
+      g.lineWidth = b[1]; g.strokeStyle = rgba(wd.color, b[2]); g.stroke();
+    });
+    dotCircles(g, pLo, 4.5, rgba(wd.color, 0.2));
+    dotCircles(g, pLo, 1.8, wd.bg0);
+    dotCircles(g, pHi, 6, rgba(wd.color, 0.34));
+    dotCircles(g, pHi, 2.4, 'rgba(255,255,255,0.55)');
+    dotCircles(g, pTurn, 5, rgba(wd.color, 0.28));
+    dotCircles(g, pTurn, 2, 'rgba(255,255,255,0.45)');
+    // Stylized IC-chip silhouettes with batched metallic legs & soft status LEDs.
     var chips = [[84, 154, 68, 44], [1110, 146, 74, 46], [116, 594, 64, 42], [1124, 590, 72, 46], [608, 608, 66, 38], [292, 134, 52, 34], [932, 132, 54, 34]];
+    g.beginPath();
     for (i = 0; i < chips.length; i++) {
       var ch = chips[i], cx = ch[0], cy = ch[1], cw = ch[2], chh = ch[3];
-      g.strokeStyle = rgba(wd.color, 0.26); g.lineWidth = 3;
       for (k = 10; k <= cw - 10; k += 14) {
-        g.beginPath(); g.moveTo(cx + k, cy - 8); g.lineTo(cx + k, cy); g.moveTo(cx + k, cy + chh); g.lineTo(cx + k, cy + chh + 8); g.stroke();
+        g.moveTo(cx + k, cy - 8); g.lineTo(cx + k, cy); g.moveTo(cx + k, cy + chh); g.lineTo(cx + k, cy + chh + 8);
       }
-      A.rr(g, cx, cy, cw, chh, 8); g.fillStyle = rgba(wd.bg1, 0.72); g.fill();
-      g.lineWidth = 2; g.strokeStyle = rgba(wd.color, 0.28); g.stroke();
-      A.rr(g, cx + 6, cy + 6, cw - 12, chh - 12, 4); g.strokeStyle = rgba(wd.color, 0.14); g.lineWidth = 1.5; g.stroke();
-      var led = i % 3 === 0 ? '#3df0ff' : i % 3 === 1 ? '#ffd23f' : '#8dff5a';
-      A.circle(g, cx + cw - 13, cy + 12, 6); g.fillStyle = rgba(led, 0.22); g.fill();
-      A.circle(g, cx + cw - 13, cy + 12, 2.5); g.fillStyle = rgba(led, 0.78); g.fill();
     }
-    // Soft glowing sparks / bokeh dust.
+    g.strokeStyle = rgba(wd.color, 0.26); g.lineWidth = 3; g.stroke();
+    for (i = 0; i < chips.length; i++) {
+      var c2 = chips[i], cx2 = c2[0], cy2 = c2[1], cw2 = c2[2], chh2 = c2[3];
+      A.rr(g, cx2, cy2, cw2, chh2, 8); g.fillStyle = rgba(wd.bg1, 0.72); g.fill();
+      g.lineWidth = 2; g.strokeStyle = rgba(wd.color, 0.28); g.stroke();
+      A.rr(g, cx2 + 6, cy2 + 6, cw2 - 12, chh2 - 12, 4); g.strokeStyle = rgba(wd.color, 0.14); g.lineWidth = 1.5; g.stroke();
+      var led = i % 3 === 0 ? '#3df0ff' : i % 3 === 1 ? '#ffd23f' : '#8dff5a';
+      A.circle(g, cx2 + cw2 - 13, cy2 + 12, 6); g.fillStyle = rgba(led, 0.22); g.fill();
+      A.circle(g, cx2 + cw2 - 13, cy2 + 12, 2.5); g.fillStyle = rgba(led, 0.78); g.fill();
+    }
+    // Soft glowing sparks / bokeh dust batched into 4 fill buckets.
+    var bk = [[], [], [], []], bkCols = [rgba(wd.color, 0.35), 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0.38)'];
     for (i = 0; i < 65; i++) {
-      var sx = rnd() * W, sy = rnd() * H, sr = 0.9 + rnd() * 1.9;
-      A.circle(g, sx, sy, sr); g.fillStyle = i % 5 === 0 ? rgba(wd.color, 0.35) : 'rgba(255,255,255,' + (0.14 + rnd() * 0.28).toFixed(2) + ')'; g.fill();
+      var sx = rnd() * W, sy = rnd() * H, sr = 0.9 + rnd() * 1.9, a = rnd();
+      bk[i % 5 === 0 ? 0 : a < 0.33 ? 1 : a < 0.67 ? 2 : 3].push(sx, sy, sr);
+    }
+    for (i = 0; i < 4; i++) {
+      var arr = bk[i];
+      if (!arr.length) continue;
+      g.beginPath();
+      for (k = 0; k < arr.length; k += 3) { g.moveTo(arr[k] + arr[k + 2], arr[k + 1]); g.arc(arr[k], arr[k + 1], arr[k + 2], 0, TAU); }
+      g.fillStyle = bkCols[i]; g.fill();
     }
     var v = g.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.78);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.24)');
@@ -196,9 +222,10 @@
       g.strokeStyle = 'rgba(255,200,80,0.32)'; runs(g, L, -10, r[0], r[1]);
       g.setLineDash(SOLID); g.lineCap = 'round';
     });
-    // A dotted guide along the middle.
-    g.fillStyle = 'rgba(255,255,255,0.2)';
-    for (var s = 40; s < L.len - 30; s += 26) { var p = SH.at(L, s); A.circle(g, p.x, p.y, 2.2); g.fill(); }
+    // A dotted guide along the middle (batched into one path).
+    g.beginPath();
+    for (var s = 40; s < L.len - 30; s += 26) { var p = SH.at(L, s); g.moveTo(p.x + 2.2, p.y); g.arc(p.x, p.y, 2.2, 0, TAU); }
+    g.fillStyle = 'rgba(255,255,255,0.2)'; g.fill();
     // The start: a glowing socket under the spark.
     var st = L.start;
     A.circle(g, st.x, st.y, 21); g.lineWidth = 5; g.strokeStyle = rgba(wd.color, 0.75); g.stroke();
@@ -209,8 +236,8 @@
     var key = L.i + '|' + ps + '|' + L.P.width.toFixed(3);
     if (!tracks[key]) {
       tracks = {};
-      var p = A.pic(null, W, H, ps), wd = SH.WORLDS[L.world];
-      background(p[1], wd, 7 + L.i * 131);
+      var p = A.pic(null, W, H, ps, 1), wd = SH.WORLDS[L.world];
+      p[1].drawImage(A.backdrop(L.world, ps), 0, 0, W, H);
       drawTrack(p[1], L, wd, ps);
       tracks[key] = p[0];
     }
@@ -220,7 +247,7 @@
   A.backdrop = (world, ps) => {
     var key = 'bd' + world + '|' + ps;
     if (!cache[key]) {
-      var p = A.pic(null, W, H, ps);
+      var p = A.pic(null, W, H, ps, 1);
       background(p[1], SH.WORLDS[world], 99 + world * 17);
       cache[key] = p[0];
     }

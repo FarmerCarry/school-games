@@ -86,12 +86,11 @@
   ART.shade = shade;
 
   /* --------------------------------------------------------- background */
-  var bgCache = {}, bgScale = 1;
-  // setScale(0) (fonts ready, GPU reset) also drops the team flags (same at every scale) and the atlas canvas
-  // itself: after a GPU reset every cached canvas is blank, and a fresh one never waits for its own restore
+  var bgCache = {}, bgScale = 1, crowdStrips = null, crowdKey = '';
+  // setScale(0) (fonts ready, GPU reset) also drops the team flags (same at every scale) and cached strips
   ART.setScale = function (s) {
-    if (s !== bgScale) { bgScale = s; bgCache = {}; fanCells = null; }
-    if (!s) { flagCache = {}; fanAtlas = null; }
+    if (s !== bgScale) { bgScale = s; bgCache = {}; crowdStrips = null; crowdKey = ''; }
+    if (!s) { flagCache = {}; ballShade = null; ballCache = {}; }
   };
   var clouds = [];
   for (var ci = 0; ci < 6; ci++) clouds.push({ x: ci * 240 + Math.random() * 100, y: 30 + Math.random() * 70, s: 0.6 + Math.random() * 0.6, v: 6 + Math.random() * 8 });
@@ -106,34 +105,33 @@
       for (var i = 0; i < n; i++) {
         var x = 20 + i * (W - 40) / (n - 1) + (row % 2 ? 14 : 0) + (Math.random() - 0.5) * 8;
         var sk = (Math.random() * skins.length) | 0;
-        var c = { x: x, y: y, jy: y, row: row, c: cols[(Math.random() * cols.length) | 0], sk: skins[sk], ph: Math.random() * TAU, sp: 0.7 + Math.random() * 0.8, arms: Math.random() < 0.5 };
+        var c = { x: x, y: y, jy: y, row: row, st: row % 3, c: cols[(Math.random() * cols.length) | 0], sk: skins[sk], ph: Math.random() * TAU, sp: 0.7 + Math.random() * 0.8, arms: Math.random() < 0.5 };
         crowd.push(c);
         if (c.arms) wavers[sk].push(c);   // arm-wavers grouped by skin: one stroke per skin tone
       }
     }
   })();
-  // Each fan's body + head is baked once per (shirt, skin) into one atlas canvas at the
-  // background scale, so the 200 fans are 200 drawImage calls from one texture
-  // instead of 400 path fills every frame. Cleared together with the background cache.
-  var FAN_W = 24, FAN_H = 48, FAN_COLS = 16, FAN_ROWS = 8;
-  var fanAtlas = null, fanCells = null, fanCount = 0;
-  function fanCell(col, sk) {
-    var key = col + sk, cell = fanCells && fanCells[key];
-    if (cell) return cell;
-    var cw = Math.ceil(FAN_W * bgScale), ch = Math.ceil(FAN_H * bgScale);
-    if (!fanCells || fanCount >= FAN_COLS * FAN_ROWS) {
-      fanAtlas = fanAtlas || document.createElement('canvas');
-      fanAtlas.width = cw * FAN_COLS; fanAtlas.height = ch * FAN_ROWS;   // resizing also clears it
-      fanCells = {}; fanCount = 0;
+  // Pre-render the 200 crowd fans into 5 non-overlapping single-row strips (3.2x fewer pixels
+  // than full-height overlapping strips) blitted on integer Y coordinates per frame.
+  var ROW_H = 52;
+  function buildCrowdStrips(cols) {
+    var key = (cols ? cols[0] + cols[1] : '') + '|' + bgScale;
+    if (crowdStrips && crowdKey === key) return crowdStrips;
+    crowdKey = key;
+    var cw = Math.ceil(W * bgScale), ch = Math.ceil(ROW_H * bgScale), ctxs = [], r, i, c;
+    crowdStrips = [];
+    for (r = 0; r < 5; r++) {
+      var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+      var cg = cv.getContext('2d'); cg.setTransform(bgScale, 0, 0, bgScale, 0, -(186 + r * 50) * bgScale);
+      crowdStrips.push(cv); ctxs.push(cg);
     }
-    cell = fanCells[key] = { x: (fanCount % FAN_COLS) * cw, y: Math.floor(fanCount / FAN_COLS) * ch };
-    fanCount++;
-    var c = fanAtlas.getContext('2d');
-    // the fan's anchor (x, y) sits at (12, 25) in its cell
-    c.setTransform(bgScale, 0, 0, bgScale, cell.x, cell.y);
-    c.fillStyle = col; rr(c, 1, 21, 22, 26, 8); c.fill();
-    circle(c, 12, 12, 10); c.fillStyle = sk; c.fill();
-    return cell;
+    for (i = 0; i < crowd.length; i++) {
+      c = crowd[i];
+      var g = ctxs[c.row], col = cols && (i % 3 === 0) ? cols[(i >> 2) % 2] : c.c;
+      g.fillStyle = col; rr(g, c.x - 11, c.y - 4, 22, 26, 8); g.fill();
+      circle(g, c.x, c.y - 13, 10); g.fillStyle = c.sk; g.fill();
+    }
+    return crowdStrips;
   }
 
   function paintBg(ctx, key) {
@@ -250,7 +248,7 @@
     if (!c) {
       c = document.createElement('canvas');
       c.width = Math.ceil(W * bgScale); c.height = Math.ceil(H * bgScale);
-      var cc = c.getContext('2d');
+      var cc = c.getContext('2d', { alpha: false });
       cc.setTransform(bgScale, 0, 0, bgScale, 0, 0);
       paintBg(cc, key);
       bgCache[key] = c;
@@ -268,37 +266,36 @@
       return;
     }
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath();
     for (var c = 0; c < clouds.length; c++) {
       var cl = clouds[c];
-      var x = ((cl.x + t * cl.v) % (W + 300)) - 150;
-      var y = cl.y, k = cl.s;
-      ctx.beginPath();
-      ctx.arc(x, y, 22 * k, 0, TAU); ctx.arc(x + 26 * k, y - 10 * k, 28 * k, 0, TAU);
-      ctx.arc(x + 56 * k, y, 22 * k, 0, TAU); ctx.fill();
-      ctx.fillRect(x, y, 56 * k, 22 * k);
+      var x = ((cl.x + t * cl.v) % (W + 300)) - 150, y = cl.y, k = cl.s;
+      ctx.moveTo(x + 22 * k, y); ctx.arc(x, y, 22 * k, 0, TAU);
+      ctx.moveTo(x + 54 * k, y - 10 * k); ctx.arc(x + 26 * k, y - 10 * k, 28 * k, 0, TAU);
+      ctx.moveTo(x + 78 * k, y); ctx.arc(x + 56 * k, y, 22 * k, 0, TAU);
+      ctx.rect(x, y, 56 * k, 22 * k);
     }
+    ctx.fill();
   };
   // hype 0..1 = how excited the crowd is; flags: team colors to wave
   ART.drawCrowd = function (ctx, t, hype, cols) {
-    var sw = FAN_W * bgScale, sh = FAN_H * bgScale, i, c;
-    for (i = 0; i < crowd.length; i++) {
-      c = crowd[i];
-      var jump = Math.max(0, Math.sin(t * (6 + c.sp * 4) + c.ph)) * (2 + hype * 12);
-      c.jy = c.y - jump;
-      var cell = fanCell(cols && (i % 3 === 0) ? cols[(i >> 2) % 2] : c.c, c.sk);
-      ctx.drawImage(fanAtlas, cell.x, cell.y, sw, sh, c.x - 12, c.jy - 25, FAN_W, FAN_H);
-    }
+    var strips = buildCrowdStrips(cols), amp = 2 + hype * 12, r, i, c;
+    var jmp = [
+      Math.round(Math.max(0, Math.sin(t * 7.2)) * amp),
+      Math.round(Math.max(0, Math.sin(t * 8.6 + 2.1)) * amp),
+      Math.round(Math.max(0, Math.sin(t * 9.8 + 4.2)) * amp)
+    ];
+    for (r = 0; r < 5; r++) ctx.drawImage(strips[r], 0, 186 + r * 50 - jmp[r % 3], W, ROW_H);
     // excited fans wave their arms: one path per skin tone, drawn over the fans
-    // (before, each arm went under its own head; the difference is a pixel or two)
     if (hype > 0.4) {
       ctx.lineWidth = 5; ctx.lineCap = 'round';
       for (var k = 0; k < wavers.length; k++) {
         ctx.beginPath();
         for (i = 0; i < wavers[k].length; i++) {
           c = wavers[k][i];
-          var wv = Math.sin(t * 12 + c.ph) * 4;
-          ctx.moveTo(c.x - 9, c.jy); ctx.lineTo(c.x - 15 + wv, c.jy - 20);
-          ctx.moveTo(c.x + 9, c.jy); ctx.lineTo(c.x + 15 - wv, c.jy - 20);
+          var jy = c.y - jmp[c.st], wv = Math.sin(t * 12 + c.ph) * 4;
+          ctx.moveTo(c.x - 9, jy); ctx.lineTo(c.x - 15 + wv, jy - 20);
+          ctx.moveTo(c.x + 9, jy); ctx.lineTo(c.x + 15 - wv, jy - 20);
         }
         ctx.strokeStyle = skins[k]; ctx.stroke();
       }
@@ -605,6 +602,23 @@
   };
 
   /* --------------------------------------------------------------- ball */
+  var ballShade = null, ballCache = {};
+  function getBallShade() {
+    if (ballShade) return ballShade;
+    var c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    var bg = c.getContext('2d'), g = bg.createRadialGradient(32 - 30 * 0.35, 32 - 30 * 0.4, 3, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,255,0.45)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.28)');
+    circle(bg, 32, 32, 30); bg.fillStyle = g; bg.fill();
+    return (ballShade = c);
+  }
+  function getBallSkinSpr(skin) {
+    if (ballCache[skin]) return ballCache[skin];
+    var c = document.createElement('canvas'); c.width = 96; c.height = 96;
+    var bg = c.getContext('2d'); bg.translate(48, 48);
+    circle(bg, 0, 0, 44); bg.clip();
+    ballSkin(bg, 44, skin, 0);
+    return (ballCache[skin] = c);
+  }
   ART.drawBall = function (ctx, x, y, r, ang, skin, sq, vx, vy, t) {
     ctx.save(); ctx.translate(x, y);
     if (sq > 0.01) {
@@ -612,14 +626,18 @@
       ctx.rotate(va); ctx.scale(1 + sq * 0.5, 1 - sq * 0.6); ctx.rotate(-va);
     }
     ctx.save(); ctx.rotate(ang);
-    circle(ctx, 0, 0, r); ctx.save(); ctx.clip();
-    ballSkin(ctx, r, skin, t || 0);
+    if (skin === 'fire') {
+      circle(ctx, 0, 0, r); ctx.save(); ctx.clip();
+      ballSkin(ctx, r, skin, t || 0);
+      ctx.restore();
+    } else {
+      var sr = r * (48 / 44);
+      ctx.drawImage(getBallSkinSpr(skin || 'classic'), -sr, -sr, sr * 2, sr * 2);
+    }
     ctx.restore();
-    ctx.restore();
-    // shading
-    var g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.45)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.28)');
-    circle(ctx, 0, 0, r); ctx.fillStyle = g; ctx.fill();
+    var shR = r * (32 / 30);
+    ctx.drawImage(getBallShade(), -shR, -shR, shR * 2, shR * 2);
+    circle(ctx, 0, 0, r);
     ctx.lineWidth = Math.max(2, r * 0.12); ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
   };
@@ -658,9 +676,13 @@
       ctx.fillStyle = '#3ddc84'; circle(ctx, -r * 0.35, -r * 0.3, r * 0.4); ctx.fill(); circle(ctx, r * 0.45, r * 0.35, r * 0.35); ctx.fill(); circle(ctx, -r * 0.1, r * 0.6, r * 0.2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(-r, -r * 0.05, r * 2, r * 0.1);
     } else if (skin === 'fire') {
-      var fg = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      fg.addColorStop(0, '#fff3a0'); fg.addColorStop(0.5, '#ffb627'); fg.addColorStop(1, '#ff4b2b');
-      ctx.fillStyle = fg; ctx.fillRect(-r, -r, r * 2, r * 2);
+      if (!ballCache._fireBg) {
+        var fc = document.createElement('canvas'); fc.width = 64; fc.height = 64;
+        var fctx = fc.getContext('2d'), fg = fctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fg.addColorStop(0, '#fff3a0'); fg.addColorStop(0.5, '#ffb627'); fg.addColorStop(1, '#ff4b2b');
+        fctx.fillStyle = fg; fctx.fillRect(0, 0, 64, 64); ballCache._fireBg = fc;
+      }
+      ctx.drawImage(ballCache._fireBg, -r, -r, r * 2, r * 2);
       ctx.fillStyle = 'rgba(255,75,43,0.7)';
       for (i = 0; i < 5; i++) { var fa = i * TAU / 5 + t * 3; ctx.beginPath(); ctx.ellipse(Math.cos(fa) * r * 0.6, Math.sin(fa) * r * 0.6, r * 0.3, r * 0.15, fa, 0, TAU); ctx.fill(); }
     } else if (skin === 'rainbow') {

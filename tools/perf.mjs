@@ -102,8 +102,9 @@ export function installObservers({ target, active, ready }) {
   function usefulScreen() {
     if (document.readyState === 'loading' || document.fonts.status !== 'loaded') return false;
     if (target === 'portal') {
-      const images = [...document.querySelectorAll('.catalog-grid .tile img')].filter(laidOut);
-      return visible(document.getElementById('q')) && images.length > 0 && images.every(artworkReady);
+      const images = [...document.querySelectorAll('.bento-grid .tile img, .catalog-grid .tile img')].filter(laidOut);
+      return visible(document.getElementById('chips')) && visible(document.querySelector('.bento-grid .hero-tile')) &&
+        images.length > 0 && images.every(artworkReady);
     }
     if (target === 'hoop-heads') return visible(document.getElementById('scrTitle')) && visible(document.querySelector('[data-act="cpu"]'));
     if (target === 'splat-strike') return visible(document.getElementById('title')) && visible(document.getElementById('playBtn')) && document.getElementById('mapSeg')?.children.length > 0;
@@ -176,7 +177,7 @@ async function navigate(page, cdp, url, target) {
     await page.waitForFunction(() => window.__perf && window.__perf.firstUsefulMs !== null && window.__perf.readyForStartMs !== null, null, { timeout: 60000, polling: 'raf' });
     await page.evaluate(() => { window.__perf.startRequestedMs = performance.now(); });
     if (target === 'portal') {
-      const query = await page.evaluate(() => '#/c/' + (window.GAMES.find(game => game.slug === 'hoop-heads')?.cats[0] || window.GAMES[0].cats[0]));
+      const query = '#/c/speed';
       await page.evaluate(query => { window.__perf.portalQuery = query; }, query);
       await page.locator(`#chips a[href="${query}"]`).click();
     } else await runScenario(page, target, { mode: 'performance' });
@@ -195,7 +196,7 @@ async function navigate(page, cdp, url, target) {
     });
     if (target === 'portal') {
       await page.locator('#chips a[href="#/"]').click();
-      await page.waitForFunction(() => !!document.querySelector('.catalog-grid .tile'), null, { timeout: 7000 });
+      await page.waitForFunction(() => !!document.querySelector('.bento-grid .hero-tile') && !!document.querySelector('.catalog-grid .tile'), null, { timeout: 7000 });
     }
     return { ...result, scriptToInputMs: metrics.ScriptDuration * 1000,
       httpRequests: requests.size, encodedBytes: [...requests.values()].reduce((sum, request) => sum + request.bytes, 0),

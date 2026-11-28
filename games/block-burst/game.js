@@ -1378,6 +1378,7 @@
   }
   // Classic: the next score-unlocked skin with a bar that fills live as the score rises
   // (save.best follows the run's score). Mirrors the power-ups card on the left.
+  var skinBarGrd = null, skinBarKey = '';
   function drawNextSkin(cx) {
     card(RPX, 442, RPW, 266);
     var n = nextUnlock(true);
@@ -1394,9 +1395,13 @@
     var k = clamp(n.have / n.need, 0, 1), bx = RPX + 24, bw = RPW - 48;
     Art.rr(ctx, bx, 622, bw, 28, 14); ctx.fillStyle = '#18104a'; ctx.fill();
     if (n.have > 0) {
-      var fw = Math.max(26, bw * k), gg = ctx.createLinearGradient(bx + bw - fw, 622, bx + bw, 650);
-      gg.addColorStop(0, '#fff27a'); gg.addColorStop(1, '#ffb81c');
-      Art.rr(ctx, bx + bw - fw, 622, fw, 28, 14); ctx.fillStyle = gg; ctx.fill();
+      var fw = Math.max(26, bw * k), fk = (fw | 0) + '|' + bx;
+      if (skinBarKey !== fk) {
+        skinBarKey = fk;
+        skinBarGrd = ctx.createLinearGradient(bx + bw - fw, 622, bx + bw, 650);
+        skinBarGrd.addColorStop(0, '#fff27a'); skinBarGrd.addColorStop(1, '#ffb81c');
+      }
+      Art.rr(ctx, bx + bw - fw, 622, fw, 28, 14); ctx.fillStyle = skinBarGrd; ctx.fill();
     }
     ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,210,31,0.55)'; Art.rr(ctx, bx, 622, bw, 28, 14); ctx.stroke();
     txt(Kit.fmt(Math.min(n.have, n.need)) + ' / ' + Kit.fmt(n.need), cx, 637, 17, '#ffffff', 'center', { ltr: true, stroke: '#1b0f3a', sw: 5 });

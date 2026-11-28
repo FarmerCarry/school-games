@@ -240,258 +240,182 @@
     return c;
   }
 
+  var gearCache = {}, toyCache = {};
   function drawGear(ctx, x, y, r, teeth, rot, color) {
+    var k = r + '|' + teeth + '|' + color, sp = gearCache[k];
+    if (!sp) {
+      var sz = Math.ceil((r + 6) * 2), hc = sz / 2;
+      sp = document.createElement('canvas'); sp.width = sz; sp.height = sz;
+      var g = sp.getContext('2d'); g.translate(hc, hc);
+      g.fillStyle = color; g.strokeStyle = 'rgba(31, 35, 64, 0.24)'; g.lineWidth = 3;
+      g.beginPath();
+      for (var i = 0; i < teeth * 2; i++) {
+        var a = (i / (teeth * 2)) * Math.PI * 2, rad = i % 2 === 0 ? r : r * 0.78;
+        if (i === 0) g.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.beginPath(); g.arc(0, 0, r * 0.36, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(31, 35, 64, 0.25)';
+      g.beginPath(); g.arc(0, 0, r * 0.14, 0, Math.PI * 2); g.fill();
+      gearCache[k] = sp;
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = 'rgba(31, 35, 64, 0.24)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (var i = 0; i < teeth * 2; i++) {
-      var a = (i / (teeth * 2)) * Math.PI * 2;
-      var rad = i % 2 === 0 ? r : r * 0.78;
-      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(31, 35, 64, 0.25)';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(sp, -sp.width / 2, -sp.height / 2);
     ctx.restore();
   }
 
   function drawConveyors(ctx, w) {
-    for (var li = 0; li < SF.LANES.length; li++) {
-      var lane = SF.LANES[li];
-      var by = lane.y + 18;
-      var bh = 38;
-
-      // Belt drop shadow
-      ctx.fillStyle = 'rgba(25, 30, 58, 0.16)';
-      ctx.fillRect(0, by + bh, SF.W, 10);
-
-      // Belt housing
-      ctx.fillStyle = '#384366';
-      ctx.fillRect(0, by, SF.W, bh);
-      // Colored factory lane trim stripe
-      ctx.fillStyle = w.fever > 0 ? '#ffd23f' : lane.tint;
-      ctx.fillRect(0, by + bh - 11, SF.W, 11);
-
-      // Animated directional chevron treads
-      ctx.save();
-      ctx.strokeStyle = '#6c7ba8';
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      var off = w.beltOffset[li];
-      var dir = lane.dir;
+    var li, lane, by, bh = 38;
+    for (li = 0; li < SF.LANES.length; li++) {
+      lane = SF.LANES[li]; by = lane.y + 18;
+      // Belt drop shadow + housing + colored lane trim
+      ctx.fillStyle = 'rgba(25, 30, 58, 0.16)'; ctx.fillRect(0, by + bh, SF.W, 10);
+      ctx.fillStyle = '#384366'; ctx.fillRect(0, by, SF.W, bh);
+      ctx.fillStyle = w.fever > 0 ? '#ffd23f' : lane.tint; ctx.fillRect(0, by + bh - 11, SF.W, 11);
+    }
+    // All 66 animated directional chevron treads batched into 1 beginPath() + 1 stroke()
+    ctx.save();
+    ctx.strokeStyle = '#6c7ba8'; ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (li = 0; li < SF.LANES.length; li++) {
+      lane = SF.LANES[li]; by = lane.y + 18;
+      var off = w.beltOffset[li], dir = lane.dir;
       for (var x = -64 + off; x < SF.W + 64; x += 64) {
-        ctx.beginPath();
         ctx.moveTo(x - dir * 8, by + 6);
         ctx.lineTo(x + dir * 6, by + 13);
         ctx.lineTo(x - dir * 8, by + 20);
-        ctx.stroke();
       }
-      ctx.restore();
-
-      // Belt ink borders
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
+    }
+    ctx.stroke();
+    ctx.restore();
+    // Belt ink borders batched into 1 stroke + end chute portals
+    ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (li = 0; li < SF.LANES.length; li++) {
+      by = SF.LANES[li].y + 18;
       ctx.moveTo(0, by); ctx.lineTo(SF.W, by);
       ctx.moveTo(0, by + bh); ctx.lineTo(SF.W, by + bh);
-      ctx.stroke();
-
-      // End chute portals on left & right walls
-      ctx.fillStyle = '#252e4a';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#252e4a';
+    for (li = 0; li < SF.LANES.length; li++) {
+      lane = SF.LANES[li];
       roundRect(ctx, -10, lane.y - 44, 48, 102, 12); ctx.fill(); ctx.stroke();
       roundRect(ctx, SF.W - 38, lane.y - 44, 48, 102, 12); ctx.fill(); ctx.stroke();
     }
   }
 
-  function drawToy(ctx, toy, w) {
-    var feverBoot = toy.kind === 'boot' && w.fever > 0;
-    var r = toy.r;
-    ctx.save();
-    ctx.translate(toy.x, toy.y);
-
-    // Shadow on belt when not being carried
-    if (!toy.pulled) {
-      ctx.fillStyle = 'rgba(20, 24, 48, 0.25)';
-      ctx.beginPath();
-      ctx.ellipse(0, 22, r * 0.82, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 4;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-
-    if (feverBoot) {
-      // Fever transforms rubber boots into shining Golden Coin Stacks!
-      var p = 1 + Math.sin(w.time * 12 + toy.id) * 0.08;
-      ctx.scale(p, p);
+  function getToySprite(k) {
+    if (toyCache[k]) return toyCache[k];
+    var c = document.createElement('canvas'); c.width = 112; c.height = 116;
+    var ctx = c.getContext('2d');
+    ctx.translate(56, 62);
+    ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (k === 'feverBoot') {
       ctx.fillStyle = '#ffd23f';
       for (var ci = 0; ci < 3; ci++) {
-        ctx.beginPath();
-        ctx.ellipse(0, 10 - ci * 12, 26, 11, 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, 10 - ci * 12, 26, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
-      ctx.fillStyle = '#fff9c4';
-      ctx.beginPath(); ctx.arc(-6, -14, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    var k = toy.kind;
-    if (k === 'duck') {
-      // Yellow rubber ducky!
+      ctx.fillStyle = '#fff9c4'; ctx.beginPath(); ctx.arc(-6, -14, 6, 0, Math.PI * 2); ctx.fill();
+    } else if (k === 'duck') {
       ctx.fillStyle = '#ffd93b';
       ctx.beginPath(); ctx.ellipse(-2, 8, 28, 19, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(10, -14, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ff7b1c';
       ctx.beginPath(); ctx.moveTo(24, -17); ctx.lineTo(38, -11); ctx.lineTo(24, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(16, -17, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(15, -18.5, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(16, -17, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(15, -18.5, 1.5, 0, Math.PI * 2); ctx.fill();
     } else if (k === 'bear') {
-      // Cute Teddy Bear plushie!
       ctx.fillStyle = '#cf7e42';
       ctx.beginPath(); ctx.arc(-20, -24, 12, 0, Math.PI * 2); ctx.arc(20, -24, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(0, 10, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(0, -10, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f5cfa0';
-      ctx.beginPath(); ctx.ellipse(0, -4, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(-8, -14, 3.5, 0, Math.PI * 2); ctx.arc(8, -14, 3.5, 0, Math.PI * 2); ctx.arc(0, -7, 3.2, 0, Math.PI * 2); ctx.fill();
-      // Red bowtie
-      ctx.fillStyle = '#ff4d6d';
-      ctx.beginPath(); ctx.moveTo(-12, 5); ctx.lineTo(12, 13); ctx.lineTo(12, 5); ctx.lineTo(-12, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f5cfa0'; ctx.beginPath(); ctx.ellipse(0, -4, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-8, -14, 3.5, 0, Math.PI * 2); ctx.arc(8, -14, 3.5, 0, Math.PI * 2); ctx.arc(0, -7, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.moveTo(-12, 5); ctx.lineTo(12, 13); ctx.lineTo(12, 5); ctx.lineTo(-12, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (k === 'bunny') {
-      // Pastel Pink Bunny plushie!
       ctx.fillStyle = '#ff99c8';
       ctx.beginPath(); ctx.ellipse(-11, -30, 8, 20, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(11, -30, 8, 20, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(0, 6, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffd6ea';
-      ctx.beginPath(); ctx.ellipse(0, 14, 14, 11, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(-9, -1, 3.8, 0, Math.PI * 2); ctx.arc(9, -1, 3.8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ff4d88';
-      ctx.beginPath(); ctx.arc(0, 5, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd6ea'; ctx.beginPath(); ctx.ellipse(0, 14, 14, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-9, -1, 3.8, 0, Math.PI * 2); ctx.arc(9, -1, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff4d88'; ctx.beginPath(); ctx.arc(0, 5, 3.2, 0, Math.PI * 2); ctx.fill();
     } else if (k === 'dino') {
-      // Friendly Green Plush Dino!
       ctx.fillStyle = '#ff9f1c';
-      ctx.beginPath();
-      ctx.moveTo(-26, -12); ctx.lineTo(-34, -22); ctx.lineTo(-18, -22);
-      ctx.moveTo(-18, -24); ctx.lineTo(-22, -36); ctx.lineTo(-8, -28);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#5cd64b';
-      roundRect(ctx, -26, -24, 52, 48, 20); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#c8ff9e';
-      ctx.beginPath(); ctx.ellipse(6, 12, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(10, -10, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(12, -10, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-26, -12); ctx.lineTo(-34, -22); ctx.lineTo(-18, -22); ctx.moveTo(-18, -24); ctx.lineTo(-22, -36); ctx.lineTo(-8, -28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5cd64b'; roundRect(ctx, -26, -24, 52, 48, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c8ff9e'; ctx.beginPath(); ctx.ellipse(6, 12, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(10, -10, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(12, -10, 3.2, 0, Math.PI * 2); ctx.fill();
     } else if (k === 'unicorn') {
-      // Star Unicorn plushie!
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath(); ctx.moveTo(-4, -24); ctx.lineTo(4, -48); ctx.lineTo(12, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(0, 2, 27, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#c48bff';
-      ctx.beginPath(); ctx.arc(-20, -12, 12, 0, Math.PI * 2); ctx.arc(-24, 4, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff66b2';
-      ctx.beginPath(); ctx.ellipse(12, 8, 9, 6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(6, -6, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(-4, -24); ctx.lineTo(4, -48); ctx.lineTo(12, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 2, 27, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c48bff'; ctx.beginPath(); ctx.arc(-20, -12, 12, 0, Math.PI * 2); ctx.arc(-24, 4, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff66b2'; ctx.beginPath(); ctx.ellipse(12, 8, 9, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(6, -6, 3.8, 0, Math.PI * 2); ctx.fill();
     } else if (k === 'capsule') {
-      // Glowing Mystery Capsule!
-      var glow = 1 + Math.sin(w.time * 8 + toy.id) * 0.08;
-      ctx.fillStyle = 'rgba(56, 232, 255, 0.28)';
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.32 * glow, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#38e8ff';
-      ctx.beginPath(); ctx.arc(0, 0, 29, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff5ca8';
-      ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(-29, -4, 58, 8); ctx.strokeRect(-29, -4, 58, 8);
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38e8ff'; ctx.beginPath(); ctx.arc(0, 0, 29, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff5ca8'; ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillRect(-29, -4, 58, 8); ctx.strokeRect(-29, -4, 58, 8);
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (k === 'goldbot') {
-      // Shining Golden Robot!
-      ctx.fillStyle = 'rgba(255, 210, 63, 0.34)';
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.38, 0, Math.PI * 2); ctx.fill();
-      // Antenna
+      ctx.fillStyle = 'rgba(255, 210, 63, 0.34)'; ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(0, -40); ctx.stroke();
-      ctx.fillStyle = '#ff4d6d';
-      ctx.beginPath(); ctx.arc(0, -42, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Golden robot chassis
-      ctx.fillStyle = '#ffd23f';
-      roundRect(ctx, -26, -26, 52, 50, 12); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff7a8';
-      ctx.fillRect(-18, -20, 12, 36);
-      // Visor + glowing cyan eyes
-      ctx.fillStyle = INK;
-      roundRect(ctx, -18, -14, 36, 16, 7); ctx.fill();
-      ctx.fillStyle = '#5ef2ff';
-      ctx.beginPath(); ctx.arc(-8, -6, 4.5, 0, Math.PI * 2); ctx.arc(8, -6, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(0, -42, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd23f'; roundRect(ctx, -26, -26, 52, 50, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff7a8'; ctx.fillRect(-18, -20, 12, 36);
+      ctx.fillStyle = INK; roundRect(ctx, -18, -14, 36, 16, 7); ctx.fill();
+      ctx.fillStyle = '#5ef2ff'; ctx.beginPath(); ctx.arc(-8, -6, 4.5, 0, Math.PI * 2); ctx.arc(8, -6, 4.5, 0, Math.PI * 2); ctx.fill();
     } else if (k === 'magnet') {
-      // Electric Magnet Orb!
-      var mp = 1 + Math.sin(w.time * 10 + toy.id) * 0.1;
-      ctx.strokeStyle = 'rgba(0, 212, 255, 0.6)';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.24 * mp, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.fillStyle = '#e8fbff';
-      ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Red/silver U-magnet inside orb
-      ctx.strokeStyle = '#ff3b5c';
-      ctx.lineWidth = 9;
+      ctx.fillStyle = '#e8fbff'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#ff3b5c'; ctx.lineWidth = 9;
       ctx.beginPath(); ctx.arc(0, -2, 13, Math.PI, 0, false); ctx.lineTo(13, 12); ctx.moveTo(-13, -2); ctx.lineTo(-13, 12); ctx.stroke();
-      ctx.fillStyle = '#dfe7f5';
-      ctx.fillRect(-18, 8, 10, 7); ctx.fillRect(8, 8, 10, 7);
+      ctx.fillStyle = '#dfe7f5'; ctx.fillRect(-18, 8, 10, 7); ctx.fillRect(8, 8, 10, 7);
     } else if (k === 'fizz') {
-      // Fizzy Orange Soda Crate (chain-pops boots!)
-      ctx.fillStyle = '#ff7b24';
-      roundRect(ctx, -28, -26, 56, 50, 10); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffe14f';
-      ctx.fillRect(-24, -8, 48, 14);
-      // Sparkling star emblem
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
+      ctx.fillStyle = '#ff7b24'; roundRect(ctx, -28, -26, 56, 50, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe14f'; ctx.fillRect(-24, -8, 48, 14);
+      ctx.fillStyle = '#fff'; ctx.beginPath();
       ctx.moveTo(0, -18); ctx.lineTo(5, -5); ctx.lineTo(18, 0); ctx.lineTo(5, 5);
-      ctx.lineTo(0, 18); ctx.lineTo(-5, 5); ctx.lineTo(-18, 0); ctx.lineTo(-5, -5);
-      ctx.closePath(); ctx.fill();
+      ctx.lineTo(0, 18); ctx.lineTo(-5, 5); ctx.lineTo(-18, 0); ctx.lineTo(-5, -5); ctx.closePath(); ctx.fill();
     } else if (k === 'boot') {
-      // Silly Muddy Green Rubber Boot!
-      ctx.fillStyle = '#6f8f4e';
-      ctx.beginPath();
+      ctx.fillStyle = '#6f8f4e'; ctx.beginPath();
       ctx.moveTo(-14, -26); ctx.lineTo(8, -26); ctx.lineTo(8, 2);
       ctx.lineTo(26, 6); ctx.quadraticCurveTo(32, 14, 24, 22);
-      ctx.lineTo(-18, 22); ctx.lineTo(-18, -22);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Yellow rubber sole + goofy white patch
-      ctx.fillStyle = '#d9b44a';
-      ctx.fillRect(-18, 16, 44, 6); ctx.strokeRect(-18, 16, 44, 6);
-      // Silly eyes so kids smile even when dodging it
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(-4, -10, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(-3, -10, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.lineTo(-18, 22); ctx.lineTo(-18, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9b44a'; ctx.fillRect(-18, 16, 44, 6); ctx.strokeRect(-18, 16, 44, 6);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-4, -10, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-3, -10, 2.2, 0, Math.PI * 2); ctx.fill();
     }
+    return (toyCache[k] = c);
+  }
 
-    ctx.restore();
+  function drawToy(ctx, toy, w) {
+    var feverBoot = toy.kind === 'boot' && w.fever > 0, r = toy.r, k = feverBoot ? 'feverBoot' : toy.kind;
+    if (!toy.pulled) {
+      ctx.fillStyle = 'rgba(20, 24, 48, 0.25)';
+      ctx.beginPath(); ctx.ellipse(toy.x, toy.y + 22, r * 0.82, 8, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (k === 'capsule') {
+      var glow = 1 + Math.sin(w.time * 8 + toy.id) * 0.08;
+      ctx.fillStyle = 'rgba(56, 232, 255, 0.28)';
+      ctx.beginPath(); ctx.arc(toy.x, toy.y, r * 1.32 * glow, 0, Math.PI * 2); ctx.fill();
+    } else if (k === 'magnet') {
+      var mp = 1 + Math.sin(w.time * 10 + toy.id) * 0.1;
+      ctx.strokeStyle = 'rgba(0, 212, 255, 0.6)'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(toy.x, toy.y, r * 1.24 * mp, 0, Math.PI * 2); ctx.stroke();
+    }
+    var sp = getToySprite(k);
+    if (feverBoot) {
+      var p = 1 + Math.sin(w.time * 12 + toy.id) * 0.08;
+      ctx.save(); ctx.translate(toy.x, toy.y); ctx.scale(p, p); ctx.drawImage(sp, -56, -62); ctx.restore();
+    } else {
+      ctx.drawImage(sp, toy.x - 56, toy.y - 62);
+    }
   }
 
   function drawClaw(ctx, w, screen) {

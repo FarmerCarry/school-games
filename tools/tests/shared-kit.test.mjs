@@ -468,7 +468,7 @@ test('telemetry: frames count only while engaged and in a round, never the first
   assert.ok(updates > 0, 'the loop still runs its updates');
 });
 
-test('Kit.fit defaults maxDpr to 1.5, clamps to 1 on light/low-end hardware, and respects explicit overrides', () => {
+test('Kit.fit defaults maxDpr to 1.5, enforces Math.min(maxDpr, lightCap()), and clamps gfx-light to 0.85', () => {
   const makeCanvas = () => ({ style: {}, width: 0, height: 0, getContext: () => ({ setTransform() {} }), getBoundingClientRect: () => ({ left: 0, top: 0 }) });
   const fitWith = ({ dpr = 2, stored = {}, nav, opts } = {}) => {
     const h = harness({ stored });
@@ -477,12 +477,84 @@ test('Kit.fit defaults maxDpr to 1.5, clamps to 1 on light/low-end hardware, and
     return h.Kit.fit(makeCanvas(), 1280, 720, opts);
   };
   assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 8, deviceMemory: 8 } }).dpr, 1.5);
-  assert.equal(fitWith({ dpr: 2, stored: { 'sg:site:gfx-light': '1' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 } }).dpr, 1);
-  assert.equal(fitWith({ dpr: 2, stored: { 'sg:site:gfx-light': 'true' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 } }).dpr, 1);
+  assert.equal(fitWith({ dpr: 2, stored: { 'sg:site:gfx-light': '1' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 } }).dpr, 0.85);
+  assert.equal(fitWith({ dpr: 2, stored: { 'sg:site:gfx-light': 'true' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 } }).dpr, 0.85);
+  assert.equal(fitWith({ dpr: 1, stored: { 'sg:site:gfx-light': 'true' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 }, opts: { maxDpr: 1.5 } }).dpr, 0.85, 'gfx-light caps 1x displays even when opts.maxDpr is 1.5');
   assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 4 } }).dpr, 1, '4c/0G clamps to 1.0');
   assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 2, deviceMemory: 2 } }).dpr, 1, '2c/2G clamps to 1.0');
   assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 4, deviceMemory: 8 } }).dpr, 1.5, '4c/8G stays 1.5');
-  assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 2, deviceMemory: 2 }, opts: { maxDpr: 2 } }).dpr, 2, 'explicit maxDpr overrides auto clamp');
+  assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 2, deviceMemory: 2 }, opts: { maxDpr: 2 } }).dpr, 1, 'lightCap cannot be bypassed by higher opts.maxDpr');
+  assert.equal(fitWith({ dpr: 2, nav: { hardwareConcurrency: 8, deviceMemory: 8 }, opts: { maxDpr: 1 } }).dpr, 1, 'lower explicit maxDpr still applies');
+});
+
+test('telemetry: blur/focus reset Kit.loop delta and visible pause overlays or opts.paused stop counting frames', () => {
+  const clock = { now: 1000 }, raf = [], { h } = on({ clock, raf });
+  const els = new Map();
+  const pauseEl = { id: 'scrPause', tagName: 'SECTION', hidden: true };
+  els.set('scrPause', pauseEl);
+  h.document.getElementById = id => els.get(id) || null;
+  let customPaused = false;
+  h.Kit.loop(() => {}, () => {}, { paused: () => customPaused });
+  const frame = ms => { clock.now += ms; raf.splice(0).forEach(fn => fn(clock.now)); };
+  const counted = () => { runTimers(h); return telemetryOf(h).reduce((sum, m) => sum.map((n, i) => n + m.f[i]), [0, 0, 0, 0]); };
+  frame(16);
+  h.window.emit('keydown', { code: 'KeyA' });
+  h.Kit.stats.round('main');
+  frame(16);
+  assert.deepEqual(counted(), [1, 0, 0, 0]);
+  // Alt-tab blur followed by 600ms gap and returning pointerdown must NOT record a fake f3 stall.
+  h.window.emit('blur');
+  clock.now += 600;
+  h.window.emit('focus');
+  h.window.emit('pointerdown', { button: 0 });
+  frame(16);
+  frame(16);
+  assert.deepEqual(counted(), [2, 0, 0, 0], 'blur/focus skips post-return frame instead of logging fake f3 stall');
+  // In-game P/Esc pause shows #scrPause (hidden=false): frames must NOT inflate f0 even with mouse moves.
+  h.window.emit('keydown', { code: 'KeyP' });
+  pauseEl.hidden = false;
+  frame(16); h.window.emit('pointermove'); frame(16); h.Kit.stats.frame(16);
+  assert.deepEqual(counted(), [2, 0, 0, 0], 'visible pause overlay stops counting zero-work smooth frames');
+  pauseEl.hidden = true;
+  frame(16);
+  assert.deepEqual(counted(), [3, 0, 0, 0], 'resumes counting once pause overlay is hidden');
+  customPaused = true;
+  frame(16);
+  assert.deepEqual(counted(), [3, 0, 0, 0], 'opts.paused gates Kit.loop frame counting');
+  customPaused = false;
+  frame(16);
+  assert.deepEqual(counted(), [4, 0, 0, 0]);
+  // A <button id="pause"> (HUD pause button, e.g. skybound-golf) must NOT be treated as a pause overlay.
+  const clock2 = { now: 1000 }, raf2 = [], h2 = on({ clock: clock2, raf: raf2 }).h;
+  const els2 = new Map([['pause', { id: 'pause', tagName: 'BUTTON', hidden: false }], ['pause-content', { id: 'pause-content', tagName: 'DIV', hidden: true }]]);
+  h2.document.getElementById = id => els2.get(id) || null;
+  h2.Kit.stats.round('main');
+  h2.window.emit('keydown', { code: 'KeyA' });
+  h2.Kit.stats.frame(16);
+  els2.get('pause-content').hidden = false;
+  h2.Kit.stats.frame(16);
+  runTimers(h2);
+  assert.deepEqual(telemetryOf(h2).reduce((sum, m) => sum.map((n, i) => n + m.f[i]), [0, 0, 0, 0]), [1, 0, 0, 0]);
+});
+
+test('Kit.particles removes expired particles in O(1) swap-remove without splice and updates every survivor once', () => {
+  const h = harness();
+  const ps = h.Kit.particles();
+  ps.list.push(
+    { x: 0, y: 0, vx: 10, vy: 0, life: 0.05, max: 1, size: 4, color: '#fff', g: 0 },
+    { x: 0, y: 0, vx: 20, vy: 0, life: 0.5, max: 1, size: 4, color: '#fff', g: 0 },
+    { x: 0, y: 0, vx: 30, vy: 0, life: 0.05, max: 1, size: 4, color: '#fff', g: 0 },
+    { x: 0, y: 0, vx: 40, vy: 0, life: 0.5, max: 1, size: 4, color: '#fff', g: 0 },
+    { x: 0, y: 0, vx: 50, vy: 0, life: 0.05, max: 1, size: 4, color: '#fff', g: 0 }
+  );
+  let splices = 0;
+  ps.list.splice = () => { splices++; };
+  ps.update(0.1);
+  assert.equal(splices, 0, 'update() never calls Array.prototype.splice');
+  assert.equal(ps.list.length, 2);
+  assert.deepEqual(Array.from(ps.list, p => [p.vx, p.x]).sort((a, b) => a[0] - b[0]), [[20, 2], [40, 4]], 'every surviving particle updated exactly once');
+  ps.update(0.5);
+  assert.equal(ps.list.length, 0);
 });
 
 test('Kit.shake trauma², Kit.hitstop, and Kit.retrigger respect reduced motion and avoid layout reflow', () => {
@@ -664,15 +736,15 @@ test('telemetry: Kit._flush drains unacknowledged posts and fresh deltas synchro
   assert.deepEqual(flush(off, true), [[], []], 'telemetry: false returns empty');
 });
 
-test('telemetry: input latency is performance.now() minus the event time, only for a valid time within 0..1000 ms', () => {
+test('telemetry: input latency is performance.now() minus the event time, clamping >1s freezes into il5', () => {
   const {h} = on({clock: {now: 5000}});
   const press = timeStamp => h.window.emit('keydown', {code: 'KeyA', timeStamp});
-  for (const ms of [0, 7.9, 8, 15.9, 16, 32.9, 33, 49.9, 50, 99.9, 100, 1000]) press(5000 - ms);
-  for (const t of [5000.5, 3999.5, 0, -5, NaN, Infinity, -Infinity, undefined, null, '4990', {valueOf() { return 4990; }}]) press(t);
+  for (const ms of [0, 7.9, 8, 15.9, 16, 32.9, 33, 49.9, 50, 99.9, 100, 1000, 1000.5, 2500]) press(5000 - ms);
+  for (const t of [5000.5, 0, -5, NaN, Infinity, -Infinity, undefined, null, '4990', {valueOf() { return 4990; }}]) press(t);
   h.window.emit('keydown', {code: 'KeyA', timeStamp: 4990, repeat: true});
   h.window.emit('pointerdown', {button: 0, timeStamp: 4980});
   runTimers(h);
-  assert.deepEqual(telemetryOf(h).map(m => m.il), [[2, 2, 3, 2, 2, 2]], 'buckets < 8, < 16, < 33, < 50, < 100 and the rest');
+  assert.deepEqual(telemetryOf(h).map(m => m.il), [[2, 2, 3, 2, 2, 4]], 'buckets < 8, < 16, < 33, < 50, < 100 and >= 100 incl. >1s freezes');
   // Without window.performance there is no latency.
   const plain = harness();
   plain.Kit.ready(); preferences(plain, {telemetry: true});

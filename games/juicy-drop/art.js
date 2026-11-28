@@ -102,8 +102,9 @@
   ];
   // Faces live on a cap of the sphere; xy on the cap map to the texture (see capGeometry).
   var CAP = 0.8;
-  function faceTexture(T, kind) {
-    var c = canvas2d(256, 256), g = c.getContext('2d'), k = 256 / (2 * CAP);
+  function faceTexture(T, kind, lowFx) {
+    var sz = lowFx ? 128 : 256, c = canvas2d(sz, sz), g = c.getContext('2d'), k = 256 / (2 * CAP);
+    if (lowFx) g.scale(0.5, 0.5);
     function px(x) { return 128 + x * k; }
     function py(y) { return 128 - y * k; }
     var ink = '#2a1838';
@@ -138,8 +139,8 @@
   }
 
   /* ------------------------------------------------------------ geometry */
-  function capGeometry(T, radius) {
-    var seg = 24, rings = 7, th = Math.asin(CAP), pos = [], nor = [], uv = [], idx = [], i, j;
+  function capGeometry(T, radius, lowFx) {
+    var seg = lowFx ? 14 : 18, rings = lowFx ? 4 : 5, th = Math.asin(CAP), pos = [], nor = [], uv = [], idx = [], i, j;
     for (i = 0; i <= rings; i++) {
       var t = th * i / rings, st = Math.sin(t), ct = Math.cos(t);
       for (j = 0; j <= seg; j++) {
@@ -160,8 +161,8 @@
     return g;
   }
   // Fruit bodies: a sphere, with a few gentle shape changes that stay clear of the face.
-  function bodyGeometry(T, lv) {
-    var g = new T.SphereGeometry(1, 30, 22), p = g.attributes.position, i, x, y, z, k;
+  function bodyGeometry(T, lv, lowFx) {
+    var g = new T.SphereGeometry(1, lowFx ? 16 : 20, lowFx ? 12 : 14), p = g.attributes.position, i, x, y, z, k;
     for (i = 0; i < p.count; i++) {
       x = p.getX(i); y = p.getY(i); z = p.getZ(i);
       if (lv === 2 && y < -0.3) { k = 1 - 0.42 * Math.pow((-y - 0.3) / 0.7, 1.6); x *= k; z *= k; y -= (1 - k) * 0.25; }
@@ -210,13 +211,13 @@
     return g;
   };
 
-  JDArt.createView = function (canvas) {
+  JDArt.createView = function (canvas, opts) {
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
     var info = Kit.webgl.probe();
     if (!info.ok) throw new Error('WebGL is unavailable');
     var wgl = Kit.webgl.createRenderer(canvas, { software: info.software });
-    var soft = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var soft = wgl.software, lowFx = soft || wgl.light, renderer = wgl.renderer, ratio = wgl.ratio;
     renderer.setClearColor(0xffe7bd, 1);
     var scene = new T.Scene(), camera = new T.PerspectiveCamera(33, 16 / 9, 0.5, 140);
     scene.fog = new T.Fog(0xffe4bc, 38, 90);
@@ -356,10 +357,19 @@
     /* ---------------------------------------------------------- the jar */
     var jar = new T.Group();
     scene.add(jar);
-    var glassMat = new T.MeshPhongMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.32, shininess: 120, specular: 0xffffff, depthWrite: false });
-    var backMat = new T.MeshPhongMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.3, shininess: 60, depthWrite: false });
-    var frontMat = new T.MeshPhongMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, shininess: 150, specular: 0xffffff, depthWrite: false });
-    var base = new T.Mesh(new T.BoxGeometry(E.JW + 0.5, 0.36, DEPTH + 0.5), new T.MeshPhongMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6, shininess: 120, specular: 0xffffff }));
+    var glassMat = lowFx
+      ? new T.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.30, depthWrite: false })
+      : new T.MeshPhongMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.32, shininess: 120, specular: 0xffffff, depthWrite: false });
+    var backMat = lowFx
+      ? new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, depthWrite: false })
+      : new T.MeshPhongMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.3, shininess: 60, depthWrite: false });
+    var frontMat = lowFx
+      ? new T.MeshBasicMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, depthWrite: false })
+      : new T.MeshPhongMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, shininess: 150, specular: 0xffffff, depthWrite: false });
+    var baseMat = lowFx
+      ? new T.MeshLambertMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6 })
+      : new T.MeshPhongMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6, shininess: 120, specular: 0xffffff });
+    var base = new T.Mesh(new T.BoxGeometry(E.JW + 0.5, 0.36, DEPTH + 0.5), baseMat);
     base.position.set(0, -0.18, 0);
     var back = new T.Mesh(new T.PlaneGeometry(E.JW, E.JH), backMat);
     back.position.set(0, E.JH / 2, -DEPTH / 2); back.renderOrder = 1;
@@ -374,10 +384,10 @@
       var m = new T.Mesh(new T.PlaneGeometry(s[1], E.JH * 0.9), glareMat);
       m.position.set(s[0], E.JH * 0.5, DEPTH / 2 + 0.02); m.rotation.z = -0.18; m.renderOrder = 6; glare.add(m);
     });
-    var rimMat = new T.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.8, shininess: 100, specular: 0xffffff, depthWrite: false });
+    var rimMat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false });
     var rim = new T.Mesh(new T.BufferGeometry(), rimMat);
     rim.renderOrder = 7;
-    var bow = new T.Mesh(new T.BufferGeometry(), new T.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x666666 }));
+    var bow = new T.Mesh(new T.BufferGeometry(), LAMBERT_VC);
     jar.add(base, back, sideL, sideR, front, glare, rim, bow);
     function buildRim(skin) {
       var S = SKINS[skin], cols = S.rim, cyl = new T.CylinderGeometry(1, 1, 1, 12), sph = new T.SphereGeometry(1, 12, 8);
@@ -447,7 +457,9 @@
       disc.position.set(0, 0, -0.10);
       var innerRing = new T.Mesh(new T.RingGeometry(1.16, 1.32, 36), new T.MeshBasicMaterial({ color: 0xffe2a3, fog: false }));
       innerRing.position.set(0, 0, -0.06);
-      var glass = new T.Mesh(new T.SphereGeometry(1.26, 24, 16), new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, shininess: 140, specular: 0xffffff, depthWrite: false }));
+      var glass = new T.Mesh(new T.SphereGeometry(1.26, lowFx ? 16 : 22, lowFx ? 10 : 14), lowFx
+        ? new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false })
+        : new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, shininess: 140, specular: 0xffffff, depthWrite: false }));
       glass.position.set(0, 0, 0.22);
       glass.renderOrder = 9;
       bubble.add(sh, rimOuter, disc, innerRing, glass);
@@ -467,14 +479,24 @@
       return m;
     }
     F.forEach(function (fr, lv) {
-      var c = canvas2d(256, 128);
+      var cw = lowFx ? 128 : 256, ch = lowFx ? 64 : 128, c = canvas2d(cw, ch), g = c.getContext('2d');
+      if (lowFx) g.scale(0.5, 0.5);
       seed = 11 + lv * 7;
-      PATTERN[lv](c.getContext('2d'), 256, 128);
-      var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 2;
-      bodies.push(instanced(bodyGeometry(T, lv), new T.MeshPhongMaterial({ map: tex, shininess: 70, specular: 0x5a5a5a }), NCAP));
+      PATTERN[lv](g, 256, 128);
+      var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = lowFx ? 1 : 2;
+      var mat = lowFx
+        ? new T.MeshLambertMaterial({ map: tex })
+        : new T.MeshPhongMaterial({ map: tex, shininess: 70, specular: 0x5a5a5a });
+      bodies.push(instanced(bodyGeometry(T, lv, lowFx), mat, NCAP));
     });
-    var capGeo = capGeometry(T, 1.03);
-    for (var fk = 0; fk < FACE_KINDS; fk++) faces.push(instanced(capGeo, new T.MeshPhongMaterial({ map: faceTexture(T, fk), transparent: false, alphaTest: 0.45, shininess: 70, specular: 0x5a5a5a }), 160));
+    var capGeo = capGeometry(T, 1.03, lowFx);
+    for (var fk = 0; fk < FACE_KINDS; fk++) {
+      var fTex = faceTexture(T, fk, lowFx);
+      var fMat = lowFx
+        ? new T.MeshLambertMaterial({ map: fTex, transparent: false, alphaTest: 0.45 })
+        : new T.MeshPhongMaterial({ map: fTex, transparent: false, alphaTest: 0.45, shininess: 70, specular: 0x5a5a5a });
+      faces.push(instanced(capGeo, fMat, 160));
+    }
     (function () {
       var cyl = new T.CylinderGeometry(1, 1, 1, 7), sph = new T.SphereGeometry(1, 10, 7), cone = new T.ConeGeometry(1, 1, 6);
       B.add(cyl, 0x7a4a22, 0.02, 1.12, 0, 0.055, 0.42, 0.055, 0, 0, -0.15).add(sph, 0x4cc04a, 0.27, 1.17, 0.03, 0.34, 0.07, 0.17, 0, 0, 0.5)
@@ -526,7 +548,10 @@
       for (var j = 0; j < FACE_KINDS; j++) faceCounts[j] = 0;
       accCounts.leaf = accCounts.calyx = accCounts.crown = 0;
     }
-    function flush(m, n) { m.count = n; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
+    function flush(m, n) {
+      Kit.webgl.shrinkCount(m, n);
+      if (n > 0 && m.instanceColor) Kit.webgl.uploadRange(m.instanceColor, n * 3);
+    }
     function endFruit() {
       for (var i = 0; i < bodies.length; i++) flush(bodies[i], counts[i]);
       for (var j = 0; j < FACE_KINDS; j++) flush(faces[j], faceCounts[j]);
@@ -534,7 +559,7 @@
     }
 
     /* ------------------------------------------------------------ juice */
-    var PMAX = 260, drops = instanced(new T.IcosahedronGeometry(1, 1), new T.MeshPhongMaterial({ shininess: 90, specular: 0x777777 }), PMAX);
+    var PMAX = 260, drops = instanced(new T.IcosahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: 0xffffff }), PMAX);
     var P = { n: 0, x: new Float32Array(PMAX), y: new Float32Array(PMAX), z: new Float32Array(PMAX), vx: new Float32Array(PMAX), vy: new Float32Array(PMAX), vz: new Float32Array(PMAX),
       life: new Float32Array(PMAX), max: new Float32Array(PMAX), size: new Float32Array(PMAX), r: new Float32Array(PMAX), g: new Float32Array(PMAX), b: new Float32Array(PMAX), flat: new Uint8Array(PMAX), spin: new Float32Array(PMAX) };
     function spawn(x, y, z, vx, vy, vz, life, size, hex, flat) {
@@ -807,7 +832,7 @@
     };
     view.info = function () { return renderer.info.render; };
     view.particleCount = function () { return P.n; };
-    view.setSkin(0);
+    view.setSkin(opts && opts.skin != null ? opts.skin : 0);
     return view;
   };
 })();

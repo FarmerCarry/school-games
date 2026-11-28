@@ -311,7 +311,8 @@
     else { g.fillStyle = L[1]; g.fillRect(0, 0, w, h); }
     sil(g, w, h, L[3], 0, L[2]);
     sil(g, w, h, L[3], 1, L[2]);
-    if (!tier) {
+    if (tier) window.Kit.art.vignette(g, w, h, 0.2);
+    else {
       g.fillStyle = 'rgba(255,255,255,0.88)';
       for (i = 0; i < 3; i++) {
         g.beginPath(); g.arc(70 + i * 190, 42 + (i % 2) * 18, 14, 0, TAU); g.arc(88 + i * 190, 38 + (i % 2) * 18, 10, 0, TAU); g.fill();
@@ -328,7 +329,7 @@
   };
   var CLOUD = null;
   Art.drawSkyBits = function (ctx, t, tier, w) {
-    var reduced, drift, i, x, y, s, c, r, col, topR = 3;
+    var reduced, drift, i, x, y, s, c, topR = 3;
     if (!tier) return;
     reduced = window.Kit.motion && window.Kit.motion.reduced();
     if (!CLOUD || !CLOUD.canvas) CLOUD = window.Kit.art.sprite('tl-cloud', 86, 36, function (g) {
@@ -337,22 +338,14 @@
     });
     c = CLOUD; if (!c || !c.canvas) return;
     drift = reduced ? 0 : Math.sin(t * 0.18) * 28;
-    ctx.save();
-    if (w && w.grid) {
-      ctx.beginPath();
-      for (r = 0; r < 9; r++) {
-        for (col = 0; col < E.COLS; col++) if (!w.grid[r * E.COLS + col]) ctx.rect(col * T, r * T, T, T);
-      }
-      ctx.clip();
-      while (topR < 7 && w.grid[topR * E.COLS + 16]) topR++;
-    }
+    if (w && w.grid) while (topR < 7 && w.grid[topR * E.COLS + 16]) topR++;
+    ctx.globalAlpha = 0.75;
     for (i = 0; i < (tier > 1 ? 4 : 2); i++) {
       x = ((i * 310 + 90 + drift * (0.55 + (i % 2) * 0.7)) % 1340 + 1340) % 1340 - 60;
       y = topR * T + 16 + (i % 3) * 32; s = 0.85 + (i % 2) * 0.25;
-      ctx.globalAlpha = 0.75;
       ctx.drawImage(c.canvas, x, y, 86 * s, 36 * s);
     }
-    ctx.restore();
+    ctx.globalAlpha = 1;
   };
   Art.drawTitleDiorama = function (ctx, pal, t) {
     var bob = Math.sin(t * 2.5) * 6, ink = pal.ink, i;
@@ -500,17 +493,12 @@
     ctx.restore();
   }
 
-  // Bakes the scenery and fixed ground of a level. Pass the previous canvas to
-  // reuse it instead of allocating a new full-screen canvas each time.
+  // Bakes the fixed ground of a level on transparent sky (backdrop & clouds draw beneath).
   Art.buildStatic = function (w, pal, res, seed, c) {
     c = c || document.createElement('canvas');
     c.width = Math.round(E.W * res); c.height = Math.round(E.H * res);
-    var g = c.getContext('2d'), tiles = [], tier = window.Kit.art.quality.tier, bd;
+    var g = c.getContext('2d'), tiles = [];
     g.setTransform(res, 0, 0, res, 0, 0);
-    bd = Art.backdrop(pal.theme, tier);
-    if (bd && bd.canvas) g.drawImage(bd.canvas, 0, 0, E.W, E.H);
-    else { g.fillStyle = pal.bg; g.fillRect(0, 0, E.W, E.H); }
-    if (tier > 0) window.Kit.art.vignette(g, E.W, E.H, 0.2);
     for (var y = 0; y < E.ROWS; y++) for (var x = 0; x < E.COLS; x++) if (w.grid[y * E.COLS + x]) tiles.push({ x: x, y: y });
     drawTiles(g, w, null, tiles, 0, 0, pal, res);
     for (var m = 0; m < Art.MODS.length; m++) if (Art.MODS[m].bake) { g.save(); Art.MODS[m].bake(g, w, pal); g.restore(); }

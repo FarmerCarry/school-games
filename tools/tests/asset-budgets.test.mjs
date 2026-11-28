@@ -208,3 +208,19 @@ test('CLI writes a machine-readable failure report and exits nonzero for invalid
   assert.ok(report.failures.length > 0);
   assert.ok(report.failures.every(failure => typeof failure === 'string'));
 });
+
+test('assets at >=98% of budget emit headroom warnings without failing the check', t => {
+  const f = fixture(t);
+  f.config.portalBytes = 100;
+  f.config.gameHtmlBytes.alpha = 102;
+  f.config.threeBytes = 103;
+  f.config.artBytes = 200;
+  f.config.fontBytes['test.woff2'] = 200;
+  f.saveConfig();
+  const report = run(f);
+  assert.equal(report.passed, true, report.failures.join('\n'));
+  assert.deepEqual(report.warnings.map(w => w.name), ['portal', 'game:alpha']);
+  assert.equal(report.warnings[0].headroomBytes, 0);
+  assert.equal(report.warnings[0].pct, 100);
+  assert.equal(report.warnings[1].headroomBytes, 2);
+});

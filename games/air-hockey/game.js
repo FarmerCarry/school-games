@@ -600,13 +600,14 @@
     onRestored: function () { contextLost = false; applySkins(); fit.resize(); }
   });
   var loop = null;
-  try {
-    soft = Kit.webgl.isSoftware();
-    view = AHScene.create(canvas, { T: E.T, soft: soft });
+  toTitle();
+  Kit.webgl.boot(function () {
+    view = AHScene.create(canvas, { T: E.T });
+    soft = view.soft;
     view.calm = calm();
     applySkins();
     fit.resize();
-    toTitle();
+    view.setLook(0, playerLook()); view.setLook(1, D.LADDER[opp]); view.fx.clear(); view.snapCamera();
     window.__game = {
       state: snapshot,
       get world() { return world; },
@@ -618,16 +619,17 @@
       render: function () { lastRender = 0; render(); },
       drawCalls: function () { return view.info().calls; }
     };
-    view.compile();
-    render();
-    if (soft) { try { view.renderer.getContext().finish(); } catch (e) { /* ignore */ } }
+    view.update({ w: world, mode: 'title', duo: false, t: 0, dt: 0 });
     loop = Kit.loop(update, render);
     Kit.ready();
-  } catch (error) {
-    if (loop) loop.stop();
-    for (var k in SCREENS) $(SCREENS[k]).hidden = true;
-    $('hud').hidden = true;
-    $('scrError').hidden = false;
-    Kit.fail(error);
-  }
+    setTimeout(function () { if (view && !contextLost) view.compile(); }, 120);
+  }, {
+    onError: function (error) {
+      if (loop) loop.stop();
+      for (var k in SCREENS) $(SCREENS[k]).hidden = true;
+      $('hud').hidden = true;
+      $('scrError').hidden = false;
+      Kit.fail(error);
+    }
+  });
 })();

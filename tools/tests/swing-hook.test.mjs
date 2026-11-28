@@ -40,12 +40,17 @@ async function gamePage(t, { deferFonts = false } = {}) {
       const gate = new Promise(resolve => { window.releaseFonts = resolve; });
       document.fonts.load = (...args) => load(...args).then(value => gate.then(() => value));
     }
-    // Count full scene paints: every frame starts by filling the whole sky.
+    // Count full scene paints: every frame starts by painting the full 1280x720 sky.
     window.paints = 0;
     const fill = CanvasRenderingContext2D.prototype.fillRect;
     CanvasRenderingContext2D.prototype.fillRect = function (x, y, w, h) {
       if (this.canvas.id === 'game' && x === 0 && y === 0 && w === 1280 && h === 720) window.paints++;
       return fill.apply(this, arguments);
+    };
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (img, x, y) {
+      if (this.canvas.id === 'game' && img && img.width === 1280 && img.height === 720 && x === 0 && y === 0) window.paints++;
+      return draw.apply(this, arguments);
     };
     // Run the real update function in fixed steps under test control.
     let kit;

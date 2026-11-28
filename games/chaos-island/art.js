@@ -9,10 +9,7 @@
     var E = window.ChaosEngine;
     if (!T) throw new Error('three.js unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, {
-      softRatio: (window.innerWidth || 1280) <= 1360 ? 1.0 : 0.9,
-      antialias: true
-    });
+    var wgl = Kit.webgl.createRenderer(canvas, { softRatio: 0.75, max: 1.5 });
     var software = wgl.software, renderer = wgl.renderer;
 
     var scene = new T.Scene();

@@ -50,7 +50,7 @@ function mockGl({ renderer = 'ANGLE (Intel, UHD 620)', unmasked = '', hasFence =
   return gl;
 }
 
-function harness({ glFactory, dpr = 2, clock = { now: 0 }, stored = {} } = {}) {
+function harness({ glFactory, dpr = 2, clock = { now: 0 }, stored = {}, session, search = '' } = {}) {
   const elements = new Map();
   const bodyChildren = [];
   const makeEl = (tag, id = '') => {
@@ -91,15 +91,26 @@ function harness({ glFactory, dpr = 2, clock = { now: 0 }, stored = {} } = {}) {
     addEventListener() {}
   };
   const values = new Map(Object.entries(stored));
+  const sessionMap = session instanceof Map ? session : new Map(Object.entries(session || {}));
+  const sessionStorage = session === 'throw' ? {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); }
+  } : {
+    getItem: k => sessionMap.get(k) ?? null,
+    setItem: (k, v) => sessionMap.set(k, String(v)),
+    removeItem: k => sessionMap.delete(k)
+  };
   const timers = [], rafs = [];
   const window = {
     document, parent: null, devicePixelRatio: dpr,
+    location: { search },
     performance: { now: () => clock.now },
     localStorage: {
       getItem: k => values.get(k) ?? null,
       setItem: (k, v) => values.set(k, String(v)),
       removeItem: k => values.delete(k)
     },
+    sessionStorage,
     addEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
     requestAnimationFrame(fn) { rafs.push(fn); return rafs.length; },
@@ -119,7 +130,7 @@ function harness({ glFactory, dpr = 2, clock = { now: 0 }, stored = {} } = {}) {
   document.createElement = tag => { if (tag === 'canvas') canvasCreates++; return baseCreate(tag); };
   vm.runInNewContext(webglSource, context, { filename: 'webgl.js' });
   assert.equal(canvasCreates, 0, 'loading webgl.js does not create a canvas or touch WebGL');
-  return { window, document, elements, bodyChildren, timers, rafs, makeEl, Kit: window.Kit, webgl: window.Kit.webgl, clock };
+  return { window, document, elements, bodyChildren, timers, rafs, makeEl, Kit: window.Kit, webgl: window.Kit.webgl, clock, sessionMap };
 }
 
 test('loading without Kit defines nothing and does not throw', () => {
@@ -349,6 +360,88 @@ test('uploadRange, shrinkCount, and blobShadowPool skip 0-count uploads and writ
   pool.dispose();
   assert.equal(removed.length, 1);
   assert.equal(disposed, 3);
+});
+
+test('createRenderer and pixelRatio hard-guard software/light GPUs (AA=false, ratio<=0.75) unless ?hq overrides', () => {
+  const mkThree = gl => {
+    const out = { params: null, ratio: null };
+    out.THREE = {
+      WebGLRenderer: class {
+        constructor(p) { out.params = p; }
+        setPixelRatio(r) { out.ratio = r; }
+        getContext() { return gl; }
+      }
+    };
+    return out;
+  };
+  const softGl = mockGl({ renderer: 'ANGLE', unmasked: 'Google SwiftShader' });
+  const h = harness({ glFactory: () => softGl, dpr: 2 });
+  const t1 = mkThree(softGl);
+  h.window.THREE = t1.THREE;
+  const r1 = h.webgl.createRenderer(h.makeEl('canvas'), { softRatio: 1.0, max: 1.75, antialias: true });
+  assert.equal(r1.software, true);
+  assert.equal(r1.ratio, 0.75, 'software softRatio > 0.75 is clamped to 0.75');
+  assert.equal(t1.ratio, 0.75);
+  assert.equal(t1.params.antialias, false, 'software forces antialias: false even when caller passes true');
+  assert.equal(h.webgl.pixelRatio({ software: true, softRatio: 1.0, max: 1.75 }), 0.75);
+
+  const lightGl = mockGl({ renderer: 'Intel UHD' });
+  const lh = harness({ glFactory: () => lightGl, dpr: 2, stored: { 'sg:site:gfx-light': 'true' } });
+  const t2 = mkThree(lightGl);
+  lh.window.THREE = t2.THREE;
+  const r2 = lh.webgl.createRenderer(lh.makeEl('canvas'), { lightScale: 1.0, antialias: true });
+  assert.equal(r2.light, true);
+  assert.equal(r2.ratio, 0.75, 'light mode clamps ratio <= 0.75');
+  assert.equal(t2.params.antialias, false, 'light mode forces antialias: false even when caller passes true');
+
+  const hq = harness({ glFactory: () => softGl, dpr: 2, search: '?hq' });
+  const t3 = mkThree(softGl);
+  hq.window.THREE = t3.THREE;
+  const r3 = hq.webgl.createRenderer(hq.makeEl('canvas'), { softRatio: 1.0, max: 1.75, antialias: true });
+  assert.equal(r3.ratio, 1.0, '?hq overrides software softRatio clamp');
+  assert.equal(t3.params.antialias, true, '?hq overrides software antialias guardrail');
+  assert.equal(hq.webgl.pixelRatio({ software: true, softRatio: 1.0, max: 1.75 }), 1.0);
+});
+
+test('probe() caches result in sessionStorage across games, honors force=true, and survives blocked storage', () => {
+  const sharedSession = new Map();
+  let probes1 = 0;
+  const h1 = harness({
+    glFactory: () => { probes1++; return mockGl({ renderer: 'WebKit WebGL', unmasked: 'Google SwiftShader' }); },
+    session: sharedSession
+  });
+  const first = h1.webgl.probe();
+  assert.deepEqual({ ...first }, { ok: true, software: true, renderer: 'Google SwiftShader' });
+  assert.equal(probes1, 1);
+  assert.ok(sharedSession.has('sg:webgl:probe'), 'persists probe in sessionStorage');
+
+  let probes2 = 0;
+  const h2 = harness({
+    glFactory: () => { probes2++; return mockGl({ renderer: 'Intel UHD' }); },
+    session: sharedSession
+  });
+  assert.deepEqual({ ...h2.webgl.probe() }, { ok: true, software: true, renderer: 'Google SwiftShader' });
+  assert.equal(h2.webgl.isSoftware(), true);
+  assert.equal(probes2, 0, 'second game skips creating throwaway WebGL probe context');
+
+  const forced = h2.webgl.probe(true);
+  assert.deepEqual({ ...forced }, { ok: true, software: false, renderer: 'Intel UHD' });
+  assert.equal(probes2, 1, 'probe(true) re-probes live context and updates sessionStorage');
+  assert.equal(JSON.parse(sharedSession.get('sg:webgl:probe')).software, false);
+
+  const blocked = harness({
+    glFactory: () => mockGl({ renderer: 'Intel UHD' }),
+    session: 'throw'
+  });
+  assert.doesNotThrow(() => {
+    const res = blocked.webgl.probe();
+    assert.deepEqual({ ...res }, { ok: true, software: false, renderer: 'Intel UHD' });
+  });
+
+  const failedSession = new Map();
+  const none = harness({ glFactory: () => null, session: failedSession });
+  assert.deepEqual({ ...none.webgl.probe() }, { ok: false, software: false, renderer: '' });
+  assert.equal(failedSession.has('sg:webgl:probe'), false, 'failed probe does not poison sessionStorage');
 });
 
 test('minified shared/webgl.js stays compact and fits webglBytes budget', () => {

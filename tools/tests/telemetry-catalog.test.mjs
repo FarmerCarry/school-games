@@ -20,7 +20,7 @@ const catalog = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(repo, 'js/catalog.js'), 'utf8'), catalog);
 const slugs = catalog.window.GAMES.map(game => game.slug);
 const INGEST = 'https://ingest.test/v1/batch';
-const ARITY = { ss: 2, go: 7, ld: 5, er: 5, rs: 8, re: 14, gp: 5, gx: 7, tu: 5, fv: 5, se: 4 };
+const ARITY = { ss: 2, go: 7, ld: 5, er: 5, rs: 8, re: 14, gp: [5, 7], gx: 7, tu: 5, fv: 5, se: 4 };
 const ID = /^(?!.*\d{3})[A-Za-z][\w:.-]{0,23}$/;
 let browser, server;
 
@@ -119,7 +119,8 @@ test('every catalog game reports its visit and its rounds to the statistics send
   for (const b of state.posts) {
     assert.deepEqual(Object.keys(b), ['v', 'b', 's', 'k', 'm', 'd', 'p', 'z', 'ev', 'w']);
     for (const ev of b.ev) {
-      assert.equal(ev.length, ARITY[ev[0]], JSON.stringify(ev));
+      const expected = ARITY[ev[0]];
+      assert.ok(Array.isArray(expected) ? expected.includes(ev.length) : ev.length === expected, JSON.stringify(ev));
       if (ev[0] === 'rs') assert.match(ev[5], ID);
       if (ev[0] === 're') { assert.match(ev[6], ID); assert.match(ev[5], /^[wldeq]$/); assert.ok(ev[13] === null || ev[13].length === 7); }
     }

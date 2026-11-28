@@ -10,7 +10,7 @@
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, softRatio: 1, max: 1.75, antialias: true });
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, softRatio: 0.75, max: 1.5 });
     var software = wgl.software, renderer = wgl.renderer;
     var pacer = Kit.webgl.pacer(renderer, { software: software, duty: 2 });
 
@@ -179,7 +179,7 @@
     var sunHalo = mk(G_SPH_HI, mSunHalo, 26, 36, -124, 27, 27, 27);
     skyGroup.add(sunMesh, sunHalo);
 
-    // Monument Valley Red-Rock Mesas & Buttes flanking the horizon!
+    // Monument Valley Red-Rock Mesas & Buttes flanking the horizon (instanced for 2 draw calls)!
     var mesaDefs = [
       { x: -62, z: -96,  w: 30, h: 17, d: 18 },
       { x: -34, z: -102, w: 22, h: 12, d: 14 },
@@ -188,12 +188,21 @@
       { x:  72, z: -86,  w: 26, h: 19, d: 18 },
       { x:  18, z: -108, w: 18, h: 9,  d: 12 }
     ];
+    var _sm = new T.Matrix4(), _sq = new T.Quaternion(), _sp = new T.Vector3(), _ss = new T.Vector3();
+    var mesaIM = new T.InstancedMesh(G_CYL, mMesa, mesaDefs.length * 2);
+    var mesaTopIM = new T.InstancedMesh(G_CYL, mMesaTop, mesaDefs.length);
     for (var mi = 0; mi < mesaDefs.length; mi++) {
       var md = mesaDefs[mi];
-      skyGroup.add(mk(G_CYL, mMesa, md.x, md.h * 0.45, md.z, md.w, md.h, md.d));
-      skyGroup.add(mk(G_CYL, mMesaTop, md.x, md.h * 0.96, md.z, md.w * 0.84, md.h * 0.18, md.d * 0.84));
-      skyGroup.add(mk(G_CYL, mMesa, md.x + (md.x < 0 ? 7 : -7), md.h * 0.28, md.z + 5, md.w * 0.52, md.h * 0.56, md.d * 0.52));
+      _sm.compose(_sp.set(md.x, md.h * 0.45, md.z), _sq, _ss.set(md.w, md.h, md.d));
+      mesaIM.setMatrixAt(mi * 2, _sm);
+      _sm.compose(_sp.set(md.x + (md.x < 0 ? 7 : -7), md.h * 0.28, md.z + 5), _sq, _ss.set(md.w * 0.52, md.h * 0.56, md.d * 0.52));
+      mesaIM.setMatrixAt(mi * 2 + 1, _sm);
+      _sm.compose(_sp.set(md.x, md.h * 0.96, md.z), _sq, _ss.set(md.w * 0.84, md.h * 0.18, md.d * 0.84));
+      mesaTopIM.setMatrixAt(mi, _sm);
     }
+    mesaIM.instanceMatrix.needsUpdate = true; mesaTopIM.instanceMatrix.needsUpdate = true;
+    mesaIM.frustumCulled = false; mesaTopIM.frustumCulled = false;
+    skyGroup.add(mesaIM, mesaTopIM);
 
     // Distant Volcano silhouette with glowing lava rim & floating smoke puffs!
     var volcX = -14, volcZ = -112;
@@ -208,17 +217,21 @@
     }
 
     var mCloud = matGlow(0xffffff, 0.92);
+    var cloudIM = new T.InstancedMesh(G_SPH, mCloud, 21);
     for (var ci = 0; ci < 7; ci++) {
-      var cg = new T.Group();
       var cx = -62 + ci * 20 + (ci % 2) * 5;
       var cy = 22 + (ci % 3) * 4.8;
       var cz = -92 - (ci % 3) * 12;
-      cg.position.set(cx, cy, cz);
-      cg.add(mk(G_SPH, mCloud, 0, 0, 0, 10, 4.4, 4.5));
-      cg.add(mk(G_SPH, mCloud, -4.0, -0.6, 0.4, 6.2, 3.4, 3.6));
-      cg.add(mk(G_SPH, mCloud, 4.2, -0.5, -0.2, 6.4, 3.2, 3.6));
-      skyGroup.add(cg);
+      _sm.compose(_sp.set(cx, cy, cz), _sq, _ss.set(10, 4.4, 4.5));
+      cloudIM.setMatrixAt(ci * 3, _sm);
+      _sm.compose(_sp.set(cx - 4.0, cy - 0.6, cz + 0.4), _sq, _ss.set(6.2, 3.4, 3.6));
+      cloudIM.setMatrixAt(ci * 3 + 1, _sm);
+      _sm.compose(_sp.set(cx + 4.2, cy - 0.5, cz - 0.2), _sq, _ss.set(6.4, 3.2, 3.6));
+      cloudIM.setMatrixAt(ci * 3 + 2, _sm);
     }
+    cloudIM.instanceMatrix.needsUpdate = true;
+    cloudIM.frustumCulled = false;
+    skyGroup.add(cloudIM);
 
     // Pooled roadside Saguaro Cacti + Desert Boulders (InstancedMesh = crisp cartoon desert props!).
     var PROP_N = 40;

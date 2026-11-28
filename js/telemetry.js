@@ -86,6 +86,7 @@
     return out;
   }
   function add(t, a) { if (a) for (var i = 0; i < t.length; i++) t[i] += a[i]; }
+  function sum(a) { for (var s = 0, i = 0; i < a.length; i++) s += a[i]; return s; }
   function capped(a, top) { return a.map(function (v) { return min(v, top); }); }
   function zeros(n) { for (var a = []; n--;) a.push(0); return a; }
   function okId(v) { return typeof v == 'string' && ID.test(v) && !(v in Object.prototype); }
@@ -176,10 +177,21 @@
   function finish(s) { s.x = 2; rec(s, ['se', min(s.e, 864e5), 'u']); }
 
   /* ------------------------------------------------------------- games */
-  // The frame of the open game was removed: its window may still send for 2 s.
+  function pull(quit) {
+    try {
+      var f = cur, r = f && f.w && f.w.Kit && f.w.Kit._flush && f.w.Kit._flush(quit);
+      if (isArr(r)) {
+        f.sk = (f.sk || 0) + r[0].length;
+        r[0].concat(r[1]).forEach(function (d) { ingest(f, d); });
+      }
+    } catch (e) { /* gone */ }
+  }
+  // The frame of the open game was removed: drain any pending round/frame data
+  // synchronously before moving it to gone (where its window may still send for 2 s).
   function remove() {
     var f = cur;
     if (!f) return;
+    pull(1);
     cur = 0;
     gone.push(f);
     setTimeout(function () { gone = gone.filter(function (x) { return x !== f; }); }, 2000);
@@ -268,12 +280,21 @@
       p: s.p, z: typeof z == 'string' && z.length <= 40 ? z : '', ev: [] };
   }
   // Waiting events become batches of at most 200 events and 32 KB (with room for w),
-  // queued with their session's start until sent. First, the engaged time so far of each
-  // game still open, where its session has other events waiting and it has grown.
-  function seal() {
+  // queued with their session's start until sent. First, the engaged time and
+  // cumulative latency/frame histograms so far of each game still open (optional
+  // trailing [il, f] when non-zero, matching gx field order).
+  function seal(force) {
     var out = [];
     [game].concat(closing).forEach(function (v) {
-      if (v && v.e !== v.pe && v.s.ev.length) { v.pe = v.e; v.s.ev.push(['gp', sec(v.s), v.n, v.g, min(v.e, 216e5)]); }
+      if (!v || (!force && !v.s.ev.length)) return;
+      var sf = sum(v.f), sil = sum(v.il);
+      if (v.e !== v.pe || sf !== v.pf || sil !== v.pil) {
+        v.pe = v.e; v.pf = sf; v.pil = sil;
+        var ev = ['gp', sec(v.s), v.n, v.g, min(v.e, 216e5)];
+        if (sf || sil) ev.push(capped(v.il, 1e5), capped(v.f, 1e7));
+        if (!v.s.at) { v.s.at = now(); pend.push(v.s); }
+        v.s.ev.push(ev);
+      }
     });
     pend.forEach(function (s) {
       var b, size = 0;
@@ -367,7 +388,7 @@
   // its answer: a page that lives to see it removes the batch, and a page that is gone
   // leaves it for the next page to send again (the server keeps each batch once).
   function beacon() {
-    seal();
+    seal(1);
     if (fails || nav.onLine === false) return;
     load().every(function (x) {
       var json, b = x.e.b;
@@ -399,7 +420,7 @@
       tag = 0;
       // A game still waiting for its last message closes first: 'gx' never follows the next 'go'.
       closing.slice().forEach(function (v) { settle(v); });
-      game = { g: slug, s: sess, n: sess.vn = min(sess.vn + 1, 9999), k: 0, e: 0, pe: 0, tu: 0, il: zeros(6), f: zeros(4) };
+      game = { g: slug, s: sess, n: sess.vn = min(sess.vn + 1, 9999), k: 0, e: 0, pe: 0, pf: 0, pil: 0, tu: 0, il: zeros(6), f: zeros(4) };
       sess.o++;
       // Prior opens of this game on this PC (sg:site:plays, anonymous per-PC counter,
       // 0 when unseen or storage is blocked). Keeps the wire version 3 shape.
@@ -462,15 +483,6 @@
     tag = { g: a.getAttribute('data-slug'), t: now(),
       s: (forced && TM_SRC[forced]) ? forced : (m[1] || m[3] || (m[2] ? 'related' : m[4] ? 'category' : a.querySelector('.hot') ? 'featured' : 'catalog')) };
   }), true);
-  function pull(quit) {
-    try {
-      var f = cur, r = f && f.w && f.w.Kit && f.w.Kit._flush && f.w.Kit._flush(quit);
-      if (isArr(r)) {
-        f.sk = (f.sk || 0) + r[0].length;
-        r[0].concat(r[1]).forEach(function (d) { ingest(f, d); });
-      }
-    } catch (e) { /* gone */ }
-  }
   doc.addEventListener('visibilitychange', safe(function () {
     if (!doc.hidden) return;
     if (cur && !cur.r) cur.vis = 0;

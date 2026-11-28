@@ -305,7 +305,9 @@
       '</g>';
   }
   var LOGO_FS = 36;          // font size of the name, in viewBox units
-  var logoTextW = 0;         // measured text width (0 = estimate)
+  // Pre-calibrated for the default Arabic title in Baloo Bhaijaan 2 700 so
+  // fitLogo() does not resize the header after font load (zero CLS).
+  var logoTextW = SITE.name === 'ألعاب الفسحة' ? 204 : 0;
   function logoSVG(name, textW) {
     var tw = textW || Math.round(name.length * LOGO_FS * 0.5);
     var pad = 8;             // room for the outline
@@ -344,6 +346,7 @@
   // Once the font is ready, fit the viewBox to the real text width.
   function fitLogo() {
     try {
+      if (SITE.name === 'ألعاب الفسحة' && document.fonts && document.fonts.check && !document.fonts.check('700 36px Fredoka', SITE.name)) return;
       var t = $('.logo-svg .lw-main');
       if (!t) return;
       var w = Math.ceil(t.getComputedTextLength());
@@ -366,7 +369,7 @@
   // home page needs no extra files; the plain source site loads games/<slug>/thumb.svg.
   function thumbSrc(slug) {
     var t = window.SG_THUMBS;
-    return (t && t[slug]) || 'games/' + esc(slug) + '/thumb.svg';
+    return t ? (t[slug] || '') : 'games/' + esc(slug) + '/thumb.svg';
   }
   function tileHTML(g, opts) {
     opts = opts || {};
@@ -382,11 +385,14 @@
     if (isMulti(g)) { badges += '<b class="badge p2" aria-hidden="true">👥</b>'; tip += ' · ' + T.p2Badge; }
     var tileCls = 'tile' + (opts.hero ? ' hero-tile' : '') + (opts.compact ? ' tile-compact' : '');
     var loadMode = opts.eager ? 'eager' : 'lazy';
+    var imgAttrs = opts.hero
+      ? ' loading="eager" fetchpriority="high" decoding="sync"'
+      : ' loading="' + loadMode + '" decoding="async"';
     var anchor = '<a class="' + tileCls + '" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '" title="' + esc(tip) + '"' +
       ' style="--c:' + g.color + ';--c2:' + deepen(g.color, 0.45) + ';--fbs:' + fbSize(g.title) + 'cqw" aria-label="' + esc(g.title) + '">' +
       '<span class="art">' +
         '<span class="fb" aria-hidden="true"><span class="fb-emoji">' + catEmoji(g) + '</span><span class="fb-title">' + esc(g.title) + '</span></span>' +
-        '<img src="' + thumbSrc(g.slug) + '" alt="" loading="' + loadMode + '" decoding="async" draggable="false"' +
+        '<img src="' + thumbSrc(g.slug) + '" alt=""' + imgAttrs + ' draggable="false"' +
         ' onload="this.parentNode.parentNode.classList.add(\'loaded\')"' +
         ' onerror="this.parentNode.parentNode.classList.add(\'noimg\');this.parentNode.removeChild(this)">' +
       '</span>' +
@@ -657,12 +663,13 @@
         return tileHTML(o, { favBtn: false, compact: true });
       }).join('') + '</div></div>' : '';
 
+    var playThumb = thumbSrc(g.slug);
     return '<div class="play" id="play">' +
         '<div class="play-main" id="playMain">' +
           '<div class="stage-wrap" id="stageWrap">' +
             '<div class="stage loading" id="stage" style="--c:' + g.color + '">' +
               '<div class="stage-loading" role="status">' +
-                '<div class="stage-art-wrap"><img class="stage-thumb" src="' + thumbSrc(g.slug) + '" alt="" decoding="async" draggable="false" onerror="this.style.display=\'none\'"><svg class="stage-spin" aria-hidden="true" viewBox="0 0 64 64" width="44" height="44">' + iconSVG() + '</svg></div>' +
+                '<div class="stage-art-wrap">' + (playThumb ? '<img class="stage-thumb" src="' + playThumb + '" alt="" decoding="async" draggable="false" onerror="this.style.display=\'none\'">' : '') + '<svg class="stage-spin" aria-hidden="true" viewBox="0 0 64 64" width="44" height="44">' + iconSVG() + '</svg></div>' +
                 '<span class="stage-load-title">' + T.loading + esc(g.title) + '…</span>' +
                 loadingCueHTML(g) +
               '</div>' +
@@ -1111,6 +1118,9 @@
     document.title = title;
     fitStage();
     if (current) setupPlay(current);
+    // Returning to a scrolled browse view needs exact section heights so scroll
+    // restoration and scroll anchoring never drift against placeholder sizes.
+    app.classList.toggle('restoring', !!(returnState && returnState.scroll > 0));
     window.scrollTo(0, returnState ? returnState.scroll : 0);
     // A replaced navigation link must not leave keyboard users at the document root.
     // The heading announces the destination; the next Tab reaches its games.

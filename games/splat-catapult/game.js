@@ -547,26 +547,98 @@
     { far: '#5c2249', mid: '#803445', tree: '#4f1e2e', treeHi: '#ff9e2c', trunk: '#3a1420', dirt: '#2e121b', sun: '#ffd166', cloudShade: '#9e4756' }
   ];
 
-  function drawCloud(cx, cy, s, shade) {
-    ctx.save();
-    ctx.translate(cx, cy); ctx.scale(s, s);
-    ctx.fillStyle = shade;
-    ctx.beginPath(); ctx.arc(-26, 8, 22, 0, 6.2832); ctx.arc(4, 10, 26, 0, 6.2832); ctx.arc(32, 8, 20, 0, 6.2832); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(-28, 2, 22, 0, 6.2832); ctx.arc(0, -6, 30, 0, 6.2832); ctx.arc(30, 2, 21, 0, 6.2832); ctx.fill();
-    ctx.restore();
+  function drawCloud(g, cx, cy, s, shade) {
+    g.save();
+    g.translate(cx, cy); g.scale(s, s);
+    g.fillStyle = shade;
+    g.beginPath(); g.arc(-26, 8, 22, 0, 6.2832); g.arc(4, 10, 26, 0, 6.2832); g.arc(32, 8, 20, 0, 6.2832); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(-28, 2, 22, 0, 6.2832); g.arc(0, -6, 30, 0, 6.2832); g.arc(30, 2, 21, 0, 6.2832); g.fill();
+    g.restore();
+  }
+  var skyC = document.createElement('canvas'), skyKey = '', envC = document.createElement('canvas'), envKey = '';
+  function getSky(wIdx, wd, sc) {
+    var k = wIdx + '|' + canvas.width + '|' + canvas.height;
+    if (skyKey === k) return skyC;
+    skyKey = k;
+    skyC.width = Math.max(1, canvas.width); skyC.height = Math.max(1, canvas.height);
+    var g = skyC.getContext('2d', { alpha: false });
+    g.setTransform(skyC.width / E.W, 0, 0, skyC.height / E.H, 0, 0);
+    var gSky = g.createLinearGradient(0, 0, 0, E.H);
+    gSky.addColorStop(0, wd.sky[0]); gSky.addColorStop(1, wd.sky[1]);
+    g.fillStyle = gSky; g.fillRect(0, 0, E.W, E.H);
+    var sunX = 1095, sunY = 122;
+    var sunG = g.createRadialGradient(sunX, sunY, 18, sunX, sunY, 125);
+    sunG.addColorStop(0, sc.sun); sunG.addColorStop(0.45, 'rgba(255,245,170,0.34)'); sunG.addColorStop(1, 'rgba(255,245,170,0)');
+    g.fillStyle = sunG; g.beginPath(); g.arc(sunX, sunY, 125, 0, 6.2832); g.fill();
+    g.fillStyle = sc.sun; g.beginPath(); g.arc(sunX, sunY, 42, 0, 6.2832); g.fill();
+    drawCloud(g, 180, 128, 0.95, sc.cloudShade);
+    drawCloud(g, 310, 220, 0.68, sc.cloudShade);
+    drawCloud(g, 935, 148, 0.85, sc.cloudShade);
+    drawCloud(g, 1148, 215, 0.74, sc.cloudShade);
+    g.fillStyle = sc.far;
+    g.beginPath(); g.moveTo(0, 560);
+    g.quadraticCurveTo(170, 395, 360, 505);
+    g.quadraticCurveTo(560, 365, 760, 490);
+    g.quadraticCurveTo(960, 380, 1150, 485);
+    g.quadraticCurveTo(1230, 450, 1280, 495);
+    g.lineTo(1280, 720); g.lineTo(0, 720); g.closePath(); g.fill();
+    return skyC;
   }
 
-  function drawTree(x, gy, sc, cfg) {
-    ctx.save();
-    ctx.translate(x, gy); ctx.scale(sc, sc);
-    ctx.fillStyle = cfg.trunk; ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.rect(-6, -34, 12, 34); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = cfg.tree;
-    ctx.beginPath(); ctx.arc(0, -52, 25, 0, 6.2832); ctx.arc(-18, -39, 17, 0, 6.2832); ctx.arc(18, -39, 17, 0, 6.2832); ctx.fill();
-    ctx.fillStyle = cfg.treeHi;
-    ctx.beginPath(); ctx.arc(-6, -59, 14, 0, 6.2832); ctx.arc(10, -49, 9, 0, 6.2832); ctx.fill();
-    ctx.restore();
+  function drawTree(g, x, gy, sc, cfg) {
+    g.save();
+    g.translate(x, gy); g.scale(sc, sc);
+    g.fillStyle = cfg.trunk; g.strokeStyle = '#1b1640'; g.lineWidth = 2.6;
+    g.beginPath(); g.rect(-6, -34, 12, 34); g.fill(); g.stroke();
+    g.fillStyle = cfg.tree;
+    g.beginPath(); g.arc(0, -52, 25, 0, 6.2832); g.arc(-18, -39, 17, 0, 6.2832); g.arc(18, -39, 17, 0, 6.2832); g.fill();
+    g.fillStyle = cfg.treeHi;
+    g.beginPath(); g.arc(-6, -59, 14, 0, 6.2832); g.arc(10, -49, 9, 0, 6.2832); g.fill();
+    g.restore();
+  }
+  function getEnv(wIdx, wd, sc, ww, gy) {
+    var k = wIdx + '|' + ww + '|' + gy;
+    if (envKey === k) return envC;
+    envKey = k;
+    var ew = ww + 320, eh = 325, oy = gy - 185;
+    envC.width = ew; envC.height = eh;
+    var g = envC.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 160, -oy);
+    g.fillStyle = sc.mid; g.beginPath(); g.moveTo(-140, gy);
+    for (var mx = -140; mx <= ww + 140; mx += 300) g.quadraticCurveTo(mx + 150, gy - 140 - (((mx / 300) | 0) & 1) * 38, mx + 300, gy);
+    g.lineTo(ww + 140, gy + 40); g.lineTo(-140, gy + 40); g.closePath(); g.fill();
+    var treePos = [65, 340, 520, 665, 1185, 1340, 1590, 1790];
+    for (var trI = 0; trI < treePos.length; trI++) if (treePos[trI] <= ww + 60) drawTree(g, treePos[trI], gy - 16, trI % 2 ? 0.92 : 1.12, sc);
+    g.fillStyle = wd.hill; g.beginPath(); g.moveTo(-120, gy);
+    for (var hx = -120; hx <= ww + 120; hx += 220) g.quadraticCurveTo(hx + 110, gy - 76 - (((hx / 220) | 0) & 1) * 28, hx + 220, gy);
+    g.lineTo(ww + 120, gy + 40); g.lineTo(-120, gy + 40); g.closePath(); g.fill();
+    if (wIdx <= 1) {
+      g.fillStyle = '#c98849'; g.strokeStyle = '#1b1640'; g.lineWidth = 2;
+      g.fillRect(255, gy - 26, 128, 7); g.strokeRect(255, gy - 26, 128, 7);
+      for (var fp = 262; fp <= 376; fp += 28) { g.fillRect(fp, gy - 36, 9, 36); g.strokeRect(fp, gy - 36, 9, 36); }
+    }
+    g.fillStyle = wd.ground; g.fillRect(-160, gy, ew, 140);
+    g.fillStyle = sc.dirt;
+    for (var gs = -120; gs < ww + 120; gs += 110) g.fillRect(gs, gy + 20, 52, 120);
+    g.fillStyle = wd.trim; g.fillRect(-160, gy, ew, 16);
+    var gx, gi2, dot = function (r, y, fn, col) {
+      g.beginPath();
+      for (gx = -100; gx < ww + 100; gx += 48) { gi2 = (gx / 48) | 0; if (fn(gi2)) { g.moveTo(gx + r[0], y); g.arc(gx + r[1], y, r[2], 0, r[3]); } }
+      g.fillStyle = col; g.fill();
+    };
+    dot([11, 0, 11, 3.1416], gy + 15, function () { return 1; }, wd.trim);
+    g.beginPath();
+    for (gx = -100; gx < ww + 100; gx += 144) { g.moveTo(gx + 26, gy + 40); g.ellipse(gx + 14, gy + 40, 12, 5, 0, 0, 6.2832); }
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fill();
+    if (!wIdx) {
+      dot([10, 6, 4, 6.2832], gy - 4, function (i) { return i % 8 === 1; }, '#ffe033');
+      dot([10, 6, 4, 6.2832], gy - 4, function (i) { return i % 8 === 5; }, '#ff6b98');
+      dot([7.6, 6, 1.6, 6.2832], gy - 4, function (i) { return i % 4 === 1; }, '#fff');
+    }
+    g.strokeStyle = '#1b1640'; g.lineWidth = 3.5;
+    g.beginPath(); g.moveTo(-160, gy); g.lineTo(ww + 160, gy); g.stroke();
+    return envC;
   }
 
   function drawSling(sl, dir, isActive) {
@@ -683,32 +755,8 @@
     var wIdx = world ? world.world : 0;
     var wd = E.WORLDS[wIdx] || E.WORLDS[0], sc = SCENES[wIdx] || SCENES[0];
 
-    // Sunlit Sky Backdrop
-    var gSky = ctx.createLinearGradient(0, 0, 0, E.H);
-    gSky.addColorStop(0, wd.sky[0]); gSky.addColorStop(1, wd.sky[1]);
-    ctx.fillStyle = gSky; ctx.fillRect(0, 0, E.W, E.H);
-
-    // Warm Sun / Moon clear of top-right mute button
-    var sunX = 1095, sunY = 122;
-    var sunG = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 125);
-    sunG.addColorStop(0, sc.sun); sunG.addColorStop(0.45, 'rgba(255,245,170,0.34)'); sunG.addColorStop(1, 'rgba(255,245,170,0)');
-    ctx.fillStyle = sunG; ctx.beginPath(); ctx.arc(sunX, sunY, 125, 0, 6.2832); ctx.fill();
-    ctx.fillStyle = sc.sun; ctx.beginPath(); ctx.arc(sunX, sunY, 42, 0, 6.2832); ctx.fill();
-
-    // Fluffy stylized cartoon clouds (varied scales, framing title cleanly)
-    drawCloud(180, 128, 0.95, sc.cloudShade);
-    drawCloud(310, 220, 0.68, sc.cloudShade);
-    drawCloud(935, 148, 0.85, sc.cloudShade);
-    drawCloud(1148, 215, 0.74, sc.cloudShade);
-
-    // Layer 1 Parallax: Distant Pastel Mountains / Ridges
-    ctx.fillStyle = sc.far;
-    ctx.beginPath(); ctx.moveTo(0, 560);
-    ctx.quadraticCurveTo(170, 395, 360, 505);
-    ctx.quadraticCurveTo(560, 365, 760, 490);
-    ctx.quadraticCurveTo(960, 380, 1150, 485);
-    ctx.quadraticCurveTo(1230, 450, 1280, 495);
-    ctx.lineTo(1280, 720); ctx.lineTo(0, 720); ctx.closePath(); ctx.fill();
+    // Cached Sunlit Sky + Sun + Clouds + Distant Mountains Backdrop
+    ctx.drawImage(getSky(wIdx, wd, sc), 0, 0, E.W, E.H);
 
     ctx.save();
     ctx.translate(640, E.H);
@@ -717,36 +765,8 @@
     art.shake.apply(ctx);
 
     var ww = world.width, gy = world.groundY;
-    // Layer 2 Mid Rolling Storybook Hills
-    ctx.fillStyle = sc.mid;
-    ctx.beginPath(); ctx.moveTo(-140, gy);
-    for (var mx = -140; mx <= ww + 140; mx += 300) {
-      ctx.quadraticCurveTo(mx + 150, gy - 140 - (((mx / 300) | 0) & 1) * 38, mx + 300, gy);
-    }
-    ctx.lineTo(ww + 140, gy + 40); ctx.lineTo(-140, gy + 40); ctx.closePath(); ctx.fill();
-
-    // Background storybook trees & bushes (clear of tower silhouettes)
-    var treePos = [65, 340, 520, 665, 1185, 1340, 1590, 1790];
-    for (var trI = 0; trI < treePos.length; trI++) {
-      if (treePos[trI] <= ww + 60) drawTree(treePos[trI], gy - 16, trI % 2 ? 0.92 : 1.12, sc);
-    }
-
-    // Layer 3 Foreground Meadow Hills with bright rim
-    ctx.fillStyle = wd.hill;
-    ctx.beginPath(); ctx.moveTo(-120, gy);
-    for (var hx = -120; hx <= ww + 120; hx += 220) {
-      ctx.quadraticCurveTo(hx + 110, gy - 76 - (((hx / 220) | 0) & 1) * 28, hx + 220, gy);
-    }
-    ctx.lineTo(ww + 120, gy + 40); ctx.lineTo(-120, gy + 40); ctx.closePath(); ctx.fill();
-
-    // Cute wooden meadow fence behind slingshot hill (world 0/1)
-    if (wIdx <= 1) {
-      ctx.fillStyle = '#c98849'; ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 2;
-      ctx.fillRect(255, gy - 26, 128, 7); ctx.strokeRect(255, gy - 26, 128, 7);
-      for (var fp = 262; fp <= 376; fp += 28) {
-        ctx.fillRect(fp, gy - 36, 9, 36); ctx.strokeRect(fp, gy - 36, 9, 36);
-      }
-    }
+    // Cached static rolling hills, trees, fence & textured ground strip
+    ctx.drawImage(getEnv(wIdx, wd, sc, ww, gy), -160, gy - 185);
 
     // Steam Geysers & Portals
     for (var gi = 0; gi < world.geysers.length; gi++) {
@@ -768,28 +788,6 @@
         ctx.restore();
       });
     }
-
-    // Textured Ground Meadow Strip with scalloped tufts, pebbles & flowers
-    ctx.fillStyle = wd.ground; ctx.fillRect(-160, gy, ww + 320, 140);
-    ctx.fillStyle = sc.dirt;
-    for (var gs = -120; gs < ww + 120; gs += 110) ctx.fillRect(gs, gy + 20, 52, 120);
-    ctx.fillStyle = wd.trim; ctx.fillRect(-160, gy, ww + 320, 16);
-    // Scalloped grass rim + tufts + subtle pebbles
-    for (var gx = -100; gx < ww + 100; gx += 48) {
-      ctx.fillStyle = wd.trim;
-      ctx.beginPath(); ctx.arc(gx, gy + 15, 11, 0, 3.1416); ctx.fill();
-      if (((gx / 48) | 0) % 3 === 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.beginPath(); ctx.ellipse(gx + 14, gy + 40, 12, 5, 0, 0, 6.2832); ctx.fill();
-      }
-      if (wIdx === 0 && ((gx / 48) | 0) % 4 === 1) {
-        ctx.fillStyle = ((gx / 48) | 0) % 8 === 1 ? '#ffe033' : '#ff6b98';
-        ctx.beginPath(); ctx.arc(gx + 6, gy - 4, 4, 0, 6.2832); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(gx + 6, gy - 4, 1.6, 0, 6.2832); ctx.fill();
-      }
-    }
-    ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.moveTo(-160, gy); ctx.lineTo(ww + 160, gy); ctx.stroke();
 
     // Permanent Neon Paint Splatters
     for (var si = 0; si < world.splats.length; si++) {

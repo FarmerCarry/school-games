@@ -11,8 +11,8 @@
     var E = window.DeskKartsEngine;
     if (!T) throw new Error('three.js unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, softRatio: 1, max: 1.75, antialias: true });
-    var software = wgl.software, renderer = wgl.renderer;
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, softRatio: 0.75, max: 1.5 });
+    var software = wgl.software, lowFx = software || wgl.light, renderer = wgl.renderer;
 
     var scene = new T.Scene();
     var skyColor = new T.Color(0x9bdcff);
@@ -42,7 +42,9 @@
 
     var MAT_LIT = new T.MeshLambertMaterial({ vertexColors: true });
     var MAT_GLOW = new T.MeshBasicMaterial({ vertexColors: true });
-    var MAT_INK = new T.MeshPhongMaterial({ color: 0x2c1d6b, specular: 0x99aaff, shininess: 95 });
+    var MAT_INK = lowFx
+      ? new T.MeshLambertMaterial({ color: 0x2c1d6b, emissive: 0x100c2e })
+      : new T.MeshPhongMaterial({ color: 0x2c1d6b, specular: 0x99aaff, shininess: 95 });
     var MAT_INK_HILITE = new T.MeshBasicMaterial({ color: 0xd9e8ff });
 
     /* ---------------------------------------------------- Oriented Box Mesh Merger */
@@ -110,8 +112,8 @@
       geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       var split = lit.length * 36;
-      geo.addGroup(0, split, 0);
-      geo.addGroup(split, vertCount - split, 1);
+      if (split > 0) geo.addGroup(0, split, 0);
+      if (vertCount > split) geo.addGroup(split, vertCount - split, 1);
       geo.computeBoundingSphere();
       return geo;
     }
@@ -654,59 +656,49 @@
       roomPaperPlanes.push({ g: apG, rx: 56 + ap * 14, rz: 40 + ap * 11, y: 20 + ap * 4.5, spd: 0.22 + ap * 0.07, ph: ap * 2.1 });
     }
 
+    var GEO_ERASER = buildOrientedBoxes([
+      [0, 0.68, 0, 2.5, 1.35, 1.75, 0, 0, 0xff77a9, 0],
+      [-0.48, 0.70, 0, 1.15, 1.42, 1.84, 0, 0, 0x3ba7ff, 0],
+      [-0.48, 0.71, 0, 0.24, 1.46, 1.88, 0, 0, 0xffffff, 0]
+    ]);
     function makeEraserMesh() {
-      var g = new T.Group();
-      var pinkMat = new T.MeshLambertMaterial({ color: 0xff77a9 });
-      var blueMat = new T.MeshLambertMaterial({ color: 0x3ba7ff });
-      var whiteMat = new T.MeshLambertMaterial({ color: 0xffffff });
-      var pink = new T.Mesh(new T.BoxGeometry(2.5, 1.35, 1.75), pinkMat);
-      pink.position.y = 0.68;
-      var sleeve = new T.Mesh(new T.BoxGeometry(1.15, 1.42, 1.84), blueMat);
-      sleeve.position.set(-0.48, 0.70, 0);
-      var stripe = new T.Mesh(new T.BoxGeometry(0.24, 1.46, 1.88), whiteMat);
-      stripe.position.set(-0.48, 0.71, 0);
-      g.add(pink, sleeve, stripe);
-      return g;
+      var m = new T.Mesh(GEO_ERASER, [MAT_LIT, MAT_GLOW]);
+      m.userData.keepGeo = true;
+      return m;
     }
 
-    function makeBoostPadMesh() {
-      var g = new T.Group();
-      var baseMat = new T.MeshBasicMaterial({ color: 0x16294a });
-      var chevMat = new T.MeshBasicMaterial({ color: 0xffe433 });
-      var glowMat = new T.MeshBasicMaterial({ color: 0x3ef7ff });
-      var base = new T.Mesh(new T.BoxGeometry(5.4, 0.07, 4.0), baseMat);
-      base.position.y = 0.09;
-      var railL = new T.Mesh(new T.BoxGeometry(5.5, 0.12, 0.24), glowMat); railL.position.set(0, 0.11, -1.92);
-      var railR = railL.clone(); railR.position.z = 1.92;
-      g.add(base, railL, railR);
-      var chevrons = [];
+    var GEO_BOOST_PAD = (function () {
+      var b = [
+        [0, 0.09, 0, 5.4, 0.07, 4.0, 0, 0, 0x16294a, 1],
+        [0, 0.11, -1.92, 5.5, 0.12, 0.24, 0, 0, 0x3ef7ff, 1],
+        [0, 0.11, 1.92, 5.5, 0.12, 0.24, 0, 0, 0x3ef7ff, 1]
+      ];
       for (var i = 0; i < 3; i++) {
-        var cx = -1.55 + i * 1.55;
-        var a1 = new T.Mesh(new T.BoxGeometry(0.45, 0.1, 1.78), i === 2 ? glowMat : chevMat);
-        a1.position.set(cx, 0.115, -0.62); a1.rotation.y = 0.52;
-        var a2 = new T.Mesh(new T.BoxGeometry(0.45, 0.1, 1.78), i === 2 ? glowMat : chevMat);
-        a2.position.set(cx, 0.115, 0.62); a2.rotation.y = -0.52;
-        g.add(a1, a2);
-        chevrons.push(a1, a2);
+        var cx = -1.55 + i * 1.55, col = i === 2 ? 0x3ef7ff : 0xffe433;
+        b.push([cx, 0.115, -0.62, 0.45, 0.1, 1.78, 0.52, 0, col, 1]);
+        b.push([cx, 0.115, 0.62, 0.45, 0.1, 1.78, -0.52, 0, col, 1]);
       }
-      g.userData.chevrons = chevrons;
-      return g;
+      return buildOrientedBoxes(b);
+    })();
+    function makeBoostPadMesh() {
+      var m = new T.Mesh(GEO_BOOST_PAD, [MAT_LIT, MAT_GLOW]);
+      m.userData.keepGeo = true;
+      return m;
     }
 
     var ITEM_BOX_MAT = new T.MeshLambertMaterial({ map: QUESTION_TEX, emissive: 0x3b2400 });
     function makeItemBoxMesh() {
-      var g = new T.Group();
       var cube = new T.Mesh(GEO_BOX, ITEM_BOX_MAT);
-      g.add(cube);
-      return g;
+      cube.userData.keepGeo = true;
+      return cube;
     }
 
     function clearTrackMeshes() {
       while (trackGroup.children.length) {
         var ch = trackGroup.children[0];
         trackGroup.remove(ch);
-        if (ch.geometry && ch.geometry !== GEO_BOX) ch.geometry.dispose();
-        if (ch.material && ch.material !== MAT_LIT && ch.material !== MAT_GLOW && !Array.isArray(ch.material)) {
+        if (ch.geometry && !ch.userData.keepGeo && ch.geometry !== GEO_BOX) ch.geometry.dispose();
+        if (ch.material && ch.material !== MAT_LIT && ch.material !== MAT_GLOW && ch.material !== ITEM_BOX_MAT && !Array.isArray(ch.material)) {
           if (ch.material.map) ch.material.map.dispose();
           ch.material.dispose();
         }
@@ -788,89 +780,69 @@
       var chassis = new T.Group();
       root.add(chassis);
 
-      var bodyMat = new T.MeshLambertMaterial({ color: k.color });
       var trimMat = new T.MeshLambertMaterial({ color: k.trim });
       var helmMat = new T.MeshLambertMaterial({ color: k.helmet });
-      var skinMat = new T.MeshLambertMaterial({ color: 0xffd1a8 });
 
+      // Merge all static chassis boxes (body, trim, chrome posts/exhausts, headlights) into 1 mesh!
+      var cBoxes = [
+        [-1.42, 0.64, -0.44, 0.56, 0.24, 0.24, 0, 0, 0xdce5f2, 0],
+        [-1.42, 0.64,  0.44, 0.56, 0.24, 0.24, 0, 0, 0xdce5f2, 0],
+        [ 1.38, 0.68, -0.52, 0.14, 0.22, 0.30, 0, 0, 0xfff8c4, 1],
+        [ 1.38, 0.68,  0.52, 0.14, 0.22, 0.30, 0, 0, 0xfff8c4, 1]
+      ];
       // Chassis faces +X locally (matches world angle ang = 0 -> +X!)
       if (k.body === 1) {
         // Pencil Rocket: sleek pointed nose & twin rocket pods
-        var core1 = new T.Mesh(new T.BoxGeometry(2.65, 0.72, 1.48), bodyMat);
-        core1.position.set(0.05, 0.62, 0);
-        var nose1 = new T.Mesh(new T.BoxGeometry(0.95, 0.56, 1.05), trimMat);
-        nose1.position.set(1.48, 0.56, 0);
-        var podL = new T.Mesh(new T.BoxGeometry(1.3, 0.55, 0.45), trimMat);
-        podL.position.set(-0.75, 0.78, -0.82);
-        var podR = podL.clone(); podR.position.z = 0.82;
-        chassis.add(core1, nose1, podL, podR);
+        cBoxes.push(
+          [0.05, 0.62, 0, 2.65, 0.72, 1.48, 0, 0, k.color, 0],
+          [1.48, 0.56, 0, 0.95, 0.56, 1.05, 0, 0, k.trim, 0],
+          [-0.75, 0.78, -0.82, 1.3, 0.55, 0.45, 0, 0, k.trim, 0],
+          [-0.75, 0.78,  0.82, 1.3, 0.55, 0.45, 0, 0, k.trim, 0]
+        );
       } else if (k.body === 2) {
         // Mini School Bus: chunky tall cute bus body + bright windows
-        var bus = new T.Mesh(new T.BoxGeometry(2.75, 1.12, 1.72), bodyMat);
-        bus.position.set(0, 0.84, 0);
-        var wind = new T.Mesh(new T.BoxGeometry(0.32, 0.52, 1.48), new T.MeshBasicMaterial({ color: 0xbef0ff }));
-        wind.position.set(1.28, 1.08, 0);
-        var roof = new T.Mesh(new T.BoxGeometry(2.2, 0.16, 1.44), trimMat);
-        roof.position.set(-0.1, 1.46, 0);
-        chassis.add(bus, wind, roof);
+        cBoxes.push(
+          [0, 0.84, 0, 2.75, 1.12, 1.72, 0, 0, k.color, 0],
+          [1.28, 1.08, 0, 0.32, 0.52, 1.48, 0, 0, 0xbef0ff, 1],
+          [-0.1, 1.46, 0, 2.2, 0.16, 1.44, 0, 0, k.trim, 0]
+        );
       } else if (k.body === 3) {
         // Turbo Buggy: wide frame + roll cage + raised big wing
-        var b3 = new T.Mesh(new T.BoxGeometry(2.55, 0.64, 1.65), bodyMat);
-        b3.position.set(0.05, 0.58, 0);
-        var hood3 = new T.Mesh(new T.BoxGeometry(1.05, 0.42, 1.25), trimMat);
-        hood3.position.set(1.22, 0.66, 0);
-        var wing3 = new T.Mesh(new T.BoxGeometry(0.55, 0.14, 1.98), trimMat);
-        wing3.position.set(-1.18, 1.42, 0);
-        var stL = new T.Mesh(new T.BoxGeometry(0.16, 0.62, 0.14), MAT_CHROME);
-        stL.position.set(-1.12, 1.08, -0.58);
-        var stR = stL.clone(); stR.position.z = 0.58;
-        chassis.add(b3, hood3, wing3, stL, stR);
+        cBoxes.push(
+          [0.05, 0.58, 0, 2.55, 0.64, 1.65, 0, 0, k.color, 0],
+          [1.22, 0.66, 0, 1.05, 0.42, 1.25, 0, 0, k.trim, 0],
+          [-1.18, 1.42, 0, 0.55, 0.14, 1.98, 0, 0, k.trim, 0],
+          [-1.12, 1.08, -0.58, 0.16, 0.62, 0.14, 0, 0, 0xdce5f2, 0],
+          [-1.12, 1.08,  0.58, 0.16, 0.62, 0.14, 0, 0, 0xdce5f2, 0]
+        );
       } else {
         // Classic Eraser Racer: friendly chunky toy kart with side pods & rear wing
-        var base0 = new T.Mesh(new T.BoxGeometry(2.65, 0.66, 1.64), bodyMat);
-        base0.position.set(0, 0.60, 0);
-        var bumper0 = new T.Mesh(new T.BoxGeometry(0.42, 0.42, 1.84), trimMat);
-        bumper0.position.set(1.36, 0.48, 0);
-        var stripe0 = new T.Mesh(new T.BoxGeometry(2.45, 0.12, 0.46), trimMat);
-        stripe0.position.set(0.08, 0.96, 0);
-        var wing0 = new T.Mesh(new T.BoxGeometry(0.48, 0.16, 1.78), trimMat);
-        wing0.position.set(-1.20, 1.24, 0);
-        var postL = new T.Mesh(new T.BoxGeometry(0.16, 0.42, 0.16), MAT_CHROME);
-        postL.position.set(-1.15, 0.98, -0.56);
-        var postR = postL.clone(); postR.position.z = 0.56;
-        chassis.add(base0, bumper0, stripe0, wing0, postL, postR);
+        cBoxes.push(
+          [0, 0.60, 0, 2.65, 0.66, 1.64, 0, 0, k.color, 0],
+          [1.36, 0.48, 0, 0.42, 0.42, 1.84, 0, 0, k.trim, 0],
+          [0.08, 0.96, 0, 2.45, 0.12, 0.46, 0, 0, k.trim, 0],
+          [-1.20, 1.24, 0, 0.48, 0.16, 1.78, 0, 0, k.trim, 0],
+          [-1.15, 0.98, -0.56, 0.16, 0.42, 0.16, 0, 0, 0xdce5f2, 0],
+          [-1.15, 0.98,  0.56, 0.16, 0.42, 0.16, 0, 0, 0xdce5f2, 0]
+        );
       }
-
-      // Twin chrome exhausts
-      var exL = new T.Mesh(new T.BoxGeometry(0.56, 0.24, 0.24), MAT_CHROME);
-      exL.position.set(-1.42, 0.64, -0.44);
-      var exR = exL.clone(); exR.position.z = 0.44;
-      chassis.add(exL, exR);
-
-      // Headlights
-      var hlMat = new T.MeshBasicMaterial({ color: 0xfff8c4 });
-      var hlL = new T.Mesh(new T.BoxGeometry(0.14, 0.22, 0.30), hlMat);
-      hlL.position.set(1.38, 0.68, -0.52);
-      var hlR = hlL.clone(); hlR.position.z = 0.52;
-      chassis.add(hlL, hlR);
+      chassis.add(new T.Mesh(buildOrientedBoxes(cBoxes), [MAT_LIT, MAT_GLOW]));
 
       // Cute Driver with bobbing oversized helmet + big cartoon eyes!
       var driver = new T.Group();
       driver.position.set(-0.12, k.body === 2 ? 1.54 : 1.04, 0);
-      var torso = new T.Mesh(new T.BoxGeometry(0.62, 0.52, 0.72), trimMat);
-      torso.position.y = 0.16;
+      var dBoxes = [
+        [0, 0.16, 0, 0.62, 0.52, 0.72, 0, 0, k.trim, 0],
+        [0.36, 0.64, 0, 0.38, 0.28, 0.76, 0, 0, 0x1e253b, 0],
+        [-0.04, 1.14, 0, 0.95, 0.18, 0.22, 0, 0, k.color, 0],
+        [0.54, 0.66, -0.18, 0.18, 0.20, 0.18, 0, 0, 0xffffff, 1],
+        [0.54, 0.66,  0.18, 0.18, 0.20, 0.18, 0, 0, 0xffffff, 1],
+        [0.62, 0.66, -0.18, 0.10, 0.11, 0.10, 0, 0, 0x151a2e, 1],
+        [0.62, 0.66,  0.18, 0.10, 0.11, 0.10, 0, 0, 0x151a2e, 1]
+      ];
       var head = new T.Mesh(GEO_HELMET, helmMat);
       head.position.y = 0.66;
-      var visor = new T.Mesh(new T.BoxGeometry(0.38, 0.28, 0.76), MAT_VISOR);
-      visor.position.set(0.36, 0.64, 0);
-      // Big expressive cartoon eyes looking forward!
-      var eyeL = new T.Mesh(GEO_EYE, MAT_EYE_W); eyeL.position.set(0.54, 0.66, -0.18);
-      var eyeR = new T.Mesh(GEO_EYE, MAT_EYE_W); eyeR.position.set(0.54, 0.66,  0.18);
-      var pupL = new T.Mesh(GEO_PUPIL, MAT_PUPIL); pupL.position.set(0.62, 0.66, -0.18);
-      var pupR = new T.Mesh(GEO_PUPIL, MAT_PUPIL); pupR.position.set(0.62, 0.66,  0.18);
-      var hStripe = new T.Mesh(new T.BoxGeometry(0.95, 0.18, 0.22), bodyMat);
-      hStripe.position.set(-0.04, 1.14, 0);
-      driver.add(torso, head, visor, eyeL, eyeR, pupL, pupR, hStripe);
+      driver.add(new T.Mesh(buildOrientedBoxes(dBoxes), [MAT_LIT, MAT_GLOW]), head);
       chassis.add(driver);
 
       // 4 Spinning chunky wheels (front wheels inside steer pivots)

@@ -356,32 +356,49 @@
       layers.earthGrad = gr; layers.earthKey = ek;
     }
     fillStratum(0, 0, 0, layers.earthGrad);
-    // deterministic non-repeating pebbles/boulders (or factory girders) anchored in world coordinates
-    var ci = r[0], gx0 = flr(x0 / 88) * 88;
-    for (var gx = gx0; gx <= x1; gx += 88) {
+    // deterministic non-repeating pebbles/boulders (batched paths)
+    var ci = r[0], gx0 = flr(x0 / 88) * 88, gx, fac = themeId === 'factory';
+    var bs = [[], [], [], []];
+    for (gx = gx0; gx <= x1; gx += 88) {
       while (ci < r[1] && ch[ci + 1].x < gx) ci++;
       p = ch[ci]; q = ch[min(r[1], ci + 1)];
       if (!p || !q || q.x <= p.x || abs(q.x - p.x) < abs(q.y - p.y) * 0.5 || q.k === 's') continue;
       var gy = p.y + (q.y - p.y) * ((gx - p.x) / (q.x - p.x));
+      if (fac) { if (!(gx / 88 & 1)) bs[0].push(gx, gy); continue; }
       var h = ((gx * 2654435761) ^ 0x9e3779b9) >>> 0;
-      if (themeId === 'factory') {
-        if ((gx / 88 & 1) === 0) {
-          ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(gx - 6, gy + 16, 12, yb - gy);
-          ctx.fillStyle = T.speck; circle(ctx, gx, gy + 38, 3); circle(ctx, gx, gy + 116, 3); circle(ctx, gx, gy + 194, 3);
+      for (var j = 0; j < 3; j++) {
+        h = (h * 1664525 + 1013904223) >>> 0;
+        var ox = gx + ((h & 255) / 255 - 0.5) * 76, oy = gy + 24 + j * 66 + ((h >> 8 & 255) / 255) * 48;
+        if (oy > yb - 6) continue;
+        var rx = 5 + ((h >> 16 & 15) / 15) * 11, ry = rx * (0.48 + ((h >> 20 & 7) / 7) * 0.25), rot = ((h >> 24 & 31) / 31 - 0.5) * 0.7;
+        bs[j ? 1 : 0].push(ox, oy + 2, rx, ry, rot);
+        if (j < 2) bs[2].push(ox - rx * 0.18, oy - ry * 0.18, rx * 0.65, ry * 0.45, rot);
+      }
+      if (themeId === 'grass' && !(h & 3)) bs[3].push(gx, gy);
+    }
+    if (fac) {
+      for (i = 0; i < bs[0].length; i += 2) {
+        var fx = bs[0][i], fy = bs[0][i + 1];
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(fx - 6, fy + 16, 12, yb - fy);
+        ctx.fillStyle = T.speck; circle(ctx, fx, fy + 38, 3); circle(ctx, fx, fy + 116, 3); circle(ctx, fx, fy + 194, 3);
+      }
+    } else {
+      [T.speck, 'rgba(0,0,0,0.18)', 'rgba(255,245,220,0.14)'].forEach(function (col, bi) {
+        var a = bs[bi]; if (!a.length) return;
+        ctx.fillStyle = col; ctx.beginPath();
+        for (var k = 0; k < a.length; k += 5) {
+          ctx.moveTo(a[k] + a[k + 2] * cos(a[k + 4]), a[k + 1] + a[k + 2] * sin(a[k + 4]));
+          ctx.ellipse(a[k], a[k + 1], a[k + 2], a[k + 3], a[k + 4], 0, TAU);
         }
-      } else {
-        for (var j = 0; j < 3; j++) {
-          h = ((h * 1664525 + 1013904223) >>> 0);
-          var ox = gx + ((h & 255) / 255 - 0.5) * 76, oy = gy + 24 + j * 66 + ((h >> 8 & 255) / 255) * 48;
-          if (oy > yb - 6) continue;
-          var rx = 5 + ((h >> 16 & 15) / 15) * 11, ry = rx * (0.48 + ((h >> 20 & 7) / 7) * 0.25), rot = ((h >> 24 & 31) / 31 - 0.5) * 0.7;
-          ctx.fillStyle = j === 0 ? T.speck : 'rgba(0,0,0,0.18)';
-          ctx.beginPath(); ctx.ellipse(ox, oy + 2, rx, ry, rot, 0, TAU); ctx.fill();
-          if (j < 2) { ctx.fillStyle = 'rgba(255,245,220,0.14)'; ctx.beginPath(); ctx.ellipse(ox - rx * 0.18, oy - ry * 0.18, rx * 0.65, ry * 0.45, rot, 0, TAU); ctx.fill(); }
+        ctx.fill();
+      });
+      if (bs[3].length) {
+        ctx.fillStyle = T.top; ctx.beginPath();
+        for (i = 0; i < bs[3].length; i += 2) {
+          var tx = bs[3][i], ty = bs[3][i + 1];
+          ctx.moveTo(tx - 5, ty - 4); ctx.lineTo(tx - 2, ty - 14); ctx.lineTo(tx + 1, ty - 4); ctx.lineTo(tx + 5, ty - 12); ctx.lineTo(tx + 8, ty - 4);
         }
-        if (themeId === 'grass' && (h & 3) === 0) {
-          ctx.fillStyle = T.top; ctx.beginPath(); ctx.moveTo(gx - 5, gy - 4); ctx.lineTo(gx - 2, gy - 14); ctx.lineTo(gx + 1, gy - 4); ctx.lineTo(gx + 5, gy - 12); ctx.lineTo(gx + 8, gy - 4); ctx.fill();
-        }
+        ctx.fill();
       }
     }
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';

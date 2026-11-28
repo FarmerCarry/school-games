@@ -7,6 +7,67 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { summarize } from './perf.mjs';
+import { HEADROOM_WARN_RATIO } from './asset-budgets.mjs';
+
+export function formatStepSummary(report, budgetReport = null) {
+  if (!report || report.format !== 2 || !report.config || !Array.isArray(report.samples)) {
+    throw new Error('Expected format-2 performance report');
+  }
+  const targets = Array.isArray(report.config.targets) ? report.config.targets : [];
+  const expected = Number(report.config.samples) || 5;
+  const rows = summarize(report.samples, targets);
+  const fmtMs = d => d && Number.isFinite(d.median) ? `${d.median.toFixed(1)} ms` : 'n/a';
+  const fmtMB = d => d && Number.isFinite(d.median) ? `${d.median >= 0 ? '+' : ''}${d.median.toFixed(2)} MB` : 'n/a';
+  const zeroSampleTargets = [];
+  const partialTargets = [];
+  const lines = [
+    '## Software Runtime Performance Summary',
+    '',
+    `> Browser: \`${report.environment?.browserVersion || 'unknown'}\` · Renderer: \`${report.environment?.renderer || 'unknown'}\` · CPU: \`${report.environment?.cpu || 'unknown'}\` · ${expected} samples × ${report.config.seconds ?? '?'}s`,
+    '',
+    '| Target | Samples | Cold Load | Warm Load | Cold Useful | Warm Useful | Cold Playable | Warm Playable | Active p95 | Max Frame | Heap Grow |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'
+  ];
+  for (const row of rows) {
+    let icon = '✅';
+    if (row.samples === 0) { icon = '❌'; zeroSampleTargets.push(row.target); }
+    else if (row.samples < expected) { icon = '⚠️'; partialTargets.push({ target: row.target, samples: row.samples, expected }); }
+    lines.push(
+      `| \`${row.target}\` | ${icon} ${row.samples}/${expected} | ` +
+      `${fmtMs(row.cold.loadMs)} | ${fmtMs(row.warm.loadMs)} | ` +
+      `${fmtMs(row.cold.firstUsefulMs)} | ${fmtMs(row.warm.firstUsefulMs)} | ` +
+      `${fmtMs(row.cold.playableMs)} | ${fmtMs(row.warm.playableMs)} | ` +
+      `${fmtMs(row.activity.p95FrameMs)} | ${fmtMs(row.activity.maxFrameMs)} | ${fmtMB(row.activity.heapGrowMB)} |`
+    );
+  }
+  const headroomWarnings = [];
+  if (budgetReport && Array.isArray(budgetReport.metrics)) {
+    const portal = budgetReport.metrics.find(m => m.name === 'portal');
+    const precache = budgetReport.metrics.find(m => m.name === 'offline-precache');
+    lines.push('', '### Asset Budgets & Headroom Warnings (≥98% of cap)', '');
+    if (portal && precache) {
+      lines.push(`- **Portal (\`index.html\`)**: \`${portal.bytes.toLocaleString('en-US')}\` / \`${portal.limitBytes.toLocaleString('en-US')}\` B (\`${(portal.bytes / portal.limitBytes * 100).toFixed(1)}%\`, \`${(portal.limitBytes - portal.bytes).toLocaleString('en-US')}\` B headroom)`);
+      lines.push(`- **Offline precache**: \`${precache.bytes.toLocaleString('en-US')}\` / \`${precache.limitBytes.toLocaleString('en-US')}\` B (\`${(precache.bytes / precache.limitBytes * 100).toFixed(1)}%\`, \`${(precache.limitBytes - precache.bytes).toLocaleString('en-US')}\` B headroom)`);
+    }
+    const list = Array.isArray(budgetReport.warnings)
+      ? budgetReport.warnings
+      : budgetReport.metrics
+          .filter(m => m.passed && Number.isFinite(m.bytes) && Number.isFinite(m.limitBytes) && m.bytes / m.limitBytes >= HEADROOM_WARN_RATIO)
+          .map(m => ({ name: m.name, bytes: m.bytes, limitBytes: m.limitBytes, headroomBytes: m.limitBytes - m.bytes, pct: +(m.bytes / m.limitBytes * 100).toFixed(2) }))
+          .sort((a, b) => b.pct - a.pct || a.headroomBytes - b.headroomBytes);
+    headroomWarnings.push(...list);
+    if (headroomWarnings.length) {
+      lines.push('', '| Asset | Bytes | Limit | Usage | Headroom |', '|---|---:|---:|---:|---:|');
+      for (const w of headroomWarnings) {
+        lines.push(`| \`${w.name}\` | ${w.bytes.toLocaleString('en-US')} | ${w.limitBytes.toLocaleString('en-US')} | **${w.pct.toFixed(2)}%** | ${w.headroomBytes.toLocaleString('en-US')} B |`);
+      }
+    } else {
+      lines.push('', 'All built assets have >2% budget headroom.');
+    }
+  }
+  lines.push('');
+  return { markdown: lines.join('\n'), zeroSampleTargets, partialTargets, headroomWarnings };
+}
 
 function profile(report) {
   const configKeys = ['samples', 'seconds', 'latency', 'graphics', 'headed', 'viewport', 'deviceScaleFactor', 'serviceWorkers', 'cacheControl', 'storage', 'cpuThrottle', 'networkThrottle', 'order', 'scenarioVersion', 'scenarioSha256', 'browserToolSha256', 'inputToolSha256', 'toolSha256', 'targets'];
@@ -89,6 +150,33 @@ export function compareReports(baseline, candidate, control = null) {
 }
 
 function main(argv) {
+  if (argv[0] === '--step-summary') {
+    const perfPath = argv[1];
+    if (!perfPath || perfPath.startsWith('--')) throw new Error('Usage: node tools/perf-compare.mjs --step-summary perf.json [--budgets asset-budgets.json] [--out summary.md]');
+    let budgetsPath = null, outPath = process.env.GITHUB_STEP_SUMMARY || null;
+    for (let i = 2; i < argv.length; i++) {
+      const flag = argv[i], value = argv[++i];
+      if (!['--budgets', '--out'].includes(flag) || !value || value.startsWith('--')) throw new Error('Invalid summary option: ' + flag);
+      if (flag === '--budgets') budgetsPath = value; else outPath = value;
+    }
+    const perfReport = JSON.parse(fs.readFileSync(perfPath, 'utf8'));
+    const budgetReport = budgetsPath && fs.existsSync(budgetsPath) ? JSON.parse(fs.readFileSync(budgetsPath, 'utf8')) : null;
+    const summary = formatStepSummary(perfReport, budgetReport);
+    console.log(summary.markdown);
+    if (outPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      fs.appendFileSync(outPath, summary.markdown + '\n');
+    }
+    for (const item of summary.partialTargets) {
+      console.warn(`::warning::Performance target "${item.target}" collected only ${item.samples}/${item.expected} samples`);
+    }
+    if (summary.zeroSampleTargets.length) {
+      const expected = perfReport.config?.samples ?? 5;
+      console.error(`::error::Performance target(s) collected 0/${expected} samples: ${summary.zeroSampleTargets.join(', ')}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   const [before, after, ...args] = argv;
   if (!before || !after || before.startsWith('--') || after.startsWith('--')) throw new Error('Usage: node tools/perf-compare.mjs baseline.json candidate.json [--json comparison.json] [--noise baseline-control.json]');
   let output, control;

@@ -59,7 +59,6 @@
   ];
   var WORLD_NAMES = THEMES.map(function (t) { return t.name; });
   function worldOf(i) { return Math.min(THEMES.length - 1, Math.floor(i / 6)); }
-  var skyGrad = [];
 
   /* ---------------------------------------------------------- skins/trails */
   var SKINS = [
@@ -681,65 +680,75 @@
     if (mode === 'play' || mode === 'pause') drawHUD(c);
   }
 
+  var bgCache = [], BG_W = 1680;
+  function mkBg(w2, h2, fn) { var c = document.createElement('canvas'); c.width = w2; c.height = h2; fn(c.getContext('2d')); return c; }
+  function getBg(ti, th) {
+    return bgCache[ti] || (bgCache[ti] = [
+      mkBg(W, H, function (g) {
+        var gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]);
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        [[124, 0.15], [90, 0.35], [64, 1]].forEach(function (a) { g.fillStyle = th.sun; g.globalAlpha = a[1]; g.beginPath(); g.arc(1040, 130, a[0], 0, TAU); g.fill(); });
+        if (th.night) { g.fillStyle = gr; g.beginPath(); g.arc(1068, 112, 54, 0, TAU); g.fill(); }
+      }),
+      bakeHills(th.night ? 'rgba(62,48,138,0.55)' : 'rgba(255,255,255,0.28)', 115, 62, 1, 0.4, 0, th),
+      bakeHills(th.far, 145, 68, 1, 1.7, 1, th),
+      mkBg(BG_W, 340, function (g) { bakeDecor(g, ti, 330); }),
+      bakeHills(th.near, 130, 60, 2, 4.2, 1, th),
+      mkBg(180, 108, function (g) {
+        g.translate(42, 62);
+        g.globalAlpha = th.night ? 0.22 : 0.4; g.fillStyle = th.night ? '#4a3d94' : '#9ed4f5';
+        g.beginPath(); g.ellipse(40, 25, 62, 13, 0, 0, TAU); g.fill();
+        g.fillStyle = th.cloud; g.globalAlpha = th.night ? 0.35 : 0.9;
+        g.beginPath(); blob(g, 0, 0, 34); blob(g, 38, -14, 42); blob(g, 80, 0, 32); g.rect(0, -4, 80, 34); g.fill();
+      })
+    ]);
+  }
+  function drawStrip(c, img, ox, y) {
+    var x = -((ox % BG_W + BG_W) % BG_W);
+    c.drawImage(img, x, y);
+    if (x + BG_W < W) c.drawImage(img, x + BG_W, y);
+  }
   function drawBackground(c) {
-    var th = theme, ti = THEMES.indexOf(th);
-    if (!skyGrad[ti]) { var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); skyGrad[ti] = g; }
-    c.fillStyle = skyGrad[ti]; c.fillRect(0, 0, W, H);
+    var th = theme, ti = THEMES.indexOf(th), bg = getBg(ti, th), i;
+    c.drawImage(bg[0], 0, 0);
     var yOff = Kit.clamp((500 - cam.y) * 0.08, -60, 90);
     if (th.night) {
       c.fillStyle = '#fff';
-      for (var i = 0; i < 70; i++) {
-        var sx = ((i * 197.3 - cam.x * 0.03) % W + W) % W, sy = (i * 83.7) % (H * 0.7) + yOff * 0.3;
+      for (i = 0; i < 70; i++) {
         c.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.5 + i));
-        var s = i % 5 === 0 ? 3 : 2; c.fillRect(sx, sy, s, s);
+        var s = i % 5 ? 2 : 3; c.fillRect(((i * 197.3 - cam.x * 0.03) % W + W) % W, (i * 83.7) % (H * 0.7) + yOff * 0.3, s, s);
       }
-      c.globalAlpha = 1;
-    }
-    // sun / moon + warm halo
-    var sunY = 130 + yOff * 0.3;
-    c.fillStyle = th.sun; c.globalAlpha = 0.15; c.beginPath(); c.arc(1040, sunY, 124, 0, TAU); c.fill();
-    c.globalAlpha = 0.35; c.beginPath(); c.arc(1040, sunY, 90, 0, TAU); c.fill();
-    c.globalAlpha = 1; c.beginPath(); c.arc(1040, sunY, 64, 0, TAU); c.fill();
-    if (th.night) { c.fillStyle = skyGrad[ti]; c.beginPath(); c.arc(1068, sunY - 18, 54, 0, TAU); c.fill(); }
-    else for (var bi = 0; bi < 3; bi++) {
-      var bx = (((bi * 460 + 260) - cam.x * 0.11 + time * (4 + bi)) % 1520 + 1520) % 1520 - 120;
-      var by = 185 + (bi % 2) * 78 + Math.sin(time * 1.4 + bi * 2) * 8 + yOff * 0.4;
-      c.globalAlpha = 0.72; c.fillStyle = ['#ff5ea8', '#ffd21f', '#38d39f'][bi];
+    } else for (i = 0; i < 3; i++) {
+      var bx = (((i * 460 + 260) - cam.x * 0.11 + time * (4 + i)) % 1520 + 1520) % 1520 - 120;
+      var by = 185 + (i % 2) * 78 + Math.sin(time * 1.4 + i * 2) * 8 + yOff * 0.4;
+      c.globalAlpha = 0.72; c.fillStyle = ['#ff5ea8', '#ffd21f', '#38d39f'][i];
       c.beginPath(); c.ellipse(bx, by, 14, 17, 0, 0, TAU); c.fill();
       c.fillStyle = '#8b5a3c'; c.fillRect(bx - 4, by + 19, 8, 5);
     }
-    // clouds (soft drift + warm underside depth)
-    for (var k = 0; k < 6; k++) {
-      var cx = (((k * 431 + 100) - cam.x * (0.06 + k * 0.012) + (calm ? 0 : time * (8 + k * 2))) % 1780 + 1780) % 1780 - 250;
-      var cy = 74 + (k * 67) % 210 + yOff * 0.5, sc = 0.7 + (k % 3) * 0.25;
-      c.globalAlpha = th.night ? 0.22 : 0.4; c.fillStyle = th.night ? '#4a3d94' : '#9ed4f5';
-      c.beginPath(); c.ellipse(cx + 40 * sc, cy + 25 * sc, 62 * sc, 13 * sc, 0, 0, TAU); c.fill();
-      c.fillStyle = th.cloud; c.globalAlpha = th.night ? 0.35 : 0.9;
-      c.beginPath(); c.arc(cx, cy, 34 * sc, 0, TAU); c.arc(cx + 38 * sc, cy - 14 * sc, 42 * sc, 0, TAU); c.arc(cx + 80 * sc, cy, 32 * sc, 0, TAU);
-      c.rect(cx, cy - 4 * sc, 80 * sc, 34 * sc); c.fill();
-    }
     c.globalAlpha = 1;
-    drawHills(c, th.night ? 'rgba(62,48,138,0.55)' : 'rgba(255,255,255,0.28)', 0.09, 415 + yOff * 0.75, 62, 0.0024, th.hill, 0.4);
-    drawHills(c, th.far, 0.18, 475 + yOff, 68, 0.0035, th.hill, 1.7, 1);
-    drawDecor(c, ti, 670 + yOff * 1.25);
-    drawHills(c, th.near, 0.38, 560 + yOff * 1.5, 60, 0.005, th.hill, 4.2, 1);
+    for (i = 0; i < 6; i++) {
+      var cx = (((i * 431 + 100) - cam.x * (0.06 + i * 0.012) + (calm ? 0 : time * (8 + i * 2))) % 1780 + 1780) % 1780 - 250;
+      var cy = 74 + (i * 67) % 210 + yOff * 0.5, sc = 0.7 + (i % 3) * 0.25;
+      c.drawImage(bg[5], cx - 42 * sc, cy - 62 * sc, 180 * sc, 108 * sc);
+    }
+    drawStrip(c, bg[1], cam.x * 0.09, 300 + yOff * 0.75);
+    drawStrip(c, bg[2], cam.x * 0.18, 330 + yOff);
+    drawStrip(c, bg[3], cam.x * 0.27, 340 + yOff * 1.25);
+    drawStrip(c, bg[4], cam.x * 0.38, 430 + yOff * 1.5);
   }
-  // Scenery between the hill layers, one look per world: trees and bushes, lollipops and
-  // gumdrops, cacti and rock arches, crystal spires. Flat shapes on a middle parallax; the
-  // ground line g sits low enough that the near hills always hide their bottoms.
   var DECO = [
     ['#6fcf68', '#93e184', '#a3794f'],
     ['#ff9fd6', '#fff3fa', '#9fe3d3'],
     ['#7f9f55', '#a0bd69', '#d46a44'],
     ['#5242bd', '#7d6cec', '#ffffff']
   ];
-  function drawDecor(c, ti, g) {
-    var d = DECO[ti], SLOT = 210, ox = cam.x * 0.27;
-    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-    for (var k = Math.floor((ox - 200) / SLOT); k * SLOT < ox + W + 200; k++) {
+  function bakeDecor(c, ti, g) {
+    var d = DECO[ti], SLOT = 210;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (var k = 0; k < 8; k++) {
       var r = hash(k * 0.73 + ti * 5.1);
-      if (r < 0.15) continue; // leave a few gaps
-      var x = k * SLOT + hash(k * 1.91) * 90 - ox, s = 0.8 + hash(k * 3.7) * 0.5, big = r > 0.5;
+      if (r < 0.15) continue;
+      var x = k * SLOT + hash(k * 1.91) * 90 + 40, s = 0.8 + hash(k * 3.7) * 0.5, big = r > 0.5;
       c.beginPath();
       if (ti === 0) {
         if (big) { c.fillStyle = d[2]; c.fillRect(x - 7 * s, g - 160 * s, 14 * s, 160 * s); blob(c, x, g - 185 * s, 46 * s); blob(c, x - 34 * s, g - 150 * s, 34 * s); blob(c, x + 34 * s, g - 150 * s, 34 * s); }
@@ -751,7 +760,6 @@
         if (big) {
           c.fillStyle = d[1]; c.fillRect(x - 5 * s, g - 170 * s, 10 * s, 170 * s);
           c.fillStyle = col; c.arc(x, g - 195 * s, 42 * s, 0, TAU); c.fill();
-          // swirl from four half circles with growing radius
           c.strokeStyle = d[1]; c.lineWidth = 6 * s; c.beginPath();
           for (var j = 1; j <= 4; j++) c.arc(x + (j & 1 ? 3 : -3) * s, g - 195 * s, j * 6 * s, j & 1 ? Math.PI : 0, j & 1 ? 0 : Math.PI);
           c.stroke();
@@ -777,7 +785,6 @@
         if (r > 0.7) { c.fillStyle = d[2]; drawStar(c, x, g - (big ? 290 : 235) * s, 7 * s, 0); c.fill(); }
       }
     }
-    c.restore();
   }
   function blob(c, x, y, r) { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); }
   function spire(c, d, x, g, h, w2) {
@@ -785,28 +792,21 @@
     c.fillStyle = d[1]; c.beginPath(); c.moveTo(x, g); c.lineTo(x, g - h - w2 * 1.5); c.lineTo(x + w2, g - h); c.lineTo(x + w2, g); c.fill();
   }
   function hash(n) { var s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }
-  function drawHills(c, color, f, base, amp, freq, style, seed, rim) {
-    var ox = cam.x * f;
-    c.fillStyle = color;
-    c.beginPath();
-    var step = style === 'mesa' ? 8 : 24, first = true;
-    for (var sx = -step; sx <= W + step; sx += step) {
-      var wx = sx + ox, y;
-      if (style === 'mesa') {
-        var q = Math.floor(wx / 210 + seed), fr = wx / 210 + seed - q;
-        var hq = hash(q) * amp * 2.2;
-        var edge = Math.min(1, Math.min(fr, 1 - fr) * 8);
-        y = base - hq * edge + 20;
-      } else if (style === 'spiky') {
-        var t = wx * freq * 2 + seed, tri = Math.abs((t % 2 + 2) % 2 - 1);
-        y = base + 30 - tri * amp * 1.8 - Math.sin(wx * freq * 0.7 + seed) * amp * 0.5;
-      } else {
-        y = base + Math.sin(wx * freq + seed) * amp + Math.sin(wx * freq * 2.3 + seed * 2) * amp * 0.4;
+  function bakeHills(color, base, amp, cyc, seed, rim, th) {
+    return mkBg(BG_W, 420, function (c) {
+      var style = th.hill, freq = cyc * TAU / BG_W, step = style === 'mesa' ? 8 : 20;
+      c.fillStyle = color; c.beginPath();
+      for (var sx = 0; sx <= BG_W; sx += step) {
+        var y = style === 'mesa'
+          ? base - hash((sx / 210 | 0 & 7) + seed) * amp * 2.1 * Math.min(1, Math.min((sx % 210) / 210, 1 - (sx % 210) / 210) * 8) + 20
+          : style === 'spiky'
+          ? base + 30 - Math.abs(((sx / BG_W) * cyc * 6 + seed) % 2 - 1) * amp * 1.8 - Math.sin(sx * freq + seed) * amp * 0.5
+          : base + Math.sin(sx * freq + seed) * amp + Math.sin(sx * freq * 2 + seed * 2) * amp * 0.4;
+        if (sx) c.lineTo(sx, y); else c.moveTo(sx, y);
       }
-      if (first) { c.moveTo(sx, y); first = false; } else c.lineTo(sx, y);
-    }
-    if (rim) { c.strokeStyle = theme.night ? 'rgba(185,175,255,0.28)' : 'rgba(255,252,215,0.42)'; c.lineWidth = 5; c.stroke(); }
-    c.lineTo(W + step, H); c.lineTo(-step, H); c.closePath(); c.fill();
+      if (rim) { c.strokeStyle = th.night ? 'rgba(185,175,255,0.28)' : 'rgba(255,252,215,0.42)'; c.lineWidth = 5; c.stroke(); }
+      c.lineTo(BG_W, 420); c.lineTo(0, 420); c.closePath(); c.fill();
+    });
   }
 
   function drawSpeedLines(c) {

@@ -970,13 +970,8 @@
     }
   }
 
-  function drawSprite(n, x, y, r, alpha, rpx) {
-    var sp = sprites[n];
-    if (sp.dirty || Math.abs(sp.rpx - rpx) > 0.01) Art.renderSprite(sp, rpx);
-    var s = sp.size / sp.rpx * r;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(sp.canvas, x - s / 2, y - s / 2, s, s);
-    ctx.globalAlpha = 1;
+  function drawSprite(n, x, y, r, alpha) {
+    Art.drawBall(ctx, sprites[n], x, y, r, alpha);
   }
 
   function drawHand(x, y, active) {
@@ -1187,10 +1182,12 @@
       sw = ctx.measureText(b.sub).width;
     }
     var bw = Math.max(320, Math.min(600, Math.max(tw, sw) + 64)), bh = b.sub ? 96 : 68;
-    ctx.shadowColor = 'rgba(0,0,0,0.48)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 6;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    Art.rr(ctx, -bw / 2 - 5, -bh / 2 + 4, bw + 10, bh + 10, 26); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    Art.rr(ctx, -bw / 2, -bh / 2 + 7, bw, bh, 22); ctx.fill();
     ctx.fillStyle = '#171042';
     Art.rr(ctx, -bw / 2, -bh / 2, bw, bh, 22); ctx.fill();
-    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
     ctx.lineWidth = 4; ctx.strokeStyle = b.color;
     Art.rr(ctx, -bw / 2, -bh / 2, bw, bh, 22); ctx.stroke();
     var ty = b.sub ? -15 : 0;
@@ -1242,10 +1239,14 @@
     var bob = active ? Math.sin(time * 4) * 1.5 : 0;
     ctx.translate(0, bob);
     ctx.globalAlpha = active ? 1 : 0.74;
-    if (active) { ctx.shadowColor = i === 0 ? '#5fe0ff' : '#ff8cc6'; ctx.shadowBlur = 18; }
+    if (active) {
+      var glowCol = i === 0 ? 'rgba(95,224,255,' : 'rgba(255,140,198,';
+      Art.rr(ctx, x, y, w, h, 20);
+      ctx.lineWidth = 12; ctx.strokeStyle = glowCol + '0.18)'; ctx.stroke();
+      ctx.lineWidth = 6.5; ctx.strokeStyle = glowCol + '0.36)'; ctx.stroke();
+    }
     ctx.fillStyle = active ? 'rgba(40,26,110,0.95)' : 'rgba(20,14,50,0.85)';
     Art.rr(ctx, x, y, w, h, 20); ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.lineWidth = 3.5; ctx.strokeStyle = active ? (i === 0 ? '#5fe0ff' : '#ff8cc6') : 'rgba(255,255,255,0.16)';
     Art.rr(ctx, x, y, w, h, 20); ctx.stroke();
     var ax = mirror ? x + w - 44 : x + 44;
@@ -1387,9 +1388,24 @@
     ctx.restore();
   }
 
+  var hudGrds = null;
+  function getHudGrds() {
+    if (hudGrds) return hudGrds;
+    var by = BAR.y, bh = BAR.h;
+    var scaleGr = ctx.createLinearGradient(0, by + bh, 0, by);
+    scaleGr.addColorStop(0, 'rgba(61,220,132,0.28)');
+    scaleGr.addColorStop(0.55, 'rgba(255,228,92,0.26)');
+    scaleGr.addColorStop(1, 'rgba(255,59,92,0.3)');
+    var pwrGr = ctx.createLinearGradient(0, by + bh, 0, by);
+    pwrGr.addColorStop(0, '#3ddc84'); pwrGr.addColorStop(0.55, '#ffe45c'); pwrGr.addColorStop(1, '#ff3b5c');
+    var spinGr = ctx.createRadialGradient(SPIN.x - 16, SPIN.y - 18, 4, SPIN.x, SPIN.y, SPIN.r);
+    spinGr.addColorStop(0, '#ffffff'); spinGr.addColorStop(0.7, '#eeeae0'); spinGr.addColorStop(1, '#b8b2a4');
+    return (hudGrds = { scale: scaleGr, pwr: pwrGr, spin: spinGr });
+  }
+
   function drawPowerBar() {
     var human = !G.players[G.turn].cpu;
-    var bx = BAR.x, by = BAR.y, bw = BAR.w, bh = BAR.h, mid = bx + bw / 2;
+    var bx = BAR.x, by = BAR.y, bw = BAR.w, bh = BAR.h, mid = bx + bw / 2, grds = getHudGrds();
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // Opaque arcade meter console enclosing the power gauge cleanly
@@ -1401,17 +1417,11 @@
     ctx.fillText('القوة', mid, by - 22);
     // High-contrast recessed metered track with subtle color scale
     ctx.fillStyle = '#0e0828'; Art.rr(ctx, bx, by, bw, bh, 14); ctx.fill();
-    var scaleGr = ctx.createLinearGradient(0, by + bh, 0, by);
-    scaleGr.addColorStop(0, 'rgba(61,220,132,0.28)');
-    scaleGr.addColorStop(0.55, 'rgba(255,228,92,0.26)');
-    scaleGr.addColorStop(1, 'rgba(255,59,92,0.3)');
-    ctx.fillStyle = scaleGr; Art.rr(ctx, bx + 4, by + 4, bw - 8, bh - 8, 10); ctx.fill();
+    ctx.fillStyle = grds.scale; Art.rr(ctx, bx + 4, by + 4, bw - 8, bh - 8, 10); ctx.fill();
     var p = G.power;
     if (p > 0) {
       var fh = bh * p;
-      var gr = ctx.createLinearGradient(0, by + bh, 0, by);
-      gr.addColorStop(0, '#3ddc84'); gr.addColorStop(0.55, '#ffe45c'); gr.addColorStop(1, '#ff3b5c');
-      ctx.fillStyle = gr;
+      ctx.fillStyle = grds.pwr;
       ctx.save(); Art.rr(ctx, bx + 3, by + 3, bw - 6, bh - 6, 11); ctx.clip();
       ctx.fillRect(bx, by + bh - fh, bw, fh);
       ctx.restore();
@@ -1444,9 +1454,7 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '700 18px ' + Art.font; ctx.fillStyle = '#fff';
     ctx.fillText('الدوران', SPIN.x, SPIN.y - SPIN.r - 22);
-    var g = ctx.createRadialGradient(SPIN.x - 16, SPIN.y - 18, 4, SPIN.x, SPIN.y, SPIN.r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#eeeae0'); g.addColorStop(1, '#b8b2a4');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(SPIN.x, SPIN.y, SPIN.r, 0, 6.283); ctx.fill();
+    ctx.fillStyle = getHudGrds().spin; ctx.beginPath(); ctx.arc(SPIN.x, SPIN.y, SPIN.r, 0, 6.283); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(SPIN.x - SPIN.r, SPIN.y); ctx.lineTo(SPIN.x + SPIN.r, SPIN.y); ctx.moveTo(SPIN.x, SPIN.y - SPIN.r); ctx.lineTo(SPIN.x, SPIN.y + SPIN.r); ctx.stroke();
     var dx = SPIN.x + G.spinX * SPIN.r * 0.78, dy = SPIN.y - G.spinY * SPIN.r * 0.78;

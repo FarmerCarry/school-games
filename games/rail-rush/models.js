@@ -122,7 +122,7 @@
     for (var li = -1; li <= 1; li++) {
       var lx = li * LANE;
       b.box('#a18d79', lx, 0, 0, 2.5, 0.05, L);
-      for (var s = 0; s < 32; s++) b.box('#8a5a3c', lx, 0.05, -hz + 0.62 + s * 1.25, 2.05, 0.1, 0.34);
+      for (var s = 0; s < 20; s++) b.box('#8a5a3c', lx, 0.05, -hz + 1.0 + s * 2.0, 2.05, 0.1, 0.42);
       b.box('#6f7480', lx - 0.62, 0.05, 0, 0.22, 0.06, L);
       b.box('#6f7480', lx + 0.62, 0.05, 0, 0.22, 0.06, L);
       b.box('#dfe6ee', lx - 0.62, 0.11, 0, 0.12, 0.1, L);
@@ -198,22 +198,22 @@
           b.box('#adb5bd', cx + R(-2, 2), bh + 0.45, cz + R(-2, 2), 1.2, 0.8, 1.2);
         }
         // windows on the track-facing side and the front face
-        var cols = Math.max(1, Math.floor((bw - 1.5) / 1.8)), rows = Math.max(1, Math.floor((bh - 3.5) / 2.3));
+        var cols = Math.max(1, Math.floor((bw - 1.5) / 2.2)), rows = Math.max(1, Math.floor((bh - 3.5) / 2.6));
         var ry = side > 0 ? -Math.PI / 2 : Math.PI / 2;
         for (var cI = 0; cI < cols; cI++) {
           for (var rI = 0; rI < rows; rI++) {
-            var wz = cz - (cols - 1) * 0.9 + cI * 1.8;
-            var wy = 3.8 + rI * 2.3;
+            var wz = cz - (cols - 1) * 1.1 + cI * 2.2;
+            var wy = 3.8 + rI * 2.6;
             var lit = r();
             var wc = lit < 0.25 ? '#8c97b5' : lit < 0.8 ? '#e9eefc' : '#ffffff';
-            w.add(GEO.plane, wc, side * (x0 - 0.03), wy, wz, 1.05, 1.35, 1, 0, ry, 0);
+            w.add(GEO.plane, wc, side * (x0 - 0.03), wy, wz, 1.15, 1.45, 1, 0, ry, 0);
           }
         }
-        var fcols = Math.max(1, Math.floor((bd - 1.5) / 2.2));
+        var fcols = Math.max(1, Math.floor((bd - 1.5) / 2.6));
         for (var fc = 0; fc < fcols; fc++) {
           for (var fr = 0; fr < rows; fr++) {
-            var fx = cx - side * ((fcols - 1) * 1.1) + side * fc * 2.2;
-            w.add(GEO.plane, r() < 0.3 ? '#8c97b5' : '#e9eefc', fx, 3.8 + fr * 2.3, z + 0.03, 1.05, 1.35, 1);
+            var fx = cx - side * ((fcols - 1) * 1.3) + side * fc * 2.6;
+            w.add(GEO.plane, r() < 0.3 ? '#8c97b5' : '#e9eefc', fx, 3.8 + fr * 2.6, z + 0.03, 1.15, 1.45, 1);
           }
         }
         z -= bw + R(0.4, 2.5);
@@ -390,7 +390,7 @@
       b.box('#3a3f4b', 0, 0.12, bz, 1.9, 0.45, 2.4);
       [-0.55, 0.55].forEach(function (wz) {
         [-1, 1].forEach(function (sx) {
-          b.add(GEO.cyl10, '#2b2d42', sx * 0.92, 0.36, bz + wz, 0.6, 0.18, 0.6, 0, 0, Math.PI / 2);
+          b.add(GEO.cyl6, '#2b2d42', sx * 0.92, 0.36, bz + wz, 0.6, 0.18, 0.6, 0, 0, Math.PI / 2);
           b.add(GEO.cyl6, '#c0c7d1', sx * 1.02, 0.36, bz + wz, 0.22, 0.04, 0.22, 0, 0, Math.PI / 2);
         });
       });

@@ -30,15 +30,22 @@
     if (!T) throw new Error('three.js is unavailable');
     opts = opts || {};
     var E = opts.T; // engine table constants
-    var wgl = Kit.webgl.createRenderer(canvas, { software: !!opts.soft, softRatio: 1.0, antialias: true });
-    var soft = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var wgl = Kit.webgl.createRenderer(canvas, { softRatio: 0.75, max: 1.5 });
+    var soft = wgl.software, lowFx = soft || wgl.light, renderer = wgl.renderer, ratio = wgl.ratio;
+    function litMat(p) {
+      if (!lowFx) return new T.MeshPhongMaterial(p);
+      var q = { color: p.color };
+      if (p.emissive != null) q.emissive = p.emissive;
+      if (p.emissiveIntensity != null) q.emissiveIntensity = p.emissiveIntensity;
+      return new T.MeshLambertMaterial(q);
+    }
     var scene = new T.Scene();
     var camera = new T.PerspectiveCamera(40, 16 / 9, 0.1, 90);
     var pickCam = camera.clone();
     var HW = E.HW * K, HL = E.HL * K, CR = E.CORNER * K, GH = E.GOAL_HALF * K;
     var RAIL_W = 0.34, RAIL_H = 0.2, FLOOR_Y = -1.7;
     var V = new T.Vector3(), V2 = new T.Vector3(), C = new T.Color(), C2 = new T.Color();
-    var view = { renderer: renderer, scene: scene, camera: camera, calm: false };
+    var view = { renderer: renderer, scene: scene, camera: camera, calm: false, soft: soft };
 
     /* ------------------------------------------------------------ lights */
     var hemi = new T.HemisphereLight(0xe6efff, 0x3a2a66, 2.1);
@@ -145,11 +152,11 @@
 
     /* ------------------------------------------------------------ table */
     var TEX_W = 512, TEX_H = Math.round(512 * (2 * HL) / (2 * HW + 0.2));
-    var topMat = new T.MeshPhongMaterial({ color: 0xffffff, shininess: 90, specular: 0x666666 });
+    var topMat = litMat({ color: 0xffffff, shininess: 90, specular: 0x666666 });
     var top = new T.Mesh(new T.PlaneGeometry(HW * 2 + 0.2, HL * 2), topMat);
     top.rotation.x = -Math.PI / 2;
     scene.add(top);
-    var railMat = new T.MeshPhongMaterial({ color: 0x2457d6, shininess: 70, specular: 0x444444 });
+    var railMat = litMat({ color: 0x2457d6, shininess: 70, specular: 0x444444 });
     var neonMat = new T.MeshBasicMaterial({ color: 0x58e8ff });
     var railGeo = merge([{ g: extrude(railShape(0, RAIL_W, GH, 1), RAIL_H, 0.03) }, { g: extrude(railShape(0, RAIL_W, GH, -1), RAIL_H, 0.03) }]);
     railMat.vertexColors = true;
@@ -182,7 +189,7 @@
       var lamp = new T.Mesh(new T.BoxGeometry(GH * 2 + 0.1, 0.09, 0.08), lampMat);
       lamp.position.set(0, RAIL_H + 0.02, sz * (HL + RAIL_W - 0.04));
       // Mini-goal blockers slide in from both posts.
-      var blockMat = new T.MeshPhongMaterial({ color: 0xffffff, emissive: 0x3a7bff, emissiveIntensity: 0.6, shininess: 60 });
+      var blockMat = litMat({ color: 0xffffff, emissive: 0x3a7bff, emissiveIntensity: 0.6, shininess: 60 });
       var bl = new T.Mesh(new T.BoxGeometry(1, RAIL_H + 0.04, 0.12), blockMat), br = new T.Mesh(bl.geometry, blockMat);
       bl.position.set(0, (RAIL_H + 0.04) / 2, sz * (HL + 0.06)); br.position.copy(bl.position);
       bl.visible = br.visible = false;
@@ -389,8 +396,8 @@
     function makeMallet() {
       var g = new T.Group();
       var squash = new T.Group();
-      var bodyMat = new T.MeshPhongMaterial({ color: 0x3fa9ff, shininess: 80, specular: 0x555555 });
-      var knobMat = new T.MeshPhongMaterial({ color: 0x3fa9ff, shininess: 90, specular: 0x777777 });
+      var bodyMat = litMat({ color: 0x3fa9ff, shininess: 80, specular: 0x555555 });
+      var knobMat = litMat({ color: 0x3fa9ff, shininess: 90, specular: 0x777777 });
       var b = new T.Mesh(malletBodyGeo, bodyMat);
       var head = new T.Group();
       head.position.y = KNOB_Y;
@@ -436,7 +443,7 @@
     for (var ti = 0; ti < TRAIL - 1; ti++) { var a0 = ti * 2; trailIndex.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
     function makePuck() {
       var g = new T.Group();
-      var pm = new T.MeshPhongMaterial({ color: 0xf4fbff, shininess: 100, specular: 0x888888 });
+      var pm = litMat({ color: 0xf4fbff, shininess: 100, specular: 0x888888 });
       var body = new T.Mesh(puckGeo, pm);
       var topM = new T.MeshBasicMaterial({ map: ringTex, color: 0x5ff2ff, transparent: true });
       var cap = new T.Mesh(puckTopGeo, topM);
@@ -519,7 +526,7 @@
     var tokens = {};
     ['multi', 'big', 'mini'].forEach(function (kind) {
       var g = new T.Group();
-      var base = new T.Mesh(tokenBaseGeo, new T.MeshPhongMaterial({ color: ITEM_COLORS[kind], shininess: 80 }));
+      var base = new T.Mesh(tokenBaseGeo, litMat({ color: ITEM_COLORS[kind], shininess: 80 }));
       var face = new T.Mesh(tokenTopGeo, new T.MeshBasicMaterial({ map: iconTex(kind) }));
       var spin = new T.Group();
       spin.add(base, face);
@@ -821,8 +828,8 @@
     };
     var slow = 0;
     view.frameTime = function (ms) {
-      if (ms > 45) slow++; else slow = Math.max(0, slow - 0.5);
-      if (slow > 120 && ratio > 0.85) { ratio = Math.max(0.85, ratio - 0.1); renderer.setPixelRatio(ratio); slow = 0; return true; }
+      if (ms > 28) slow++; else slow = Math.max(0, slow - 0.5);
+      if (slow > 90 && ratio > 0.6) { ratio = Math.max(0.6, ratio - 0.15); renderer.setPixelRatio(ratio); slow = 0; return true; }
       return false;
     };
     view.info = function () { return renderer.info.render; };

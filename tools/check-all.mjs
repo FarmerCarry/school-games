@@ -109,14 +109,15 @@ async function main() {
       const table = portal.match(/window\.SG_THUMBS=(\{[^\r\n]*\});/);
       if (!table) throw new Error('missing embedded thumbnail table');
       embeddedThumbs = JSON.parse(table[1]);
-      for (const g of games) {
+      const visibleGames = games.filter(g => !g.hidden);
+      for (const g of visibleGames) {
         const source = path.join(REPO, 'games', g.slug, 'thumb.svg');
         if (!Object.hasOwn(embeddedThumbs, g.slug)) add(g.slug, 'missing embedded thumbnail');
         else if (!fs.existsSync(source) || embeddedThumbs[g.slug] !== svgDataUri(fs.readFileSync(source, 'utf8'))) {
           add(g.slug, 'embedded thumbnail does not match its source');
         }
       }
-      for (const slug of Object.keys(embeddedThumbs)) if (!games.some(g => g.slug === slug)) add(slug, 'embedded thumbnail has no catalog entry');
+      for (const slug of Object.keys(embeddedThumbs)) if (!visibleGames.some(g => g.slug === slug)) add(slug, 'embedded thumbnail has no catalog entry');
     } catch (error) { add('portal', 'invalid embedded thumbnails: ' + error.message); }
   }
 

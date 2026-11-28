@@ -110,7 +110,7 @@
   // Light graphics (Kit.gfx) for PCs that can't keep it smooth: no antialiasing from the
   // next start, and from the moment it turns on fewer pixels and no star field.
   var gfx = Kit.gfx('neon-slope', { apply: applyGfx });
-  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, noGL: { hide: 'title' } });
+  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, noGL: { hide: 'title', callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
   function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx }); }
@@ -1915,6 +1915,8 @@
 
   /* ============================================================== LOOP */
   var lastT = 0, glReady = true;
+  document.addEventListener('visibilitychange', function () { lastT = 0; dres.last = 0; });
+  window.addEventListener('blur', function () { lastT = 0; dres.last = 0; });
   function frame(now) {
     requestAnimationFrame(frame);
     var ms = lastT && now - lastT, dt = lastT ? ms / 1000 : 1 / 60;
@@ -1925,7 +1927,7 @@
     dynRes(now, st.mode === 'play');
     // lastT stays current while paused, so resuming does not count the idle time.
     if (st.mode === 'paused' && !renderDirty) { K.endFrame(); return; }
-    if (st.mode === 'play') Kit.stats.frame(ms); // raw frame time (0 on the first frame)
+    if (st.mode === 'play' && ms > 0) Kit.stats.frame(ms); // raw frame time (skip 0 after tab switch)
     renderDirty = false;
     // Until the shaders are built nothing is drawn, so nothing moves either.
     if (glReady) {

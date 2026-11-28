@@ -719,10 +719,11 @@
     var w = game.world, pal = game.pal, t = game.t;
     ensureStatic();
     var sc = game.staticC;
-    // Exactly one canvas pixel per screen pixel: no resampling blur, and the live
-    // trap tiles line up with the baked ground without a hairline.
+    var tier = K.art.quality.tier, bd = Art.backdrop(pal.theme, tier);
+    if (bd && bd.canvas) ctx.drawImage(bd.canvas, 0, 0, E.W, E.H);
+    else { ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, E.W, E.H); }
+    Art.drawSkyBits(ctx, t, tier, w);
     ctx.drawImage(sc, 0, 0, sc.width / game.staticRes, sc.height / game.staticRes);
-    Art.drawSkyBits(ctx, t, K.art.quality.tier, w);
     if (game.demo && mode === 'title') Art.drawTitleDiorama(ctx, pal, t);
     // Kit.fit can round the canvas a device pixel past the baked image, and the
     // canvas is never cleared: paint that edge like the walls.

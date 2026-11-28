@@ -12,7 +12,7 @@
     if (!T) throw new Error('three.js unavailable');
 
     var wgl = Kit.webgl.createRenderer(canvas);
-    var software = wgl.software, renderer = wgl.renderer;
+    var software = wgl.software, lowFx = software || wgl.light, renderer = wgl.renderer;
 
     var scene = new T.Scene();
     var bgColor = new T.Color(0x6fd4ff);
@@ -27,8 +27,8 @@
     camera.lookAt(camLook);
 
     // Warm sunlit playroom key + cool sky bounce + crisp silhouette rim
-    var hemi = new T.HemisphereLight(0xedf8ff, 0x5c8b5e, 1.25);
-    var sun = new T.DirectionalLight(0xfff3d4, 1.85);
+    var hemi = new T.HemisphereLight(0xedf8ff, 0x5c8b5e, lowFx ? 1.42 : 1.25);
+    var sun = new T.DirectionalLight(0xfff3d4, lowFx ? 2.02 : 1.85);
     sun.position.set(12, 24, 18);
     var rim = new T.DirectionalLight(0xc7ecff, 0.65);
     rim.position.set(-14, 13, -12);
@@ -47,15 +47,18 @@
     var HIT_PT = new T.Vector3();
     var NDC = new T.Vector2();
 
-    var MAT_LIT = new T.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x334155 });
+    function mkPlastic(hex, shine, spec) {
+      return lowFx
+        ? new T.MeshLambertMaterial({ color: hex })
+        : new T.MeshPhongMaterial({ color: hex, shininess: shine || 76, specular: spec || 0x4f5f7a });
+    }
+    var MAT_LIT = new T.MeshLambertMaterial({ vertexColors: true });
     var MAT_GLOW = new T.MeshBasicMaterial({ vertexColors: true });
     var matCache = {};
     function mat(hex, basic) {
       var key = (basic ? 'b_' : 'p_') + hex;
       if (!matCache[key]) {
-        matCache[key] = basic
-          ? new T.MeshBasicMaterial({ color: hex })
-          : new T.MeshPhongMaterial({ color: hex, shininess: 76, specular: 0x4f5f7a });
+        matCache[key] = basic ? new T.MeshBasicMaterial({ color: hex }) : mkPlastic(hex, 76, 0x4f5f7a);
       }
       return matCache[key];
     }
@@ -64,6 +67,45 @@
     var UNIT_CYL = new T.CylinderGeometry(0.5, 0.5, 1, 10);
     var UNIT_CONE = new T.ConeGeometry(0.5, 1, 8);
     var UNIT_SPH = new T.SphereGeometry(0.5, 10, 8);
+
+    // Merge static primitives into a single BufferGeometry (optional per-part vertex color).
+    function mergeParts(parts, withColor) {
+      var list = [], total = 0, i, p, g;
+      for (i = 0; i < parts.length; i++) {
+        p = parts[i];
+        g = p.g.index ? p.g.toNonIndexed() : p.g.clone();
+        V1.set(p.x || 0, p.y || 0, p.z || 0);
+        if (p.rx || p.ry || p.rz) { EU.set(p.rx || 0, p.ry || 0, p.rz || 0); Q.setFromEuler(EU); } else Q.identity();
+        S1.set(p.sx != null ? p.sx : 1, p.sy != null ? p.sy : 1, p.sz != null ? p.sz : 1);
+        M4.compose(V1, Q, S1);
+        g.applyMatrix4(M4);
+        list.push({ g: g, hex: p.hex });
+        total += g.attributes.position.count;
+      }
+      var pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+      var col = withColor ? new Float32Array(total * 3) : null, o = 0;
+      for (i = 0; i < list.length; i++) {
+        var A = list[i].g.attributes, cnt = A.position.count;
+        pos.set(A.position.array, o * 3);
+        nor.set(A.normal.array, o * 3);
+        if (col) {
+          C.setHex(list[i].hex != null ? list[i].hex : 0xffffff);
+          for (var k = 0; k < cnt; k++) { var q = (o + k) * 3; col[q] = C.r; col[q + 1] = C.g; col[q + 2] = C.b; }
+        }
+        o += cnt;
+        list[i].g.dispose();
+      }
+      var out = new T.BufferGeometry();
+      out.setAttribute('position', new T.BufferAttribute(pos, 3));
+      out.setAttribute('normal', new T.BufferAttribute(nor, 3));
+      if (col) out.setAttribute('color', new T.BufferAttribute(col, 3));
+      out.computeBoundingSphere();
+      return out;
+    }
+    function ptBox(w, h, d, x, y, z, hex, rx, ry, rz) { return { g: UNIT_BOX, sx: w, sy: h, sz: d, x: x, y: y, z: z, hex: hex, rx: rx, ry: ry, rz: rz }; }
+    function ptCyl(rt, h, x, y, z, hex, rx, ry, rz) { return { g: UNIT_CYL, sx: rt * 2, sy: h, sz: rt * 2, x: x, y: y, z: z, hex: hex, rx: rx, ry: ry, rz: rz }; }
+    function ptCone(r, h, x, y, z, hex, rx, ry, rz) { return { g: UNIT_CONE, sx: r * 2, sy: h, sz: r * 2, x: x, y: y, z: z, hex: hex, rx: rx, ry: ry, rz: rz }; }
+    function ptSph(r, x, y, z, hex) { return { g: UNIT_SPH, sx: r * 2, sy: r * 2, sz: r * 2, x: x, y: y, z: z, hex: hex }; }
 
     function mkBox(w, h, d, hex, x, y, z, basic) {
       var m = new T.Mesh(UNIT_BOX, mat(hex, basic));
@@ -314,13 +356,15 @@
     // Animated floating sky props (puffy clouds for Worlds 0/1, glowing stars + Saturn for World 2)
     var cloudGroup = new T.Group();
     var clouds = [];
+    var cloudGeo = mergeParts([
+      ptBox(3.0, 0.9, 1.1, 0, 0, 0, 0xffffff),
+      ptBox(1.8, 1.05, 1.0, -0.35, 0.55, 0, 0xf3fbff),
+      ptBox(1.3, 0.8, 0.95, 0.65, 0.42, 0, 0xffffff)
+    ], true);
     var cloudPositions = [[-12.2, 9.2, -10.0, 1.1], [-5.6, 10.6, -11.0, 1.25], [5.8, 10.4, -10.6, 1.15], [12.4, 9.5, -10.2, 1.05]];
     for (var ci = 0; ci < cloudPositions.length; ci++) {
-      var cg = new T.Group();
       var cp = cloudPositions[ci];
-      cg.add(mkBox(3.0, 0.9, 1.1, 0xffffff, 0, 0, 0, true));
-      cg.add(mkBox(1.8, 1.05, 1.0, 0xf3fbff, -0.35, 0.55, 0, true));
-      cg.add(mkBox(1.3, 0.8, 0.95, 0xffffff, 0.65, 0.42, 0, true));
+      var cg = new T.Mesh(cloudGeo, MAT_GLOW);
       cg.position.set(cp[0], cp[1], cp[2]);
       cg.scale.setScalar(cp[3]);
       cloudGroup.add(cg);
@@ -338,9 +382,11 @@
     saturn.position.set(0, 8.8, -10.5);
     spaceSkyGroup.add(saturn);
     var starCoords = [[-13, 9.8], [-9, 8.2], [-6, 10.2], [-2.5, 7.6], [3.5, 10.1], [7.5, 8.5], [11.5, 9.9], [13.5, 7.7]];
+    var starParts = [];
     for (var si = 0; si < starCoords.length; si++) {
-      spaceSkyGroup.add(mkBox(0.32, 0.32, 0.32, si % 2 ? 0xfff3b0 : 0x72efdd, starCoords[si][0], starCoords[si][1], -10.2, true));
+      starParts.push(ptBox(0.32, 0.32, 0.32, starCoords[si][0], starCoords[si][1], -10.2, si % 2 ? 0xfff3b0 : 0x72efdd));
     }
+    spaceSkyGroup.add(new T.Mesh(mergeParts(starParts, true), MAT_GLOW));
     spaceSkyGroup.visible = false;
     scene.add(spaceSkyGroup);
 
@@ -353,32 +399,21 @@
       var bodyGroup = new T.Group();
       root.add(bodyGroup);
 
-      // Glossy toy-plastic materials we can recolor live for P1 castle skins!
-      var mMain = new T.MeshPhongMaterial({ color: side === 0 ? 0x3b82f6 : 0xef4444, shininess: 82, specular: 0x556688 });
-      var mTrim = new T.MeshPhongMaterial({ color: side === 0 ? 0xffcc00 : 0xff9f1c, shininess: 92, specular: 0x776644 });
-      var mRoof = new T.MeshPhongMaterial({ color: side === 0 ? 0x1d4ed8 : 0xb91c1c, shininess: 85, specular: 0x556688 });
-      var mBase = mat(0xf1efe8);
-      var mGate = mat(0x7a4924);
-      var mDark = mat(0x2b2542);
+      // Glossy toy-plastic materials (Lambert on software/light) we can recolor live for P1 castle skins!
+      var mMain = mkPlastic(side === 0 ? 0x3b82f6 : 0xef4444, 82, 0x556688);
+      var mTrim = mkPlastic(side === 0 ? 0xffcc00 : 0xff9f1c, 92, 0x776644);
+      var mRoof = mkPlastic(side === 0 ? 0x1d4ed8 : 0xb91c1c, 85, 0x556688);
 
-      function addPart(geo, material, sx, sy, sz, x, y, z, parent) {
-        var mesh = new T.Mesh(geo, material);
-        mesh.scale.set(sx, sy, sz);
-        mesh.position.set(x, y, z);
-        (parent || bodyGroup).add(mesh);
-        return mesh;
-      }
+      // Bucket static castle parts by material so both castles render in ~10 merged draws instead of 78!
+      var mainP = [], trimP = [], roofP = [], litP = [], glowP = [];
 
-      // Stepped stone-plastic foundation
-      addPart(UNIT_BOX, mBase, 3.8, 0.45, 4.4, 0, 0.225, 0);
-      // Main keep walls
-      addPart(UNIT_BOX, mMain, 3.2, 3.2, 3.6, 0, 2.05, 0);
-      // Bright trim band around middle
-      addPart(UNIT_BOX, mTrim, 3.35, 0.38, 3.75, 0, 2.6, 0);
-      // Brick studs along the keep roof
+      // Stepped stone-plastic foundation, main keep, trim band, and roof studs
+      litP.push(ptBox(3.8, 0.45, 4.4, 0, 0.225, 0, 0xf1efe8));
+      mainP.push(ptBox(3.2, 3.2, 3.6, 0, 2.05, 0));
+      trimP.push(ptBox(3.35, 0.38, 3.75, 0, 2.6, 0));
       for (var bx = -1.1; bx <= 1.1; bx += 1.1) {
         for (var bz = -1.2; bz <= 1.2; bz += 1.2) {
-          addPart(UNIT_CYL, mTrim, 0.38, 0.22, 0.38, bx, 3.74, bz);
+          trimP.push({ g: UNIT_CYL, sx: 0.38, sy: 0.22, sz: 0.38, x: bx, y: 3.74, z: bz });
         }
       }
       // Twin flanking toy turrets (front & back)
@@ -386,14 +421,12 @@
       var flags = [];
       for (var tz = 0; tz < 2; tz++) {
         var zPos = turretZs[tz];
-        addPart(UNIT_BOX, mMain, 1.35, 4.4, 1.35, -dir * 0.45, 2.4, zPos);
-        addPart(UNIT_BOX, mTrim, 1.5, 0.32, 1.5, -dir * 0.45, 4.5, zPos);
-        addPart(UNIT_CONE, mRoof, 1.75, 1.65, 1.75, -dir * 0.45, 5.42, zPos);
-        // Cute warm arched turret window facing the camera
-        addPart(UNIT_BOX, mDark, 0.34, 0.56, 0.14, -dir * 0.45, 3.15, zPos + (zPos > 0 ? 0.66 : -0.66));
-        addPart(UNIT_BOX, mat(0xffe066, true), 0.22, 0.42, 0.16, -dir * 0.45, 3.15, zPos + (zPos > 0 ? 0.67 : -0.67));
-        // Flagpole & waving pennant
-        addPart(UNIT_CYL, mBase, 0.1, 1.1, 0.1, -dir * 0.45, 6.45, zPos);
+        mainP.push(ptBox(1.35, 4.4, 1.35, -dir * 0.45, 2.4, zPos));
+        trimP.push(ptBox(1.5, 0.32, 1.5, -dir * 0.45, 4.5, zPos));
+        roofP.push({ g: UNIT_CONE, sx: 1.75, sy: 1.65, sz: 1.75, x: -dir * 0.45, y: 5.42, z: zPos });
+        litP.push(ptBox(0.34, 0.56, 0.14, -dir * 0.45, 3.15, zPos + (zPos > 0 ? 0.66 : -0.66), 0x2b2542));
+        glowP.push(ptBox(0.22, 0.42, 0.16, -dir * 0.45, 3.15, zPos + (zPos > 0 ? 0.67 : -0.67), 0xffe066));
+        litP.push({ g: UNIT_CYL, sx: 0.1, sy: 1.1, sz: 0.1, x: -dir * 0.45, y: 6.45, z: zPos, hex: 0xf1efe8 });
         var flag = new T.Mesh(UNIT_BOX, mTrim);
         flag.scale.set(0.95, 0.46, 0.08);
         flag.position.set(-dir * 0.45 + dir * 0.48, 6.75, zPos);
@@ -401,56 +434,45 @@
         flags.push(flag);
       }
 
-      // Arched toy drawbridge gate facing inward!
-      addPart(UNIT_BOX, mTrim, 0.34, 1.85, 1.75, dir * 1.6, 1.32, 0);
-      addPart(UNIT_BOX, mDark, 0.36, 1.55, 1.32, dir * 1.64, 1.18, 0);
-      addPart(UNIT_BOX, mGate, 0.38, 1.35, 1.05, dir * 1.68, 1.08, 0);
-      // Cute castle face/shield badge above gate
-      addPart(UNIT_BOX, mTrim, 0.28, 0.72, 0.72, dir * 1.66, 2.7, 0);
+      // Arched toy drawbridge gate, shield badge, rear spire, and static cannon mount carriage
+      trimP.push(ptBox(0.34, 1.85, 1.75, dir * 1.6, 1.32, 0));
+      litP.push(ptBox(0.36, 1.55, 1.32, dir * 1.64, 1.18, 0, 0x2b2542));
+      litP.push(ptBox(0.38, 1.35, 1.05, dir * 1.68, 1.08, 0, 0x7a4924));
+      trimP.push(ptBox(0.28, 0.72, 0.72, dir * 1.66, 2.7, 0));
+      mainP.push(ptBox(1.1, 1.5, 1.25, -dir * 0.95, 4.4, 0));
+      trimP.push(ptBox(1.24, 0.24, 1.38, -dir * 0.95, 5.12, 0));
+      litP.push(
+        ptBox(1.15, 0.48, 1.15, dir * 0.45, E.CANNON_Y - 0.5, 0, 0x8c562c),
+        ptCyl(0.36, 0.2, dir * 0.45, E.CANNON_Y - 0.58, 0.62, 0x33304a),
+        ptCyl(0.36, 0.2, dir * 0.45, E.CANNON_Y - 0.58, -0.62, 0x33304a)
+      );
 
-      // 5 Swappable 3D Banner/Roof Toppers on proud elevated rear-center spire!
+      bodyGroup.add(
+        new T.Mesh(mergeParts(mainP), mMain),
+        new T.Mesh(mergeParts(trimP), mTrim),
+        new T.Mesh(mergeParts(roofP), mRoof),
+        new T.Mesh(mergeParts(litP, true), MAT_LIT),
+        new T.Mesh(mergeParts(glowP, true), MAT_GLOW)
+      );
+
+      // 5 Swappable 3D Banner/Roof Toppers on proud elevated rear-center spire (merged per topper!)
       var topperHold = new T.Group();
       topperHold.position.set(-dir * 0.95, 5.15, 0);
       bodyGroup.add(topperHold);
-      addPart(UNIT_BOX, mMain, 1.1, 1.5, 1.25, -dir * 0.95, 4.4, 0);
-      addPart(UNIT_BOX, mTrim, 1.24, 0.24, 1.38, -dir * 0.95, 5.12, 0);
 
-      var toppers = [];
-      // 0: Star Flag
-      var t0 = new T.Group();
-      t0.add(mkCyl(0.08, 1.6, 0xfff8eb, 0, 0.8, 0));
-      t0.add(mkBox(1.1, 0.72, 0.14, 0xffd23f, dir * 0.55, 1.35, 0));
-      t0.add(mkBox(0.36, 0.36, 0.2, 0xffffff, dir * 0.55, 1.35, 0, true));
-      toppers.push(t0);
-      // 1: Golden Crown
-      var t1 = new T.Group();
-      t1.add(mkCyl(0.65, 0.55, 0xffbe0b, 0, 0.35, 0));
-      t1.add(mkCone(0.24, 0.55, 0xffd60a, -0.4, 0.82, 0));
-      t1.add(mkCone(0.26, 0.68, 0xffd60a, 0, 0.88, 0));
-      t1.add(mkCone(0.24, 0.55, 0xffd60a, 0.4, 0.82, 0));
-      t1.add(mkBox(0.22, 0.22, 0.22, 0xff4d6d, 0, 0.42, 0.65, true));
-      toppers.push(t1);
-      // 2: Dino Crest
-      var t2 = new T.Group();
-      t2.add(mkBox(0.95, 0.85, 0.95, 0x38d39f, 0, 0.45, 0));
-      t2.add(mkBox(0.55, 0.42, 0.7, 0x38d39f, dir * 0.55, 0.38, 0));
-      t2.add(mkCone(0.22, 0.52, 0xffca3a, -0.1, 1.05, 0));
-      t2.add(mkBox(0.18, 0.18, 0.18, 0xffffff, dir * 0.28, 0.62, 0.48, true));
-      toppers.push(t2);
-      // 3: Space Rocket
-      var t3 = new T.Group();
-      t3.add(mkCyl(0.38, 1.25, 0xffffff, 0, 0.72, 0));
-      t3.add(mkCone(0.4, 0.65, 0xff595e, 0, 1.62, 0));
-      t3.add(mkBox(0.22, 0.22, 0.22, 0x38f2ff, 0, 0.85, 0.38, true));
-      t3.add(mkBox(1.1, 0.45, 0.18, 0xff595e, 0, 0.28, 0));
-      toppers.push(t3);
-      // 4: Champion Trophy
-      var t4 = new T.Group();
-      t4.add(mkBox(0.85, 0.25, 0.85, 0x7a4924, 0, 0.15, 0));
-      t4.add(mkCyl(0.2, 0.55, 0xffbe0b, 0, 0.52, 0));
-      t4.add(mkCyl(0.58, 0.75, 0xffd60a, 0, 1.1, 0));
-      t4.add(mkBox(1.4, 0.18, 0.18, 0xffbe0b, 0, 1.2, 0));
-      toppers.push(t4);
+      function mkTopper(litArr, glowArr) {
+        var tg = new T.Group();
+        if (litArr.length) tg.add(new T.Mesh(mergeParts(litArr, true), MAT_LIT));
+        if (glowArr && glowArr.length) tg.add(new T.Mesh(mergeParts(glowArr, true), MAT_GLOW));
+        return tg;
+      }
+      var toppers = [
+        mkTopper([ptCyl(0.08, 1.6, 0, 0.8, 0, 0xfff8eb), ptBox(1.1, 0.72, 0.14, dir * 0.55, 1.35, 0, 0xffd23f)], [ptBox(0.36, 0.36, 0.2, dir * 0.55, 1.35, 0, 0xffffff)]),
+        mkTopper([ptCyl(0.65, 0.55, 0, 0.35, 0, 0xffbe0b), ptCone(0.24, 0.55, -0.4, 0.82, 0, 0xffd60a), ptCone(0.26, 0.68, 0, 0.88, 0, 0xffd60a), ptCone(0.24, 0.55, 0.4, 0.82, 0, 0xffd60a)], [ptBox(0.22, 0.22, 0.22, 0, 0.42, 0.65, 0xff4d6d)]),
+        mkTopper([ptBox(0.95, 0.85, 0.95, 0, 0.45, 0, 0x38d39f), ptBox(0.55, 0.42, 0.7, dir * 0.55, 0.38, 0, 0x38d39f), ptCone(0.22, 0.52, -0.1, 1.05, 0, 0xffca3a)], [ptBox(0.18, 0.18, 0.18, dir * 0.28, 0.62, 0.48, 0xffffff)]),
+        mkTopper([ptCyl(0.38, 1.25, 0, 0.72, 0, 0xffffff), ptCone(0.4, 0.65, 0, 1.62, 0, 0xff595e), ptBox(1.1, 0.45, 0.18, 0, 0.28, 0, 0xff595e)], [ptBox(0.22, 0.22, 0.22, 0, 0.85, 0.38, 0x38f2ff)]),
+        mkTopper([ptBox(0.85, 0.25, 0.85, 0, 0.15, 0, 0x7a4924), ptCyl(0.2, 0.55, 0, 0.52, 0, 0xffbe0b), ptCyl(0.58, 0.75, 0, 1.1, 0, 0xffd60a), ptBox(1.4, 0.18, 0.18, 0, 1.2, 0, 0xffbe0b)])
+      ];
 
       for (var ti = 0; ti < toppers.length; ti++) {
         toppers[ti].visible = ti === 0;
@@ -461,10 +483,6 @@
       var cannonMount = new T.Group();
       cannonMount.position.set(dir * 0.45, E.CANNON_Y, 0);
       bodyGroup.add(cannonMount);
-      // Swivel base carriage + cute wheels
-      cannonMount.add(mkBox(1.15, 0.48, 1.15, 0x8c562c, 0, -0.5, 0));
-      cannonMount.add(mkCyl(0.36, 0.2, 0x33304a, 0, -0.58, 0.62));
-      cannonMount.add(mkCyl(0.36, 0.2, 0x33304a, 0, -0.58, -0.62));
 
       var cannonPivot = new T.Group();
       cannonMount.add(cannonPivot);
@@ -523,141 +541,112 @@
       }
     }
 
-    /* ------------------------------------------- Pooled 3D Toy Units */
-    function addEyes(parent, x, y, zSpread) {
-      parent.add(mkBox(0.1, 0.22, 0.22, 0xffffff, x, y, zSpread, true));
-      parent.add(mkBox(0.1, 0.22, 0.22, 0xffffff, x, y, -zSpread, true));
-      parent.add(mkBox(0.12, 0.12, 0.12, 0x1b1a2e, x + 0.03, y, zSpread, true));
-      parent.add(mkBox(0.12, 0.12, 0.12, 0x1b1a2e, x + 0.03, y, -zSpread, true));
+    /* ------------------------------------------- Pooled 3D Toy Units (Shared Merged Geometries & Materials!) */
+    var U_MAT = {
+      p1:   { t: mkPlastic(0x3b82f6, 85, 0x5c6f8c), a: mkPlastic(0xffcc00, 92, 0x776644) },
+      foe:  { t: mkPlastic(0xef4444, 85, 0x5c6f8c), a: mkPlastic(0xff9f1c, 92, 0x776644) },
+      boss: { t: mkPlastic(0x9b2226, 85, 0x5c6f8c), a: mkPlastic(0xffd60a, 92, 0x776644) },
+      hit:  { t: mkPlastic(0xffffff, 85, 0x5c6f8c), a: mkPlastic(0xfff3b0, 92, 0x776644) }
+    };
+    var CROWN_GEO = mergeParts([ptCyl(0.42, 0.28, 0, 0.14, 0, 0xffd60a), ptCone(0.18, 0.36, 0, 0.42, 0, 0xffbe0b)], true);
+
+    function eyeParts(out, x, y, zSpread) {
+      out.push(
+        ptBox(0.1, 0.22, 0.22, x, y, zSpread, 0xffffff),
+        ptBox(0.1, 0.22, 0.22, x, y, -zSpread, 0xffffff),
+        ptBox(0.12, 0.12, 0.12, x + 0.03, y, zSpread, 0x1b1a2e),
+        ptBox(0.12, 0.12, 0.12, x + 0.03, y, -zSpread, 0x1b1a2e)
+      );
     }
 
+    var unitTemplates = (function () {
+      var arr = [];
+      for (var kind = 0; kind < 4; kind++) {
+        var bTeam = [], bAcc = [], bLit = [], bGlow = [], wTeam = [], wAcc = [], wLit = [];
+        var ps = kind === 3 ? 1.55 : (kind === 2 ? 1.25 : 0.92);
+        bTeam.push({ g: UNIT_CYL, sx: ps, sy: 0.14, sz: ps, x: 0, y: 0.07, z: 0 });
+        var wPos = [0, 0, 0], crownY = 1.85;
+        if (kind === 0) {
+          bLit.push(ptBox(0.32, 0.36, 0.26, 0, 0.3, 0.2, 0x2c2b47), ptBox(0.32, 0.36, 0.26, 0, 0.3, -0.2, 0x2c2b47), ptBox(0.56, 0.54, 0.56, 0, 1.34, 0, 0xffd6a5));
+          bTeam.push(ptBox(0.58, 0.62, 0.66, 0, 0.78, 0), ptBox(0.64, 0.32, 0.64, 0, 1.56, 0));
+          bAcc.push(ptBox(0.62, 0.18, 0.68, 0, 0.72, 0), ptBox(0.24, 0.34, 0.18, -0.05, 1.84, 0), { g: UNIT_CYL, sx: 0.62, sy: 0.14, sz: 0.62, x: 0.36, y: 0.85, z: 0.38, rz: Math.PI * 0.5 });
+          eyeParts(bGlow, 0.27, 1.32, 0.14);
+          wPos = [0.18, 0.92, -0.44];
+          wTeam.push(ptBox(0.24, 0.24, 0.24, 0, 0, 0));
+          wLit.push(ptBox(0.18, 0.95, 0.24, 0.22, 0.35, 0, 0x7be0ff));
+          wAcc.push(ptBox(0.16, 0.18, 0.44, 0.22, -0.05, 0));
+          crownY = 2.15;
+        } else if (kind === 1) {
+          bLit.push(ptBox(0.28, 0.34, 0.24, 0, 0.28, 0.18, 0x2c2b47), ptBox(0.28, 0.34, 0.24, 0, 0.28, -0.18, 0x2c2b47), ptBox(0.54, 0.52, 0.54, 0, 1.28, 0, 0xffd6a5));
+          bTeam.push(ptBox(0.52, 0.58, 0.6, 0, 0.74, 0), ptBox(0.6, 0.24, 0.6, 0, 1.56, 0));
+          bAcc.push(ptBox(0.38, 0.1, 0.58, 0.36, 1.48, 0));
+          eyeParts(bGlow, 0.26, 1.26, 0.13);
+          wPos = [0.28, 0.85, 0.18];
+          wLit.push(ptBox(0.95, 0.32, 0.28, 0.35, 0, 0, 0xff8c2b));
+          wAcc.push(ptBox(0.32, 0.22, 0.32, 0.86, 0.02, 0));
+          wTeam.push(ptBox(0.35, 0.22, 0.22, 0.22, 0.22, 0));
+          crownY = 1.98;
+        } else if (kind === 2) {
+          bLit.push(ptBox(1.38, 0.34, 0.3, 0, 0.26, 0.52, 0x2c2b47), ptBox(1.38, 0.34, 0.3, 0, 0.26, -0.52, 0x2c2b47), ptBox(0.45, 0.24, 0.2, 1.12, 1.18, 0.22, 0xffffff), ptBox(0.45, 0.24, 0.2, 1.12, 1.18, -0.22, 0xffffff));
+          bTeam.push(ptBox(1.25, 0.82, 0.92, -0.05, 0.74, 0), ptBox(0.75, 0.65, 0.78, 0.68, 1.05, 0), ptBox(0.55, 0.38, 0.42, -0.82, 0.68, 0));
+          bAcc.push(ptBox(0.35, 0.72, 0.96, 0.36, 1.25, 0));
+          eyeParts(bGlow, 1.04, 1.14, 0.22);
+          wPos = [-0.35, 1.38, 0];
+          wAcc.push(ptBox(0.14, 0.42, 0.14, 0, 0, 0), ptBox(0.14, 0.44, 0.76, 0, 0.36, 0));
+          wTeam.push(ptBox(0.18, 0.18, 0.22, 0, 0.36, 0.18), ptBox(0.18, 0.18, 0.22, 0, 0.36, -0.18));
+          crownY = 1.92;
+        } else {
+          bLit.push(ptBox(0.55, 0.72, 0.45, 0, 0.44, 0.42, 0x2c2b47), ptBox(0.55, 0.72, 0.45, 0, 0.44, -0.42, 0x2c2b47));
+          bTeam.push(ptBox(1.1, 1.15, 1.3, 0, 1.32, 0), ptBox(0.76, 0.62, 0.82, 0.05, 2.22, 0));
+          bAcc.push(ptBox(0.68, 0.52, 0.56, 0, 1.82, 0.86), ptBox(0.68, 0.52, 0.56, 0, 1.82, -0.86), ptBox(0.12, 0.48, 0.12, 0, 2.72, 0.28), ptBox(0.12, 0.48, 0.12, 0, 2.72, -0.28));
+          bGlow.push(ptBox(0.28, 0.46, 0.46, 0.56, 1.35, 0, 0x38f2ff), ptBox(0.16, 0.24, 0.68, 0.42, 2.24, 0, 0xffe066));
+          wPos = [0.22, 1.48, 0];
+          wTeam.push(ptBox(0.78, 0.44, 0.42, 0.42, -0.12, 0.84), ptBox(0.78, 0.44, 0.42, 0.42, -0.12, -0.84));
+          wAcc.push(ptBox(0.45, 0.52, 0.48, 0.86, -0.12, 0.84), ptBox(0.45, 0.52, 0.48, 0.86, -0.12, -0.84));
+          crownY = 3.05;
+        }
+        arr.push({
+          bTeam: mergeParts(bTeam),
+          bAcc: mergeParts(bAcc),
+          bLit: bLit.length ? mergeParts(bLit, true) : null,
+          bGlow: bGlow.length ? mergeParts(bGlow, true) : null,
+          wTeam: wTeam.length ? mergeParts(wTeam) : null,
+          wAcc: wAcc.length ? mergeParts(wAcc) : null,
+          wLit: wLit.length ? mergeParts(wLit, true) : null,
+          wPos: wPos,
+          crownY: crownY
+        });
+      }
+      return arr;
+    })();
+
     function createUnitRig(kind) {
+      var tpl = unitTemplates[kind];
       var g = new T.Group();
       var body = new T.Group();
       g.add(body);
-
-      var mTeam = new T.MeshPhongMaterial({ color: 0x3b82f6, shininess: 85, specular: 0x5c6f8c });
-      var mAccent = new T.MeshPhongMaterial({ color: 0xffcc00, shininess: 92, specular: 0x776644 });
-      var mDark = mat(0x2c2b47);
-      var mSkin = mat(0xffd6a5);
-      var mWhite = mat(0xffffff);
-
-      function pBox(w, h, d, m, x, y, z, par) {
-        var mesh = new T.Mesh(UNIT_BOX, m);
-        mesh.scale.set(w, h, d);
-        mesh.position.set(x, y, z);
-        (par || body).add(mesh);
-        return mesh;
-      }
-
-      // Subtle plastic toy plinth base for instant team recognition
-      var base = new T.Mesh(UNIT_CYL, mTeam);
-      base.scale.set(kind === 3 ? 1.55 : (kind === 2 ? 1.25 : 0.92), 0.14, kind === 3 ? 1.55 : (kind === 2 ? 1.25 : 0.92));
-      base.position.set(0, 0.07, 0);
-      body.add(base);
+      var teamMeshes = [], accMeshes = [];
+      var mT = new T.Mesh(tpl.bTeam, U_MAT.p1.t); teamMeshes.push(mT); body.add(mT);
+      var mA = new T.Mesh(tpl.bAcc, U_MAT.p1.a); accMeshes.push(mA); body.add(mA);
+      if (tpl.bLit) body.add(new T.Mesh(tpl.bLit, MAT_LIT));
+      if (tpl.bGlow) body.add(new T.Mesh(tpl.bGlow, MAT_GLOW));
 
       var weapon = new T.Group();
-      var windKey = null;
-      var crownY = 1.85;
+      weapon.position.set(tpl.wPos[0], tpl.wPos[1], tpl.wPos[2]);
+      if (tpl.wTeam) { var wt = new T.Mesh(tpl.wTeam, U_MAT.p1.t); teamMeshes.push(wt); weapon.add(wt); }
+      if (tpl.wAcc) { var wa = new T.Mesh(tpl.wAcc, U_MAT.p1.a); accMeshes.push(wa); weapon.add(wa); }
+      if (tpl.wLit) weapon.add(new T.Mesh(tpl.wLit, MAT_LIT));
+      body.add(weapon);
+      var windKey = kind === 2 ? weapon : null;
 
-      if (kind === 0) {
-        // 0: Foam Knight — chunky minifigure + helmet plume + foam sword & shield
-        pBox(0.32, 0.36, 0.26, mDark, 0, 0.3, 0.2);
-        pBox(0.32, 0.36, 0.26, mDark, 0, 0.3, -0.2);
-        pBox(0.58, 0.62, 0.66, mTeam, 0, 0.78, 0);
-        pBox(0.62, 0.18, 0.68, mAccent, 0, 0.72, 0);
-        // Head + helmet
-        pBox(0.56, 0.54, 0.56, mSkin, 0, 1.34, 0);
-        pBox(0.64, 0.32, 0.64, mTeam, 0, 1.56, 0);
-        pBox(0.24, 0.34, 0.18, mAccent, -0.05, 1.84, 0); // plume
-        addEyes(body, 0.27, 1.32, 0.14);
-        // Oversized round foam shield on front-left
-        var shield = new T.Mesh(UNIT_CYL, mAccent);
-        shield.scale.set(0.62, 0.14, 0.62);
-        shield.rotation.z = Math.PI * 0.5;
-        shield.position.set(0.36, 0.85, 0.38);
-        body.add(shield);
-        // Swinging foam sword arm
-        weapon.position.set(0.18, 0.92, -0.44);
-        pBox(0.24, 0.24, 0.24, mTeam, 0, 0, 0, weapon);
-        pBox(0.18, 0.95, 0.24, mat(0x7be0ff), 0.22, 0.35, 0, weapon);
-        pBox(0.16, 0.18, 0.44, mAccent, 0.22, -0.05, 0, weapon);
-        body.add(weapon);
-        crownY = 2.15;
-      } else if (kind === 1) {
-        // 1: Toy Blaster / Archer — visor cap + oversized bright foam blaster
-        pBox(0.28, 0.34, 0.24, mDark, 0, 0.28, 0.18);
-        pBox(0.28, 0.34, 0.24, mDark, 0, 0.28, -0.18);
-        pBox(0.52, 0.58, 0.6, mTeam, 0, 0.74, 0);
-        pBox(0.54, 0.52, 0.54, mSkin, 0, 1.28, 0);
-        // Cool bright cap + visor brim
-        pBox(0.6, 0.24, 0.6, mTeam, 0, 1.56, 0);
-        pBox(0.38, 0.1, 0.58, mAccent, 0.36, 1.48, 0);
-        addEyes(body, 0.26, 1.26, 0.13);
-        // Giant bright toy foam blaster
-        weapon.position.set(0.28, 0.85, 0.18);
-        pBox(0.95, 0.32, 0.28, mat(0xff8c2b), 0.35, 0, 0, weapon);
-        pBox(0.32, 0.22, 0.32, mAccent, 0.86, 0.02, 0, weapon);
-        pBox(0.35, 0.22, 0.22, mTeam, 0.22, 0.22, 0, weapon);
-        body.add(weapon);
-        crownY = 1.98;
-      } else if (kind === 2) {
-        // 2: Wind-Up Dino Tank — chubby armored dino on treads + spinning wind-up key!
-        // Chunky tank wheels/treads
-        pBox(1.38, 0.34, 0.3, mDark, 0, 0.26, 0.52);
-        pBox(1.38, 0.34, 0.3, mDark, 0, 0.26, -0.52);
-        // Plump blocky dino body
-        pBox(1.25, 0.82, 0.92, mTeam, -0.05, 0.74, 0);
-        pBox(0.75, 0.65, 0.78, mTeam, 0.68, 1.05, 0); // chunky dino head
-        pBox(0.35, 0.72, 0.96, mAccent, 0.36, 1.25, 0); // triceratops frill
-        pBox(0.45, 0.24, 0.2, mWhite, 1.12, 1.18, 0.22); // cute horn L
-        pBox(0.45, 0.24, 0.2, mWhite, 1.12, 1.18, -0.22); // cute horn R
-        pBox(0.55, 0.38, 0.42, mTeam, -0.82, 0.68, 0); // stubby tail
-        addEyes(body, 1.04, 1.14, 0.22);
-        // Spinning golden wind-up key on its back!
-        windKey = new T.Group();
-        windKey.position.set(-0.35, 1.38, 0);
-        pBox(0.14, 0.42, 0.14, mAccent, 0, 0, 0, windKey);
-        pBox(0.14, 0.44, 0.76, mAccent, 0, 0.36, 0, windKey);
-        pBox(0.18, 0.18, 0.22, mTeam, 0, 0.36, 0.18, windKey);
-        pBox(0.18, 0.18, 0.22, mTeam, 0, 0.36, -0.18, windKey);
-        body.add(windKey);
-        crownY = 1.92;
-      } else {
-        // 3: Mega Mech — towering blocky toy robot titan!
-        pBox(0.55, 0.72, 0.45, mDark, 0, 0.44, 0.42);
-        pBox(0.55, 0.72, 0.45, mDark, 0, 0.44, -0.42);
-        pBox(1.1, 1.15, 1.3, mTeam, 0, 1.32, 0);
-        pBox(0.28, 0.46, 0.46, mat(0x38f2ff, true), 0.56, 1.35, 0); // glowing chest core
-        // Wide blocky shoulders
-        pBox(0.68, 0.52, 0.56, mAccent, 0, 1.82, 0.86);
-        pBox(0.68, 0.52, 0.56, mAccent, 0, 1.82, -0.86);
-        // Head + glowing visor + antennae
-        pBox(0.76, 0.62, 0.82, mTeam, 0.05, 2.22, 0);
-        pBox(0.16, 0.24, 0.68, mat(0xffe066, true), 0.42, 2.24, 0);
-        pBox(0.12, 0.48, 0.12, mAccent, 0, 2.72, 0.28);
-        pBox(0.12, 0.48, 0.12, mAccent, 0, 2.72, -0.28);
-        // Articulated smashing piston arms
-        weapon.position.set(0.22, 1.48, 0);
-        pBox(0.78, 0.44, 0.42, mTeam, 0.42, -0.12, 0.84, weapon);
-        pBox(0.78, 0.44, 0.42, mTeam, 0.42, -0.12, -0.84, weapon);
-        pBox(0.45, 0.52, 0.48, mAccent, 0.86, -0.12, 0.84, weapon);
-        pBox(0.45, 0.52, 0.48, mAccent, 0.86, -0.12, -0.84, weapon);
-        body.add(weapon);
-        crownY = 3.05;
-      }
-
-      // Boss golden crown (hidden unless unit.isBoss)
-      var crown = new T.Group();
-      crown.position.set(0, crownY, 0);
-      crown.add(mkCyl(0.42, 0.28, 0xffd60a, 0, 0.14, 0, true));
-      crown.add(mkCone(0.18, 0.36, 0xffbe0b, 0, 0.42, 0));
+      var crown = new T.Mesh(CROWN_GEO, MAT_LIT);
+      crown.position.set(0, tpl.crownY, 0);
       crown.visible = false;
       body.add(crown);
 
       // Tiny clean floating HP bar (hidden while full HP)
       var hpGroup = new T.Group();
-      hpGroup.position.set(0, crownY + 0.45, 0);
+      hpGroup.position.set(0, tpl.crownY + 0.45, 0);
       hpGroup.add(mkBox(1.15, 0.18, 0.08, 0x1b1a2e, 0, 0, 0, true));
       var hpFill = mkBox(1.05, 0.12, 0.1, 0x3ddc84, 0, 0, 0.02, true);
       hpGroup.add(hpFill);
@@ -667,7 +656,7 @@
       g.visible = false;
       scene.add(g);
       return {
-        g: g, body: body, mTeam: mTeam, mAccent: mAccent,
+        g: g, body: body, teamMeshes: teamMeshes, accMeshes: accMeshes, matKey: 'p1',
         weapon: weapon, windKey: windKey, crown: crown,
         hpGroup: hpGroup, hpFill: hpFill, kind: kind, inUse: false
       };
@@ -681,38 +670,36 @@
       }
     }
 
-    /* ------------------------------------------- Floating Parachute Crates */
+    /* ------------------------------------------- Floating Parachute Crates (Merged 2 draws/crate!) */
     var cratePool = [];
-    var domeGeo = new T.SphereGeometry(1.08, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.54);
-    var domeStripeGeo = new T.SphereGeometry(1.11, 12, 7, 0, Math.PI * 0.42, 0, Math.PI * 0.54);
+    var crateLitGeo = (function () {
+      var domeGeo = new T.SphereGeometry(1.08, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.54);
+      var domeStripeGeo = new T.SphereGeometry(1.11, 12, 7, 0, Math.PI * 0.42, 0, Math.PI * 0.54);
+      var pts = [
+        { g: domeGeo, sx: 1, sy: 0.85, sz: 1, x: 0, y: 1.38, z: 0, hex: 0xff595e },
+        { g: domeStripeGeo, sx: 1, sy: 0.85, sz: 1, x: 0, y: 1.38, z: 0, ry: 0, hex: 0xffe066 },
+        { g: domeStripeGeo, sx: 1, sy: 0.85, sz: 1, x: 0, y: 1.38, z: 0, ry: Math.PI * 0.5, hex: 0xffffff },
+        { g: domeStripeGeo, sx: 1, sy: 0.85, sz: 1, x: 0, y: 1.38, z: 0, ry: Math.PI, hex: 0xffe066 },
+        { g: domeStripeGeo, sx: 1, sy: 0.85, sz: 1, x: 0, y: 1.38, z: 0, ry: Math.PI * 1.5, hex: 0xffffff },
+        ptBox(0.95, 0.95, 0.95, 0, 0, 0, 0xffbe0b),
+        ptBox(1.02, 0.2, 1.02, 0, 0.34, 0, 0xff7b29),
+        ptBox(1.02, 0.2, 1.02, 0, -0.34, 0, 0xff7b29)
+      ];
+      var out = mergeParts(pts, true);
+      domeGeo.dispose(); domeStripeGeo.dispose();
+      return out;
+    })();
+    var crateGlowGeo = (function () {
+      var strCoords = [[-0.86, 0.34], [0.86, 0.34], [-0.86, -0.34], [0.86, -0.34]], pts = [];
+      for (var sc = 0; sc < 4; sc++) {
+        pts.push(ptBox(0.05, 1.32, 0.05, strCoords[sc][0] * 0.62, 0.92, strCoords[sc][1] * 0.62, 0xfff8eb, 0, 0, strCoords[sc][0] > 0 ? 0.36 : -0.36));
+      }
+      pts.push(ptBox(0.36, 0.36, 0.12, 0, 0, 0.5, 0x38f2ff));
+      return mergeParts(pts, true);
+    })();
     for (var ck = 0; ck < 3; ck++) {
       var cg2 = new T.Group();
-      // True half-dome striped pastel parachute canopy!
-      var dome = new T.Group();
-      dome.position.set(0, 1.38, 0);
-      dome.add(new T.Mesh(domeGeo, mat(0xff595e)));
-      var st1 = new T.Mesh(domeStripeGeo, mat(0xffe066));
-      var st2 = new T.Mesh(domeStripeGeo, mat(0xffffff));
-      st2.rotation.y = Math.PI * 0.5;
-      var st3 = new T.Mesh(domeStripeGeo, mat(0xffe066));
-      st3.rotation.y = Math.PI;
-      var st4 = new T.Mesh(domeStripeGeo, mat(0xffffff));
-      st4.rotation.y = Math.PI * 1.5;
-      dome.add(st1, st2, st3, st4);
-      dome.scale.set(1.0, 0.85, 1.0);
-      cg2.add(dome);
-      // Crisp taut parachute strings
-      var strCoords = [[-0.86, 0.34], [0.86, 0.34], [-0.86, -0.34], [0.86, -0.34]];
-      for (var sc = 0; sc < 4; sc++) {
-        var stMesh = mkBox(0.05, 1.32, 0.05, 0xfff8eb, strCoords[sc][0] * 0.62, 0.92, strCoords[sc][1] * 0.62, true);
-        stMesh.rotation.z = strCoords[sc][0] > 0 ? 0.36 : -0.36;
-        cg2.add(stMesh);
-      }
-      // Golden star energy supply crate!
-      cg2.add(mkBox(0.95, 0.95, 0.95, 0xffbe0b, 0, 0, 0));
-      cg2.add(mkBox(1.02, 0.2, 1.02, 0xff7b29, 0, 0.34, 0));
-      cg2.add(mkBox(1.02, 0.2, 1.02, 0xff7b29, 0, -0.34, 0));
-      cg2.add(mkBox(0.36, 0.36, 0.12, 0x38f2ff, 0, 0, 0.5, true));
+      cg2.add(new T.Mesh(crateLitGeo, MAT_LIT), new T.Mesh(crateGlowGeo, MAT_GLOW));
       cg2.visible = false;
       scene.add(cg2);
       cratePool.push(cg2);
@@ -729,38 +716,35 @@
       corkPool.push(cm);
     }
 
+    var dartGeo = mergeParts([ptBox(0.62, 0.14, 0.14, 0, 0, 0, 0xff8c2b), ptBox(0.18, 0.2, 0.2, 0.32, 0, 0, 0x38f2ff)], true);
     var dartPool = [];
     for (var dp = 0; dp < 16; dp++) {
-      var dm = new T.Group();
-      dm.add(mkBox(0.62, 0.14, 0.14, 0xff8c2b, 0, 0, 0, true));
-      dm.add(mkBox(0.18, 0.2, 0.2, 0x38f2ff, 0.32, 0, 0, true));
+      var dm = new T.Mesh(dartGeo, MAT_GLOW);
       dm.visible = false;
       scene.add(dm);
       dartPool.push(dm);
     }
 
-    // High-contrast 3D Target Reticle Rings (vivid glowing ring cleanly in front of dark-ink rim)
+    // High-contrast 3D Target Reticle Rings (merged into 1 draw call per reticle!)
     function makeReticle(hex) {
-      var rg = new T.Group();
-      var backGeo = new T.TorusGeometry(0.74, 0.15, 6, 22);
-      var backM = new T.Mesh(backGeo, mat(0x1e2342, true));
-      backM.position.z = -0.10;
-      rg.add(backM);
-      var ringGeo = new T.TorusGeometry(0.74, 0.095, 6, 22);
-      var frontM = new T.Mesh(ringGeo, mat(hex, true));
-      frontM.position.z = 0.06;
-      rg.add(frontM);
-      // 4 crisp dark-outlined crosshair ticks
-      rg.add(mkBox(0.36, 0.15, 0.05, 0x1e2342, 0.88, 0, -0.05, true));
-      rg.add(mkBox(0.36, 0.15, 0.05, 0x1e2342, -0.88, 0, -0.05, true));
-      rg.add(mkBox(0.15, 0.36, 0.05, 0x1e2342, 0, 0.88, -0.05, true));
-      rg.add(mkBox(0.15, 0.36, 0.05, 0x1e2342, 0, -0.88, -0.05, true));
-      rg.add(mkBox(0.28, 0.08, 0.05, hex, 0.88, 0, 0.07, true));
-      rg.add(mkBox(0.28, 0.08, 0.05, hex, -0.88, 0, 0.07, true));
-      rg.add(mkBox(0.08, 0.28, 0.05, hex, 0, 0.88, 0.07, true));
-      rg.add(mkBox(0.08, 0.28, 0.05, hex, 0, -0.88, 0.07, true));
-      rg.add(mkSph(0.22, 0x1e2342, 0, 0, -0.06, true));
-      rg.add(mkSph(0.15, 0xffffff, 0, 0, 0.08, true));
+      var backGeo = new T.TorusGeometry(0.74, 0.15, 6, 20);
+      var ringGeo = new T.TorusGeometry(0.74, 0.095, 6, 20);
+      var pts = [
+        { g: backGeo, z: -0.10, hex: 0x1e2342 },
+        { g: ringGeo, z: 0.06, hex: hex },
+        ptBox(0.36, 0.15, 0.05, 0.88, 0, -0.05, 0x1e2342),
+        ptBox(0.36, 0.15, 0.05, -0.88, 0, -0.05, 0x1e2342),
+        ptBox(0.15, 0.36, 0.05, 0, 0.88, -0.05, 0x1e2342),
+        ptBox(0.15, 0.36, 0.05, 0, -0.88, -0.05, 0x1e2342),
+        ptBox(0.28, 0.08, 0.05, 0.88, 0, 0.07, hex),
+        ptBox(0.28, 0.08, 0.05, -0.88, 0, 0.07, hex),
+        ptBox(0.08, 0.28, 0.05, 0, 0.88, 0.07, hex),
+        ptBox(0.08, 0.28, 0.05, 0, -0.88, 0.07, hex),
+        ptSph(0.22, 0, 0, -0.06, 0x1e2342),
+        ptSph(0.15, 0, 0, 0.08, 0xffffff)
+      ];
+      var rg = new T.Mesh(mergeParts(pts, true), MAT_GLOW);
+      backGeo.dispose(); ringGeo.dispose();
       rg.visible = false;
       scene.add(rg);
       return rg;
@@ -948,6 +932,7 @@
       var shIdx = 0;
       if (world) {
         var p1Skin = E.CASTLE_SKINS[castleSkin] || E.CASTLE_SKINS[0];
+        U_MAT.p1.a.color.setHex(p1Skin.trim);
         for (var ui = 0; ui < world.units.length; ui++) {
           var u = world.units[ui];
           var pool = unitPools[u.kind];
@@ -968,16 +953,13 @@
           var sq = u.hurtAnim > 0 ? 1.12 : 1.0;
           rig.body.scale.set(sc * sq, sc / sq, sc * sq);
 
-          // Team color + crisp white hit flash
-          if (u.hurtAnim > 0.07) {
-            rig.mTeam.color.setHex(0xffffff);
-            rig.mAccent.color.setHex(0xfff3b0);
-          } else if (u.side === 0) {
-            rig.mTeam.color.setHex(0x3b82f6);
-            rig.mAccent.color.setHex(p1Skin.trim);
-          } else {
-            rig.mTeam.color.setHex(u.isBoss ? 0x9b2226 : 0xef4444);
-            rig.mAccent.color.setHex(u.isBoss ? 0xffd60a : 0xff9f1c);
+          // Shared team material + crisp white hit flash (zero per-unit Phong allocations!)
+          var mKey = u.hurtAnim > 0.07 ? 'hit' : (u.side === 0 ? 'p1' : (u.isBoss ? 'boss' : 'foe'));
+          if (rig.matKey !== mKey) {
+            rig.matKey = mKey;
+            var pair = U_MAT[mKey];
+            for (var tm = 0; tm < rig.teamMeshes.length; tm++) rig.teamMeshes[tm].material = pair.t;
+            for (var am = 0; am < rig.accMeshes.length; am++) rig.accMeshes[am].material = pair.a;
           }
 
           // Attack animation (sword swing / blaster kick / mech smash)
@@ -1085,13 +1067,11 @@
           reticles[ai].visible = false;
         }
       }
-      arcInst.count = arcIdx;
-      arcInst.instanceMatrix.needsUpdate = true;
-      if (arcInst.instanceColor) arcInst.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(arcInst, arcIdx);
+      if (arcIdx > 0 && arcInst.instanceColor) Kit.webgl.uploadRange(arcInst.instanceColor, arcIdx * 3);
 
       // Finalize Blob Shadows
-      shadows.count = shIdx;
-      shadows.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(shadows, shIdx);
 
       // Step & draw 3D Confetti/Brick Particles
       var ptIdx = 0;
@@ -1114,9 +1094,8 @@
         partInst.setColorAt(ptIdx, C.setHex(pt.color));
         ptIdx++;
       }
-      partInst.count = ptIdx;
-      partInst.instanceMatrix.needsUpdate = true;
-      if (partInst.instanceColor) partInst.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(partInst, ptIdx);
+      if (ptIdx > 0 && partInst.instanceColor) Kit.webgl.uploadRange(partInst.instanceColor, ptIdx * 3);
     }
 
     /* ------------------------------------------- Software WebGL Fence Pacing */

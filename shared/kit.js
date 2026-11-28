@@ -11,10 +11,12 @@
 (() => {
   'use strict';
 
+  const NO = {};
   const Kit = {}, win = window, doc = document, M = Math;
   const st = (f, ms) => setTimeout(f, ms), ct = id => clearTimeout(id);
   const max = M.max, min = M.min, flr = M.floor, rndI = M.round;
-  const PD = 'pointerdown', KD = 'keydown', VC = 'visibilitychange', TR = 'triangle', RD = 'reduce', SY = 'system', BTN = 'button';
+  const PD = 'pointerdown', PM = 'pointermove', KD = 'keydown', VC = 'visibilitychange', TR = 'triangle', RD = 'reduce', SY = 'system', BTN = 'button', BO = 'boolean', NU = 'number';
+  const isArr = Array.isArray;
   const rnd = () => M.random();
   const bi = () => rnd() * 2 - 1;
   const is = (v, t) => typeof v === t;
@@ -27,7 +29,7 @@
   const z6 = () => [0, 0, 0, 0, 0, 0];
 
   /* ---------------------------------------------------------------- math */
-  Kit.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const clamp = Kit.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   Kit.lerp = (a, b, t) => a + (b - a) * t;
   Kit.rand = (a, b) => a + rnd() * (b - a);
   Kit.randInt = (a, b) => flr(a + rnd() * (b - a + 1));
@@ -39,7 +41,7 @@
     }
     return arr;
   };
-  Kit.dist = (x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1; return M.sqrt(dx * dx + dy * dy); };
+  Kit.dist = (x1, y1, x2, y2) => M.hypot(x2 - x1, y2 - y1);
 
   /* ------------------------------------------------------------- storage */
   const ls = () => win.localStorage;
@@ -63,13 +65,13 @@
   const siteStore = Kit.store('site');
 
   /* --------------------------------------------------------- preferences */
-  const motionQuery = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const motionQuery = win.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
   const motionListeners = [];
   const validMotion = value => value === RD || value === 'full' ? value : SY;
   const subscribe = (list, fn) => { list.push(fn); return () => { const i = list.indexOf(fn); if (i !== -1) list.splice(i, 1); }; };
   const motion = Kit.motion = {
     preference: validMotion(siteStore.get('motion', SY)),
-    reduced() { return this.preference === RD || (this.preference === SY && !!(motionQuery && motionQuery.matches)); },
+    reduced() { return this.preference === RD || (this.preference === SY && !!motionQuery?.matches); },
     setPreference(value) { this.preference = validMotion(value); siteStore.set('motion', this.preference); paintMotion(); },
     onChange: fn => subscribe(motionListeners, fn)
   };
@@ -98,14 +100,14 @@
   };
   const listen = (type, fn) => on(win, type, fn, true);
   const runHooks = reason => each(lifecycleHandlers.slice(), hooks => {
-    try { if (hooks.reset) hooks.reset(); } catch { /* keep going */ }
+    try { hooks.reset?.(); } catch { /* keep going */ }
     try { hooks.pause(reason); } catch { /* one faulty hook must not skip later save hooks */ }
   });
   const suspend = reason => {
     if (roundId && until !== 0) rp++;
     send(true);
     cueAt = -1;
-    if (Kit.keys) Kit.keys.reset();
+    Kit.keys?.reset();
     each(pointerResets, reset => reset());
     runHooks(reason);
   };
@@ -119,7 +121,7 @@
     tellV1('sg:ready');
     tick();
   };
-  const errorText = error => String(error && error.message || error || 'Game failed to initialize').slice(0, 240);
+  const errorText = error => String(error?.message || error || 'Game failed to initialize').slice(0, 240);
   Kit.fail = error => {
     if (failed) return;
     failed = true;
@@ -142,7 +144,7 @@
     tellV1('sg:warn', { message: errorText(error) });
   };
   listen('error', e => {
-    if (e.message || (e.target && e.target.tagName === 'SCRIPT')) runtimeError(e.error || e.message || 'Game script failed to load');
+    if (e.message || e.target?.tagName === 'SCRIPT') runtimeError(e.error || e.message || 'Game script failed to load');
   });
   on(win, 'unhandledrejection', e => runtimeError(e.reason));
   on(win, 'blur', () => suspend('blur'));
@@ -160,10 +162,10 @@
     if (m.type === 'sg:pause') suspend(m.reason || 'portal');
     else if (m.type === 'sg:request-ready' && ready && !failed) Kit.ready();
     else if (m.type === 'sg:preferences') {
-      if (is(m.quiet, 'boolean')) audio.setMuted(m.quiet);
+      if (is(m.quiet, BO)) audio.setMuted(m.quiet);
       if (is(m.motionPreference, 'string')) motion.setPreference(m.motionPreference);
-      else if (is(m.reducedMotion, 'boolean')) motion.setPreference(m.reducedMotion ? RD : 'full');
-      if (is(m.telemetry, 'boolean') && !(telemetry = m.telemetry)) { tev = []; unacked = []; il = z6(); cueAt = -1; ct(timer); timer = 0; }
+      else if (is(m.reducedMotion, BO)) motion.setPreference(m.reducedMotion ? RD : 'full');
+      if (is(m.telemetry, BO) && !(telemetry = m.telemetry)) { tev = []; unacked = []; il = z6(); cueAt = -1; ct(timer); timer = 0; }
       tick();
     }
   });
@@ -184,11 +186,22 @@
     if (!extendOnly && roundId && until && t >= until) rd++;
     if (!extendOnly || t < until) { from = t; until = t + 20000; }
   };
+  let pauseEl = 0;
+  const isPaused = () => {
+    if (pauseEl === 0 && doc.getElementById) {
+      for (const id of 'scrPause,scr-pause,pause,sPause,pause-screen,pauseScreen,pause-content'.split(',')) {
+        const el = doc.getElementById(id);
+        if (el && el.tagName !== 'BUTTON') { pauseEl = el; break; }
+      }
+      if (pauseEl === 0 && ready) pauseEl = null;
+    }
+    return !!(pauseEl && !pauseEl.hidden);
+  };
   const countFrame = ms => {
     try {
-      if (ms > 0 && roundId && clock() < until) {
+      if (ms > 0 && roundId && clock() < until && !doc.hidden && !isPaused()) {
         frames[ms > 20 ? ms > 34 ? ms > 250 ? 3 : 2 : 1 : 0]++;
-        if (Kit._frame) Kit._frame(ms);
+        Kit._frame?.(ms);
       }
     } catch { /* ignore */ }
   };
@@ -217,7 +230,7 @@
     if (roundId && !e.repeat) ri++;
     if (live() && !e.repeat) {
       let t = e.timeStamp;
-      if (perf && is(t, 'number') && t > 0 && (t = perf.now() - t) >= 0 && t <= 1000) put(il, t, [8, 16, 33, 50, 100]);
+      if (perf && is(t, NU) && t > 0 && (t = perf.now() - t) >= 0) put(il, t, [8, 16, 33, 50, 100]);
       if (cueAt >= 0 && (!key || acceptsKeyEvent(e))) { timed(clock() - cueAt); cueAt = -1; }
     }
   };
@@ -225,14 +238,15 @@
   const quitOpen = quit => { if (quit && roundId) { tally(); mark('q'); roundId = ''; } };
   Kit._ack = () => { unacked.shift(); };
   Kit._flush = quit => { quitOpen(quit); return [unacked.splice(0), send(quit, [])]; };
-  listen('pagehide', e => { quitOpen(!(e && e.persisted)); send(e); });
-  listen('pointermove', engage);
+  listen('pagehide', e => { quitOpen(!e?.persisted); send(e); });
+  listen(PM, engage);
   listen('wheel', engage);
   const roundNews = (phase, code) => {
     if (ready && !failed) tellV1('sg:round', { phase, result: code || '' });
   };
   Kit.stats = {
     round: id => {
+      if (!pauseEl) pauseEl = 0;
       tally();
       if (roundId) mark('q');
       roundId = text(id);
@@ -251,7 +265,7 @@
       roundNews('end', code);
     },
     tutorial: step => {
-      if ((step === 'start' || step === 'done') && !tutorials[step]) { tutorials[step] = 1; push(['tu', step.charAt(0)]); }
+      if ((step === 'start' || step === 'done') && !tutorials[step]) { tutorials[step] = 1; push(['tu', step[0]]); }
     },
     busy: () => engage(1),
     frame: countFrame
@@ -265,10 +279,10 @@
   };
 
   /* ------------------------------------------------------------- DDA */
-  const fin = v => is(v, 'number') && v >= 0 && v < 1 / 0;
-  const obj = v => v && is(v, 'object') && !Array.isArray(v) ? v : {};
+  const fin = v => is(v, NU) && v >= 0 && v < 1 / 0;
+  const obj = v => v && is(v, 'object') && !isArr(v) ? v : {};
   const unit = (v, fallback) => fin(v) && v <= 1 ? v : fallback;
-  const pair = v => Array.isArray(v) && v[1] >= 1 && unit(v[0], -1) >= 0 ? v : null;
+  const pair = v => isArr(v) && v[1] >= 1 && unit(v[0], -1) >= 0 ? v : null;
   const ddaSaved = store => {
     const raw = obj(store.get('dda')), out = {};
     for (const k in raw) if (!pair(raw[k])) { const old = obj(raw[k]); for (const id in old) if (pair(old[id])) out[id] = old[id]; }
@@ -276,10 +290,10 @@
     return out;
   };
   Kit.dda = (slug, opts) => {
-    opts = opts || {};
+    opts = opts || NO;
     const store = Kit.store(slug), id = opts.id || 'main';
     let level = 0, n = 0, low = 0, high = 0, loaded = false;
-    const target = unit(opts.target, 0.72), tiers = Kit.clamp(opts.tiers | 0, 0, 9) || 5;
+    const target = unit(opts.target, 0.72), tiers = clamp(opts.tiers | 0, 0, 9) || 5;
     const now = () => {
       if (!loaded) {
         loaded = true;
@@ -303,11 +317,11 @@
       result: outcome => {
         let x = outcome === true ? 1 : outcome === false ? 0 : outcome, l = now();
         if (!Number.isFinite(x)) return;
-        x = Kit.clamp(x, 0, 1);
-        const step = Kit.clamp(0.18 / M.sqrt(1 + n / 2), 0.03, 0.18);
+        x = clamp(x, 0, 1);
+        const step = clamp(0.18 / M.sqrt(1 + n / 2), 0.03, 0.18);
         low = x < 0.3 ? low + 1 : 0; high = x >= 0.9 ? high + 1 : 0;
         l += step * (x - target) - (low > 1 ? step : 0) + (high > 2 ? step / 2 : 0);
-        level = rndI(Kit.clamp(l, 0, 1) * 1000) / 1000;
+        level = rndI(clamp(l, 0, 1) * 1000) / 1000;
         n++;
         save();
       },
@@ -333,7 +347,7 @@
         m.connect(c.destination);
       } catch { return audio.ctx = null; }
     }
-    if (c.state === 'suspended') { try { const p = c.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ } }
+    if (c.state === 'suspended') { try { c.resume()?.catch?.(() => {}); } catch { /* ignore */ } }
     return c;
   };
 
@@ -352,28 +366,31 @@
 
   const at = (p, v, t) => p.setValueAtTime(v, t);
   const expRamp = (p, v, t) => p.exponentialRampToValueAtTime(v, t);
+  const playNode = (ctx, src, node, t0, dur, g) => {
+    expRamp(g.gain, 0.0001, t0 + dur);
+    node.connect(g); g.connect(audio.master);
+    src.start(t0); src.stop(t0 + dur + 0.02);
+  };
   audio.tone = opts => {
     const ctx = audio.ctx;
     if (!ctx || audio.muted) return;
-    opts = opts || {};
-    const t0 = ctx.currentTime + (opts.delay || 0), dur = opts.dur || 0.12, vol = opts.vol == null ? 0.3 : opts.vol;
+    opts = opts || NO;
+    const t0 = ctx.currentTime + (opts.delay || 0), dur = opts.dur || 0.12;
     const osc = ctx.createOscillator(), g = ctx.createGain(), gg = g.gain;
     gg.value = 0;
     osc.type = opts.type || 'square';
     at(osc.frequency, opts.freq || 440, t0);
     if (opts.to) expRamp(osc.frequency, max(1, opts.to), t0 + dur);
     at(gg, 0.0001, t0);
-    expRamp(gg, vol, t0 + (opts.attack || 0.005));
-    expRamp(gg, 0.0001, t0 + dur);
-    osc.connect(g); g.connect(audio.master);
-    osc.start(t0); osc.stop(t0 + dur + 0.02);
+    expRamp(gg, opts.vol ?? 0.3, t0 + (opts.attack || 0.005));
+    playNode(ctx, osc, osc, t0, dur, g);
   };
 
   let noiseBuf = null;
   audio.noise = opts => {
     const ctx = audio.ctx;
     if (!ctx || audio.muted) return;
-    opts = opts || {};
+    opts = opts || NO;
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -384,8 +401,7 @@
     src.buffer = noiseBuf;
     gg.value = 0;
     at(gg, 0.0001, t0);
-    gg.linearRampToValueAtTime(opts.vol == null ? 0.3 : opts.vol, t0 + 0.003);
-    expRamp(gg, 0.0001, t0 + dur);
+    gg.linearRampToValueAtTime(opts.vol ?? 0.3, t0 + 0.003);
     let node = src;
     if (opts.filter) {
       const f = ctx.createBiquadFilter();
@@ -394,39 +410,39 @@
       if (opts.to) expRamp(f.frequency, max(20, opts.to), t0 + dur);
       src.connect(f); node = f;
     }
-    node.connect(g); g.connect(audio.master);
-    src.start(t0); src.stop(t0 + dur + 0.02);
+    playNode(ctx, src, node, t0, dur, g);
   };
 
   const sfxTone = (f, to, t, d, v) => () => audio.tone({ freq: f, to, type: t, dur: d, vol: v });
   const sfxSeq = (a, d, v, step) => () => each(a, (f, i) => audio.tone({ freq: f, type: TR, dur: d, vol: v, delay: i * step }));
+  const arp = [523, 659, 784, 1047];
   Kit.sfx = {
     click: sfxTone(660, 0, TR, 0.05, 0.15),
     land: sfxTone(160, 80, TR, 0.08, 0.25),
     pop: sfxTone(500, 1200, 'sine', 0.08, 0.3),
     boom: () => audio.noise({ dur: 0.6, vol: 0.5, filter: 1200, to: 60 }),
-    power: sfxSeq([523, 659, 784, 1047], 0.09, 0.15, 0.06),
-    win: sfxSeq([523, 659, 784, 1047, 784, 1047], 0.16, 0.3, 0.1),
+    power: sfxSeq(arp, 0.09, 0.15, 0.06),
+    win: sfxSeq([...arp, 784, 1047], 0.16, 0.3, 0.1),
     lose: sfxSeq([392, 330, 262, 196], 0.22, 0.3, 0.15)
   };
 
   /* ------------------------------------------------------------ keyboard */
   let held = {}, hit = {}, tabCapture = null;
   const scrollBlocked = new WeakSet();
-  const FORM_SEL = 'input, textarea, select, option, [role="textbox"], [role="combobox"], [role="slider"], [role="spinbutton"]';
-  const NATIVE_SEL = 'button, a[href], summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], ' + FORM_SEL;
-  const nativeKeyTarget = t => !!(t && (t.isContentEditable || (t.closest && t.closest(NATIVE_SEL))));
+  const FORM_SEL = 'input,textarea,select,option,[role=textbox],[role=combobox],[role=slider],[role=spinbutton]';
+  const NATIVE_SEL = 'button,a[href],summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],' + FORM_SEL;
+  const nativeKeyTarget = t => !!(t && (t.isContentEditable || t.closest?.(NATIVE_SEL)));
   const hasMod = e => e.isComposing || e.ctrlKey || e.metaKey || e.altKey;
   const acceptsKeyEvent = e => {
     if (hasMod(e) || (e.defaultPrevented && !scrollBlocked.has(e))) return false;
     const t = e.target;
     if (nativeKeyTarget(t)) {
-      return e.code === 'Escape' && !t.isContentEditable && !!(t.closest && t.closest('button, [role="button"]')) && !t.closest(FORM_SEL);
+      return e.code === 'Escape' && !t.isContentEditable && !!t.closest?.('button,[role=button]') && !t.closest(FORM_SEL);
     }
-    return e.code !== 'Tab' || !!(!e.shiftKey && tabCapture && tabCapture());
+    return e.code !== 'Tab' || !!(!e.shiftKey && tabCapture?.());
   };
   Kit.isGameKeyEvent = acceptsKeyEvent;
-  const BLOCK = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, PageUp: 1, PageDown: 1, Home: 1, End: 1 };
+  const BLOCK = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Space|Home|End|Tab)$/;
   const anyKey = (map, codes) => codes.some(c => map[c]);
   const keys = Kit.keys = {
     isNativeTarget: nativeKeyTarget,
@@ -451,12 +467,11 @@
   on(win, KD, e => {
     audio.unlock();
     if (!acceptsKeyEvent(e)) { if (e.code === 'Tab') keys.reset(); return; }
-    if (BLOCK[e.code] || e.code === 'Tab') { scrollBlocked.add(e); pd(e); }
+    if (BLOCK.test(e.code)) { scrollBlocked.add(e); pd(e); }
     if (!held[e.code]) hit[e.code] = true;
     held[e.code] = true;
   });
   listen('keyup', e => { held[e.code] = false; });
-  on(win, 'blur', keys.reset);
   on(win, 'focusin', e => { if (nativeKeyTarget(e.target)) keys.reset(); });
 
   listen(PD, e => { input(e); audio.unlock(); try { win.focus(); } catch { /* ignore */ } });
@@ -464,16 +479,16 @@
 
   /* ------------------------------------------------------ canvas scaling */
   const lightCap = () => {
-    const v = siteStore.get('gfx-light', 0), nav = win.navigator, hc = nav && nav.hardwareConcurrency;
-    return v === true || v === 1 || v === '1' || (is(hc, 'number') && hc > 0 && hc <= 4 && (nav.deviceMemory || 4) <= 4) ? 1 : 1.5;
+    const v = siteStore.get('gfx-light', 0), nav = win.navigator, hc = nav?.hardwareConcurrency;
+    return v === true || v === 1 || v === '1' ? 0.85 : is(hc, NU) && hc > 0 && hc <= 4 && (nav.deviceMemory || 4) <= 4 ? 1 : 1.5;
   };
   Kit.fit = (canvas, width, height, opts) => {
-    opts = opts || {};
+    opts = opts || NO;
     const view = { canvas, width, height, scale: 1, dpr: 1, ctx: opts.webgl ? null : canvas.getContext('2d') }, stStyle = canvas.style;
     stStyle.position = 'absolute';
     const resize = () => {
       const ww = win.innerWidth, wh = win.innerHeight, s = min(ww / width, wh / height);
-      const dpr = min(win.devicePixelRatio || 1, opts.maxDpr != null ? opts.maxDpr : lightCap());
+      const dpr = min(win.devicePixelRatio || 1, opts.maxDpr ?? 1.5, lightCap());
       view.scale = s; view.dpr = dpr;
       const cw = rndI(width * s), ch = rndI(height * s);
       stStyle.width = cw + 'px';
@@ -486,7 +501,7 @@
         view.ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
         view.ctx.imageSmoothingEnabled = opts.smooth !== false;
       }
-      if (opts.onResize) opts.onResize(view);
+      opts.onResize?.(view);
     };
     view.toLogical = (clientX, clientY) => {
       const r = canvas.getBoundingClientRect();
@@ -501,9 +516,10 @@
   Kit.pointer = view => {
     const p = { x: view.width / 2, y: view.height / 2, down: false, pressed: false, released: false, right: false };
     const move = e => { const l = view.toLogical(e.clientX, e.clientY); p.x = l.x; p.y = l.y; };
-    on(win, 'pointermove', move);
-    on(win, PD, e => { move(e); if (e.button === 2) { p.right = true; return; } p.down = p.pressed = true; });
-    on(win, 'pointerup', e => { move(e); if (e.button === 2) { p.right = false; return; } if (p.down) p.released = true; p.down = false; });
+    const btn = (e, down) => { move(e); if (e.button === 2) p.right = down; else { if (down) p.pressed = true; else if (p.down) p.released = true; p.down = down; } };
+    on(win, PM, move);
+    on(win, PD, e => btn(e, true));
+    on(win, 'pointerup', e => btn(e, false));
     p.reset = () => { p.down = p.right = p.pressed = p.released = false; };
     pointerResets.push(p.reset);
     p.endFrame = () => { p.pressed = p.released = false; };
@@ -512,7 +528,7 @@
 
   /* ---------------------------------------------------------- game loop */
   Kit.loop = (update, render, opts) => {
-    opts = opts || {};
+    opts = opts || NO;
     const step = 1 / (opts.hz || 60), handle = { running: true };
     let acc = 0, last = 0, rafId = 0;
     const frame = t => {
@@ -521,15 +537,18 @@
       const ms = last ? t - last : 0;
       last = t;
       if (doc.hidden) return;
-      countFrame(ms);
+      if (!opts.paused?.()) countFrame(ms);
       acc += min(0.25, ms / 1000);
       let n = 0;
       while (acc >= step && n < 8) { update(step); acc -= step; n++; }
       if (n === 8) acc = 0;
-      if (render) render(acc / step);
+      render?.(acc / step);
     };
     rafId = requestAnimationFrame(frame);
-    on(doc, VC, () => { last = 0; });
+    const resetLast = () => { last = 0; };
+    pointerResets.push(resetLast);
+    on(doc, VC, resetLast);
+    on(win, 'focus', resetLast);
     handle.stop = () => { handle.running = false; cancelAnimationFrame(rafId); };
     return handle;
   };
@@ -541,17 +560,17 @@
       list,
       burst: (x, y, o) => {
         if (isRed()) return;
-        o = o || {};
-        const n = o.count || 12, life = o.life || 0.6;
+        o = o || NO;
+        const n = o.count || 12, life = o.life || 0.6, tau = M.PI * 2;
         for (let i = 0; i < n; i++) {
-          const a = o.angle != null ? o.angle + (rnd() - 0.5) * (o.spread || M.PI * 2) : rnd() * M.PI * 2;
+          const a = o.angle != null ? o.angle + (rnd() - 0.5) * (o.spread || tau) : rnd() * tau;
           const sp = (o.speed || 200) * (0.4 + rnd() * 0.6);
           list.push({
             x, y, vx: M.cos(a) * sp, vy: M.sin(a) * sp,
             life: life * (0.6 + rnd() * 0.4), max: life,
             size: (o.size || 5) * (0.6 + rnd() * 0.6),
-            color: o.colors ? o.colors[flr(rnd() * o.colors.length)] : (o.color || '#fff'),
-            g: o.gravity == null ? 400 : o.gravity
+            color: o.colors ? Kit.pick(o.colors) : (o.color || '#fff'),
+            g: o.gravity ?? 400
           });
         }
         if (list.length > 800) list.splice(0, list.length - 800);
@@ -560,13 +579,13 @@
         if (isRed()) { list.length = 0; return; }
         for (let i = list.length - 1; i >= 0; i--) {
           const p = list[i];
-          if ((p.life -= dt) <= 0) { list.splice(i, 1); continue; }
+          if ((p.life -= dt) <= 0) { const q = list.pop(); if (i < list.length) list[i] = q; continue; }
           p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         }
       },
       draw: ctx => {
-        for (let i = 0; i < list.length; i++) {
-          const p = list[i], h = p.size / 2;
+        for (const p of list) {
+          const h = p.size / 2;
           ctx.globalAlpha = max(0, p.life / p.max);
           ctx.fillStyle = p.color;
           ctx.fillRect(p.x - h, p.y - h, p.size, p.size);
@@ -579,7 +598,7 @@
 
   Kit.shake = opts => {
     let peak = 0, tr = 0;
-    const decay = (opts && opts.decay) || 2.8, s = { x: 0, y: 0, rot: 0, power: 0, trauma: 0 };
+    const decay = opts?.decay || 2.8, s = { x: 0, y: 0, rot: 0, power: 0, trauma: 0 };
     s.add = p => {
       if (isRed() || !(p > 0)) return;
       if (p > peak) peak = p;
@@ -602,7 +621,7 @@
   const hitstop = sec => {
     if (isRed()) { clrHit(); return 0; }
     if (sec > 0) {
-      const s = Kit.clamp(sec, 0, 0.4), u = clock() + s * 1000;
+      const s = clamp(sec, 0, 0.4), u = clock() + s * 1000;
       if (s > hitLeft) hitLeft = s;
       if (u > hitUntil) hitUntil = u;
     }
@@ -620,9 +639,9 @@
 
   const rtMap = typeof WeakMap === 'function' ? new WeakMap() : null;
   Kit.retrigger = (el, cls) => {
-    const cl = el && cls && el.classList;
-    let p = cl && rtMap && rtMap.get(el);
-    if (!cl || (p && p[cls])) return;
+    const cl = cls && el?.classList;
+    let p = cl && rtMap?.get(el);
+    if (!cl || p?.[cls]) return;
     cl.remove(cls);
     const raf = win.requestAnimationFrame || (typeof requestAnimationFrame === 'function' && requestAnimationFrame);
     if (!raf) { cl.add(cls); return; }
@@ -633,7 +652,7 @@
   /* ------------------------------------------------------------------ UI */
   const mkEl = t => doc.createElement(t);
   Kit.muteButton = opts => {
-    opts = opts || {};
+    opts = opts || NO;
     const b = mkEl(BTN);
     b.className = 'sg-mute'; b.type = BTN;
     sa(b, 'aria-label', 'كتم الصوت');
@@ -651,7 +670,7 @@
   };
 
   Kit.saveStatus = opts => {
-    opts = opts || {};
+    opts = opts || NO;
     const panel = mkEl('div'), message = mkEl('span'), retry = mkEl(BTN);
     let timer = 0, foldTimer = 0, hasFailed = false, retrying = false;
     panel.className = 'sg-save-status'; panel.hidden = true;
@@ -661,28 +680,25 @@
     on(retry, 'click', e => {
       stop(e);
       retrying = true;
-      try { if (opts.retry) opts.retry(); } finally { retrying = false; }
+      try { opts.retry?.(); } finally { retrying = false; }
       if (e.detail > 0) retry.blur();
     });
     ap(panel, message); ap(panel, retry); ap(doc.body, panel);
-    const dc = v => sa(panel, 'data-compact', v);
-    const fold = onF => {
-      ct(foldTimer);
-      dc(onF ? 'true' : 'false');
-      if (!onF) foldTimer = st(() => fold(true), 6000);
-    };
+    const dc = v => sa(panel, 'data-compact', String(v));
+    const fold = onF => { ct(foldTimer); dc(onF); if (!onF) foldTimer = st(() => fold(true), 6000); };
+    const set = (msg, state) => { message.textContent = msg; sa(panel, 'data-state', state); };
     return {
       failed: () => {
         const fresh = !hasFailed || retrying;
         ct(timer); hasFailed = true; panel.hidden = retry.hidden = false;
-        message.textContent = 'تعذّر الحفظ — '; sa(panel, 'data-state', 'failed');
+        set('تعذّر الحفظ — ', 'failed');
         if (fresh) fold(false);
       },
       saved: () => {
         if (!hasFailed) return;
         ct(timer); ct(foldTimer); hasFailed = false; retry.hidden = true;
-        dc('false');
-        message.textContent = 'تم الحفظ'; sa(panel, 'data-state', 'saved');
+        dc(false);
+        set('تم الحفظ', 'saved');
         timer = st(() => { panel.hidden = true; }, 2500);
       }
     };

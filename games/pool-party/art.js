@@ -11,8 +11,6 @@
   for (var i = 9; i <= 15; i++) BALL_HEX[i] = BALL_HEX[i - 8];
   Art.BALL_HEX = BALL_HEX;
   function hexRGB(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
-  var BALL_RGB = {};
-  for (var k in BALL_HEX) BALL_RGB[k] = hexRGB(BALL_HEX[k]);
   Art.hexRGB = hexRGB;
 
   Art.FELTS = [
@@ -37,19 +35,19 @@
   Art.cue = function (id) { for (var i = 0; i < Art.CUES.length; i++) if (Art.CUES[i].id === id) return Art.CUES[i]; return Art.CUES[0]; };
 
   /* ------------------------------------------------------------- number decals */
-  var TEX = 40, texMasks = {};
+  var NUM_SZ = 48, numSprs = {}, miniCache = {};
   Art.buildNumberTextures = function (font) {
-    var c = document.createElement('canvas'); c.width = TEX; c.height = TEX;
-    var g = c.getContext('2d', { willReadFrequently: true });
+    miniCache = {};
     for (var n = 1; n <= 15; n++) {
-      g.clearRect(0, 0, TEX, TEX);
-      g.fillStyle = '#000';
+      var c = document.createElement('canvas'); c.width = NUM_SZ; c.height = NUM_SZ;
+      var g = c.getContext('2d');
+      g.fillStyle = '#fcfae8';
+      g.beginPath(); g.arc(NUM_SZ / 2, NUM_SZ / 2, NUM_SZ * 0.48, 0, 6.2832); g.fill();
+      g.fillStyle = '#14141e';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '700 ' + (n > 9 ? 21 : 25) + 'px ' + font;
-      g.fillText(String(n), TEX / 2, TEX / 2 + 2);
-      var d = g.getImageData(0, 0, TEX, TEX).data, m = new Uint8Array(TEX * TEX);
-      for (var p = 0; p < TEX * TEX; p++) m[p] = d[p * 4 + 3];
-      texMasks[n] = m;
+      g.font = '700 ' + (n > 9 ? 25 : 30) + 'px ' + font;
+      g.fillText(String(n), NUM_SZ / 2, NUM_SZ / 2 + 2);
+      numSprs[n] = c;
     }
   };
 
@@ -89,76 +87,85 @@
   };
 
   /* ------------------------------------------------------------- ball sprites */
-  var L = (function () { var x = -0.42, y = -0.58, z = -0.7, l = Math.sqrt(x * x + y * y + z * z); return [x / l, y / l, z / l]; })();
-  var Hh = (function () { var x = L[0], y = L[1], z = L[2] - 1, l = Math.sqrt(x * x + y * y + z * z); return [x / l, y / l, z / l]; })();
+  // Pre-baked spherical diffuse + glossy specular + felt bounce lighting overlay (computed once).
+  var lightCache = null;
+  function lightOverlay() {
+    if (lightCache) return lightCache;
+    var c = document.createElement('canvas'); c.width = c.height = 64;
+    var g = c.getContext('2d');
+    g.beginPath(); g.arc(32, 32, 30, 0, 6.2832); g.clip();
+    var sh = g.createRadialGradient(22, 19, 3, 32, 32, 31);
+    sh.addColorStop(0, 'rgba(255,255,255,0.2)'); sh.addColorStop(0.45, 'rgba(0,0,0,0)');
+    sh.addColorStop(0.84, 'rgba(0,0,0,0.44)'); sh.addColorStop(1, 'rgba(0,0,0,0.64)');
+    g.fillStyle = sh; g.fillRect(0, 0, 64, 64);
+    var sp = g.createRadialGradient(23, 19, 0, 23, 19, 10.5);
+    sp.addColorStop(0, 'rgba(255,255,255,0.96)'); sp.addColorStop(0.36, 'rgba(255,255,255,0.42)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sp; g.fillRect(10, 6, 26, 26);
+    var rm = g.createRadialGradient(42, 45, 0, 42, 45, 16);
+    rm.addColorStop(0, 'rgba(255,255,255,0.16)'); rm.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rm; g.fillRect(24, 28, 36, 36);
+    return (lightCache = c);
+  }
 
-  // sprite = { n, m, canvas, ctx, img, size, rpx, key }
-  Art.makeSprite = function (n) {
-    var c = document.createElement('canvas');
-    return { n: n, m: Art.newOrientation(), canvas: c, ctx: c.getContext('2d'), img: null, size: 0, rpx: 0, dirty: true };
+  // Exact orthographic 3D-oriented 2D Canvas ball draw (zero per-pixel JS loop per frame).
+  var CAP_R = Math.sqrt(1 - 0.56 * 0.56), PI = Math.PI;
+  function drawBallFace(g, n, m, r) {
+    g.fillStyle = BALL_HEX[n]; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill();
+    if (!n) {
+      g.fillStyle = '#e6283c';
+      for (var ax = 0; ax < 3; ax++) {
+        var bx = m[ax], by = m[ax + 3], bz = m[ax + 6], sg = bz <= 0 ? 1 : -1, pz0 = -sg * bz;
+        if (pz0 < 0.12) continue;
+        var ux = sg * bx, uy = sg * by;
+        g.save(); g.translate(ux * r * 0.96, uy * r * 0.96); g.rotate(Math.atan2(uy, ux));
+        g.beginPath(); g.ellipse(0, 0, r * 0.22 * pz0, r * 0.22, 0, 0, 6.2832); g.fill(); g.restore();
+      }
+    } else {
+      var stripe = n > 8, s = m[8] <= 0 ? 1 : -1, pz = -s * m[8], clip = stripe || pz < 0.78;
+      if (clip) { g.save(); g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.clip(); }
+      if (stripe) {
+        var u = Math.hypot(m[1], m[4]), w = -m[7];
+        g.save(); if (u > 1e-4) g.rotate(Math.atan2(m[4], m[1])); g.fillStyle = '#fcfae8';
+        for (var cap = -1; cap <= 1; cap += 2) {
+          var cu = cap * u, cw = cap * w;
+          if (cw <= -0.56) continue;
+          var cx = 0.56 * cu * r, rx = CAP_R * Math.abs(cw) * r, ry = CAP_R * r;
+          g.beginPath();
+          if (cw >= 0.56) { g.ellipse(cx, 0, rx, ry, 0, 0, 6.2832); }
+          else {
+            var side = cu >= 0 ? 1 : -1, tl = Math.acos(Math.max(-1, Math.min(1, 0.56 * cw / (CAP_R * Math.abs(cu)))));
+            var a = cw >= 0 ? tl : PI - tl;
+            if (side > 0) g.ellipse(cx, 0, rx, ry, 0, a, cw >= 0 ? 6.2832 - a : -a, cw < 0);
+            else g.ellipse(cx, 0, rx, ry, 0, PI - a, PI + a, cw >= 0);
+            g.lineTo(side * r * 1.15, -r * 1.15); g.lineTo(side * r * 1.15, r * 1.15); g.closePath();
+          }
+          g.fill();
+        }
+        g.restore();
+      }
+      var ns = numSprs[n];
+      if (ns && pz > 0.04) {
+        g.save();
+        g.transform(s * m[0] * 0.6 * r, s * m[3] * 0.6 * r, m[1] * 0.6 * r, m[4] * 0.6 * r, s * m[2] * 0.8 * r, s * m[5] * 0.8 * r);
+        g.drawImage(ns, -1, -1, 2, 2); g.restore();
+      }
+      if (clip) g.restore();
+    }
+    var sr = r * (64 / 60);
+    g.drawImage(lightOverlay(), -sr, -sr, sr * 2, sr * 2);
+  }
+  Art.drawBall = function (g, sp, x, y, r, alpha) {
+    g.save(); if (alpha != null && alpha < 1) g.globalAlpha *= alpha;
+    g.translate(x, y); drawBallFace(g, sp.n, sp.m, r); g.restore();
   };
-
+  Art.makeSprite = function (n) { return { n: n, m: Art.newOrientation(), canvas: null, ctx: null, size: 0, rpx: 0, dirty: true }; };
   Art.renderSprite = function (sp, rpx) {
     var size = Math.ceil(rpx * 2) + 2;
-    if (sp.size !== size) {
-      sp.size = size; sp.canvas.width = size; sp.canvas.height = size;
-      sp.img = sp.ctx.createImageData(size, size);
-    }
-    sp.rpx = rpx;
-    var data = sp.img.data, m = sp.m, n = sp.n, c = size / 2;
-    var base = BALL_RGB[n], stripe = n > 8, cue = n === 0, mask = texMasks[n];
-    var inv = 1 / rpx;
-    var m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3], m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7], m8 = m[8];
-    var idx = 0;
-    for (var py = 0; py < size; py++) {
-      var ny = (py + 0.5 - c) * inv;
-      for (var px = 0; px < size; px++, idx += 4) {
-        var nx = (px + 0.5 - c) * inv;
-        var d2 = nx * nx + ny * ny;
-        if (d2 >= 1.0 + 2.2 * inv) { data[idx + 3] = 0; continue; }
-        var dist = Math.sqrt(d2);
-        var alpha = (1 - dist) * rpx + 0.5; alpha = alpha > 1 ? 1 : alpha < 0 ? 0 : alpha;
-        var cx = nx, cy = ny;
-        if (dist > 0.999) { cx = nx / dist * 0.999; cy = ny / dist * 0.999; }
-        var nz = -Math.sqrt(Math.max(0, 1 - cx * cx - cy * cy));
-        // body coordinates
-        var bx = m0 * cx + m3 * cy + m6 * nz;
-        var by = m1 * cx + m4 * cy + m7 * nz;
-        var bz = m2 * cx + m5 * cy + m8 * nz;
-        var r, g, b;
-        if (cue) {
-          r = base[0]; g = base[1]; b = base[2];
-          if (bx > 0.965 || bx < -0.965 || by > 0.965 || by < -0.965 || bz > 0.965 || bz < -0.965) { r = 230; g = 40; b = 60; }
-        } else {
-          var abz = bz < 0 ? -bz : bz;
-          if (abz > 0.8) {
-            // number spot
-            r = 252; g = 250; b = 240;
-            if (mask) {
-              var u = (bz > 0 ? bx : -bx) / 0.6, v = by / 0.6;
-              var tx = ((u + 1) * 0.5 * (TEX - 1)) | 0, ty = ((v + 1) * 0.5 * (TEX - 1)) | 0;
-              if (tx >= 0 && ty >= 0 && tx < TEX && ty < TEX) {
-                var a = mask[ty * TEX + tx] / 255;
-                if (a > 0) { r = r * (1 - a) + 20 * a; g = g * (1 - a) + 20 * a; b = b * (1 - a) + 30 * a; }
-              }
-            }
-          } else if (stripe && (by > 0.56 || by < -0.56)) { r = 252; g = 250; b = 240; }
-          else { r = base[0]; g = base[1]; b = base[2]; }
-        }
-        // lighting
-        var dif = cx * L[0] + cy * L[1] + nz * L[2]; if (dif < 0) dif = 0;
-        var sh = 0.34 + 0.78 * dif;
-        var spc = cx * Hh[0] + cy * Hh[1] + nz * Hh[2];
-        spc = spc > 0 ? Math.pow(spc, 38) * 255 : 0;
-        // soft bounce light from the felt at the bottom right
-        var rim = (cx * 0.5 + cy * 0.7) * (1 + nz); rim = rim > 0 ? rim * 28 : 0;
-        r = r * sh + spc + rim; g = g * sh + spc + rim; b = b * sh + spc + rim;
-        data[idx] = r > 255 ? 255 : r; data[idx + 1] = g > 255 ? 255 : g; data[idx + 2] = b > 255 ? 255 : b;
-        data[idx + 3] = alpha * 255;
-      }
-    }
-    sp.ctx.putImageData(sp.img, 0, 0);
-    sp.dirty = false;
+    if (!sp.canvas) { sp.canvas = document.createElement('canvas'); sp.ctx = sp.canvas.getContext('2d'); }
+    if (sp.size !== size) { sp.size = size; sp.canvas.width = sp.canvas.height = size; }
+    sp.rpx = rpx; sp.ctx.setTransform(1, 0, 0, 1, size / 2, size / 2);
+    sp.ctx.clearRect(-size / 2, -size / 2, size, size);
+    drawBallFace(sp.ctx, sp.n, sp.m, rpx); sp.dirty = false;
   };
 
   var shadowCache = null;
@@ -333,11 +340,15 @@
       diamond(g, TX0 - 35, yy); diamond(g, TX1 + 35, yy);
     });
   };
+  var trayGrd = null, trayCtx = null, cueGrds = {}, cueCtx = null;
   Art.drawTrayBox = function (g) {
     g.fillStyle = 'rgba(0,0,0,0.38)'; rr(g, 424, 668, 432, 40, 20); g.fill();
-    var tg = g.createLinearGradient(0, 666, 0, 704);
-    tg.addColorStop(0, '#5a361b'); tg.addColorStop(1, '#3a200e');
-    g.fillStyle = tg; rr(g, 426, 666, 428, 38, 19); g.fill();
+    if (!trayGrd || trayCtx !== g) {
+      trayCtx = g;
+      trayGrd = g.createLinearGradient(0, 666, 0, 704);
+      trayGrd.addColorStop(0, '#5a361b'); trayGrd.addColorStop(1, '#3a200e');
+    }
+    g.fillStyle = trayGrd; rr(g, 426, 666, 428, 38, 19); g.fill();
     g.fillStyle = '#140c07'; rr(g, 434, 672, 412, 26, 13); g.fill();
     g.strokeStyle = 'rgba(255,220,170,0.4)'; g.lineWidth = 1.5; rr(g, 426, 666, 428, 38, 19); g.stroke();
   };
@@ -355,6 +366,16 @@
   Art.drawCue = function (g, x, y, ang, gap, skinId, alpha) {
     var S = Art.cue(skinId);
     var len = 440;
+    if (cueCtx !== g) { cueCtx = g; cueGrds = {}; }
+    var cg = cueGrds[S.id];
+    if (!cg) {
+      var sg0 = g.createLinearGradient(0, -6, 0, 6);
+      sg0.addColorStop(0, S.shaft); sg0.addColorStop(0.5, '#ffffff'); sg0.addColorStop(1, shade(S.shaft, 0.8));
+      var bg0 = g.createLinearGradient(0, -8, 0, 8);
+      if (S.gold) { bg0.addColorStop(0, '#fff1a8'); bg0.addColorStop(0.45, '#d4a017'); bg0.addColorStop(1, '#8a6400'); }
+      else { bg0.addColorStop(0, shade(S.butt, 1.35)); bg0.addColorStop(0.5, S.butt); bg0.addColorStop(1, shade(S.butt, 0.6)); }
+      cg = cueGrds[S.id] = [sg0, bg0];
+    }
     g.save();
     g.globalAlpha = alpha == null ? 1 : alpha;
     g.translate(x, y); g.rotate(ang + Math.PI);
@@ -362,13 +383,12 @@
     g.save(); g.translate(6, 9); g.globalAlpha *= 0.3; g.fillStyle = '#000';
     g.beginPath(); g.moveTo(gap, -3); g.lineTo(gap + len, -7); g.lineTo(gap + len, 7); g.lineTo(gap, 3); g.closePath(); g.fill();
     g.restore();
-    if (S.glow) { g.shadowColor = S.glow; g.shadowBlur = 14; }
-    // shaft
-    var sg = g.createLinearGradient(0, -6, 0, 6);
-    sg.addColorStop(0, S.shaft); sg.addColorStop(0.5, '#ffffff'); sg.addColorStop(1, shade(S.shaft, 0.8));
-    g.fillStyle = sg;
-    g.beginPath(); g.moveTo(gap + 10, -3.2); g.lineTo(gap + len * 0.55, -4.8); g.lineTo(gap + len * 0.55, 4.8); g.lineTo(gap + 10, 3.2); g.closePath(); g.fill();
-    g.shadowBlur = 0;
+    // shaft (layered halo instead of expensive shadowBlur for neon glow cue)
+    g.beginPath(); g.moveTo(gap + 10, -3.2); g.lineTo(gap + len * 0.55, -4.8); g.lineTo(gap + len * 0.55, 4.8); g.lineTo(gap + 10, 3.2); g.closePath();
+    if (S.glow) {
+      g.save(); g.globalAlpha *= 0.28; g.strokeStyle = S.glow; g.lineWidth = 10; g.lineJoin = 'round'; g.stroke(); g.restore();
+    }
+    g.fillStyle = cg[0]; g.fill();
     if (S.stripes) {
       g.save(); g.beginPath(); g.moveTo(gap + 10, -3.2); g.lineTo(gap + len * 0.55, -4.8); g.lineTo(gap + len * 0.55, 4.8); g.lineTo(gap + 10, 3.2); g.closePath(); g.clip();
       g.fillStyle = S.stripes;
@@ -377,10 +397,7 @@
     }
     // butt
     var bx0 = gap + len * 0.55, bx1 = gap + len;
-    var bgd = g.createLinearGradient(0, -8, 0, 8);
-    if (S.gold) { bgd.addColorStop(0, '#fff1a8'); bgd.addColorStop(0.45, '#d4a017'); bgd.addColorStop(1, '#8a6400'); }
-    else { bgd.addColorStop(0, shade(S.butt, 1.35)); bgd.addColorStop(0.5, S.butt); bgd.addColorStop(1, shade(S.butt, 0.6)); }
-    g.fillStyle = bgd;
+    g.fillStyle = cg[1];
     g.beginPath(); g.moveTo(bx0, -4.8); g.lineTo(bx1, -7.5); g.quadraticCurveTo(bx1 + 4, 0, bx1, 7.5); g.lineTo(bx0, 4.8); g.closePath(); g.fill();
     if (S.rainbow) {
       var cols = ['#ff4d6d', '#ff9f1c', '#ffe14d', '#3ddc84', '#3ec5ff', '#8a4dff'];
@@ -511,26 +528,34 @@
     g.stroke();
   }
 
-  // Small flat ball icon (HUD, tray previews)
+  // Small flat ball icon (HUD, tray previews) — cached per ball number.
   Art.drawMiniBall = function (g, x, y, r, n, alpha) {
-    g.save();
-    g.globalAlpha = alpha == null ? 1 : alpha;
-    var col = BALL_HEX[n];
-    g.fillStyle = n > 8 ? '#fbf8ee' : col;
-    g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
-    if (n > 8) {
-      g.save(); g.beginPath(); g.arc(x, y, r, 0, 6.283); g.clip();
-      g.fillStyle = col; g.fillRect(x - r, y - r * 0.56, r * 2, r * 1.12); g.restore();
+    var c = miniCache[n];
+    if (!c) {
+      var s = 48, hc = 24, rr = 22;
+      c = document.createElement('canvas'); c.width = s; c.height = s;
+      var mg = c.getContext('2d'), col = BALL_HEX[n];
+      mg.fillStyle = n > 8 ? '#fbf8ee' : col;
+      mg.beginPath(); mg.arc(hc, hc, rr, 0, 6.2832); mg.fill();
+      if (n > 8) {
+        mg.save(); mg.beginPath(); mg.arc(hc, hc, rr, 0, 6.2832); mg.clip();
+        mg.fillStyle = col; mg.fillRect(hc - rr, hc - rr * 0.56, rr * 2, rr * 1.12); mg.restore();
+      }
+      if (n > 0) {
+        mg.fillStyle = '#fbf8ee'; mg.beginPath(); mg.arc(hc, hc, rr * 0.52, 0, 6.2832); mg.fill();
+        mg.fillStyle = '#111'; mg.font = '700 ' + Math.round(rr * (n > 9 ? 0.72 : 0.85)) + 'px ' + Art.font;
+        mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(String(n), hc, hc + rr * 0.06);
+      }
+      var hl = mg.createRadialGradient(hc - rr * 0.4, hc - rr * 0.45, 0, hc, hc, rr);
+      hl.addColorStop(0, 'rgba(255,255,255,0.55)'); hl.addColorStop(0.35, 'rgba(255,255,255,0)'); hl.addColorStop(1, 'rgba(0,0,0,0.35)');
+      mg.fillStyle = hl; mg.beginPath(); mg.arc(hc, hc, rr, 0, 6.2832); mg.fill();
+      miniCache[n] = c;
     }
-    if (n > 0) {
-      g.fillStyle = '#fbf8ee'; g.beginPath(); g.arc(x, y, r * 0.52, 0, 6.283); g.fill();
-      g.fillStyle = '#111'; g.font = '700 ' + Math.round(r * (n > 9 ? 0.72 : 0.85)) + 'px ' + Art.font;
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), x, y + r * 0.06);
-    }
-    var hl = g.createRadialGradient(x - r * 0.4, y - r * 0.45, 0, x, y, r);
-    hl.addColorStop(0, 'rgba(255,255,255,0.55)'); hl.addColorStop(0.35, 'rgba(255,255,255,0)'); hl.addColorStop(1, 'rgba(0,0,0,0.35)');
-    g.fillStyle = hl; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
-    g.restore();
+    var a0 = g.globalAlpha;
+    if (alpha != null && alpha < 1) g.globalAlpha = a0 * alpha;
+    var sr = r * (24 / 22);
+    g.drawImage(c, x - sr, y - sr, sr * 2, sr * 2);
+    if (alpha != null && alpha < 1) g.globalAlpha = a0;
   };
 
   Art.font = "'Fredoka', 'Segoe UI Rounded', 'Segoe UI', 'Trebuchet MS', sans-serif";

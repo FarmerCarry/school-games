@@ -1049,7 +1049,7 @@
   /* ============================================================== rendering */
   function refreshSky() {
     skyCache.width = canvas.width; skyCache.height = canvas.height;
-    var c2 = skyCache.getContext('2d');
+    var c2 = skyCache.getContext('2d', { alpha: false });
     var s = view.scale * view.dpr;
     c2.setTransform(s, 0, 0, s, 0, 0);
     var th = scr === 'over' ? 'party' : arena.theme;
@@ -1135,45 +1135,51 @@
     }
   }
 
-  var hudPop = [0, 0], labelA = 0;
+  var hudPop = [0, 0], labelA = 0, hudC, hudK = '';
   function drawKey(x, y, label, w) {
     w = w || 34;
     SA.rrect(ctx, x - w / 2, y - 15, w, 30, 7);
     ctx.fillStyle = '#9aa3c7'; ctx.save(); ctx.translate(0, 4); ctx.fill(); ctx.restore();
-    SA.rrect(ctx, x - w / 2, y - 15, w, 30, 7); SA.fs(ctx, '#ffffff', OUT, 2.5);
+    SA.rrect(ctx, x - w / 2, y - 15, w, 30, 7); SA.fs(ctx, '#fff', OUT, 2.5);
     ctx.font = '700 ' + (w > 40 ? 15 : 18) + 'px ' + FONT;
     ctx.direction = AR_RE.test(label) ? 'rtl' : 'ltr';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1d2340'; ctx.fillText(label, x, y + 1);
   }
-
-  function drawHUD() {
-    // score board
-    var cx = W / 2;
-    for (var i = 0; i < 2; i++) {
+  function paintTopHud(g) {
+    var cx = W / 2, sv = ctx, i, k; ctx = g;
+    for (i = 0; i < 2; i++) {
       var p = P[i], S = SUMOS[p.sumo], side = i ? 1 : -1;
-      var pop = hudPop[i];
-      // name plate: the label (أنت / الكمبيوتر / لاعب 1) on the outer side, the sumo name on the inner side
-      ctx.font = '700 18px ' + FONT; var lw = ctx.measureText(p.label).width;
-      ctx.font = '700 25px ' + FONT; var nw = ctx.measureText(S.name).width;
-      var pw = Math.max(184, lw + nw + 52), px = cx + side * (198 + pw / 2);
-      ctx.save(); ctx.translate(px, 38);
-      SA.rrect(ctx, -pw / 2, -24, pw, 48, 24); SA.fs(ctx, S.body, OUT, 4);
-      ctx.restore();
-      text(p.label, px + side * (pw / 2 - 16), 38, 18, '#ffffff', side > 0 ? 'right' : 'left', 5);
-      text(S.name, px - side * (pw / 2 - 18), 38, 25, '#ffffff', side > 0 ? 'left' : 'right', 5);
-      // pips
-      for (var k = 0; k < WIN_SCORE; k++) {
-        var x = cx + side * (52 + k * 30), filled = k < score[i];
-        var r = 12 + (filled && k === score[i] - 1 ? pop * 8 : 0);
-        // empty pips are opaque so they read the same over sky and drifting clouds
-        SA.circ(ctx, x, 38, r); SA.fs(ctx, filled ? '#ffe14a' : '#4a3a6b', OUT, 3.5);
-        if (filled) SA.star(ctx, x, 39, r * 0.62, 0, '#fff7c2', null);
+      g.font = '700 18px ' + FONT; var lw = g.measureText(p.label).width;
+      g.font = '700 25px ' + FONT; var pw = Math.max(184, lw + g.measureText(S.name).width + 52), px = cx + side * (198 + pw / 2);
+      SA.rrect(g, px - pw / 2, 14, pw, 48, 24); SA.fs(g, S.body, OUT, 4);
+      text(p.label, px + side * (pw / 2 - 16), 38, 18, '#fff', side > 0 ? 'right' : 'left', 5);
+      text(S.name, px - side * (pw / 2 - 18), 38, 25, '#fff', side > 0 ? 'left' : 'right', 5);
+      for (k = 0; k < WIN_SCORE; k++) {
+        var x = cx + side * (52 + k * 30), f = k < score[i], r = 12 + (f && k === score[i] - 1 ? hudPop[i] * 8 : 0);
+        SA.circ(g, x, 38, r); SA.fs(g, f ? '#ffe14a' : '#4a3a6b', OUT, 3.5);
+        if (f) SA.star(g, x, 39, r * 0.62, 0, '#fff7c2');
       }
     }
-    for (var h = 0; h < 2; h++) hudPop[h] = Math.max(0, hudPop[h] - 0.03);
-    SA.circ(ctx, cx, 38, 24); SA.fs(ctx, '#ffffff', OUT, 4);
-    text(String(roundNo), cx, 39, 26, '#2b1d3a', 'center', 0);
-    text(arena.name, cx, 82, 18, '#ffffff', 'center', 5);
+    SA.circ(g, cx, 38, 24); SA.fs(g, '#fff', OUT, 4);
+    text('' + roundNo, cx, 39, 26, '#2b1d3a', 'center', 0);
+    text(arena.name, cx, 82, 18, '#fff', 'center', 5);
+    ctx = sv;
+  }
+
+  function drawHUD() {
+    var cx = W / 2;
+    if (hudPop[0] > 0 || hudPop[1] > 0) {
+      paintTopHud(ctx);
+      hudPop[0] = Math.max(0, hudPop[0] - 0.03); hudPop[1] = Math.max(0, hudPop[1] - 0.03);
+      hudK = '';
+    } else {
+      var hk = [score[0], score[1], roundNo, arena.name, P[0].sumo, P[1].sumo, P[0].label, P[1].label].join();
+      if (hudK !== hk) {
+        if (!hudC) { hudC = document.createElement('canvas'); hudC.width = W; hudC.height = 104; }
+        var hg = hudC.getContext('2d'); hg.clearRect(0, 0, W, 104); paintTopHud(hg); hudK = hk;
+      }
+      ctx.drawImage(hudC, 0, 0);
+    }
 
     // labels + tutorial keycaps over players
     var showKeys = roundNo === 1 && phase === 'fight' && roundT > 0.5 && roundT < 6 && (firstMatch || score[0] + score[1] === 0);

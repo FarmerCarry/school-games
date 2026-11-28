@@ -925,10 +925,10 @@
   refreshTitleUI();
   initDemo();
 
-  function failBoot() {
+  function failBoot(err) {
     $('scrTitle').hidden = true;
     $('scrError').hidden = false;
-    Kit.ready();
+    Kit.fail(err || 'WebGL is unavailable');
   }
 
   Kit.webgl.boot(function () {

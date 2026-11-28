@@ -277,7 +277,7 @@ function inlinePage(htmlFile, extra) {
     const src = (attrs.match(/\bsrc="([^"]+)"/i) || [])[1];
     if (!src || !isLocal(src) || EXTERNAL_SHARED_RE.test(src)) return tag;
     if (extra && extra.skip && extra.skip.includes(src)) return '';
-    if (attrs.replace(/\bsrc="[^"]+"/i, '').trim()) throw new Error(`${htmlFile}: unsupported script attributes: ${tag}`);
+    if (attrs.replace(/\bsrc="[^"]+"/i, '').replace(/\bdefer\b/i, '').trim()) throw new Error(`${htmlFile}: unsupported script attributes: ${tag}`);
     let code = jsFor(path.resolve(dir, src));
     if (extra && extra.before && extra.before[src]) code = extra.before[src] + '\n' + code;
     return '<script>' + code + '</script>';
@@ -299,6 +299,7 @@ try {
   const cat = { window: {} };
   vm.runInNewContext(read(path.join(ROOT, 'js/catalog.js')), cat);
   const catalogSlugs = cat.window.GAMES.map(g => g.slug);
+  const hiddenSlugs = new Set(cat.window.GAMES.filter(g => g.hidden).map(g => g.slug));
   const gameDirs = fs.readdirSync(path.join(ROOT, 'games')).filter(d => fs.existsSync(path.join(ROOT, 'games', d, 'index.html')));
   const report = [];
   for (const slug of gameDirs) {
@@ -315,6 +316,7 @@ try {
   /* -------------------------------------------------------------- portal */
   const thumbs = {};
   for (const slug of gameDirs) {
+    if (hiddenSlugs.has(slug)) continue;
     const f = path.join(ROOT, 'games', slug, 'thumb.svg');
     if (fs.existsSync(f)) thumbs[slug] = svgDataUri(read(f));
   }
@@ -521,7 +523,7 @@ function repairCache(cache) {
     }
   }
   // Wait for every worker before ending the event, even if one fetch fails.
-  repairing = Promise.allSettled([worker(), worker(), worker(), worker()]).then(function (results) {
+  repairing = Promise.allSettled([worker(), worker()]).then(function (results) {
     // The server may have moved on and no longer have this version's bytes.
     // Ask for its new worker instead of mixing those bytes into this cache.
     if (results.some(function (result) { return result.status === 'rejected'; })) {
@@ -558,7 +560,7 @@ self.addEventListener('install', function (event) {
     async function worker() { while (next < paths.length) await one(paths[next++]); }
     try {
       // Finish every writer before cleaning up a failed installation.
-      var results = await Promise.allSettled([worker(), worker(), worker(), worker()]);
+      var results = await Promise.allSettled([worker(), worker()]);
       var failed = results.find(function (result) { return result.status === 'rejected'; });
       if (failed) throw failed.reason;
     } catch (e) {

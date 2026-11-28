@@ -245,22 +245,90 @@
     var PC = { x: 0, y: 0, s: 0, dz: 0 }, PD = { x: 0, y: 0, s: 0, dz: 0 }, PE = { x: 0, y: 0, s: 0, dz: 0 }, PF = { x: 0, y: 0, s: 0, dz: 0 };
     var runnerPos = { x: 0, y: 0, s: 0 };
     var runnerOpts = { t: 0, run: 0, eyes: v.eyes, squash: 0, air: false, shoe: '' };
+    function mkOff(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+    var ISLANDS = [[136, 438, 1, 0], [1144, 442, -1, 2]];
+    var BUOYS = [[234, 540, 0.95, 1], [1046, 546, 0.95, 3], [84, 588, 1.1, 4], [1192, 514, 0.85, 0]];
+    var qSide = [[], [], [], [], []], qTop = [[], [], [], [], []], qLit = [[], [], [], [], []], qGhost = [], qGly = [];
+    function pushQ(arr, a, b, c, d) { arr.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y); }
+    function fillBatch(arr, fill) {
+      if (!arr.length) return;
+      ctx.beginPath();
+      for (var i = 0; i < arr.length; i += 8) {
+        ctx.moveTo(arr[i], arr[i + 1]); ctx.lineTo(arr[i + 2], arr[i + 3]);
+        ctx.lineTo(arr[i + 4], arr[i + 5]); ctx.lineTo(arr[i + 6], arr[i + 7]); ctx.closePath();
+      }
+      ctx.fillStyle = fill; ctx.fill(); arr.length = 0;
+    }
+    function flushKeys(th) {
+      if (qGhost.length) {
+        ctx.beginPath();
+        for (var gi = 0; gi < qGhost.length; gi += 8) {
+          ctx.moveTo(qGhost[gi], qGhost[gi + 1]); ctx.lineTo(qGhost[gi + 2], qGhost[gi + 3]);
+          ctx.lineTo(qGhost[gi + 4], qGhost[gi + 5]); ctx.lineTo(qGhost[gi + 6], qGhost[gi + 7]); ctx.closePath();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+        qGhost.length = 0;
+      }
+      var i;
+      for (i = 0; i < 5; i++) fillBatch(qSide[i], th.dark[i]);
+      for (i = 0; i < 5; i++) fillBatch(qTop[i], th.keys[i]);
+      for (i = 0; i < 5; i++) fillBatch(qLit[i], th.lit[i]);
+      for (i = 0; i < qGly.length; i += 5) {
+        var idx = qGly[i], cx = qGly[i + 1], cy = qGly[i + 2], gw = qGly[i + 3], gh = qGly[i + 4];
+        ctx.drawImage(glyphAtlas, (idx % GLYPH_COLS) * GLYPH_CELL, ((idx / GLYPH_COLS) | 0) * GLYPH_CELL, GLYPH_CELL, GLYPH_CELL, (cx - gw * 0.5) | 0, (cy - gh * 0.5) | 0, gw | 0, gh | 0);
+      }
+      qGly.length = 0;
+    }
     function setTheme(i) {
       if (i === v.theme) return;
       v.theme = i;
       var t = THEMES[i];
-      v.sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
-      v.sky.addColorStop(0, t.sky[0]); v.sky.addColorStop(1, t.sky[1]);
-      v.sea = ctx.createLinearGradient(0, HORIZON, 0, H);
-      v.sea.addColorStop(0, t.sea[0]); v.sea.addColorStop(1, t.sea[1]);
-      v.hills = [];
+      var bp = v.bgPlate || (v.bgPlate = mkOff(W, H)), bg = bp.getContext('2d', { alpha: false });
+      var sky = bg.createLinearGradient(0, 0, 0, HORIZON);
+      sky.addColorStop(0, t.sky[0]); sky.addColorStop(1, t.sky[1]);
+      bg.fillStyle = sky; bg.fillRect(0, 0, W, HORIZON + 1);
+      bg.fillStyle = t.sun; bg.globalAlpha = 0.85; blob(bg, 980, 92, 54, 54); bg.fill(); bg.globalAlpha = 1;
+      var sea = bg.createLinearGradient(0, HORIZON, 0, H);
+      sea.addColorStop(0, t.sea[0]); sea.addColorStop(1, t.sea[1]);
+      bg.fillStyle = sea; bg.fillRect(0, HORIZON, W, H - HORIZON);
+      var hs = v.hillSpr || (v.hillSpr = mkOff(W + 200, 150)), hg = hs.getContext('2d');
+      hg.clearRect(0, 0, W + 200, 150);
       for (var layer = 0; layer < 2; layer++) {
-        var pts = [], n = 9 + layer * 3;
-        for (var k = 0; k <= n; k++) pts.push([k / n * (W + 200) - 100, HORIZON - (layer ? 24 : 58) - hash(k + i * 31, layer) * (layer ? 40 : 70)]);
-        v.hills.push(pts);
+        var n = 9 + layer * 3;
+        hg.beginPath(); hg.moveTo(0, 150);
+        for (var k = 0; k <= n; k++) hg.lineTo(k / n * (W + 200), 148 - (layer ? 24 : 58) - hash(k + i * 31, layer) * (layer ? 40 : 70));
+        hg.lineTo(W + 200, 150); hg.closePath();
+        hg.fillStyle = layer ? t.hill : t.hill2; hg.fill();
       }
       v.stars = [];
       if (t.stars) for (var s = 0; s < 70; s++) v.stars.push([hash(s, 7) * W, hash(s, 9) * HORIZON, 1 + hash(s, 11) * 2.5]);
+      // Pre-bake candy island & buoy sprites once per theme
+      v.islSpr = ISLANDS.map(function (isl) {
+        var c = mkOff(144, 112), g = c.getContext('2d'), sd = isl[2], kc = t.keys[isl[3] % t.keys.length];
+        var ox = 72, oy = 80;
+        g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 3; blob(g, ox, oy + 8, 64, 15); g.stroke();
+        g.fillStyle = t.pad; g.strokeStyle = INK; g.lineWidth = 3;
+        g.beginPath(); g.ellipse(ox, oy + 4, 52, 16, 0, M.PI, 0, false); g.quadraticCurveTo(ox, oy + 14, ox - 52, oy + 4); g.closePath(); g.fill(); g.stroke();
+        g.strokeStyle = INK; g.lineWidth = 5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(ox - sd * 10, oy - 6); g.quadraticCurveTo(ox - sd * 2, oy - 34, ox + sd * 12, oy - 52); g.stroke();
+        g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
+        g.lineWidth = 3; g.strokeStyle = INK;
+        blob(g, ox + sd * 12, oy - 56, 16, 16); g.fillStyle = kc; g.fill(); g.stroke();
+        blob(g, ox + sd * 12, oy - 56, 8, 8); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
+        blob(g, ox - sd * 22, oy - 12, 10, 10); g.fillStyle = t.keys[(isl[3] + 1) % t.keys.length]; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke();
+        return c;
+      });
+      v.buoySpr = BUOYS.map(function (bu) {
+        var bs = bu[2], bc = t.keys[bu[3] % t.keys.length], c = mkOff(70, 50), g = c.getContext('2d'), ox = 35, oy = 20;
+        g.strokeStyle = 'rgba(255,255,255,0.42)'; g.lineWidth = 2.5; blob(g, ox, oy + 10 * bs, 26 * bs, 8 * bs); g.stroke();
+        g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2.5; blob(g, ox, oy, 18 * bs, 11 * bs); g.fill(); g.stroke();
+        g.fillStyle = bc;
+        g.beginPath(); g.ellipse(ox, oy, 18 * bs, 11 * bs, 0, -0.4, 0.55); g.lineTo(ox, oy); g.closePath(); g.fill();
+        g.beginPath(); g.ellipse(ox, oy, 18 * bs, 11 * bs, 0, M.PI - 0.55, M.PI + 0.4); g.lineTo(ox, oy); g.closePath(); g.fill();
+        blob(g, ox, oy, 7 * bs, 4.5 * bs); g.fillStyle = t.sea[0]; g.fill(); g.stroke();
+        return c;
+      });
     }
     v.setTheme = setTheme;
     function proj(X, Y, Z, out) {
@@ -276,62 +344,43 @@
     }
     function background(t) {
       var th = THEMES[v.theme];
-      ctx.fillStyle = v.sky; ctx.fillRect(0, 0, W, HORIZON + 1);
-      for (var s = 0; s < v.stars.length; s++) { var st = v.stars[s]; ctx.fillStyle = (s + M.floor(t * 2)) % 9 ? '#fff' : '#ffe14f'; ctx.fillRect(st[0], st[1], st[2], st[2]); }
-      ctx.fillStyle = th.sun; ctx.globalAlpha = 0.85; blob(ctx, 980, 92, 54, 54); ctx.fill(); ctx.globalAlpha = 1;
-      // clouds drift (still when motion is reduced)
+      ctx.drawImage(v.bgPlate, 0, 0);
+      if (v.stars.length) {
+        var fl = M.floor(t * 2), s, st;
+        ctx.fillStyle = '#fff';
+        for (s = 0; s < v.stars.length; s++) if ((s + fl) % 9) { st = v.stars[s]; ctx.fillRect(st[0], st[1], st[2], st[2]); }
+        ctx.fillStyle = '#ffe14f';
+        for (s = 0; s < v.stars.length; s++) if (!((s + fl) % 9)) { st = v.stars[s]; ctx.fillRect(st[0], st[1], st[2], st[2]); }
+      }
+      // clouds drift batched into one fill (still when motion is reduced)
       var drift = v.calm ? 0 : t * 12;
       ctx.fillStyle = th.stars ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
       for (var c = 0; c < 4; c++) {
         var cx = ((c * 360 + drift * (1 + c * 0.2)) % (W + 300)) - 150, cy = 50 + c * 34 % 110;
-        blob(ctx, cx, cy, 60, 20); ctx.fill(); blob(ctx, cx + 34, cy - 12, 36, 20); ctx.fill(); blob(ctx, cx - 30, cy - 6, 30, 16); ctx.fill();
+        ctx.moveTo(cx + 60, cy); ctx.ellipse(cx, cy, 60, 20, 0, 0, M.PI * 2);
+        ctx.moveTo(cx + 70, cy - 12); ctx.ellipse(cx + 34, cy - 12, 36, 20, 0, 0, M.PI * 2);
+        ctx.moveTo(cx, cy - 6); ctx.ellipse(cx - 30, cy - 6, 30, 16, 0, 0, M.PI * 2);
       }
+      ctx.fill();
       var sx = -(cam.x - 2) * 30;
-      for (var layer = 0; layer < 2; layer++) {
-        var pts = v.hills[layer];
-        ctx.beginPath(); ctx.moveTo(pts[0][0] + sx * (layer + 1) * 0.5, HORIZON + 2);
-        for (var k = 0; k < pts.length; k++) ctx.lineTo(pts[k][0] + sx * (layer + 1) * 0.5, pts[k][1]);
-        ctx.lineTo(pts[pts.length - 1][0] + sx, HORIZON + 2); ctx.closePath();
-        ctx.fillStyle = layer ? th.hill : th.hill2; ctx.fill();
-      }
-      ctx.fillStyle = v.sea; ctx.fillRect(0, HORIZON, W, H - HORIZON);
-      // jelly ripples
+      ctx.drawImage(v.hillSpr, (-100 + sx * 0.75) | 0, HORIZON - 148);
+      // jelly ripples batched into one stroke
       ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 3;
+      ctx.beginPath();
       for (var r = 0; r < 6; r++) {
         var ry = HORIZON + 14 + r * r * 13, ph = v.calm ? 0 : t * (1 + r * 0.3);
-        ctx.beginPath();
         for (var xx = 0; xx <= W; xx += 64) { var yy = ry + M.sin(xx * 0.02 + ph + r) * (2 + r); if (xx) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy); }
-        ctx.stroke();
       }
-      // mini pastel candy islands & bobbing buoys along the left/right sea flanks
-      var islands = [[136, 438, 1, 0], [1144, 442, -1, 2]];
-      for (var ii = 0; ii < islands.length; ii++) {
-        var ix = islands[ii][0] + sx * 0.65, iy = islands[ii][1], sd = islands[ii][2], kc = th.keys[islands[ii][3] % th.keys.length];
+      ctx.stroke();
+      // pre-baked candy islands & bobbing buoys along the left/right sea flanks
+      for (var ii = 0; ii < ISLANDS.length; ii++) {
         var ib = v.calm ? 0 : M.sin(t * 1.6 + ii * 2.1) * 2.5;
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
-        blob(ctx, ix, iy + 8 + ib, 64, 15); ctx.stroke();
-        ctx.fillStyle = th.pad; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(ix, iy + 4 + ib, 52, 16, 0, M.PI, 0, false); ctx.quadraticCurveTo(ix, iy + 14 + ib, ix - 52, iy + 4 + ib); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(ix - sd * 10, iy - 6 + ib); ctx.quadraticCurveTo(ix - sd * 2, iy - 34 + ib, ix + sd * 12, iy - 52 + ib); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.lineWidth = 3; ctx.strokeStyle = INK;
-        blob(ctx, ix + sd * 12, iy - 56 + ib, 16, 16); ctx.fillStyle = kc; ctx.fill(); ctx.stroke();
-        blob(ctx, ix + sd * 12, iy - 56 + ib, 8, 8); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-        blob(ctx, ix - sd * 22, iy - 12 + ib, 10, 10); ctx.fillStyle = th.keys[(islands[ii][3] + 1) % th.keys.length]; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.drawImage(v.islSpr[ii], (ISLANDS[ii][0] + sx * 0.65 - 72) | 0, (ISLANDS[ii][1] + ib - 80) | 0);
       }
-      var buoys = [[234, 540, 0.95, 1], [1046, 546, 0.95, 3], [84, 588, 1.1, 4], [1192, 514, 0.85, 0]];
-      for (var bi = 0; bi < buoys.length; bi++) {
-        var bx = buoys[bi][0] + sx * 0.9, by = buoys[bi][1], bs = buoys[bi][2], bc = th.keys[buoys[bi][3] % th.keys.length];
+      for (var bi = 0; bi < BUOYS.length; bi++) {
         var bb = v.calm ? 0 : M.sin(t * 2.4 + bi * 1.7) * 4;
-        ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = 2.5;
-        blob(ctx, bx, by + 10 * bs + bb, 26 * bs, 8 * bs); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-        blob(ctx, bx, by + bb, 18 * bs, 11 * bs); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = bc;
-        ctx.beginPath(); ctx.ellipse(bx, by + bb, 18 * bs, 11 * bs, 0, -0.4, 0.55); ctx.lineTo(bx, by + bb); ctx.closePath(); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(bx, by + bb, 18 * bs, 11 * bs, 0, M.PI - 0.55, M.PI + 0.4); ctx.lineTo(bx, by + bb); ctx.closePath(); ctx.fill();
-        blob(ctx, bx, by + bb, 7 * bs, 4.5 * bs); ctx.fillStyle = th.sea[0]; ctx.fill(); ctx.stroke();
+        ctx.drawImage(v.buoySpr[bi], (BUOYS[bi][0] + sx * 0.9 - 35) | 0, (BUOYS[bi][1] + bb - 20) | 0);
       }
     }
     // A wide platform (the pads at the start of each stage) with its gate.
@@ -389,7 +438,7 @@
       ctx.strokeStyle = INK; ctx.lineWidth = M.max(1.5, c.s * 0.05);
       ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(c.x, c.y); ctx.stroke();
     }
-    function keyRow(spec, row, th, pz, build, maxRow, t) {
+    function keyRow(spec, row, th, pz, build, maxRow) {
       var z0 = row + 0.05, z1 = row + 0.95;
       if (z1 - cam.z < 0.4) return;
       if (z0 - cam.z < 0.4) z0 = cam.z + 0.4;
@@ -399,24 +448,19 @@
       for (var lane = 0; lane < ZP.LANES; lane++) {
         var x0 = lane - 0.46, x1 = lane + 0.46, ci = (lane + row * 2) % nk;
         if (pop <= 0) {
-          // not built yet: a see-through outline
           if (far) continue;
-          var ga = proj(x0, 0.08, z0, PA), gb = proj(x1, 0.08, z0, PB), gc = proj(x1, 0.08, z1, PC), gd = proj(x0, 0.08, z1, PD);
-          ctx.beginPath(); ctx.moveTo(ga.x, ga.y); ctx.lineTo(gb.x, gb.y); ctx.lineTo(gc.x, gc.y); ctx.lineTo(gd.x, gd.y); ctx.closePath();
-          ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+          pushQ(qGhost, proj(x0, 0.08, z0, PA), proj(x1, 0.08, z0, PB), proj(x1, 0.08, z1, PC), proj(x0, 0.08, z1, PD));
           continue;
         }
         var pressed = row <= maxRow ? M.min(1, M.max(0, (pz - row) / 0.7)) : 0;
         var hgt = (0.34 - 0.2 * pressed) * (v.calm ? (pop > 0 ? 1 : 0) : easeBack(pop));
         var a = proj(x0, hgt, z0, PA), b = proj(x1, hgt, z0, PB), c = proj(x1, hgt, z1, PC), d = proj(x0, hgt, z1, PD);
-        if (!far) quad(a, b, proj(x1, -0.1, z0, PE), proj(x0, -0.1, z0, PF), th.dark[ci]);
-        quad(a, b, c, d, row <= maxRow ? th.lit[ci] : th.keys[ci]);
-        if (!far && a.s > 34) {
+        if (!far) pushQ(qSide[ci], a, b, proj(x1, -0.1, z0, PE), proj(x0, -0.1, z0, PF));
+        pushQ(row <= maxRow ? qLit[ci] : qTop[ci], a, b, c, d);
+        if (!far && pop >= 0.98 && a.s > 48) {
           var gi = M.floor(hash(row, lane) * GLYPHS.length);
-          var cx = (a.x + b.x + c.x + d.x) * 0.25, cy = (a.y + b.y + c.y + d.y) * 0.25;
-          var gw = a.s * 0.61, gh = gw * 0.55;
-          ctx.drawImage(glyphAtlas, (gi % GLYPH_COLS) * GLYPH_CELL, ((gi / GLYPH_COLS) | 0) * GLYPH_CELL, GLYPH_CELL, GLYPH_CELL, cx - gw * 0.5, cy - gh * 0.5, gw, gh);
+          var gw = a.s * 0.61;
+          qGly.push(gi, (a.x + b.x + c.x + d.x) * 0.25, (a.y + b.y + c.y + d.y) * 0.25, gw, gw * 0.55);
         }
       }
     }
@@ -463,20 +507,21 @@
       updateEyes(o.dt, w);
       background(t);
       var build = w.z + 2.5 + w.v * 0.42;
-      var zFar = cam.z + 46;
+      var zFar = cam.z + 38;
       var nextStart = spec.rows + ZP.RAMP + spec.gap;
       // far to near: next stage's keys, its pad, the ramp, this stage's keys, this pad
       if (nextStart < zFar) {
         var nth = THEMES[ZP.theme(spec.n + 1)];
-        for (var nr = M.min(zFar - nextStart - ZP.PAD, 30) | 0; nr >= 0; nr--) keyRow(spec, nextStart + ZP.PAD + nr, nth, -99, 1e9, -1, t);
+        for (var nr = M.min(zFar - nextStart - ZP.PAD, 30) | 0; nr >= 0; nr--) keyRow(spec, nextStart + ZP.PAD + nr, nth, -99, 1e9, -1);
+        flushKeys(nth);
         pad(nextStart, nextStart + ZP.PAD, 'المرحلة ' + (spec.n + 1), nth, t);
       }
       ramp(spec, th, o.need, o.speed);
       var first = M.max(0, M.floor(cam.z + 0.4)), last = M.min(spec.rows - 1, M.floor(zFar));
-      var runnerRow = M.floor(w.z), drawn = false;
-      for (var row = last; row >= first; row--) {
-        keyRow(spec, row, th, w.z, build, w.maxRow, t);
-        // things standing on this row, after its keys
+      var runnerRow = M.floor(w.z), drawn = false, row;
+      for (row = last; row >= first; row--) keyRow(spec, row, th, w.z, build, w.maxRow);
+      flushKeys(th);
+      for (row = last; row >= first; row--) {
         for (var i = 0; i < spec.picks.length; i++) if (spec.picks[i].row === row && !w.got[i]) pickup(spec.picks[i], t);
         for (var j = 0; j < spec.obs.length; j++) if (spec.obs[j].row === row) obstacle(spec.obs[j], j, w, t);
         if (row === runnerRow && w.phase !== 'fly' && w.phase !== 'fall') { drawRunner(w, o, t); drawn = true; }

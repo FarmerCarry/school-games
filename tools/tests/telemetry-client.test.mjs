@@ -29,8 +29,9 @@ const COOKIE = { name: 'trackme', value: 'cookie-value', domain: 'ingest.test', 
 const SOURCES = ['featured', 'catalog', 'recent', 'favorites', 'category', 'quick', 'search', 'related', 'surprise',
   'reload', 'history', 'direct', 'starter'];
 const ZONE = 'Asia/Riyadh';
-// The events this build sends, with their length; nothing else.
-const ARITY = { ss: 2, go: 7, ld: 5, er: 5, rs: 8, re: 14, gp: 5, gx: 7, tu: 5, fv: 5, se: 4 };
+// The events this build sends, with their length (gp is 5 without histograms or 7 with [il, f]); nothing else.
+const ARITY = { ss: 2, go: 7, ld: 5, er: 5, rs: 8, re: 14, gp: [5, 7], gx: 7, tu: 5, fv: 5, se: 4 };
+const validArity = ev => Array.isArray(ARITY[ev[0]]) ? ARITY[ev[0]].includes(ev.length) : ev.length === ARITY[ev[0]];
 const ENVELOPE = ['v', 'b', 's', 'k', 'm', 'd', 'p', 'z', 'ev', 'w'];
 // The events of a game visit: n (the visit in its session) after t, then the slug (after
 // the round number k for rs and re).
@@ -235,7 +236,11 @@ async function checkBatches(page, list) {
     assert.equal(b.z, ZONE);
     assert.ok(b.ev.length >= 1 && b.ev.length <= 200 && JSON.stringify(b).length <= 32768);
     for (const ev of b.ev) {
-      assert.equal(ev.length, ARITY[ev[0]], JSON.stringify(ev));
+      assert.ok(validArity(ev), JSON.stringify(ev));
+      if (ev[0] === 'gp' && ev.length === 7) {
+        assert.ok(hist(6)(ev[5]) && hist(4)(ev[6]), 'gp trailing histograms: ' + JSON.stringify(ev));
+        assert.ok(ev[5].some(v => v > 0) || ev[6].some(v => v > 0), 'gp omits all-zero trailing histograms: ' + JSON.stringify(ev));
+      }
       if (ev[0] === 'go') assert.ok(int(ev[5]) && ev[5] <= 1e6, 'plays before on this PC: ' + ev[5]);
       if (ev[0] === 'se') assert.equal(ev[3], 'u', 'a session ends only when its page goes');
     }
@@ -263,8 +268,9 @@ test('the server\'s validator agrees with this test on the contract', { skip: !s
   assert.deepEqual(schema.SOURCES, SOURCES);
   for (const [kind, n] of Object.entries(ARITY)) {
     assert.ok(schema.EVENTS_V3[kind], kind);
-    // The session start keeps only its time; every other event has exactly its fields.
-    assert.ok(kind === 'ss' ? schema.EVENTS_V3.ss.length + 1 <= n : schema.EVENTS_V3[kind].length + 1 === n, kind);
+    // The session start keeps only its time; gp allows optional trailing [il, f]; others have exact arity.
+    const base = Array.isArray(n) ? n[0] : n;
+    assert.ok(kind === 'ss' ? schema.EVENTS_V3.ss.length + 1 <= base : schema.EVENTS_V3[kind].length + 1 === base, kind);
   }
   assert.deepEqual(schema.WIRES, [2, 3]);
   assert.equal(schema.MAX_W, 691200);
@@ -1048,4 +1054,55 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
   await op.goto(origin + '/');
   assert.equal(await op.evaluate(() => SGTelemetry.active()), false);
   assert.equal(await tm(op, 'sg:site:plays'), null, 'opt-out clears sg:site:plays');
+});
+
+test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart pull Kit._flush(1) synchronously', async t => {
+  const state = await setup(t), { page } = state;
+  await page.goto(origin + '/#/play/steady-hand');
+  await ready(page);
+  // Start a round, paint active frames, and hide the page to trigger a gp heartbeat with non-zero frames.
+  await page.frameLocator('#stage iframe').locator('#btnPlay').click();
+  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.state?.screen === 'play');
+  await page.evaluate(() => new Promise(r => {
+    const w = document.querySelector('#stage iframe').contentWindow;
+    w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+  }));
+  const beforeHide = state.posts.length;
+  await setHidden(page, true);
+  await until(() => state.posts.slice(beforeHide).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp')), 'gp heartbeat on hide');
+  const gpWithFrames = batches(state).slice(beforeHide).flatMap(b => b.ev).find(ev => ev[0] === 'gp');
+  assert.equal(gpWithFrames.length, 7, 'non-zero histograms appended to gp: ' + JSON.stringify(gpWithFrames));
+  assert.ok(gpWithFrames[6].reduce((a, b) => a + b, 0) > 0, 'gp carries cumulative frame counts');
+  await setHidden(page, false);
+
+  // Restart mid-round: remove() calls pull(1) synchronously, quitting the open round before mounting the new frame.
+  await page.locator('#restartBtn').click();
+  await ready(page);
+  // Start another round after restart, paint frames, then leave to home: close() also calls pull(1).
+  await page.frameLocator('#stage iframe').locator('#btnPlay').click();
+  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.state?.screen === 'play');
+  await page.evaluate(() => new Promise(r => {
+    const w = document.querySelector('#stage iframe').contentWindow;
+    w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+  }));
+  await home(page);
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'steady-hand'), 'steady-hand closing');
+  const evs = allEvents(state);
+  const quits = evs.filter(ev => ev[0] === 're' && ev[4] === 'steady-hand' && ev[5] === 'q');
+  assert.ok(quits.length >= 2, 'both restart and close pulled open-round quits synchronously: ' + JSON.stringify(quits));
+  const gx = evs.find(ev => ev[0] === 'gx' && ev[3] === 'steady-hand');
+  assert.ok(gx[6].reduce((a, b) => a + b, 0) >= gpWithFrames[6].reduce((a, b) => a + b, 0), 'gx preserves cumulative frames');
+
+  // A visit with engaged time only (no frames/input latency) keeps the 5-element gp shape.
+  const f2 = await play(page, 'air-hockey');
+  await post(page, f2, { type: 'sg:telemetry', version: 2, e: 1200, f: [0, 0, 0, 0], il: [0, 0, 0, 0, 0, 0], ev: [] });
+  const beforeZero = state.posts.length;
+  await setHidden(page, true);
+  await until(() => state.posts.slice(beforeZero).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp' && ev[3] === 'air-hockey')), 'zero-hist gp');
+  const gpZero = batches(state).slice(beforeZero).flatMap(b => b.ev).find(ev => ev[0] === 'gp' && ev[3] === 'air-hockey');
+  assert.equal(gpZero.length, 5, 'all-zero histograms omitted from gp: ' + JSON.stringify(gpZero));
+  await setHidden(page, false);
+  await home(page);
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'air-hockey'), 'air-hockey closing');
+  await checkBatches(page, batches(state));
 });
