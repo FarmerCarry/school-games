@@ -32,12 +32,18 @@ async function game(t, id, { deferFonts = false } = {}) {
       const nativeLoad = fonts.load.bind(fonts);
       // Some Chromium builds do not expose the FontFaceSet global, so take the
       // native getter from document.fonts' own prototype chain instead.
-      let proto = Object.getPrototypeOf(fonts), nativeReady;
-      while (proto && !(nativeReady = Object.getOwnPropertyDescriptor(proto, 'ready')?.get)) proto = Object.getPrototypeOf(proto);
+      let proto = Object.getPrototypeOf(fonts), nativeReady, nativeStatus;
+      while (proto && (!nativeReady || !nativeStatus)) {
+        if (!nativeReady) nativeReady = Object.getOwnPropertyDescriptor(proto, 'ready')?.get;
+        if (!nativeStatus) nativeStatus = Object.getOwnPropertyDescriptor(proto, 'status')?.get;
+        proto = Object.getPrototypeOf(proto);
+      }
       if (!nativeReady) throw new Error('document.fonts has no native ready getter');
-      const gate = new Promise(resolve => { runtime.releaseFonts = resolve; });
+      let released = false;
+      const gate = new Promise(resolve => { runtime.releaseFonts = value => { released = true; resolve(value); }; });
       runtime.waitNativeFonts = () => nativeReady.call(fonts);
       fonts.load = (...args) => nativeLoad(...args).then(value => gate.then(() => value));
+      Object.defineProperty(fonts, 'status', { get: () => (released ? (nativeStatus ? nativeStatus.call(fonts) : 'loaded') : 'loading') });
       Object.defineProperty(fonts, 'ready', { get: () => nativeReady.call(fonts).then(value => gate.then(() => value)) });
     }
     runtime.step = (count, paint = true) => {
