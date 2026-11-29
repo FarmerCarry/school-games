@@ -245,8 +245,8 @@ body.playing #gl { cursor: crosshair; }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @keyframes pulseC { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 /* while paused or while the scoreboard is open, the in-world labels and hint pill step aside */
-body.paused #hint, body.paused #tags, body.paused #nums, body.paused #callout, body.paused #toast,
-#hud.boardon #tags, #hud.boardon #hint, #hud.boardon #nums, #hud.boardon #callout { visibility: hidden; }
+body.paused :is(#hint, #tags, #nums, #callout, #toast),
+#hud.boardon :is(#tags, #hint, #nums, #callout) { visibility: hidden; }
 @keyframes logoFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.18em); } }
 @keyframes popIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes wobble { 0% { transform: scale(0.3) rotate(-10deg); } 40% { transform: scale(1.2) rotate(4deg); } 60% { transform: scale(0.95) rotate(-2deg); } 100% { transform: scale(1) rotate(0); } }

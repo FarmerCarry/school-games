@@ -251,3 +251,112 @@ test('a failing scan settles outstanding reads before a queued repair recovers',
   assert.ok(w.peakMatches <= 4);
   assert.equal((await w.status(false, w.scope, true)).ready, true, 'the lock is released after recovery');
 });
+
+test('two-phase fresh install verifies CORE only, trickles Tier-2 thumbs first in activate, and broadcasts sg:offline-synced', async () => {
+  const scope = 'https://games.test/school-games/';
+  const bodies = {
+    'index.html': 'portal',
+    'shared/font.woff2': 'font',
+    'games/core-game/index.html': 'core',
+    'games/tier2-a/index.html': 't2a',
+    'games/tier2-a/thumb.svg': '<svg/>',
+    'games/tier2-b/index.html': 't2b',
+    'games/tier2-b/thumb.svg': '<svg/>'
+  };
+  const files = Object.fromEntries(Object.entries(bodies).map(([p, b]) => [p, hash(b)]));
+  const core = ['index.html', 'shared/font.woff2', 'games/core-game/index.html'];
+  const name = 'sg-v2-' + encodeURIComponent(scope) + '|v1';
+  const cacheMap = new Map();
+  const handlers = {}, fetched = [], broadcasts = [];
+  let holdThumb, releaseThumb;
+  const thumbStarted = new Promise(resolve => { holdThumb = resolve; });
+  const thumbGate = new Promise(resolve => { releaseThumb = resolve; });
+  const makeCache = () => {
+    const entries = new Map();
+    return {
+      entries,
+      async match(url) { return entries.get(String(url))?.clone(); },
+      async put(url, res) { entries.set(String(url), res.clone()); },
+      async keys() { return [...entries.keys()].map(url => ({ url })); },
+      async delete(url) { return entries.delete(String(url)); }
+    };
+  };
+  const context = vm.createContext({
+    URL, Response, Headers, Uint8Array, crypto: crypto.webcrypto,
+    location: { origin: 'https://games.test' },
+    caches: {
+      async has(n) { return cacheMap.has(n); },
+      async keys() { return [...cacheMap.keys()]; },
+      async open(n) { if (!cacheMap.has(n)) cacheMap.set(n, makeCache()); return cacheMap.get(n); },
+      async delete(n) { return cacheMap.delete(n); }
+    },
+    self: {
+      registration: { scope, async update() {} },
+      clients: {
+        async claim() {},
+        async matchAll() { return [{ postMessage(msg) { broadcasts.push(JSON.parse(JSON.stringify(msg))); } }]; }
+      },
+      async skipWaiting() {},
+      addEventListener(type, fn) { handlers[type] = fn; }
+    },
+    async fetch(url) {
+      const p = new URL(url).pathname.slice('/school-games/'.length);
+      fetched.push(p);
+      if (p === 'games/tier2-a/thumb.svg') { holdThumb(); await thumbGate; }
+      return new Response(bodies[p], { status: 200 });
+    }
+  });
+  vm.runInContext(generators.SW_SOURCE('v1', files, core), context);
+  const status = async () => {
+    let result, task;
+    handlers.message({ data: { type: 'sg:offline-status', id: 1, repair: false, quick: true }, source: { url: scope },
+      ports: [{ postMessage(v) { result = JSON.parse(JSON.stringify(v)); } }], waitUntil(v) { task = v; } });
+    await task;
+    return result;
+  };
+  // Fresh install downloads CORE only (3 files), not the 4 Tier-2 files.
+  let installTask;
+  handlers.install({ waitUntil(v) { installTask = v; } });
+  await installTask;
+  assert.deepEqual([...fetched].sort(), [...core].sort(), 'fresh install fetches CORE only');
+  assert.equal(cacheMap.get(name).entries.size, 3);
+  assert.equal((await status()).ready, false, 'never reports ready before all FILES are cached');
+
+  // Activate claims immediately and starts Phase-2 trickle prioritizing thumb.svg before game HTML.
+  let activateTask;
+  handlers.activate({ waitUntil(v) { activateTask = v; } });
+  await activateTask;
+  await thumbStarted;
+  const mid = await status();
+  assert.equal(mid.ready, false);
+  assert.equal(mid.syncing, true, 'reports syncing:true while Phase-2 background trickle runs');
+  assert.equal(broadcasts.length, 0);
+  releaseThumb();
+  await context.bgSyncing;
+  assert.equal(cacheMap.get(name).entries.size, 7);
+  assert.deepEqual(broadcasts, [{ type: 'sg:offline-synced', version: 'v1' }]);
+  const done = await status();
+  assert.equal(done.ready, true);
+  assert.equal(done.count, 7);
+  assert.equal(done.syncing, undefined);
+  const tier2Order = fetched.slice(3);
+  assert.ok(tier2Order.indexOf('games/tier2-a/thumb.svg') < tier2Order.indexOf('games/tier2-b/index.html'), 'Phase-2 prioritizes Tier-2 thumbs first');
+
+  // Upgrades (olds.length > 0) remain strictly atomic across ALL FILES in install.
+  const upgraded = vm.createContext({
+    ...context,
+    self: { ...context.self, addEventListener(type, fn) { handlers['v2_' + type] = fn; } },
+    async fetch(url) {
+      const p = new URL(url).pathname.slice('/school-games/'.length);
+      if (p === 'games/tier2-b/index.html') return new Response('corrupt stale bytes', { status: 200 });
+      return new Response(bodies[p], { status: 200 });
+    }
+  });
+  const v2Files = { ...files, 'games/tier2-b/index.html': hash('new-t2b') };
+  vm.runInContext(generators.SW_SOURCE('v2', v2Files, core), upgraded);
+  let v2Install;
+  handlers.v2_install({ waitUntil(v) { v2Install = v; } });
+  await assert.rejects(v2Install, /stale copy/, 'upgrade still verifies Tier-2 files atomically in install');
+  assert.equal(cacheMap.has('sg-v2-' + encodeURIComponent(scope) + '|v2'), false, 'failed upgrade removes its partial cache');
+  assert.equal(cacheMap.get(name).entries.size, 7, 'previous complete cache survives untouched');
+});

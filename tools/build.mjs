@@ -293,13 +293,182 @@ function inlinePage(htmlFile, extra) {
   return html;
 }
 
+/* --------------------------------------------------------- portal SSG */
+const SSG_LOGO_RE = /<a\b([^>]*\bid="logo"[^>]*)><\/a>/i;
+const SSG_CHIPS_RE = /<nav\b([^>]*\bid="chips"[^>]*)><\/nav>/i;
+const SSG_APP_RE = /<main\b([^>]*\bid="app"[^>]*)><\/main>/i;
+const SSG_NONHOME_GUARD = '<script>if(location.hash&&location.hash!==\'#\'&&location.hash!==\'#/\')document.documentElement.classList.add(\'sg-nonhome\');</script>';
+const SSG_NAV_GROUPS = [
+  { id: 'speed', label: 'سرعة وسباق', icon: '🏎️', color: '#a74200' },
+  { id: 'action', label: 'أكشن وتصويب', icon: '🎯', color: '#b71c4a' },
+  { id: 'brain', label: 'ألغاز وتفكير', icon: '🧩', color: '#0e7540' },
+  { id: 'skills', label: 'مهارات وتحدي', icon: '⌨️', color: '#0064a8' }
+];
+const SSG_INPUT_LABELS = { 'one-button': 'زر واحد', pointer: 'الفأرة', keyboard: 'لوحة المفاتيح', mixed: 'الفأرة ولوحة المفاتيح' };
+const SSG_STARTER_ART = '<svg class="starter-bubbles" viewBox="0 0 184 42" width="184" height="42" aria-hidden="true">' +
+  '<circle cx="24" cy="23" r="14" fill="#63d8ff" fill-opacity=".42" stroke="#1c88c9" stroke-width="2.2"/>' +
+  '<path d="M16 18 A9 9 0 0 1 22 13" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>' +
+  '<circle cx="70" cy="16" r="11" fill="#ff7dc0" fill-opacity=".38" stroke="#d93b88" stroke-width="2"/>' +
+  '<path d="M64 12 A6 6 0 0 1 68 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>' +
+  '<circle cx="114" cy="25" r="12" fill="#90eb54" fill-opacity=".42" stroke="#2c9e38" stroke-width="2"/>' +
+  '<path d="M107 20 A7 7 0 0 1 112 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>' +
+  '<circle cx="152" cy="18" r="8.5" fill="#c794ff" fill-opacity=".42" stroke="#7c45d4" stroke-width="1.9"/>' +
+  '<circle cx="149" cy="15" r="2" fill="#fff"/>' +
+  '<path d="M172 19 l2.4 5.2 5.2 2.4 -5.2 2.4 -2.4 5.2 -2.4 -5.2 -5.2 -2.4 5.2 -2.4 z" fill="#ffbe0b" stroke="#9e6d00" stroke-width="1.2" stroke-linejoin="round"/>' +
+  '<path d="M46 30 l1.8 3.8 3.8 1.8 -3.8 1.8 -1.8 3.8 -1.8 -3.8 -3.8 -1.8 3.8 -1.8 z" fill="#ffbe0b"/>' +
+  '<path d="M92 7 l1.6 3.5 3.5 1.6 -3.5 1.6 -1.6 3.5 -1.6 -3.5 -3.5 -1.6 3.5 -1.6 z" fill="#ff9f1c"/>' +
+  '</svg>';
+
+function ssgEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function ssgDeepen(hex, t) {
+  let h = hex.replace('#', '');
+  if (h.length === 3 || h.length === 4) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const n = parseInt(h.slice(0, 6), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], navy = [28, 22, 80];
+  return 'rgb(' + c.map((v, i) => Math.round(v + (navy[i] - v) * t)).join(',') + ')';
+}
+function ssgFbSize(title) {
+  let longest = 0;
+  for (const w of title.split(/\s+/)) longest = Math.max(longest, w.length);
+  const n = title.length;
+  let s = n <= 8 ? 15 : n <= 12 ? 13.5 : n <= 16 ? 12 : 10.5;
+  s = Math.min(s, 80 / Math.max(1, longest * 0.55));
+  return Math.max(8, Math.round(s * 10) / 10);
+}
+function ssgLogoSVG(name) {
+  const tw = name === 'ألعاب الفسحة' ? 204 : Math.round(name.length * 36 * 0.5);
+  const pad = 8, W = Math.ceil(pad + tw + pad + 6 + 64), cx = pad + tw / 2, base = 44, txt = ssgEsc(name);
+  const icon = '<g class="logo-icon">' +
+    '<path d="M32 3l6.5 7.2 9.6-1.5 1.6 9.6 8.7 4.4-4 8.8 4 8.8-8.7 4.4-1.6 9.6-9.6-1.5L32 60l-6.5-7.2-9.6 1.5-1.6-9.6-8.7-4.4 4-8.8-4-8.8 8.7-4.4 1.6-9.6 9.6 1.5z" fill="#ffcf1f" stroke="#1c2250" stroke-width="3.5" stroke-linejoin="round"/>' +
+    '<ellipse cx="32" cy="45" rx="15" ry="6.5" fill="#1c2250"/>' +
+    '<rect x="17" y="38" width="30" height="8" rx="4" fill="#22b8ff" stroke="#1c2250" stroke-width="3"/>' +
+    '<rect x="29.5" y="23" width="5" height="17" rx="2.5" fill="#1c2250"/>' +
+    '<circle cx="32" cy="20" r="9" fill="#ff4f6d" stroke="#1c2250" stroke-width="3.5"/>' +
+    '<circle cx="29" cy="17" r="2.8" fill="#fff" opacity=".85"/>' +
+    '<circle cx="42" cy="42" r="2.2" fill="#ffcf1f"/>' +
+    '</g>';
+  return '<svg class="logo-svg" viewBox="0 -4 ' + W + ' 70" role="img" aria-label="' + txt + '" xmlns="http://www.w3.org/2000/svg">' +
+    '<defs>' +
+      '<linearGradient id="logoRainbow" x1="1" y1="0" x2="0" y2="0">' +
+        '<stop offset="0" stop-color="#ff4f6d"/><stop offset=".22" stop-color="#ff9f1c"/>' +
+        '<stop offset=".42" stop-color="#ffd21f"/><stop offset=".6" stop-color="#3ddc84"/>' +
+        '<stop offset=".8" stop-color="#22b8ff"/><stop offset="1" stop-color="#a66bff"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="logoShine" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+    '</defs>' +
+    '<g transform="translate(' + (W - 64) + ' 0)">' + icon + '</g>' +
+    '<g class="logo-word">' +
+      '<text class="lw lw-shadow" x="' + cx + '" y="' + (base + 4) + '" fill="#1c2250" stroke="#1c2250" stroke-width="8" stroke-linejoin="round">' + txt + '</text>' +
+      '<text class="lw lw-main" x="' + cx + '" y="' + base + '" fill="url(#logoRainbow)" stroke="#1c2250" stroke-width="7" stroke-linejoin="round" paint-order="stroke">' + txt + '</text>' +
+      '<text class="lw lw-shine" x="' + cx + '" y="' + base + '" fill="url(#logoShine)">' + txt + '</text>' +
+    '</g>' +
+    '<g class="logo-spark" fill="#fff" stroke="#1c2250" stroke-width="1.6" stroke-linejoin="round">' +
+      '<path class="sp1" d="M' + (pad + 2) + ' 6l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/>' +
+      '<path class="sp2" d="M' + (W - 70) + ' 2l1.5 3.3 3.3 1.5-3.3 1.5-1.5 3.3-1.5-3.3-3.3-1.5 3.3-1.5z"/>' +
+    '</g>' +
+    '</svg>';
+}
+function ssgHomeChipsHTML() {
+  const items = [
+    { href: '#/', on: true, cc: '#1c2250', ico: '🏠', lbl: 'الرئيسية' },
+    { href: '#/quick/hot', on: false, cc: '#c42718', ico: '🔥', lbl: 'الأكثر حماسًا' },
+    { href: '#/quick/friends', on: false, cc: '#5936b8', ico: '👥', lbl: 'لاعبان' },
+    ...SSG_NAV_GROUPS.map(grp => ({ href: '#/c/' + encodeURIComponent(grp.id), on: false, cc: grp.color, ico: grp.icon, lbl: grp.label })),
+    { href: '#/favorites', on: false, cc: '#c2185b', ico: '❤️', lbl: 'مفضّلتي' },
+    { href: '#/quick/simple', on: false, cc: '#384d91', ico: '👆', lbl: 'زر واحد', cls: 'chip-toggle', sep: true }
+  ];
+  return items.map(it => (it.sep ? '<span class="chip-sep" aria-hidden="true"></span>' : '') +
+    '<a class="chip' + (it.cls ? ' ' + it.cls : '') + (it.on ? ' on' : '') + '" href="' + it.href + '" style="--cc:' + it.cc + '"' + (it.on ? ' aria-current="page"' : '') + '>' +
+    '<span class="chip-ico" aria-hidden="true">' + it.ico + '</span><span>' + ssgEsc(it.lbl) + '</span></a>').join('');
+}
+function canRenderPortalSsg(html, visibleGames) {
+  return visibleGames.length > 0 && SSG_LOGO_RE.test(html) && SSG_CHIPS_RE.test(html) && SSG_APP_RE.test(html);
+}
+function applyPortalSsg(portal, catWindow, tier1Thumbs, bentoGames, starterGame) {
+  const siteName = String((catWindow.SITE && catWindow.SITE.name) || 'ألعاب الفسحة');
+  const catById = Object.create(null);
+  for (const c of (Array.isArray(catWindow.CATEGORIES) ? catWindow.CATEGORIES : [])) if (c && c.id) catById[c.id] = c;
+  const isMulti = g => /[2-9]/.test(String(g.players || ''));
+  const catEmoji = g => { const c = catById[(Array.isArray(g.cats) ? g.cats[0] : '')]; return (c && c.icon) || '🎮'; };
+  const durationLabel = g => Array.isArray(g.roundMinutes)
+    ? 'حوالي \u2066' + g.roundMinutes[0] + '–' + g.roundMinutes[1] + '\u2069 ' + (g.roundMinutes[1] >= 3 && g.roundMinutes[1] <= 10 ? 'دقائق' : 'دقيقة') + ' للجولة'
+    : 'لعب مفتوح';
+  const norm = g => ({
+    ...g,
+    title: String(g.title || g.slug),
+    color: /^#[0-9a-f]{3,8}$/i.test(g.color || '') ? g.color : '#4f7cff',
+    cats: Array.isArray(g.cats) ? g.cats : []
+  });
+  const thumbFor = slug => tier1Thumbs[slug] || ('games/' + ssgEsc(slug) + '/thumb.svg');
+  const starterHTML = g => {
+    if (!g) return '';
+    const x = norm(g);
+    const thumbAttr = tier1Thumbs[x.slug] ? ' data-ssg-thumb="' + ssgEsc(x.slug) + '"' : '';
+    return '<a class="starter" href="#/play/' + encodeURIComponent(x.slug) + '" data-slug="' + ssgEsc(x.slug) + '">' +
+      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbFor(x.slug) + '"' + thumbAttr + ' alt="" loading="eager" decoding="async" draggable="false" onerror="this.style.display=\'none\'"></span>' +
+      '<span class="starter-copy"><b>أول مرة مع الفأرة؟</b> <span class="starter-age">🖱️ \u20665–7\u2069 سنوات</span> <span class="starter-sep" aria-hidden="true">·</span> <span class="starter-game">' + ssgEsc(x.title) + '</span> <span class="starter-hint">✨ بلا خسارة وبلا وقت · 11 عالمًا</span></span>' +
+      SSG_STARTER_ART +
+      '<span class="starter-go">ابدأ الآن ▶</span></a>';
+  };
+  const bentoTileHTML = (raw, hero) => {
+    const g = norm(raw);
+    let badges = '', tip = g.title + ' · ' + durationLabel(g) + ' · ' + (SSG_INPUT_LABELS[g.inputStyle] || '');
+    if (hero) { badges += '<b class="badge badge-crown" aria-hidden="true">👑 #1</b>'; tip += ' · رائج'; }
+    else {
+      if (g.isNew) { badges += '<b class="badge badge-new" aria-hidden="true">جديد</b>'; tip += ' · جديد'; }
+      if (g.hot) { badges += '<b class="badge hot" aria-hidden="true">🔥</b>'; tip += ' · رائج'; }
+    }
+    if (g.starter) { badges += '<b class="badge start" aria-hidden="true">🖱️</b>'; tip += ' · نقطة البداية'; }
+    if (isMulti(g)) { badges += '<b class="badge p2" aria-hidden="true">👥</b>'; tip += ' · لاعبان'; }
+    const tileCls = 'tile' + (hero ? ' hero-tile' : '');
+    const imgAttrs = hero ? ' loading="eager" fetchpriority="high" decoding="sync"' : ' loading="eager" decoding="async"';
+    const thumbAttr = tier1Thumbs[g.slug] ? ' data-ssg-thumb="' + ssgEsc(g.slug) + '"' : '';
+    const anchor = '<a class="' + tileCls + '" href="#/play/' + encodeURIComponent(g.slug) + '" data-slug="' + ssgEsc(g.slug) + '" title="' + ssgEsc(tip) + '"' +
+      ' style="--c:' + g.color + ';--c2:' + ssgDeepen(g.color, 0.45) + ';--fbs:' + ssgFbSize(g.title) + 'cqw" aria-label="' + ssgEsc(g.title) + '">' +
+      '<span class="art">' +
+        '<span class="fb" aria-hidden="true"><span class="fb-emoji">' + catEmoji(g) + '</span><span class="fb-title">' + ssgEsc(g.title) + '</span></span>' +
+        '<img src="' + thumbFor(g.slug) + '"' + thumbAttr + ' alt=""' + imgAttrs + ' draggable="false"' +
+        ' onload="this.parentNode.parentNode.classList.add(\'loaded\')"' +
+        ' onerror="this.parentNode.parentNode.classList.add(\'noimg\');this.parentNode.removeChild(this)">' +
+      '</span>' +
+      (badges ? '<span class="badges">' + badges + '</span>' : '') +
+      '<span class="label" aria-hidden="true">' + ssgEsc(g.title) + '</span>' +
+      '</a>';
+    return '<div class="tile-wrap' + (hero ? ' hero-wrap' : '') + '">' + anchor +
+      '<button type="button" class="tile-fav" data-fav-slug="' + ssgEsc(g.slug) + '" aria-pressed="false" aria-label="' + ssgEsc('أضف للمفضلة: ' + g.title) + '" title="أضف للمفضلة"><span aria-hidden="true">🤍</span></button>' +
+      '</div>';
+  };
+  const bentoSec = '<section class="sec bento-sec">' +
+    '<div class="sec-head"><h2><span class="sec-icon" aria-hidden="true">🔥</span><span>اختيارات الفسحة الذهبية</span></h2><a class="sec-more" href="#/quick/hot">عرض الكل ‹</a></div>' +
+    '<div class="bento-grid" data-tm-src="featured">' + bentoGames.map((g, idx) => bentoTileHTML(g, idx === 0)).join('') + '</div></section>';
+  const appInner = starterHTML(starterGame) + bentoSec;
+  let out = portal;
+  if (/<\/head>/i.test(out)) out = out.replace(/<\/head>/i, () => SSG_NONHOME_GUARD + '\n</head>');
+  out = out.replace(SSG_LOGO_RE, (_, attrs) => '<a' + attrs + '>' + ssgLogoSVG(siteName) + '</a>');
+  out = out.replace(SSG_CHIPS_RE, (_, attrs) => '<nav' + attrs + ' data-ssg="home">' + ssgHomeChipsHTML() + '</nav>');
+  out = out.replace(SSG_APP_RE, (_, attrs) => '<main' + attrs + ' data-ssg="home">' + appInner + '</main>');
+  return out;
+}
+
 /* --------------------------------------------------------------- games */
 try {
   loadExternalShared();
   const cat = { window: {} };
   vm.runInNewContext(read(path.join(ROOT, 'js/catalog.js')), cat);
-  const catalogSlugs = cat.window.GAMES.map(g => g.slug);
-  const hiddenSlugs = new Set(cat.window.GAMES.filter(g => g.hidden).map(g => g.slug));
+  const allGames = (Array.isArray(cat.window.GAMES) ? cat.window.GAMES : []).filter(g => g && typeof g.slug === 'string' && g.slug);
+  const catalogSlugs = allGames.map(g => g.slug);
+  const hiddenSlugs = new Set(allGames.filter(g => g.hidden).map(g => g.slug));
+  const visibleGames = allGames.filter(g => !g.hidden);
+  const hotRank = g => (typeof g.hot === 'number' && g.hot > 0 ? g.hot : 99);
+  const byHotRank = list => list.map((g, i) => [g, i]).sort((a, b) => hotRank(a[0]) - hotRank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const hotGames = visibleGames.filter(g => g.hot);
+  const bentoGames = (hotGames.length ? byHotRank(hotGames) : visibleGames).slice(0, 9);
+  const starterGame = visibleGames.find(g => g.starter) || null;
+  const tier1Slugs = new Set([...(starterGame ? [starterGame.slug] : []), ...bentoGames.map(g => g.slug)]);
   const gameDirs = fs.readdirSync(path.join(ROOT, 'games')).filter(d => fs.existsSync(path.join(ROOT, 'games', d, 'index.html')));
   const report = [];
   for (const slug of gameDirs) {
@@ -314,14 +483,32 @@ try {
   if (missing.length) console.warn('warning: catalog games without a folder:', missing.join(', '));
 
   /* -------------------------------------------------------------- portal */
-  const thumbs = {};
+  // Two-tier thumbnail delivery: inline only Tier-1 above-the-fold SVGs (starter +
+  // top 9 bento hero tiles) into the portal; ship remaining visible games' thumb.svg
+  // files alongside each game so they precache cleanly and work over file:// too.
+  const tier1Thumbs = {};
   for (const slug of gameDirs) {
     if (hiddenSlugs.has(slug)) continue;
     const f = path.join(ROOT, 'games', slug, 'thumb.svg');
-    if (fs.existsSync(f)) thumbs[slug] = svgDataUri(read(f));
+    if (!fs.existsSync(f)) continue;
+    if (tier1Slugs.has(slug)) tier1Thumbs[slug] = svgDataUri(read(f));
+    else copy(`games/${slug}/thumb.svg`);
+  }
+  const rawPortalHtml = read(path.join(ROOT, 'index.html'));
+  const canSsgPortal = canRenderPortalSsg(rawPortalHtml, visibleGames);
+  const ssgEmbeddedSlugs = new Set();
+  if (canSsgPortal) {
+    if (starterGame && tier1Thumbs[starterGame.slug]) ssgEmbeddedSlugs.add(starterGame.slug);
+    for (const g of bentoGames) if (tier1Thumbs[g.slug]) ssgEmbeddedSlugs.add(g.slug);
+  }
+  // Avoid duplicating Tier-1 data URIs when they are already embedded in SSG <img>
+  // markup (site.js hydrates them into window.SG_THUMBS before the first render).
+  const scriptThumbs = {};
+  for (const [slug, uri] of Object.entries(tier1Thumbs)) {
+    if (!ssgEmbeddedSlugs.has(slug)) scriptThumbs[slug] = uri;
   }
   const before = {
-    'js/site.js': 'window.SG_THUMBS=' + JSON.stringify(thumbs).replace(/<\//g, '<\\/') + ';',
+    'js/site.js': 'window.SG_THUMBS=' + JSON.stringify(scriptThumbs).replace(/<\//g, '<\\/') + ';',
     'js/offline.js': 'window.SG_OFFLINE_BUILD=true;'
   };
   // The statistics sender's address: the portal only, never a kill-switch build.
@@ -329,6 +516,7 @@ try {
   if (telemetry) before['js/telemetry.js'] = telemetry;
   let portal = inlinePage(path.join(ROOT, 'index.html'), { before, skip: KILL_SW ? ['js/offline.js'] : [] });
   if (telemetry && !portal.includes(telemetry)) throw new Error('SG_TELEMETRY_URL is set, but index.html does not load js/telemetry.js');
+  if (canSsgPortal) portal = applyPortalSsg(portal, cat.window, tier1Thumbs, bentoGames, starterGame);
   // A kill-switch deployment omits the registering controller completely.
   write('index.html', portal);
   report.unshift(['index.html', Buffer.byteLength(portal)]);
@@ -342,20 +530,44 @@ try {
   write('.nojekyll', '');
 
   /* ------------------------------------------------------ service worker */
-  // Everything a visit can need, with content hashes. Thumbnail SVGs exist only
-  // inside the portal in the release; the editable sources retain separate files.
-  const precache = {};
+  // Everything a visit can need, with content hashes in deterministic sorted order.
+  // Tier-1 thumbnails live inside the portal; Tier-2 thumbnails are precached as files.
+  const rawPrecache = {};
   (function walk(dir) {
     for (const e of fs.readdirSync(path.join(OUT, dir), { withFileTypes: true })) {
       const rel = dir ? dir + '/' + e.name : e.name;
       if (e.isDirectory()) { walk(rel); continue; }
       if (/(^|\/)(LICENSE[^/]*|\.nojekyll)$/.test(rel)) continue;
-      precache[rel] = hash(fs.readFileSync(path.join(OUT, rel)));
+      rawPrecache[rel] = hash(fs.readFileSync(path.join(OUT, rel)));
     }
   })('');
+  const precache = {};
+  for (const rel of Object.keys(rawPrecache).sort()) precache[rel] = rawPrecache[rel];
+  // Phase-1 CORE precache for fresh installs: portal, shared libraries/fonts, three.js,
+  // and the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
+  const coreSet = new Set();
+  const addCore = rel => { if (Object.hasOwn(precache, rel)) coreSet.add(rel); };
+  addCore('index.html');
+  addCore('favicon.svg');
+  addCore('manifest.webmanifest');
+  for (const rel of Object.keys(precache)) {
+    if (rel.startsWith('shared/')) addCore(rel);
+  }
+  addCore('lib/three/three.min.js');
+  const flagshipSlugs = [];
+  if (starterGame) flagshipSlugs.push(starterGame.slug);
+  for (const g of bentoGames) {
+    if (flagshipSlugs.length >= 6) break;
+    if (!flagshipSlugs.includes(g.slug)) flagshipSlugs.push(g.slug);
+  }
+  for (const slug of flagshipSlugs) {
+    addCore(`games/${slug}/index.html`);
+    addCore(`games/${slug}/thumb.svg`);
+  }
+  const coreFiles = [...coreSet];
   // Worker-only fixes need an independent cache too. Hash a deterministic worker
   // with an empty version to include its implementation without a self-reference.
-  const version = hash(SW_SOURCE('', precache));
+  const version = hash(SW_SOURCE('', precache, coreFiles));
   // Derive identity before embedding it, then hash the final served bytes. This
   // lets an old open portal recognize a newer worker without a recursive hash.
   if (!KILL_SW) {
@@ -364,7 +576,7 @@ try {
     precache['index.html'] = hash(portal);
     report[0][1] = Buffer.byteLength(portal);
   }
-  const sw = KILL_SW ? KILL_SW_SOURCE(Object.keys(precache)) : SW_SOURCE(version, precache);
+  const sw = KILL_SW ? KILL_SW_SOURCE(Object.keys(precache)) : SW_SOURCE(version, precache, coreFiles);
   write('sw.js', sw);
   // The published version, for open portals to compare with their own (js/offline.js).
   // It is fetched past every cache, so a PC learns of a new deploy even when a cache on
@@ -402,11 +614,13 @@ try {
   fs.rmSync(OUT, { recursive: true, force: true });
 }
 
-function SW_SOURCE(VERSION, FILES) {
+function SW_SOURCE(VERSION, FILES, CORE) {
+  const core = Array.isArray(CORE) ? CORE : Object.keys(FILES);
   return `/* Offline cache for ألعاب الفسحة. Generated by tools/build.mjs — do not edit. */
 'use strict';
 var VERSION = ${JSON.stringify(VERSION)};
 var FILES = ${JSON.stringify(FILES)};
+var CORE = ${JSON.stringify(core)};
 ${CACHE_SCOPE_SOURCE(Object.keys(FILES))}
 var CACHE = CACHE_PREFIX + VERSION;
 var SCOPE_PATH = new URL(SCOPE).pathname;
@@ -433,6 +647,45 @@ async function fetchVerified(p) {
   return new Response(body, { status: 200, headers: headers });
 }
 
+// Phase-2 background trickle after a fresh Phase-1 CORE install: cache Tier-2
+// thumbnails first, then remaining games (concurrency 2), verifying SHA-256 on
+// every entry, and notify open portal clients when complete.
+var bgSyncing = null;
+function syncRemaining() {
+  if (bgSyncing) return bgSyncing;
+  var all = Object.keys(FILES), thumbs = [], rest = [];
+  for (var i = 0; i < all.length; i++) {
+    if (/\\/thumb\\.svg$/.test(all[i])) thumbs.push(all[i]);
+    else rest.push(all[i]);
+  }
+  var paths = thumbs.concat(rest), next = 0;
+  bgSyncing = (async function () {
+    try {
+      var cache = await caches.open(CACHE);
+      async function worker() {
+        while (next < paths.length) {
+          var p = paths[next++], url = new URL(p, SCOPE).href;
+          if (!(await cache.match(url))) await cache.put(url, await fetchVerified(p));
+        }
+      }
+      var results = await Promise.allSettled([worker(), worker()]);
+      if (results.some(function (result) { return result.status === 'rejected'; })) {
+        await self.registration.update().catch(function () {});
+      }
+    } catch (e) { /* keep verified entries cached so far */ }
+    finally {
+      bgSyncing = null;
+      try {
+        if (self.clients && self.clients.matchAll) {
+          var list = await self.clients.matchAll({ type: 'window' });
+          list.forEach(function (c) { c.postMessage({ type: 'sg:offline-synced', version: VERSION }); });
+        }
+      } catch (e) { /* ignore */ }
+    }
+  })();
+  return bgSyncing;
+}
+
 // Report only a complete copy of this worker's version. Cache eviction must never
 // leave the portal claiming that all games are ready. Every writer hashes the
 // bytes before caching them, so the portal's frequent quick checks trust that
@@ -454,7 +707,12 @@ async function offlineStatus(repair, quick) {
   checkingStatus = check;
   var task = (async function () {
     var paths = Object.keys(FILES), count = 0, trustLabel = quick && !repair;
-    if (!(await caches.has(CACHE)) && !repair) return { ready: false, count: 0, total: paths.length, version: VERSION };
+    var startedSyncing = !!bgSyncing;
+    if (!(await caches.has(CACHE)) && !repair) {
+      var missing = { ready: false, count: 0, total: paths.length, version: VERSION };
+      if (startedSyncing || bgSyncing) missing.syncing = true;
+      return missing;
+    }
     var cache = await caches.open(CACHE), next = 0;
     async function inspect() {
       while (next < paths.length) {
@@ -477,7 +735,10 @@ async function offlineStatus(repair, quick) {
     if (repair && count !== paths.length) self.registration.update().catch(function () {});
     // A handle can survive deletion from CacheStorage while hashing its bodies.
     var present = await caches.has(CACHE);
-    return { ready: present && count === paths.length, count: present ? count : 0, total: paths.length, version: VERSION };
+    var ready = present && count === paths.length;
+    var result = { ready: ready, count: present ? count : 0, total: paths.length, version: VERSION };
+    if (!ready && (startedSyncing || bgSyncing)) result.syncing = true;
+    return result;
   })();
   check.task = task;
   try { return await task; } finally { if (checkingStatus === check) checkingStatus = null; }
@@ -514,6 +775,7 @@ self.addEventListener('message', function (event) {
 // Keep verified entries if repair is interrupted; a later miss can retry it.
 var repairing = null;
 function repairCache(cache) {
+  if (bgSyncing) return bgSyncing;
   if (repairing) return repairing;
   var paths = Object.keys(FILES), next = 0;
   async function worker() {
@@ -535,15 +797,16 @@ function repairCache(cache) {
   return repairing;
 }
 
-// Install: keep unchanged files from the previous cache, download only the changed ones
-// (straight from the network, checked against their hash), then take over right away.
+// Install: fresh installs verify Phase-1 CORE only and activate fast (Phase-2
+// trickles in activate); upgrades, legacy migrations, and reinstalls strictly
+// verify ALL FILES atomically before taking over, reusing unchanged hashed entries.
 self.addEventListener('install', function (event) {
   event.waitUntil((async function () {
     var cacheExisted = await caches.has(CACHE);
     var cache = await caches.open(CACHE);
     var oldNames = (await caches.keys()).filter(function (k) { return (k.indexOf(CACHE_PREFIX) === 0 || isLegacyCache(k)) && k !== CACHE; });
     var olds = await Promise.all(oldNames.map(function (k) { return caches.open(k); }));
-    var paths = Object.keys(FILES);
+    var paths = (olds.length === 0 && !cacheExisted) ? CORE.slice() : Object.keys(FILES);
     var next = 0;
     async function one(p) {
       var url = new URL(p, SCOPE).href;
@@ -580,6 +843,7 @@ self.addEventListener('activate', function (event) {
       .map(function (k) { return caches.delete(k); }));
     await cleanLegacyCaches(names);
     await self.clients.claim();
+    if (CORE.length < Object.keys(FILES).length) syncRemaining();
   })());
 });
 

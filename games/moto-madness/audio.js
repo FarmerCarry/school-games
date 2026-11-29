@@ -76,51 +76,58 @@
   };
   A.silence = function () { if (eng && au.ctx) eng.g.gain.setTargetAtTime(0, au.ctx.currentTime, 0.05); };
 
-  var tone = function (o) { au.tone(o); }, noise = function (o) { au.noise(o); };
+  var TY = { s: 'sine', t: 'triangle', q: 'square', w: 'sawtooth' };
+  function tn(f, to, ty, d, v, dl) {
+    var o = { freq: f, type: TY[ty] || ty || 'triangle', dur: d, vol: v };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    au.tone(o);
+  }
+  function ns(d, v, fl, to, dl) {
+    var o = { dur: d, vol: v, filter: fl };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    au.noise(o);
+  }
   A.land = function (v) {
     var k = Math.min(1, v / 1400);
-    noise({ dur: 0.12 + k * 0.15, vol: 0.12 + k * 0.3, filter: 900, to: 120 });
-    tone({ freq: 140, to: 50, type: 'triangle', dur: 0.14, vol: 0.2 + k * 0.2 });
+    ns(0.12 + k * 0.15, 0.12 + k * 0.3, 900, 120);
+    tn(140, 50, 't', 0.14, 0.2 + k * 0.2);
   };
-  A.bump = function () { tone({ freq: 110, to: 60, type: 'triangle', dur: 0.08, vol: 0.12 }); };
+  A.bump = function () { tn(110, 60, 't', 0.08, 0.12); };
   A.flip = function (n) {
     var base = [523, 659, 784, 1047, 1319];
-    for (var i = 0; i < 4 + n; i++) tone({ freq: base[i % 5] * (i >= 5 ? 2 : 1), type: 'square', dur: 0.1, vol: 0.12, delay: i * 0.06 });
-    tone({ freq: 1568, type: 'triangle', dur: 0.35, vol: 0.18, delay: (4 + n) * 0.06 });
+    for (var i = 0; i < 4 + n; i++) tn(base[i % 5] * (i >= 5 ? 2 : 1), 0, 'q', 0.1, 0.12, i * 0.06);
+    tn(1568, 0, 't', 0.35, 0.18, (4 + n) * 0.06);
   };
   A.crash = function () {
-    tone({ freq: 700, to: 90, type: 'triangle', dur: 0.45, vol: 0.3 });
-    noise({ dur: 0.35, vol: 0.35, filter: 2000, to: 200 });
-    tone({ freq: 220, to: 110, type: 'square', dur: 0.1, vol: 0.12, delay: 0.05 });
+    tn(700, 90, 't', 0.45, 0.3); ns(0.35, 0.35, 2000, 200); tn(220, 110, 'q', 0.1, 0.12, 0.05);
   };
-  A.bonk = function () { tone({ freq: 380, to: 180, type: 'sine', dur: 0.12, vol: 0.25 }); };
-  A.respawn = function () { tone({ freq: 400, to: 900, type: 'sine', dur: 0.14, vol: 0.2 }); };
-  A.checkpoint = function () { [784, 988, 1175].forEach(function (f, i) { tone({ freq: f, type: 'triangle', dur: 0.18, vol: 0.25, delay: i * 0.08 }); }); };
-  A.finish = function () { Kit.sfx.win(); noise({ dur: 0.5, vol: 0.15, filter: 5000, to: 1500, delay: 0.1 }); };
-  A.bounce = function () {
-    tone({ freq: 180, to: 720, type: 'sine', dur: 0.28, vol: 0.35 });
-    tone({ freq: 360, to: 1100, type: 'triangle', dur: 0.2, vol: 0.12, delay: 0.03 });
-  };
-  A.boost = function () { noise({ dur: 0.45, vol: 0.16, filter: 700, to: 3000 }); tone({ freq: 200, to: 800, type: 'triangle', dur: 0.4, vol: 0.16 }); };
+  A.bonk = function () { tn(380, 180, 's', 0.12, 0.25); };
+  A.respawn = function () { tn(400, 900, 's', 0.14, 0.2); };
+  A.checkpoint = function () { [784, 988, 1175].forEach(function (f, i) { tn(f, 0, 't', 0.18, 0.25, i * 0.08); }); };
+  A.finish = function () { Kit.sfx.win(); ns(0.5, 0.15, 5000, 1500, 0.1); };
+  A.bounce = function () { tn(180, 720, 's', 0.28, 0.35); tn(360, 1100, 't', 0.2, 0.12, 0.03); };
+  A.boost = function () { ns(0.45, 0.16, 700, 3000); tn(200, 800, 't', 0.4, 0.16); };
   A.turbo = function () {
-    noise({ dur: 0.42, vol: 0.2, filter: 900, to: 3600 });
-    [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone({ freq: f, to: f * 1.14, type: 'triangle', dur: 0.14, vol: 0.17, delay: i * 0.045 }); });
+    ns(0.42, 0.2, 900, 3600);
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) { tn(f, f * 1.14, 't', 0.14, 0.17, i * 0.045); });
   };
-  A.crate = function () { noise({ dur: 0.12, vol: 0.3, filter: 2500, to: 600 }); tone({ freq: 240, to: 140, type: 'square', dur: 0.06, vol: 0.12 }); };
-  A.crateBreak = function () { noise({ dur: 0.18, vol: 0.2, filter: 3000, to: 400 }); };
-  A.creak = function () { tone({ freq: 160, to: 120, type: 'sawtooth', dur: 0.12, vol: 0.06 }); };
-  A.plank = function () { tone({ freq: 300, to: 80, type: 'triangle', dur: 0.3, vol: 0.12 }); };
-  A.thunk = function () { tone({ freq: 120, to: 60, type: 'square', dur: 0.1, vol: 0.15 }); noise({ dur: 0.1, vol: 0.15, filter: 600 }); };
-  A.boulder = function () { noise({ dur: 1.2, vol: 0.35, filter: 300, to: 80 }); tone({ freq: 70, to: 40, type: 'sawtooth', dur: 1.0, vol: 0.15 }); };
+  A.crate = function () { ns(0.12, 0.3, 2500, 600); tn(240, 140, 'q', 0.06, 0.12); };
+  A.crateBreak = function () { ns(0.18, 0.2, 3000, 400); };
+  A.creak = function () { tn(160, 120, 'w', 0.12, 0.06); };
+  A.plank = function () { tn(300, 80, 't', 0.3, 0.12); };
+  A.thunk = function () { tn(120, 60, 'q', 0.1, 0.15); ns(0.1, 0.15, 600); };
+  A.boulder = function () { ns(1.2, 0.35, 300, 80); tn(70, 40, 'w', 1.0, 0.15); };
   A.boulderBreak = function () { Kit.sfx.boom(); };
-  A.rumble = function () { noise({ dur: 0.25, vol: 0.18, filter: 250, to: 60 }); };
-  A.thud = function () { tone({ freq: 160, to: 70, type: 'sine', dur: 0.12, vol: 0.25 }); };
-  A.loop = function () { tone({ freq: 400, to: 1400, type: 'sine', dur: 0.4, vol: 0.2 }); };
-  A.wheelie = function () { tone({ freq: 660, type: 'square', dur: 0.08, vol: 0.12 }); tone({ freq: 880, type: 'square', dur: 0.12, vol: 0.12, delay: 0.08 }); };
-  A.lift = function () { tone({ freq: 90, to: 140, type: 'sawtooth', dur: 0.5, vol: 0.1 }); };
-  A.liftStop = function () { tone({ freq: 140, to: 70, type: 'square', dur: 0.1, vol: 0.12 }); };
-  A.star = function (i) { tone({ freq: [880, 1109, 1319][i] || 1319, type: 'triangle', dur: 0.25, vol: 0.3 }); tone({ freq: ([880, 1109, 1319][i] || 1319) * 2, type: 'sine', dur: 0.3, vol: 0.12, delay: 0.05 }); };
+  A.rumble = function () { ns(0.25, 0.18, 250, 60); };
+  A.thud = function () { tn(160, 70, 's', 0.12, 0.25); };
+  A.loop = function () { tn(400, 1400, 's', 0.4, 0.2); };
+  A.wheelie = function () { tn(660, 0, 'q', 0.08, 0.12); tn(880, 0, 'q', 0.12, 0.12, 0.08); };
+  A.lift = function () { tn(90, 140, 'w', 0.5, 0.1); };
+  A.liftStop = function () { tn(140, 70, 'q', 0.1, 0.12); };
+  A.star = function (i) { var f = [880, 1109, 1319][i] || 1319; tn(f, 0, 't', 0.25, 0.3); tn(f * 2, 0, 's', 0.3, 0.12, 0.05); };
   A.click = function () { Kit.sfx.click(); };
-  A.go = function () { tone({ freq: 523, type: 'square', dur: 0.08, vol: 0.12 }); tone({ freq: 1047, type: 'square', dur: 0.14, vol: 0.12, delay: 0.08 }); };
+  A.go = function () { tn(523, 0, 'q', 0.08, 0.12); tn(1047, 0, 'q', 0.14, 0.12, 0.08); };
   A.unlock = function () { Kit.sfx.power(); };
 })();

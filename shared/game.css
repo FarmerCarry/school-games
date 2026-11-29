@@ -10,28 +10,28 @@
   src: url('fonts/fredoka-latin-500-normal.woff2') format('woff2');
   font-weight: 400 500;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-200B, U+2010-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+0-3FF, U+2000-200B, U+2010-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Fredoka';
   src: url('fonts/fredoka-latin-700-normal.woff2') format('woff2');
   font-weight: 600 900;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-200B, U+2010-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+0-3FF, U+2000-200B, U+2010-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Fredoka';
   src: url('fonts/baloo-bhaijaan-2-arabic-500-normal.woff2') format('woff2');
   font-weight: 400 500;
   font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+  unicode-range: U+600-8FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC;
 }
 @font-face {
   font-family: 'Fredoka';
   src: url('fonts/baloo-bhaijaan-2-arabic-700-normal.woff2') format('woff2');
   font-weight: 600 900;
   font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+  unicode-range: U+600-8FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC;
 }
 
 :root {
@@ -56,11 +56,10 @@ html, body {
   font-family: var(--sg-font);
   font-weight: 500;
   user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: #0000;
 }
 
-canvas { display: block; outline: none; }
+canvas { display: block; outline: 0; }
 
 .sg-overlay {
   position: fixed;
@@ -71,12 +70,14 @@ canvas { display: block; outline: none; }
   background: #080a188c;
   z-index: 10;
 }
-.sg-overlay[hidden], .sg-save-status[hidden], .sg-save-status button[hidden] { display: none; }
+:is(.sg-overlay, .sg-save-status, .sg-save-status button)[hidden] { display: none; }
 
 .sg-title, .sg-btn, .sg-pill, .sg-key, .sg-save-status button { font-weight: 700; }
 .sg-panel, .sg-pill { background: var(--sg-panel); }
-.sg-btn, .sg-pill { border-radius: 999px; }
-.sg-btn:focus-visible, .sg-mute:focus-visible, .sg-save-status button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.sg-btn, .sg-pill, .sg-mute { border-radius: 999px; }
+.sg-btn, .sg-key { display: inline-block; }
+.sg-panel, .sg-key { text-align: center; }
+:is(.sg-btn, .sg-mute, .sg-save-status button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 .sg-panel {
   border: 3px solid #fff3;
@@ -84,7 +85,6 @@ canvas { display: block; outline: none; }
   padding: 28px 36px;
   min-width: 320px;
   max-width: min(92vw, 560px);
-  text-align: center;
   box-shadow: inset 0 2px 0 #fff3, 0 6px 0 #0006, 0 20px 50px #0007;
   animation: sg-pop .24s cubic-bezier(.22,1.25,.36,1);
 }
@@ -94,13 +94,12 @@ canvas { display: block; outline: none; }
   font-size: clamp(32px, 6vw, 56px);
   line-height: 1.05;
   letter-spacing: .5px;
-  text-shadow: 0 4px 0 #0006;
+  text-shadow: 0 4px #0006;
 }
 
 .sg-sub { margin: 0 0 18px; font-size: 18px; opacity: .85; }
 
 .sg-btn {
-  display: inline-block;
   font: inherit;
   font-size: 22px;
   color: var(--sg-accent-ink);
@@ -110,30 +109,32 @@ canvas { display: block; outline: none; }
   margin: 6px;
   cursor: pointer;
   box-shadow: inset 0 2px 0 #fff6, 0 5px 0 #0006;
-  transition: transform .08s ease, filter .08s ease;
+  transition: transform .08s, filter .08s;
 }
 .sg-btn:hover { transform: translateY(-1px) scale(1.03); filter: brightness(1.06); }
 .sg-btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #fff3, 0 2px 0 #0006; }
-.sg-btn.secondary { background: #fff; color: #1d2340; }
+.sg-btn.secondary, .sg-key { background: #fff; color: #1d2340; }
 .sg-btn.good { background: var(--sg-good); color: #07351c; }
 
-.sg-hud, .sg-pill { font-variant-numeric: tabular-nums; display: flex; align-items: center; }
-.sg-hud { gap: 8px; }
-.sg-pill { display: inline-flex; gap: 6px; padding: 6px 14px; border: 2px solid #fff3; box-shadow: inset 0 2px 0 #fff3, 0 3px 0 #0005; }
+.sg-pill {
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 2px solid #fff3;
+  box-shadow: inset 0 2px 0 #fff3, 0 3px 0 #0005;
+}
 
 .sg-key {
-  display: inline-block;
   min-width: 30px;
   padding: 2px 8px;
   direction: ltr;
   unicode-bidi: isolate;
   margin: 0 2px;
   border-radius: 7px;
-  background: #fff;
-  color: #1d2340;
   font-size: 16px;
   box-shadow: 0 3px 0 #9aa3c7;
-  text-align: center;
 }
 
 .sg-howto {
@@ -151,11 +152,9 @@ canvas { display: block; outline: none; }
   position: fixed;
   top: 10px;
   right: 10px;
-  left: auto;
   z-index: 20;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
   border: 2px solid #fff4;
   background: #0006;
   color: #fff;
@@ -168,8 +167,7 @@ canvas { display: block; outline: none; }
 
 .sg-save-status {
   position: fixed;
-  inset-inline: 12px;
-  bottom: 12px;
+  inset: auto 12px 12px;
   z-index: 1000;
   width: fit-content;
   max-width: calc(100vw - 24px);
@@ -189,13 +187,13 @@ canvas { display: block; outline: none; }
 .sg-save-status[data-compact="true"] span { font-size: 0; }
 .sg-save-status[data-compact="true"] span::before { content: '💾'; font-size: 18px; margin-inline-end: 4px; vertical-align: middle; }
 
-html[data-sg-motion="reduce"] *, html[data-sg-motion="reduce"] *::before, html[data-sg-motion="reduce"] *::after {
+[data-sg-motion="reduce"] *, [data-sg-motion="reduce"] *::before, [data-sg-motion="reduce"] *::after {
   animation-duration: .01ms !important;
   animation-iteration-count: 1 !important;
   transition: none !important;
   scroll-behavior: auto !important;
 }
-html[data-sg-motion="reduce"] .sg-btn:hover, html[data-sg-motion="reduce"] .sg-btn:active { transform: none; }
+[data-sg-motion="reduce"] .sg-btn:is(:hover, :active) { transform: none; }
 @media (prefers-reduced-motion: reduce) { .sg-panel, .sg-btn { animation: none; transition: none; } }
 
 @keyframes sg-pop {

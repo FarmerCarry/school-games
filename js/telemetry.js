@@ -2,7 +2,7 @@
  * Anonymous play statistics sender (docs/TELEMETRY.md, docs/ARCHITECTURE.md "Play
  * statistics"). The ONLY file of the site that may use the network. Plain script, loaded
  * before js/site.js, which calls the window.SGTelemetry hooks: open(slug, firstRender),
- * tag(slug, source), mount(win), ready(slug, loadMs), fail(kind), gone(), close(),
+ * tag(slug, source), mount(win), ready(slug, loadMs), fail(kind, sub), gone(), close(),
  * msg(win, data), fav(slug, hearted) and active().
  *
  * Active only when the fast build set window.SG_TELEMETRY.url to an https:// address,
@@ -46,6 +46,7 @@
   var cfg = window.SG_TELEMETRY, url = cfg && cfg.url, doc = document, nav = navigator, perf = performance;
   var isArr = Array.isArray, min = Math.min, floor = Math.floor, str = JSON.stringify;
   var ID = /^(?!.*\d{3})[A-Za-z][\w:.-]{0,23}$/, SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/, BACK = [20, 40, 80, 160, 300];
+  var ERR_SUB = /^(?:webgl|script|reject|boot|timeout|load|other)$/;
   var TM_SRC = { featured: 1, catalog: 1, recent: 1, favorites: 1, category: 1, quick: 1, related: 1, starter: 1 };
   // The caps of a round's counters (rx): wall ms, inputs, idle lapses, pauses, the sum and
   // number of reaction times, and the DDA level in thousandths (-1: none).
@@ -72,6 +73,7 @@
 
   var sess, game = 0, cur = 0, gone = [], closing = [], pend = [], mine = Object.create(null);
   var hand = Object.create(null), tag = 0, timer = 0, timerAt = 0, busy = 0, busyAt = 0, fly = 0, fails = 0, retryAt = 0, mq = [], temp = false, every = 60;
+  var pw = { lcp: -1, inp: -1, cls: 0, clsOk: 0, fcp: -1, n: 0, last: '', obs: [] };
 
   function now() { return Date.now(); }
   function safe(fn) {
@@ -101,6 +103,61 @@
   }
   function sec(s) { return min(floor((perf.now() - s.t0) / 1000), 604800); }
   function faved(slug) { try { var a = JSON.parse(local('sg:site:favs')); return isArr(a) && a.indexOf(slug) >= 0 ? 1 : 0; } catch (e) { return 0; } }
+  function gfxLight() { var v = local('sg:site:gfx-light'); return v === '1' || v === 'true' || v === '"1"' ? 1 : 0; }
+  function pwTake(type, list) {
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], v;
+      if (type === 'largest-contentful-paint') {
+        if ((v = count(e.startTime, 6e4)) !== undefined) pw.lcp = v;
+      } else if (type === 'paint') {
+        if (e.name === 'first-contentful-paint' && (v = count(e.startTime, 6e4)) !== undefined) pw.fcp = v;
+      } else if (type === 'layout-shift') {
+        if (!e.hadRecentInput && typeof e.value == 'number' && e.value >= 0 && e.value < 1 / 0) pw.cls += e.value;
+      } else if ((type === 'first-input' || e.interactionId > 0) && (v = count(e.duration, 6e4)) !== undefined) {
+        if (v > pw.inp) pw.inp = v;
+      }
+    }
+  }
+  function pwObserve() {
+    if (typeof PerformanceObserver != 'function') return;
+    var sup = PerformanceObserver.supportedEntryTypes;
+    function addObs(opts) {
+      var t = opts.type;
+      if (sup && sup.indexOf(t) < 0) return false;
+      try {
+        var po = new PerformanceObserver(safe(function (list) { pwTake(t, list.getEntries()); }));
+        po.observe(opts);
+        pw.obs.push([t, po]);
+        return true;
+      } catch (e) { return false; }
+    }
+    addObs({ type: 'largest-contentful-paint', buffered: true });
+    if (addObs({ type: 'layout-shift', buffered: true })) pw.clsOk = 1;
+    addObs({ type: 'paint', buffered: true });
+    addObs({ type: 'event', buffered: true, durationThreshold: 40 });
+    addObs({ type: 'first-input', buffered: true });
+  }
+  // Portal Core Web Vitals + light-mode flag: emitted at most twice per session (initial
+  // once observed, plus final if metrics grew or light mode changed), riding in normal batches.
+  function pwFlush(force) {
+    if (!sess || sess.x >= 2 || pw.n >= 2) return;
+    if (!force && !sess.ev.length) return;
+    for (var i = 0; i < pw.obs.length; i++) {
+      try { pwTake(pw.obs[i][0], pw.obs[i][1].takeRecords()); } catch (e) { /* ignore */ }
+    }
+    if (pw.fcp < 0) {
+      try { pwTake('paint', perf.getEntriesByType('paint')); } catch (e) { /* ignore */ }
+    }
+    var light = gfxLight();
+    var cls = pw.clsOk ? min(Math.round(pw.cls * 1000), 1e4) : -1;
+    if (pw.lcp < 0 && pw.inp < 0 && pw.fcp < 0 && !(cls > 0) && !light) return;
+    var key = pw.lcp + ',' + pw.inp + ',' + cls + ',' + pw.fcp + ',' + light;
+    if (key === pw.last) return;
+    pw.last = key;
+    pw.n++;
+    if (!sess.at) { sess.at = now(); pend.push(sess); }
+    sess.ev.push(['pw', sec(sess), pw.lcp, pw.inp, cls, pw.fcp, light]);
+  }
   var KNOWN = Object.create(null), hasCatalog = false;
   if (isArr(window.GAMES)) {
     window.GAMES.forEach(function (g) {
@@ -296,6 +353,7 @@
         v.s.ev.push(ev);
       }
     });
+    pwFlush(force);
     pend.forEach(function (s) {
       var b, size = 0;
       s.ev.forEach(function (x) {
@@ -440,8 +498,13 @@
       f.r = 1;
       if (f.l && f.vis && (ms = count(ms, 12e4)) !== undefined) rec(f.v.s, ['ld', f.v.n, slug, ms]);
     }),
-    // t: load timeout, x: script error, anything else: the page failed to load.
-    fail: hook(function (kind) { if (cur) rec(cur.v.s, ['er', cur.v.n, cur.v.g, kind === 't' || kind === 'x' ? kind : 'l']); }),
+    // t: load timeout, x: script/runtime/webgl error, anything else: the page failed to load.
+    fail: hook(function (kind, sub) {
+      if (!cur) return;
+      var k = kind === 't' || kind === 'x' ? kind : 'l';
+      var s = typeof sub == 'string' && ERR_SUB.test(sub) ? sub : (k === 't' ? 'timeout' : k === 'l' ? 'load' : 'other');
+      rec(cur.v.s, ['er', cur.v.n, cur.v.g, k, s]);
+    }),
     gone: hook(remove),
     close: hook(close),
     // A message that passed site.js's origin check: only sg:telemetry v2 counts.
@@ -494,11 +557,13 @@
   addEventListener('pagehide', safe(function (e) {
     if (!e.persisted) {
       pull(1);
+      pwFlush(1);
       close();
       closing.slice().forEach(function (v) { settle(v, 1); });
       end(sess);
     } else pull(0);
     beacon();
   }));
+  safe(pwObserve)();
   safe(begin)();
 })();

@@ -886,6 +886,15 @@
   }
 
   /* =============================================================== render */
+  var TAU = 6.283;
+  function setFont(sz, wt) { ctx.font = (wt || 700) + ' ' + sz + 'px ' + Art.font; }
+  function cArc(x, y, r, st) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); if (st) ctx.stroke(); else ctx.fill(); }
+  function cLine(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  function cRR(x, y, w, h, r, st) { Art.rr(ctx, x, y, w, h, r); if (st) ctx.stroke(); else ctx.fill(); }
+  function mkEl(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function shakeEl(b) { SFX.nope(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+  function syncCoins() { var cs = document.querySelectorAll('.coins'); for (var i = 0; i < cs.length; i++) cs[i].textContent = Kit.fmt(save.coins); }
+
   function render() {
     planMs = 0; planSkips = 0;
     if (screen === 'pause' && !frameDirty) return;
@@ -1006,7 +1015,7 @@
     }
     ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')';
     ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -time * 30;
-    ctx.beginPath(); ctx.moveTo(cue.x + tr.dx * R, cue.y + tr.dy * R); ctx.lineTo(endX, endY); ctx.stroke();
+    cLine(cue.x + tr.dx * R, cue.y + tr.dy * R, endX, endY);
     ctx.setLineDash([]);
     if (endX !== tr.x) { ctx.restore(); return; }
     if (tr.type === 'ball') {
@@ -1014,69 +1023,58 @@
       var avoid = G.kind === 'trick' && ((G.lv.avoid && G.lv.avoid.indexOf(tr.ball.n) >= 0) ||
         (G.lv.eightLast && tr.ball.n === 8 && G.legal.indexOf(8) < 0));
       var good = G.kind === 'trick' ? !avoid : legal;
-      // ghost ball
       ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')'; ctx.lineWidth = 2;
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.beginPath(); ctx.arc(tr.x, tr.y, R, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(tr.x, tr.y, R, 0, TAU); ctx.fill(); ctx.stroke();
       if (!good && !cpu) {
-        // red X on the wrong ball
         ctx.strokeStyle = '#ff4d5a'; ctx.lineWidth = 4;
         var bx = tr.ball.x, by = tr.ball.y;
-        ctx.beginPath(); ctx.arc(bx, by, R + 5, 0, 6.283); ctx.stroke();
+        cArc(bx, by, R + 5, 1);
         ctx.beginPath(); ctx.moveTo(bx - 7, by - 7); ctx.lineTo(bx + 7, by + 7); ctx.moveTo(bx + 7, by - 7); ctx.lineTo(bx - 7, by + 7); ctx.stroke();
         ctx.restore(); return;
       }
-      // object ball path
-      var oL = (40 + 170 * tr.cut) * gl;
-      var ox = tr.ball.x, oy = tr.ball.y;
+      var oL = (40 + 170 * tr.cut) * gl, ox = tr.ball.x, oy = tr.ball.y;
       var otr = P.trace(st, ox, oy, Math.atan2(tr.oy, tr.ox), tr.ball.n);
       var into = otr && otr.type === 'pocket' ? P.pockets[otr.pocket] : null;
       var col = cpu ? 'rgba(255,255,255,0.4)' : (into && save.aim === 'big' ? '#6dffa8' : 'rgba(255,228,92,0.95)');
       if (otr && otr.t < oL) oL = otr.t;
       ctx.strokeStyle = col; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + tr.ox * oL, oy + tr.oy * oL); ctx.stroke();
+      cLine(ox, oy, ox + tr.ox * oL, oy + tr.oy * oL);
       arrowHead(ox + tr.ox * oL, oy + tr.oy * oL, Math.atan2(tr.oy, tr.ox), col);
       if (save.aim === 'big' && !cpu) {
         if (otr && otr.type === 'cushion' && oL === otr.t) {
-          // show the bounce
           var vn = tr.ox * otr.nx + tr.oy * otr.ny;
           var rx = tr.ox - 1.74 * vn * otr.nx, ry = tr.oy - 1.74 * vn * otr.ny, rl = Math.sqrt(rx * rx + ry * ry);
-          rx /= rl; ry /= rl;
           ctx.strokeStyle = 'rgba(255,228,92,0.55)'; ctx.setLineDash([6, 6]);
-          ctx.beginPath(); ctx.moveTo(otr.x, otr.y); ctx.lineTo(otr.x + rx * 90, otr.y + ry * 90); ctx.stroke(); ctx.setLineDash([]);
+          cLine(otr.x, otr.y, otr.x + rx / rl * 90, otr.y + ry / rl * 90); ctx.setLineDash([]);
         }
         if (into) {
           var pulse = 0.5 + 0.5 * Math.sin(time * 9);
           ctx.fillStyle = 'rgba(109,255,168,' + (0.18 + 0.12 * pulse) + ')';
-          ctx.beginPath(); ctx.arc(into.x, into.y, into.hole + 8 + pulse * 4, 0, 6.283); ctx.fill();
+          cArc(into.x, into.y, into.hole + 8 + pulse * 4);
           ctx.strokeStyle = '#6dffa8'; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.arc(into.x, into.y, into.hole + 3 + pulse * 3, 0, 6.283); ctx.stroke();
+          cArc(into.x, into.y, into.hole + 3 + pulse * 3, 1);
         }
       }
-      // cue ball path after contact
       if (tr.cs > 0.02 && gl > 0.5 || (G.spinY && gl > 0.5)) {
-        var cL = 26 + 110 * tr.cs * gl;
-        var dirx = tr.cx * tr.cs, diry = tr.cy * tr.cs;
-        // follow / draw bends the cue path along the shot line
-        dirx += tr.dx * G.spinY * tr.cut * 0.8; diry += tr.dy * G.spinY * tr.cut * 0.8;
+        var dirx = tr.cx * tr.cs + tr.dx * G.spinY * tr.cut * 0.8, diry = tr.cy * tr.cs + tr.dy * G.spinY * tr.cut * 0.8;
         var dl = Math.sqrt(dirx * dirx + diry * diry);
         if (dl > 0.03) {
-          dirx /= dl; diry /= dl;
-          cL = 26 + 110 * Math.min(1, dl) * gl;
+          var cL = 26 + 110 * Math.min(1, dl) * gl;
           ctx.strokeStyle = 'rgba(255,255,255,' + (alpha * 0.6) + ')'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
-          ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(tr.x + dirx * cL, tr.y + diry * cL); ctx.stroke(); ctx.setLineDash([]);
+          cLine(tr.x, tr.y, tr.x + dirx / dl * cL, tr.y + diry / dl * cL); ctx.setLineDash([]);
         }
       }
     } else if (tr.type === 'cushion') {
       ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(tr.x, tr.y, R, 0, 6.283); ctx.stroke();
+      cArc(tr.x, tr.y, R, 1);
       var bl = 70 * gl;
       ctx.setLineDash([5, 6]);
-      ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(tr.x + tr.rx * bl, tr.y + tr.ry * bl); ctx.stroke(); ctx.setLineDash([]);
+      cLine(tr.x, tr.y, tr.x + tr.rx * bl, tr.y + tr.ry * bl); ctx.setLineDash([]);
     } else if (tr.type === 'pocket' && !cpu) {
       var pk = P.pockets[tr.pocket];
       ctx.strokeStyle = 'rgba(255,90,95,' + (0.6 + 0.4 * Math.sin(time * 10)) + ')'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(pk.x, pk.y, pk.hole + 3, 0, 6.283); ctx.stroke();
+      cArc(pk.x, pk.y, pk.hole + 3, 1);
     }
     ctx.restore();
   }
@@ -1154,12 +1152,18 @@
       ctx.save();
       ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
       ctx.translate(f.x, f.y - 40 * k); ctx.scale(pop, pop);
-      ctx.font = '700 ' + f.size + 'px ' + Art.font;
+      setFont(f.size);
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,10,50,0.85)'; ctx.lineJoin = 'round';
       ctx.strokeText(f.text, 0, 0);
       ctx.fillStyle = f.color; ctx.fillText(f.text, 0, 0);
       ctx.restore();
     }
+  }
+
+  function fitFont(text, fs, minFs, maxW, wt) {
+    setFont(fs, wt);
+    while (fs > minFs && ctx.measureText(text).width > maxW) { fs -= (wt ? 1 : 2); setFont(fs, wt); }
+    return fs;
   }
 
   function drawBanner() {
@@ -1168,37 +1172,22 @@
     var s = (1 - Math.pow(1 - inK, 3)) * (1 - outK * 0.2);
     ctx.save();
     ctx.globalAlpha = 1 - outK;
-    ctx.translate(P.CX, P.CY - 96);
-    ctx.scale(s, s);
+    ctx.translate(P.CX, P.CY - 96); ctx.scale(s, s);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    var fs = 42;
-    ctx.font = '700 ' + fs + 'px ' + Art.font;
-    while (fs > 26 && ctx.measureText(b.text).width > 540) { fs -= 2; ctx.font = '700 ' + fs + 'px ' + Art.font; }
-    var tw = ctx.measureText(b.text).width;
+    var fs = fitFont(b.text, 42, 26, 540), tw = ctx.measureText(b.text).width;
     var sw = 0, ss = 21;
-    if (b.sub) {
-      ctx.font = '700 ' + ss + 'px ' + Art.font;
-      while (ss > 15 && ctx.measureText(b.sub).width > 540) { ss--; ctx.font = '700 ' + ss + 'px ' + Art.font; }
-      sw = ctx.measureText(b.sub).width;
-    }
+    if (b.sub) { ss = fitFont(b.sub, 21, 15, 540, 700); sw = ctx.measureText(b.sub).width; }
     var bw = Math.max(320, Math.min(600, Math.max(tw, sw) + 64)), bh = b.sub ? 96 : 68;
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    Art.rr(ctx, -bw / 2 - 5, -bh / 2 + 4, bw + 10, bh + 10, 26); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    Art.rr(ctx, -bw / 2, -bh / 2 + 7, bw, bh, 22); ctx.fill();
-    ctx.fillStyle = '#171042';
-    Art.rr(ctx, -bw / 2, -bh / 2, bw, bh, 22); ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = b.color;
-    Art.rr(ctx, -bw / 2, -bh / 2, bw, bh, 22); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; cRR(-bw / 2 - 5, -bh / 2 + 4, bw + 10, bh + 10, 26);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)'; cRR(-bw / 2, -bh / 2 + 7, bw, bh, 22);
+    ctx.fillStyle = '#171042'; cRR(-bw / 2, -bh / 2, bw, bh, 22);
+    ctx.lineWidth = 4; ctx.strokeStyle = b.color; cRR(-bw / 2, -bh / 2, bw, bh, 22, 1);
     var ty = b.sub ? -15 : 0;
-    ctx.font = '700 ' + fs + 'px ' + Art.font;
+    setFont(fs);
     ctx.lineWidth = 6; ctx.strokeStyle = '#0d0728'; ctx.lineJoin = 'round';
     ctx.strokeText(b.text, 0, ty);
     ctx.fillStyle = b.color; ctx.fillText(b.text, 0, ty);
-    if (b.sub) {
-      ctx.font = '700 ' + ss + 'px ' + Art.font;
-      ctx.fillStyle = '#f2f5ff'; ctx.fillText(b.sub, 0, 26);
-    }
+    if (b.sub) { setFont(ss); ctx.fillStyle = '#f2f5ff'; ctx.fillText(b.sub, 0, 26); }
     ctx.restore();
   }
 
@@ -1245,49 +1234,37 @@
       ctx.lineWidth = 12; ctx.strokeStyle = glowCol + '0.18)'; ctx.stroke();
       ctx.lineWidth = 6.5; ctx.strokeStyle = glowCol + '0.36)'; ctx.stroke();
     }
-    ctx.fillStyle = active ? 'rgba(40,26,110,0.95)' : 'rgba(20,14,50,0.85)';
-    Art.rr(ctx, x, y, w, h, 20); ctx.fill();
-    ctx.lineWidth = 3.5; ctx.strokeStyle = active ? (i === 0 ? '#5fe0ff' : '#ff8cc6') : 'rgba(255,255,255,0.16)';
-    Art.rr(ctx, x, y, w, h, 20); ctx.stroke();
+    ctx.fillStyle = active ? 'rgba(40,26,110,0.95)' : 'rgba(20,14,50,0.85)'; cRR(x, y, w, h, 20);
+    ctx.lineWidth = 3.5; ctx.strokeStyle = active ? (i === 0 ? '#5fe0ff' : '#ff8cc6') : 'rgba(255,255,255,0.16)'; cRR(x, y, w, h, 20, 1);
     var ax = mirror ? x + w - 44 : x + 44;
     var mood = G.phase === 'over' ? (G.winner === i ? '' : 'sad') : '';
     ctx.drawImage(avatarImg(pl.avatar, mood), ax - 32, y + 10, 64, 64);
     var tx = mirror ? x + w - 88 : x + 88;
     ctx.textAlign = mirror ? 'right' : 'left'; ctx.textBaseline = 'middle';
-    ctx.font = '700 22px ' + Art.font; ctx.fillStyle = '#fff';
+    setFont(22); ctx.fillStyle = '#fff';
     ctx.fillText(pl.name, tx, y + 22);
-    // group chip
-    var g = G.groups[i];
-    var label = g === 'solid' ? 'السادة' : g === 'stripe' ? 'المخطّطة' : 'لم تُحدَّد بعد';
-    ctx.font = '700 13px ' + Art.font;
-    var tw = ctx.measureText(label).width + 16;
-    var cx = mirror ? tx - tw : tx;
-    ctx.fillStyle = g ? (g === 'solid' ? '#ffd21f' : '#fff') : 'rgba(255,255,255,0.22)';
-    Art.rr(ctx, cx, y + 35, tw, 18, 9); ctx.fill();
+    var g = G.groups[i], label = g === 'solid' ? 'السادة' : g === 'stripe' ? 'المخطّطة' : 'لم تُحدَّد بعد';
+    setFont(13);
+    var tw = ctx.measureText(label).width + 16, cx = mirror ? tx - tw : tx;
+    ctx.fillStyle = g ? (g === 'solid' ? '#ffd21f' : '#fff') : 'rgba(255,255,255,0.22)'; cRR(cx, y + 35, tw, 18, 9);
     ctx.fillStyle = g ? '#2a1a00' : '#fff'; ctx.textAlign = 'center';
     ctx.fillText(label, cx + tw / 2, y + 44.5);
-    // balls row
     var solids = G.mini ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7];
     var stripes = G.mini ? [9, 10, 11] : [9, 10, 11, 12, 13, 14, 15];
-    var cnt = solids.length;
-    var list = g === 'solid' ? solids : g === 'stripe' ? stripes : null;
+    var cnt = solids.length, list = g === 'solid' ? solids : g === 'stripe' ? stripes : null;
     for (var k = 0; k <= cnt; k++) {
       var bx = mirror ? tx - 10 - k * 27 : tx + 10 + k * 27, by = y + 68;
       if (k === cnt) {
         var onEight = list && Rules.remaining(G.st, g) === 0;
         Art.drawMiniBall(ctx, bx, by, 9.5, 8, onEight ? 1 : 0.25);
-        if (onEight && active) { ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(bx, by, 12.5 + Math.sin(time * 8) * 1.5, 0, 6.283); ctx.stroke(); }
+        if (onEight && active) { ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 2.5; cArc(bx, by, 12.5 + Math.sin(time * 8) * 1.5, 1); }
         continue;
       }
-      if (!list) {
-        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.arc(bx, by, 9.5, 0, 6.283); ctx.fill();
-        continue;
-      }
-      var n = list[k], bb = P.ball(G.st, n), down = !bb || !bb.on;
-      if (down) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(bx, by, 8.5, 0, 6.283); ctx.stroke();
-        ctx.fillStyle = '#3ddc84'; ctx.font = '700 13px ' + Art.font; ctx.fillText('✓', bx, by + 1);
+      if (!list) { ctx.fillStyle = 'rgba(255,255,255,0.14)'; cArc(bx, by, 9.5); continue; }
+      var n = list[k], bb = P.ball(G.st, n);
+      if (!bb || !bb.on) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; cArc(bx, by, 8.5, 1);
+        ctx.fillStyle = '#3ddc84'; setFont(13); ctx.fillText('✓', bx, by + 1);
       } else Art.drawMiniBall(ctx, bx, by, 9.5, n, 1);
     }
     ctx.restore();
@@ -1297,14 +1274,10 @@
     if (!G.say || G.say.t < 0) return;
     var t = G.say.t, k = Math.min(1, t / 0.18), out = t > 2.1 ? (t - 2.1) / 0.3 : 0;
     var s = (0.6 + 0.4 * k) * (1 - out * 0.2);
-    ctx.save();
-    ctx.globalAlpha = 1 - out;
-    // Nestled cleanly below Rex's portrait card, completely clear of the top-right pocket & rail.
-    ctx.translate(1026, 98); ctx.scale(s, s);
-    ctx.font = '700 17px ' + Art.font;
+    ctx.save(); ctx.globalAlpha = 1 - out; ctx.translate(1026, 98); ctx.scale(s, s);
+    setFont(17);
     var w = ctx.measureText(G.say.text).width + 26;
-    ctx.fillStyle = '#fff';
-    Art.rr(ctx, -w + 22, 0, w, 30, 15); ctx.fill();
+    ctx.fillStyle = '#fff'; cRR(-w + 22, 0, w, 30, 15);
     ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(10, -8); ctx.lineTo(16, 3); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#2a1060'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(G.say.text, -w / 2 + 22, 15.5);
@@ -1315,74 +1288,52 @@
     var status = '';
     if (G.phase === 'cpu') status = G.cpu.stage === 'think' ? 'يفكّر' + '...'.substr(0, 1 + ((time * 3) | 0) % 3) : 'يصوّب...';
     else if (G.phase === 'aim') status = G.inHand ? 'الكرة بيدك' : (G.kind === 'cpu' ? 'دورك' : 'اضرب!');
-    else if (G.phase === 'rolling' || G.phase === 'strike') status = '';
-    ctx.save();
-    ctx.translate(640, 46);
+    ctx.save(); ctx.translate(640, 46);
     ctx.fillStyle = '#ffe45c'; ctx.strokeStyle = '#2a1060'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
-    ctx.font = '700 30px ' + Art.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    setFont(30); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.strokeText('ضد', 0, -10); ctx.fillText('ضد', 0, -10);
-    // turn arrow
     var dir = G.turn === 0 ? -1 : 1;
     if (G.phase !== 'over') {
       ctx.fillStyle = G.turn === 0 ? '#5fe0ff' : '#ff8cc6';
       var ax = dir * (28 + Math.sin(time * 6) * 4);
       ctx.beginPath(); ctx.moveTo(ax + dir * 13, 18); ctx.lineTo(ax, 9); ctx.lineTo(ax, 27); ctx.closePath(); ctx.fill();
     }
-    if (status) { ctx.font = '700 14px ' + Art.font; ctx.fillStyle = '#fff'; ctx.fillText(status, 0, 42); }
+    if (status) { setFont(14); ctx.fillStyle = '#fff'; ctx.fillText(status, 0, 42); }
     ctx.restore();
   }
 
   function drawTrickHUD() {
-    // Arabic reads right-to-left: level title, name and hint sit on the right,
-    // shots / tries / target balls on the left.
     var x = 170, y = 10, w = 940, h = 84, RX = x + w - 22;
     ctx.save();
-    ctx.fillStyle = '#1e1450'; Art.rr(ctx, x, y, w, h, 20); ctx.fill();
-    ctx.strokeStyle = '#5fe0ff'; ctx.lineWidth = 3.5; Art.rr(ctx, x, y, w, h, 20); ctx.stroke();
+    ctx.fillStyle = '#1e1450'; cRR(x, y, w, h, 20);
+    ctx.strokeStyle = '#5fe0ff'; ctx.lineWidth = 3.5; cRR(x, y, w, h, 20, 1);
     ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
-    ctx.fillStyle = '#5fe0ff'; ctx.font = '700 17px ' + Art.font;
-    ctx.fillText('التحدي ' + ltr((G.level + 1) + '/' + LV.length), RX, y + 18);
-    ctx.fillStyle = '#fff'; ctx.font = '700 26px ' + Art.font;
-    ctx.fillText(G.lv.name, RX, y + 44);
-    var hf = 16;
-    ctx.font = '500 ' + hf + 'px ' + Art.font;
-    while (ctx.measureText(G.lv.hint).width > 560 && hf > 12) { hf--; ctx.font = '500 ' + hf + 'px ' + Art.font; }
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.fillText(G.lv.hint, RX, y + 69);
-    // left side: shots and tries
+    ctx.fillStyle = '#5fe0ff'; setFont(17); ctx.fillText('التحدي ' + ltr((G.level + 1) + '/' + LV.length), RX, y + 18);
+    ctx.fillStyle = '#fff'; setFont(26); ctx.fillText(G.lv.name, RX, y + 44);
+    fitFont(G.lv.hint, 16, 12, 560, 500);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillText(G.lv.hint, RX, y + 69);
     ctx.textAlign = 'left';
-    ctx.font = '700 14px ' + Art.font; ctx.fillStyle = '#ffe45c';
-    ctx.fillText('الضربات المتبقية', x + 22, y + 18);
+    setFont(14); ctx.fillStyle = '#ffe45c'; ctx.fillText('الضربات المتبقية', x + 22, y + 18);
     var left = G.lv.shots - G.prog.shotsUsed;
-    for (var i = 0; i < G.lv.shots; i++) {
-      var cx = x + 31 + i * 22;
-      ctx.fillStyle = i < left ? '#fff' : 'rgba(255,255,255,0.18)';
-      ctx.beginPath(); ctx.arc(cx, y + 40, 7.5, 0, 6.283); ctx.fill();
-    }
-    ctx.fillStyle = '#fff'; ctx.font = '700 15px ' + Art.font;
-    ctx.fillText('المحاولة ' + G.attempts, x + 22, y + 66);
-    var tw = ctx.measureText('المحاولة ' + G.attempts).width;
-    var nst = G.attempts === 1 ? 3 : G.attempts <= 3 ? 2 : 1;
-    ctx.fillStyle = '#ffd21f';
-    ctx.fillText('\u2605'.repeat(nst), x + 22 + tw + 8, y + 66);
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.fillText('\u2605'.repeat(3 - nst), x + 22 + tw + 8 + ctx.measureText('\u2605'.repeat(nst)).width, y + 66);
-    // target balls
+    for (var i = 0; i < G.lv.shots; i++) { ctx.fillStyle = i < left ? '#fff' : 'rgba(255,255,255,0.18)'; cArc(x + 31 + i * 22, y + 40, 7.5); }
+    ctx.fillStyle = '#fff'; setFont(15); ctx.fillText('المحاولة ' + G.attempts, x + 22, y + 66);
+    var tw = ctx.measureText('المحاولة ' + G.attempts).width, nst = G.attempts === 1 ? 3 : G.attempts <= 3 ? 2 : 1;
+    var onS = '\u2605'.repeat(nst);
+    ctx.fillStyle = '#ffd21f'; ctx.fillText(onS, x + 22 + tw + 8, y + 66);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillText('\u2605'.repeat(3 - nst), x + 22 + tw + 8 + ctx.measureText(onS).width, y + 66);
     ctx.textAlign = 'center';
     var nT = G.lv.targets.length, tL = x + 228;
     for (var t = 0; t < nT; t++) {
-      var n = G.lv.targets[t], b = P.ball(G.st, n);
-      var tx = tL + t * 28;
+      var n = G.lv.targets[t], b = P.ball(G.st, n), tx = tL + t * 28;
       Art.drawMiniBall(ctx, tx, y + 44, 11, n, b && b.on ? 1 : 0.25);
-      if (b && !b.on) { ctx.fillStyle = '#3ddc84'; ctx.font = '700 16px ' + Art.font; ctx.fillText('\u2713', tx, y + 45); }
+      if (b && !b.on) { ctx.fillStyle = '#3ddc84'; setFont(16); ctx.fillText('\u2713', tx, y + 45); }
     }
-    ctx.font = '700 14px ' + Art.font; ctx.fillStyle = '#ffe45c';
+    setFont(14); ctx.fillStyle = '#ffe45c';
     ctx.fillText(G.lv.eightLast ? 'أدخلها، والـ8 أخيرًا' : 'أدخل هذه', tL + (nT - 1) * 14, y + 18);
     if (G.lv.avoid) {
       var ax = tL + (nT - 1) * 28 + 100;
       Art.drawMiniBall(ctx, ax, y + 44, 11, G.lv.avoid[0], 1);
-      ctx.strokeStyle = '#ff4d5a'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(ax - 11, y + 33); ctx.lineTo(ax + 11, y + 55); ctx.stroke();
+      ctx.strokeStyle = '#ff4d5a'; ctx.lineWidth = 3; cLine(ax - 11, y + 33, ax + 11, y + 55);
       ctx.fillStyle = '#ff8a8a'; ctx.fillText('ليس هذه!', ax, y + 18);
     }
     ctx.restore();
@@ -1393,9 +1344,7 @@
     if (hudGrds) return hudGrds;
     var by = BAR.y, bh = BAR.h;
     var scaleGr = ctx.createLinearGradient(0, by + bh, 0, by);
-    scaleGr.addColorStop(0, 'rgba(61,220,132,0.28)');
-    scaleGr.addColorStop(0.55, 'rgba(255,228,92,0.26)');
-    scaleGr.addColorStop(1, 'rgba(255,59,92,0.3)');
+    scaleGr.addColorStop(0, 'rgba(61,220,132,0.28)'); scaleGr.addColorStop(0.55, 'rgba(255,228,92,0.26)'); scaleGr.addColorStop(1, 'rgba(255,59,92,0.3)');
     var pwrGr = ctx.createLinearGradient(0, by + bh, 0, by);
     pwrGr.addColorStop(0, '#3ddc84'); pwrGr.addColorStop(0.55, '#ffe45c'); pwrGr.addColorStop(1, '#ff3b5c');
     var spinGr = ctx.createRadialGradient(SPIN.x - 16, SPIN.y - 18, 4, SPIN.x, SPIN.y, SPIN.r);
@@ -1406,64 +1355,48 @@
   function drawPowerBar() {
     var human = !G.players[G.turn].cpu;
     var bx = BAR.x, by = BAR.y, bw = BAR.w, bh = BAR.h, mid = bx + bw / 2, grds = getHudGrds();
-    ctx.save();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // Opaque arcade meter console enclosing the power gauge cleanly
-    ctx.fillStyle = '#1b1246';
-    Art.rr(ctx, bx - 18, by - 44, bw + 36, bh + 98, 22); ctx.fill();
-    ctx.strokeStyle = 'rgba(95,224,255,0.48)'; ctx.lineWidth = 2.5;
-    Art.rr(ctx, bx - 18, by - 44, bw + 36, bh + 98, 22); ctx.stroke();
-    ctx.font = '700 18px ' + Art.font; ctx.fillStyle = '#ffe45c';
-    ctx.fillText('القوة', mid, by - 22);
-    // High-contrast recessed metered track with subtle color scale
-    ctx.fillStyle = '#0e0828'; Art.rr(ctx, bx, by, bw, bh, 14); ctx.fill();
-    ctx.fillStyle = grds.scale; Art.rr(ctx, bx + 4, by + 4, bw - 8, bh - 8, 10); ctx.fill();
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1b1246'; cRR(bx - 18, by - 44, bw + 36, bh + 98, 22);
+    ctx.strokeStyle = 'rgba(95,224,255,0.48)'; ctx.lineWidth = 2.5; cRR(bx - 18, by - 44, bw + 36, bh + 98, 22, 1);
+    setFont(18); ctx.fillStyle = '#ffe45c'; ctx.fillText('القوة', mid, by - 22);
+    ctx.fillStyle = '#0e0828'; cRR(bx, by, bw, bh, 14);
+    ctx.fillStyle = grds.scale; cRR(bx + 4, by + 4, bw - 8, bh - 8, 10);
     var p = G.power;
     if (p > 0) {
       var fh = bh * p;
       ctx.fillStyle = grds.pwr;
       ctx.save(); Art.rr(ctx, bx + 3, by + 3, bw - 6, bh - 6, 11); ctx.clip();
-      ctx.fillRect(bx, by + bh - fh, bw, fh);
-      ctx.restore();
-      ctx.font = '700 20px ' + Art.font; ctx.fillStyle = '#fff';
-      ctx.fillText(Math.round(p * 100) + '%', mid, by + bh + 26);
+      ctx.fillRect(bx, by + bh - fh, bw, fh); ctx.restore();
+      setFont(20); ctx.fillStyle = '#fff'; ctx.fillText(Math.round(p * 100) + '%', mid, by + bh + 26);
     } else if (human && G.phase === 'aim') {
-      ctx.font = '700 13px ' + Art.font; ctx.fillStyle = '#d7e2ff';
-      ctx.fillText('اسحب', mid, by + bh + 19);
-      ctx.fillText('للأسفل', mid, by + bh + 36);
+      setFont(13); ctx.fillStyle = '#d7e2ff'; ctx.fillText('اسحب', mid, by + bh + 19); ctx.fillText('للأسفل', mid, by + bh + 36);
     }
-    // Bright crisp graduation ticks + track rim
     for (var i = 1; i < 10; i++) {
       var yy = by + bh * i / 10;
       ctx.strokeStyle = i === 5 ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.34)';
       ctx.lineWidth = i === 5 ? 2.5 : 1.8;
-      ctx.beginPath(); ctx.moveTo(bx + 7, yy); ctx.lineTo(bx + (i === 5 ? 20 : 16), yy); ctx.stroke();
+      cLine(bx + 7, yy, bx + (i === 5 ? 20 : 16), yy);
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
-    Art.rr(ctx, bx, by, bw, bh, 14); ctx.stroke();
-    // Interactive slider thumb indicator
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; cRR(bx, by, bw, bh, 14, 1);
     var ky = p > 0 ? by + bh - bh * p : by + 16;
-    ctx.fillStyle = '#fff';
-    Art.rr(ctx, bx - 4, clamp(ky - 5, by + 4, by + bh - 14), bw + 8, 10, 5); ctx.fill();
+    ctx.fillStyle = '#fff'; cRR(bx - 4, clamp(ky - 5, by + 4, by + bh - 14), bw + 8, 10, 5);
     ctx.strokeStyle = '#1b1246'; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
   }
 
   function drawSpin() {
-    ctx.save();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '700 18px ' + Art.font; ctx.fillStyle = '#fff';
-    ctx.fillText('الدوران', SPIN.x, SPIN.y - SPIN.r - 22);
-    ctx.fillStyle = getHudGrds().spin; ctx.beginPath(); ctx.arc(SPIN.x, SPIN.y, SPIN.r, 0, 6.283); ctx.fill();
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    setFont(18); ctx.fillStyle = '#fff'; ctx.fillText('الدوران', SPIN.x, SPIN.y - SPIN.r - 22);
+    ctx.fillStyle = getHudGrds().spin; cArc(SPIN.x, SPIN.y, SPIN.r);
     ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(SPIN.x - SPIN.r, SPIN.y); ctx.lineTo(SPIN.x + SPIN.r, SPIN.y); ctx.moveTo(SPIN.x, SPIN.y - SPIN.r); ctx.lineTo(SPIN.x, SPIN.y + SPIN.r); ctx.stroke();
     var dx = SPIN.x + G.spinX * SPIN.r * 0.78, dy = SPIN.y - G.spinY * SPIN.r * 0.78;
-    ctx.fillStyle = '#ff2d3a'; ctx.beginPath(); ctx.arc(dx, dy, 9, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#ff2d3a'; cArc(dx, dy, 9);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
     var lab = [];
     if (G.spinY > 0.2) lab.push('للأمام'); else if (G.spinY < -0.2) lab.push('للخلف');
     if (G.spinX > 0.2) lab.push('يمين'); else if (G.spinX < -0.2) lab.push('يسار');
-    ctx.font = '500 14px ' + Art.font; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    setFont(14, 500); ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.fillText(lab.length ? lab.join(' + ') : 'انقر لتختار', SPIN.x, SPIN.y + SPIN.r + 20);
     ctx.restore();
   }
@@ -1472,16 +1405,14 @@
     if (G.phase !== 'aim' || G.players[G.turn].cpu || G.banner) return;
     var tip = '';
     if (G.kind === 'trick' && G.lv.tip && !G.drag) tip = G.lv.tip;
-    else if (G.isBreak && save.shots < 3 && !G.drag) tip = 'اسحب للخلف ثم اترك لتضرب!';
+    else if ((G.isBreak && save.shots < 3 || save.shots < 4) && !G.drag && (!G.inHand || G.isBreak)) tip = 'اسحب للخلف ثم اترك لتضرب!';
     else if (G.inHand && !G.drag) tip = G.kitchen ? 'يمكنك سحب الكرة البيضاء (يسار الخط)' : 'الكرة بيدك! اسحب البيضاء إلى أي مكان';
-    else if (save.shots < 4 && !G.drag) tip = 'اسحب للخلف ثم اترك لتضرب!';
     else if (G.drag && G.drag.type === 'shot' && save.shots < 6) tip = 'اترك لتضرب (النقرة اليمنى تلغي)';
     if (!tip) return;
-    ctx.save();
-    ctx.font = '700 17px ' + Art.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.save(); setFont(17); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     var w = ctx.measureText(tip).width + 32;
-    ctx.fillStyle = 'rgba(18,11,50,0.9)'; Art.rr(ctx, P.CX - w / 2, 98, w, 28, 14); ctx.fill();
-    ctx.strokeStyle = 'rgba(95,224,255,0.5)'; ctx.lineWidth = 1.8; Art.rr(ctx, P.CX - w / 2, 98, w, 28, 14); ctx.stroke();
+    ctx.fillStyle = 'rgba(18,11,50,0.9)'; cRR(P.CX - w / 2, 98, w, 28, 14);
+    ctx.strokeStyle = 'rgba(95,224,255,0.5)'; ctx.lineWidth = 1.8; cRR(P.CX - w / 2, 98, w, 28, 14, 1);
     ctx.fillStyle = '#fff'; ctx.fillText(tip, P.CX, 112.5);
     ctx.restore();
   }
@@ -1512,21 +1443,16 @@
   function buildOpps() {
     var box = $('opps'); box.innerHTML = '';
     OPPS.forEach(function (o) {
-      var b = document.createElement('button');
-      b.className = 'opp' + (save.opp === o.id ? ' sel' : '');
-      b.type = 'button';
-      var c = document.createElement('canvas'); c.width = 208; c.height = 208;
+      var b = mkEl('button', 'opp' + (save.opp === o.id ? ' sel' : '')); b.type = 'button';
+      var c = mkEl('canvas'); c.width = c.height = 208;
       var g = c.getContext('2d'); g.scale(2.6, 2.6); Art.drawAvatar(g, 40, 40, 38, o.avatar);
-      b.appendChild(c);
-      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = o.name; b.appendChild(nm);
-      var lv = document.createElement('div'); lv.className = 'lv'; lv.textContent = o.label; lv.style.background = o.color; b.appendChild(lv);
-      var rec = document.createElement('div'); rec.className = 'rec';
-      var w = save.wins[o.id] || 0, l = save.losses[o.id] || 0;
+      var lv = mkEl('div', 'lv', o.label); lv.style.background = o.color;
+      var rec = mkEl('div', 'rec'), w = save.wins[o.id] || 0, l = save.losses[o.id] || 0;
       if (w || l) rec.textContent = 'فوز ' + w + '  •  خسارة ' + l;
       else rec.innerHTML = 'الجائزة: <span dir="ltr">+' + o.reward + '</span> عملة';
-      b.appendChild(rec);
+      b.append(c, mkEl('div', 'nm', o.name), lv, rec);
       if (w) {
-        var t = document.createElement('div'); t.className = 'trophy';
+        var t = mkEl('div', 'trophy');
         t.innerHTML = '<svg viewBox="0 0 40 40"><path d="M11 5h18v6a9 9 0 0 1-18 0z" fill="#ffd21f" stroke="#a86e00" stroke-width="2"/><path d="M11 8H5a6 6 0 0 0 7 7M29 8h6a6 6 0 0 1-7 7" fill="none" stroke="#a86e00" stroke-width="2.5"/><rect x="17" y="19" width="6" height="8" fill="#ffd21f" stroke="#a86e00" stroke-width="2"/><rect x="11" y="27" width="18" height="6" rx="2" fill="#ffd21f" stroke="#a86e00" stroke-width="2"/></svg>';
         b.appendChild(t);
       }
@@ -1540,8 +1466,7 @@
   }
   function updatePlayLabel() { $('btnPlay').innerHTML = '&#9654; العب ضد ' + oppById(save.opp).short; }
   function refreshTitle() {
-    buildOpps(); updatePlayLabel();
-    var cs = document.querySelectorAll('.coins'); for (var i = 0; i < cs.length; i++) cs[i].textContent = Kit.fmt(save.coins);
+    buildOpps(); updatePlayLabel(); syncCoins();
     $('streakTxt').textContent = 'أفضل سلسلة فوز: ' + save.bestStreak;
     $('trickStars').innerHTML = '<span dir="ltr">★ ' + starTotal() + '/' + (LV.length * 3) + '</span>';
     aimLabels();
@@ -1576,7 +1501,7 @@
         b.addEventListener('click', function (e) { e.stopPropagation(); Kit.audio.unlock(); SFX.click(); newTrick(i); show('game'); });
       } else {
         b.innerHTML = LOCK_SVG + '<div class="ln">' + lv.name + '</div>';
-        b.addEventListener('click', function (e) { e.stopPropagation(); SFX.nope(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); });
+        b.addEventListener('click', function (e) { e.stopPropagation(); shakeEl(b); });
       }
       g.appendChild(b);
     });
@@ -1591,7 +1516,7 @@
     return false;
   }
   function refreshShop() {
-    var cs = document.querySelectorAll('.coins'); for (var i = 0; i < cs.length; i++) cs[i].textContent = Kit.fmt(save.coins);
+    syncCoins();
     buildShopRow('shopCues', Art.CUES, 'cues', 'cue');
     buildShopRow('shopFelts', Art.FELTS, 'felts', 'felt');
   }
@@ -1600,38 +1525,33 @@
     items.forEach(function (it) {
       var owned = save.owned[ownKey].indexOf(it.id) >= 0 || (it.trophy && trophyOk(it));
       var eq = save[eqKey] === it.id;
-      var b = document.createElement('button'); b.type = 'button';
-      b.className = 'item' + (eq ? ' eq' : '') + (!owned && !it.trophy && save.coins < it.price ? ' poor' : '');
-      var c = document.createElement('canvas'); c.width = 268; c.height = 184;
+      var b = mkEl('button', 'item' + (eq ? ' eq' : '') + (!owned && !it.trophy && save.coins < it.price ? ' poor' : '')); b.type = 'button';
+      var c = mkEl('canvas'); c.width = 268; c.height = 184;
       var g = c.getContext('2d'); g.scale(2, 2);
       if (ownKey === 'cues') {
         g.save(); g.translate(22, 76); g.rotate(-0.5); g.scale(0.29, 0.29);
         Art.drawCue(g, 0, 0, Math.PI, 0, it.id, 1); g.restore();
         Art.drawMiniBall(g, 12, 81, 8, 0);
-      }
-      else {
+      } else {
         g.fillStyle = '#8a4519'; Art.rr(g, 4, 6, 126, 82, 12); g.fill();
         g.fillStyle = it.bed; Art.rr(g, 14, 16, 106, 62, 6); g.fill();
         if (it.stars) { g.fillStyle = '#fff'; for (var s = 0; s < 18; s++) g.fillRect(16 + (s * 37 % 100), 18 + (s * 23 % 56), 1.5, 1.5); }
-        g.fillStyle = '#000'; [[14, 16], [67, 14], [120, 16], [14, 78], [67, 80], [120, 78]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 5, 0, 6.283); g.fill(); });
+        g.fillStyle = '#000'; [[14, 16], [67, 14], [120, 16], [14, 78], [67, 80], [120, 78]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 5, 0, TAU); g.fill(); });
         Art.drawMiniBall(g, 50, 46, 7, 0); Art.drawMiniBall(g, 82, 40, 7, 3); Art.drawMiniBall(g, 90, 52, 7, 11);
       }
-      b.appendChild(c);
-      var nm = document.createElement('div'); nm.className = 'in'; nm.textContent = it.name; b.appendChild(nm);
-      var pr = document.createElement('div');
-      if (eq) { pr.className = 'pr eqd'; pr.textContent = 'مُختار ✓'; }
-      else if (owned) { pr.className = 'pr own'; pr.textContent = 'استخدم'; }
-      else if (it.trophy) { pr.className = 'pr lock'; pr.textContent = it.trophy === 'hard' ? 'اهزم زعنون!' : 'اجمع 30 ★'; }
-      else { pr.className = 'pr'; pr.innerHTML = '<span class="coin sm"></span>' + it.price; }
-      b.appendChild(pr);
+      var pr = mkEl('div', eq ? 'pr eqd' : owned ? 'pr own' : it.trophy ? 'pr lock' : 'pr');
+      if (eq) pr.textContent = 'مُختار ✓';
+      else if (owned) pr.textContent = 'استخدم';
+      else if (it.trophy) pr.textContent = it.trophy === 'hard' ? 'اهزم زعنون!' : 'اجمع 30 ★';
+      else pr.innerHTML = '<span class="coin sm"></span>' + it.price;
+      b.append(c, mkEl('div', 'in', it.name), pr);
       b.addEventListener('click', function (e) {
         e.stopPropagation(); Kit.audio.unlock();
         if (eq) return;
         if (owned) { save[eqKey] = it.id; SFX.click(); }
-        else if (it.trophy) { SFX.nope(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
-        else if (save.coins >= it.price) {
+        else if (!it.trophy && save.coins >= it.price) {
           save.coins -= it.price; save.owned[ownKey].push(it.id); save[eqKey] = it.id; SFX.buy();
-        } else { SFX.nope(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+        } else { shakeEl(b); return; }
         persist();
         if (eqKey === 'felt') needTable = true;
         refreshShop();

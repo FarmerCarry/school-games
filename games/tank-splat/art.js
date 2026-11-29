@@ -3,36 +3,29 @@
   'use strict';
   var INK = '#1b1640', PI = Math.PI, PI2 = PI * 2;
   var PAL = [
-    { id: 'green', main: '#3fd15d', dark: '#1f8f3a', light: '#a4f5b0', paint: '#35c957', name: 'الأخضر' },
-    { id: 'red', main: '#ff4f63', dark: '#c02438', light: '#ffb0b8', paint: '#ff3d55', name: 'الأحمر' },
-    { id: 'blue', main: '#3b8cff', dark: '#1d55c4', light: '#aecdff', paint: '#2f7dff', name: 'الأزرق' },
-    { id: 'yellow', main: '#ffc61f', dark: '#c98600', light: '#ffe79a', paint: '#ffb800', name: 'الأصفر' }
-  ];
+    ['green', '#3fd15d', '#1f8f3a', '#a4f5b0', '#35c957', 'الأخضر'],
+    ['red', '#ff4f63', '#c02438', '#ffb0b8', '#ff3d55', 'الأحمر'],
+    ['blue', '#3b8cff', '#1d55c4', '#aecdff', '#2f7dff', 'الأزرق'],
+    ['yellow', '#ffc61f', '#c98600', '#ffe79a', '#ffb800', 'الأصفر']
+  ].map(function (r) { return { id: r[0], main: r[1], dark: r[2], light: r[3], paint: r[4], name: r[5] }; });
   var THEMES = [
-    { name: 'ساحة الألعاب', f1: '#d7f5a4', f2: '#c4eb88', dot: '#b4e074', wall: '#7c62ff', wtop: '#d4c6ff', wside: '#3f2aad', bg: '#4d3cc4', bg2: '#6d5ae0', deco: 'grass' },
-    { name: 'أرض الحلوى', f1: '#fff1f7', f2: '#ffe3ef', dot: '#ffcfe2', wall: '#ff5fa8', wtop: '#ff9ccb', wside: '#d63584', bg: '#e0458f', bg2: '#ec5a9e', deco: 'candy' },
-    { name: 'شاطئ الرمال', f1: '#fff9df', f2: '#fcf0c4', dot: '#f2e2a4', wall: '#15b8b1', wtop: '#6fe0d9', wside: '#0c8b86', bg: '#10a4c8', bg2: '#21b4d6', deco: 'beach' },
-    { name: 'مصنع الشوكولاتة', f1: '#fff5ea', f2: '#fbe8d5', dot: '#f2d6bb', wall: '#9a5a36', wtop: '#c98a5f', wside: '#6e3c20', bg: '#7a4527', bg2: '#8a5433', deco: 'choco' },
-    { name: 'مختبر العلماء', f1: '#f4f7fd', f2: '#e7edf9', dot: '#d8e1f3', wall: '#4d5c8f', wtop: '#8391c4', wside: '#323e69', bg: '#2e3960', bg2: '#38446e', deco: 'lab' },
-    { name: 'غروب البرتقال', f1: '#fffaf0', f2: '#fff0d8', dot: '#ffe0b3', wall: '#ff8a2b', wtop: '#ffb870', wside: '#d4600d', bg: '#e8661a', bg2: '#f27a2c', deco: 'sun' }
-  ];
+    ['ساحة الألعاب', '#d7f5a4', '#c4eb88', '#b4e074', '#7c62ff', '#d4c6ff', '#3f2aad', '#4d3cc4', '#6d5ae0', 'grass'],
+    ['أرض الحلوى', '#fff1f7', '#ffe3ef', '#ffcfe2', '#ff5fa8', '#ff9ccb', '#d63584', '#e0458f', '#ec5a9e', 'candy'],
+    ['شاطئ الرمال', '#fff9df', '#fcf0c4', '#f2e2a4', '#15b8b1', '#6fe0d9', '#0c8b86', '#10a4c8', '#21b4d6', 'beach'],
+    ['مصنع الشوكولاتة', '#fff5ea', '#fbe8d5', '#f2d6bb', '#9a5a36', '#c98a5f', '#6e3c20', '#7a4527', '#8a5433', 'choco'],
+    ['مختبر العلماء', '#f4f7fd', '#e7edf9', '#d8e1f3', '#4d5c8f', '#8391c4', '#323e69', '#2e3960', '#38446e', 'lab'],
+    ['غروب البرتقال', '#fffaf0', '#fff0d8', '#ffe0b3', '#ff8a2b', '#ffb870', '#d4600d', '#e8661a', '#f27a2c', 'sun']
+  ].map(function (r) { return { name: r[0], f1: r[1], f2: r[2], dot: r[3], wall: r[4], wtop: r[5], wside: r[6], bg: r[7], bg2: r[8], deco: r[9] }; });
+  function shopItem(r) { var o = { name: r[0], price: r[1] }; if (r[2]) o.stars = r[2]; return o; }
   var HATS = [
-    { name: 'بدون', price: 0 }, { name: 'قبعة الحفلة', price: 30 }, { name: 'آذان القطة', price: 40 },
-    { name: 'فيونكة', price: 40 }, { name: 'زهرة', price: 50 }, { name: 'مروحة', price: 70 },
-    { name: 'هوائي', price: 80 }, { name: 'قبعة الطاهي', price: 100 }, { name: 'خوذة القرون', price: 120 },
-    { name: 'قبعة الساحر', price: 150 }, { name: 'التاج الذهبي', price: 0, stars: 24 }
-  ];
-  var SPLATS = [
-    { name: 'بقعة عادية', price: 0 }, { name: 'نجمة', price: 60 }, { name: 'قلب', price: 60 },
-    { name: 'زهرة', price: 90 }, { name: 'قوس قزح', price: 140 }
-  ];
+    ['بدون', 0], ['قبعة الحفلة', 30], ['آذان القطة', 40], ['فيونكة', 40], ['زهرة', 50], ['مروحة', 70],
+    ['هوائي', 80], ['قبعة الطاهي', 100], ['خوذة القرون', 120], ['قبعة الساحر', 150], ['التاج الذهبي', 0, 24]
+  ].map(shopItem);
+  var SPLATS = [['بقعة عادية', 0], ['نجمة', 60], ['قلب', 60], ['زهرة', 90], ['قوس قزح', 140]].map(shopItem);
   var POWERS = [
-    { id: 'laser', name: 'ليزر التصويب!', color: '#ff3d6e' },
-    { id: 'triple', name: 'طلقة ثلاثية!', color: '#ff9d00' },
-    { id: 'giant', name: 'كرة عملاقة!', color: '#a64dff' },
-    { id: 'speed', name: 'سرعة خارقة!', color: '#ffcc00' },
-    { id: 'shield', name: 'درع الفقاعة!', color: '#27c4ff' }
-  ];
+    ['laser', 'ليزر التصويب!', '#ff3d6e'], ['triple', 'طلقة ثلاثية!', '#ff9d00'],
+    ['giant', 'كرة عملاقة!', '#a64dff'], ['speed', 'سرعة خارقة!', '#ffcc00'], ['shield', 'درع الفقاعة!', '#27c4ff']
+  ].map(function (r) { return { id: r[0], name: r[1], color: r[2] }; });
 
   function rr(c, x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
@@ -184,9 +177,10 @@
     c.fillStyle = pal.light; c.fillRect(-7, -2.5, 9, 2.2);
   }
   function spr(k, w, h, fn) { var a = artKit(); return a ? a.sprite(k, w, h, fn) : null; }
-  function hullSprite(pal) { return spr('ts-hull:' + pal.id, 60, 52, function (c, w, h) { c.save(); c.translate(w / 2, h / 2); paintHull(c, pal); c.restore(); }); }
-  function turretSprite(pal) { return spr('ts-turret:' + pal.id, 36, 36, function (c, w, h) { c.save(); c.translate(w / 2, h / 2); paintTurret(c, pal); c.restore(); }); }
-  function barrelSprite(pal) { return spr('ts-barrel:' + pal.id, 32, 20, function (c, w, h) { c.save(); c.translate(w / 2, h / 2); paintBarrel(c, pal); c.restore(); }); }
+  function partSpr(tag, w, h, fn, pal) { return spr('ts-' + tag + ':' + pal.id, w, h, function (c, ww, hh) { c.save(); c.translate(ww / 2, hh / 2); fn(c, pal); c.restore(); }); }
+  function hullSprite(pal) { return partSpr('hull', 60, 52, paintHull, pal); }
+  function turretSprite(pal) { return partSpr('turret', 36, 36, paintTurret, pal); }
+  function barrelSprite(pal) { return partSpr('barrel', 32, 20, paintBarrel, pal); }
   function treadSprite() { return spr('ts-tread', 52, 7, function (c, w, h) { c.fillStyle = '#9a93b4'; for (var x = -7; x < w + 7; x += 7) c.fillRect(x, 0, 3, h); }); }
   function hatSprite(id) { return spr('ts-hat:' + id, 40, 40, function (c, w, h) { drawHat(c, id, w / 2, h - 2, 1, 0); }); }
   function splatSprite(color, style, variant) {

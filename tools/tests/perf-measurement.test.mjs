@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { distribution, installObservers, summarize } from '../perf.mjs';
-import { compareReports, formatStepSummary } from '../perf-compare.mjs';
+import { compareReports, formatStepSummary, PERF_GUARDRAILS } from '../perf-compare.mjs';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
 
@@ -195,8 +195,39 @@ test('step summary formats metrics, flags zero-sample targets, and surfaces >=98
   assert.deepEqual(out.zeroSampleTargets, ['portal']);
   assert.equal(out.headroomWarnings.length, 1);
   assert.equal(out.headroomWarnings[0].name, 'shared:webgl');
+  assert.deepEqual(out.guardrailWarnings, []);
   assert.match(out.markdown, /Software Runtime Performance Summary/);
   assert.match(out.markdown, /\| `hoop-heads` \| ✅ 5\/5 \|/);
   assert.match(out.markdown, /\| `portal` \| ❌ 0\/5 \|/);
   assert.match(out.markdown, /`shared:webgl`.*99\.66%/);
+  assert.match(out.markdown, /within performance guardrails/);
+});
+
+test('step summary emits guardrail warnings when portal useful, game p95, or heap growth exceed thresholds', () => {
+  const rep = report();
+  rep.config.targets = ['portal', 'hoop-heads', 'rail-rush'];
+  const nav = { loadMs: 200, dclMs: 180, firstUsefulMs: PERF_GUARDRAILS.portalColdUsefulMs + 420, readyForStartMs: 5500,
+    startRequestedMs: 5520, playableMs: null, startToPlayableMs: null, inputResponsiveMs: 5600, startToInputMs: 80,
+    scriptToInputMs: 120, httpRequests: 5, encodedBytes: 50000, dpr: 1, controlledByServiceWorker: false, fromServiceWorker: 0 };
+  rep.samples.push(
+    { target: 'portal', repetition: 1, errors: [], cold: nav, warm: { ...nav, firstUsefulMs: 300 },
+      activity: { seconds: 5, frameCount: 150, medianFrameMs: 16, p95FrameMs: 140, maxFrameMs: 180,
+        longTasks: 0, scriptMs: 40, heapMB: 10, heapGrowMB: 1.5, peakHeapMB: 12, savesPerMin: 0, restarts: 0 } },
+    { target: 'rail-rush', repetition: 1, errors: [], cold: { ...nav, firstUsefulMs: 600, playableMs: 900 }, warm: { ...nav, firstUsefulMs: 400, playableMs: 700 },
+      activity: { seconds: 5, frameCount: 100, medianFrameMs: 50, p95FrameMs: PERF_GUARDRAILS.gameActiveP95Ms + 15.5, maxFrameMs: 220,
+        longTasks: 3, scriptMs: 90, heapMB: 20, heapGrowMB: PERF_GUARDRAILS.heapGrowMB + 3.25, peakHeapMB: 40, savesPerMin: 0, restarts: 0 } }
+  );
+  rep.summary = summarize(rep.samples, rep.config.targets);
+  const out = formatStepSummary(rep);
+  assert.deepEqual(out.zeroSampleTargets, []);
+  assert.equal(out.guardrailWarnings.length, 3, 'portal useful, rail-rush p95, and rail-rush heap grow warn (portal p95 is excluded)');
+  assert.deepEqual(out.guardrailWarnings.map(w => `${w.target}:${w.metric}`), [
+    'portal:cold.firstUsefulMs',
+    'rail-rush:activity.p95FrameMs',
+    'rail-rush:activity.heapGrowMB'
+  ]);
+  assert.match(out.markdown, /### Performance Guardrail Warnings/);
+  assert.match(out.markdown, /portal cold useful/);
+  assert.match(out.markdown, /rail-rush active p95/);
+  assert.match(out.markdown, /rail-rush heap grow/);
 });

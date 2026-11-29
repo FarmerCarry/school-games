@@ -28,10 +28,12 @@ const oldKeys = url => ['sg:site:tm:q:' + urlHash(url), 'sg:site:tm:q3:' + urlHa
 const COOKIE = { name: 'trackme', value: 'cookie-value', domain: 'ingest.test', path: '/', secure: true, sameSite: 'None' };
 const SOURCES = ['featured', 'catalog', 'recent', 'favorites', 'category', 'quick', 'search', 'related', 'surprise',
   'reload', 'history', 'direct', 'starter'];
+const ERROR_SUBS = ['webgl', 'script', 'reject', 'boot', 'timeout', 'load', 'other'];
 const ZONE = 'Asia/Riyadh';
-// The events this build sends, with their length (gp is 5 without histograms or 7 with [il, f]); nothing else.
-const ARITY = { ss: 2, go: 7, ld: 5, er: 5, rs: 8, re: 14, gp: [5, 7], gx: 7, tu: 5, fv: 5, se: 4 };
+// The events this build sends, with their length (gp is 5 without histograms or 7 with [il, f]; er is 5 or 6 with sub); nothing else.
+const ARITY = { ss: 2, go: 7, ld: 5, er: [5, 6], rs: 8, re: 14, gp: [5, 7], gx: 7, tu: 5, fv: 5, pw: 7, se: 4 };
 const validArity = ev => Array.isArray(ARITY[ev[0]]) ? ARITY[ev[0]].includes(ev.length) : ev.length === ARITY[ev[0]];
+const nonPw = list => list.filter(ev => ev[0] !== 'pw');
 const ENVELOPE = ['v', 'b', 's', 'k', 'm', 'd', 'p', 'z', 'ev', 'w'];
 // The events of a game visit: n (the visit in its session) after t, then the slug (after
 // the round number k for rs and re).
@@ -242,6 +244,12 @@ async function checkBatches(page, list) {
         assert.ok(ev[5].some(v => v > 0) || ev[6].some(v => v > 0), 'gp omits all-zero trailing histograms: ' + JSON.stringify(ev));
       }
       if (ev[0] === 'go') assert.ok(int(ev[5]) && ev[5] <= 1e6, 'plays before on this PC: ' + ev[5]);
+      if (ev[0] === 'er' && ev.length === 6) assert.ok(ERROR_SUBS.includes(ev[5]), 'er normalized sub: ' + JSON.stringify(ev));
+      if (ev[0] === 'pw') {
+        const opt = (v, max) => v === -1 || (int(v) && v <= max);
+        assert.ok(opt(ev[2], 60000) && opt(ev[3], 60000) && opt(ev[4], 10000) && opt(ev[5], 60000) && (ev[6] === 0 || ev[6] === 1), 'pw shape: ' + JSON.stringify(ev));
+        assert.ok(ev[2] >= 0 || ev[3] >= 0 || ev[4] > 0 || ev[5] >= 0 || ev[6] === 1, 'pw never emits all-unavailable without light: ' + JSON.stringify(ev));
+      }
       if (ev[0] === 'se') assert.equal(ev[3], 'u', 'a session ends only when its page goes');
     }
     assert.ok(int(b.w) && b.w >= Math.max(...b.ev.map(ev => ev[1])) && b.w <= 691200, 'w ' + b.w);
@@ -259,6 +267,9 @@ async function checkBatches(page, list) {
   }
   for (const [s, events] of bySession(list)) {
     events.forEach((ev, i) => { assert.ok(int(ev[1]) && (!i || ev[1] >= events[i - 1][1]), 'times: ' + JSON.stringify(events)); });
+    const pws = events.filter(ev => ev[0] === 'pw');
+    assert.ok(pws.length <= 2, 'at most 2 pw events per session: ' + JSON.stringify(events));
+    if (pws.length === 2) assert.notDeepEqual(pws[0].slice(2), pws[1].slice(2), 'never emits duplicate unchanged pw');
     assert.equal(new Set(list.filter(b => b.s === s).map(b => b.p)).size, 1, 'one PC code per session');
   }
 }
@@ -266,16 +277,17 @@ async function checkBatches(page, list) {
 /* --------------------------------------------------------------- tests */
 test('the server\'s validator agrees with this test on the contract', { skip: !schema && 'SG_SERVER_SCHEMA names no schema.mjs' }, () => {
   assert.deepEqual(schema.SOURCES, SOURCES);
+  assert.deepEqual(schema.ERROR_SUBS, ERROR_SUBS);
   for (const [kind, n] of Object.entries(ARITY)) {
     assert.ok(schema.EVENTS_V3[kind], kind);
-    // The session start keeps only its time; gp allows optional trailing [il, f]; others have exact arity.
+    // The session start keeps only its time; gp and er allow optional trailing fields; others have exact arity.
     const base = Array.isArray(n) ? n[0] : n;
     assert.ok(kind === 'ss' ? schema.EVENTS_V3.ss.length + 1 <= base : schema.EVENTS_V3[kind].length + 1 === base, kind);
   }
   assert.deepEqual(schema.WIRES, [2, 3]);
   assert.equal(schema.MAX_W, 691200);
   const batch = { v: 3, b: '0123456789abcdef', s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '8c21d0e94a6f', z: ZONE,
-    ev: [['ss', 0], ['go', 1, 1, 'air-hockey', 'catalog', 0, 1], ['se', 2, 0, 'u']], w: 3 };
+    ev: [['ss', 0], ['pw', 1, 850, 48, 12, 320, 1], ['go', 1, 1, 'air-hockey', 'catalog', 0, 1], ['er', 2, 1, 'air-hockey', 'x', 'webgl'], ['se', 3, 0, 'u']], w: 4 };
   const kept = schema.validateBatch(batch);
   assert.ok(kept, 'a batch without a, u or profile fields is accepted');
   assert.deepEqual([kept.dropped, kept.events], [0, batch.ev]);
@@ -452,7 +464,7 @@ test('the queues and codes of builds with player profiles are never sent: they g
   assert.deepEqual(await rid(page), { v: 1, pc: code });
   await page.clock.runFor(60000);
   await until(() => state.posts.length === 1, 'the first send');
-  like(batches(state).map(b => b.ev), [[['ss', 0]]]);
+  like(batches(state).map(b => nonPw(b.ev)), [[['ss', 0]]]);
   assert.equal(batches(state)[0].p, code);
   // The next page load keeps the same PC code and makes a new session.
   await page.reload();
@@ -486,7 +498,7 @@ test('failures back off 20, 40, 80, 160, 300 s; a 2xx and a 4xx are final; 429, 
   assert.ok(tries.every(b => JSON.stringify(bare(b)) === JSON.stringify(bare(tries[0]))), 'the same batch, the same id');
   // Each try says how long its session has run: the start it dates stays the same.
   assert.deepEqual(tries.map(b => b.w), [60, 80, 120, 200, 360, 660, 960]);
-  like(tries[0].ev, [['ss', 0]]);
+  like(nonPw(tries[0].ev), [['ss', 0]]);
 
   // A malformed batch (400) is dropped and never sent again.
   await openVisit(page);
@@ -505,7 +517,7 @@ test('failures back off 20, 40, 80, 160, 300 s; a 2xx and a 4xx are final; 429, 
   assert.equal(await queue(page), null);
   assert.deepEqual(bare(batches(state)[9]), bare(batches(state)[8]));
   assert.equal(batches(state)[9].w, batches(state)[8].w + 20);
-  like(state.posts.slice(7).map(p => JSON.parse(p.body).ev.map(ev => ev[0])), [['go'], ['fv'], ['fv']]);
+  like(state.posts.slice(7).map(p => nonPw(JSON.parse(p.body).ev).map(ev => ev[0])), [['go'], ['fv'], ['fv']]);
   await checkBatches(page, batches(state));
 });
 
@@ -551,7 +563,7 @@ test('the queue survives a reload, sends oldest first, and keeps at most 128 KB 
   const kept = stored.map(x => x.e.b);
   // The oldest big batch made room for the new one; the dropped entries are gone.
   assert.deepEqual(kept.slice(0, -1), [2, 3, 4, 5].map(i => i.toString(16).padStart(16, 'a')));
-  like(stored.at(-1).e.ev, [['ss', 0]]);
+  like(nonPw(stored.at(-1).e.ev), [['ss', 0]]);
   // An entry keeps its session's start (w0, never sent); w is added at each send.
   assert.deepEqual(Object.keys(stored.at(-1)), ['t', 'w0', 'e']);
   assert.equal(stored.at(-1).w0, now);
@@ -564,7 +576,7 @@ test('the queue survives a reload, sends oldest first, and keeps at most 128 KB 
   assert.equal(state.posts.length, 1);
   stored = await queue(page);
   assert.deepEqual(stored.map(x => x.e.b).slice(0, -1), kept);
-  like(stored.at(-1).e.ev, [['se', 60, 0, 'u']]);
+  like(nonPw(stored.at(-1).e.ev), [['se', 60, 0, 'u']]);
   assert.equal(stored.at(-1).e.s, stored.at(-2).e.s);
   const order = stored.map(x => x.e.b);
   down = false;
@@ -577,9 +589,9 @@ test('the queue survives a reload, sends oldest first, and keeps at most 128 KB 
   assert.deepEqual(sent.map(b => b.b), order, 'oldest first');
   // The first page's session, sent by the next page: both batches date from its queued
   // start, 120 s before this send, though its end came at 60 s.
-  assert.deepEqual(sent.slice(-2).map(b => [b.ev[0][0], b.w]), [['ss', 120], ['se', 120]]);
+  assert.deepEqual(sent.slice(-2).map(b => [nonPw(b.ev)[0][0], b.w]), [['ss', 120], ['se', 120]]);
   const last = JSON.parse(state.posts.at(-1).body);
-  like(last.ev, [['ss', 0]], 'then the new page\'s session');
+  like(nonPw(last.ev), [['ss', 0]], 'then the new page\'s session');
   assert.equal(last.w, 60, 'by the new page\'s own clock');
   assert.notEqual(last.s, stored.at(-1).e.s, 'a new page has a new session');
   assert.equal(await queue(page), null);
@@ -595,7 +607,7 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
   assert.deepEqual([state.posts[0].type, state.posts[0].method, state.posts[0].url], ['fetch', 'POST', INGEST]);
   assert.match(state.posts[0].headers['content-type'], /^text\/plain/);
   const first = JSON.parse(state.posts[0].body);
-  like(first.ev, [['ss', 0]]);
+  like(nonPw(first.ev), [['ss', 0]]);
   await page.waitForFunction(() => window.fetched === 1);
   assert.equal(await queue(page), null, 'the server\'s 204 removes the batch');
   await setHidden(page, false);
@@ -630,7 +642,7 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
   await page.goto(origin + '/');
   await page.evaluate(() => Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false }));
   await setHidden(page, true);
-  like((await queue(page)).map(x => x.e.ev), [[['ss', 0]]]);
+  like((await queue(page)).map(x => nonPw(x.e.ev)), [[['ss', 0]]]);
   assert.equal(state.posts.length, sent, 'nothing goes while offline');
   await page.goto(origin + '/seed.html');
   await page.evaluate(key => localStorage.removeItem(key), qKey(INGEST));
@@ -672,7 +684,7 @@ for (const [kind, blocked] of [['a failed request', 'abort'], ['a block page (a 
     await page.goto(origin + '/seed.html');
     const kept = (await queue(page)).map(x => x.e.b);
     assert.equal(kept[0], first);
-    like((await queue(page)).at(-1).e.ev, [['se', int, 0, 'u']]);
+    like(nonPw((await queue(page)).at(-1).e.ev), [['se', int, 0, 'u']]);
     // The network lets the server through again: the next page delivers both, once each.
     down = false;
     const before = state.posts.length;
@@ -707,8 +719,8 @@ test('a hidden page hands fetch only what fits in 60 KB of keepalive bodies in f
   assert.deepEqual(state.posts.map(p => JSON.parse(p.body).b), ids.slice(0, 2), 'only one more fits beside the one in flight');
   assert.ok(state.posts.every(p => p.type === 'fetch'));
   let stored = await queue(page);
-  assert.deepEqual(stored.map(x => x.e.b).slice(0, -1), [ids[0], ids[2], ids[3]], 'the batch in flight and every batch not handed to fetch stay');
-  like(stored.at(-1).e.ev, [['ss', 0]]);
+  assert.deepEqual(stored.map(x => x.e.b).filter(b => ids.includes(b)), [ids[0], ids[2], ids[3]], 'the batch in flight and every batch not handed to fetch stay');
+  like(nonPw(stored.filter(x => !ids.includes(x.e.b)).flatMap(x => x.e.ev)), [['ss', 0]]);
   // That send was answered, so its bytes are free again: the page hidden once more sends the next.
   await setHidden(page, false);
   await setHidden(page, true);
@@ -717,7 +729,7 @@ test('a hidden page hands fetch only what fits in 60 KB of keepalive bodies in f
   // The batch leaves the queue on its answer, not when it is handed to fetch.
   await page.waitForFunction(() => window.fetched === 2);
   stored = await queue(page);
-  assert.deepEqual(stored.map(x => x.e.b).slice(0, -1), [ids[0], ids[3]]);
+  assert.deepEqual(stored.map(x => x.e.b).filter(b => ids.includes(b)), [ids[0], ids[3]]);
 });
 
 test('a copy of the site elsewhere on this origin, built with another address, never sends this copy\'s queue', async t => {
@@ -741,10 +753,10 @@ test('a copy of the site elsewhere on this origin, built with another address, n
   await page.clock.runFor(60000);
   const other = state.posts.slice(1);
   assert.ok(other.every(p => p.url === OTHER && JSON.parse(p.body).s !== refused.s), 'the second copy never sends the first one\'s batches');
-  like(other.map(p => JSON.parse(p.body).ev), [[['ss', 0]]], 'only its own session');
+  like(other.map(p => nonPw(JSON.parse(p.body).ev)), [[['ss', 0]]], 'only its own session');
   // The first copy's queue is neither sent nor dropped by the second.
   const kept = await queue(page, INGEST);
-  like(kept.map(x => [x.e.s, x.e.ev.map(ev => ev[0])]), [[refused.s, ['ss']], [refused.s, ['se']]]);
+  like(kept.map(x => [x.e.s, nonPw(x.e.ev).map(ev => ev[0])]), [[refused.s, ['ss']], [refused.s, ['se']]]);
   assert.deepEqual(kept[0].e, bare(refused), 'the very batch its server refused');
   // Both copies share this PC's code (one origin, one sg:site:rid).
   assert.equal(JSON.parse(other[0].body).p, refused.p);
@@ -815,7 +827,7 @@ test('sg:telemetry from the game frame is checked field by field and numbered by
   await late(msg([['rs', 'L3', 1]], { e: 1000 }));
   await page.clock.runFor(30000);
 
-  const events = allEvents(state).filter(ev => ev[0] !== 'gp');
+  const events = allEvents(state).filter(ev => ev[0] !== 'gp' && ev[0] !== 'pw');
   await checkBatches(page, batches(state));
   like(events, [
     ['ss', 0],
@@ -859,10 +871,10 @@ test('load failures are reported by kind, never with their text', async t => {
   await page.locator('#stageMsg').waitFor({ state: 'visible' });
   await home(page);
   await until(() => allEvents(state).filter(ev => ev[0] === 'gx').length === 2, 'both games closing');
-  like(allEvents(state), [
+  like(nonPw(allEvents(state)), [
     ['ss', 0],
-    ['go', int, 1, 'maze-dash', v => SOURCES.includes(v), 0, 0], ['er', int, 1, 'maze-dash', 'x'], ['gx', int, 1, 'maze-dash', 0, zeros(6), zeros(4)],
-    ['go', int, 2, 'snake-arena', v => SOURCES.includes(v), 0, 0], ['er', int, 2, 'snake-arena', 't'], ['gx', int, 2, 'snake-arena', 0, zeros(6), zeros(4)]
+    ['go', int, 1, 'maze-dash', v => SOURCES.includes(v), 0, 0], ['er', int, 1, 'maze-dash', 'x', 'other'], ['gx', int, 1, 'maze-dash', 0, zeros(6), zeros(4)],
+    ['go', int, 2, 'snake-arena', v => SOURCES.includes(v), 0, 0], ['er', int, 2, 'snake-arena', 't', 'timeout'], ['gx', int, 2, 'snake-arena', 0, zeros(6), zeros(4)]
   ]);
   assert.ok(!state.posts.some(p => p.body.includes('secret')), 'no error text');
   await checkBatches(page, batches(state));
@@ -948,7 +960,7 @@ test('timed sends go 60 s after the first waiting event, or as often as X-Batch-
   await at(20000, 9, 'the retry');
   await settled(9);
   await next(false, 90, 10);  // the retry's 204 asked 90
-  like(batches(state).map(b => b.ev.map(ev => ev[0] === 'fv' ? ev[4] : ev[0])), [['ss', 'go'], [1], [0], [1], [0], [1], [0], [1], [1], [0]]);
+  like(batches(state).map(b => nonPw(b.ev).map(ev => ev[0] === 'fv' ? ev[4] : ev[0])), [['ss', 'go'], [1], [0], [1], [0], [1], [0], [1], [1], [0]]);
   await checkBatches(page, batches(state));
 });
 
@@ -966,7 +978,7 @@ test('w: split batches and retries of one session date the same start; queued ba
     { t: now - 3600000, w0: now - 100000, e: envelope('3'.repeat(16), [['ss', 5]]) }
   ]]);
   await page.goto(origin + '/');
-  // 252 events: two batches of the one session.
+  // 252 events (+ optional pw): two batches of the one session.
   await openVisit(page);
   await page.evaluate(() => { for (let i = 1; i <= 250; i++) SGTelemetry.fav('air-hockey', i % 2); });
   await page.clock.runFor(60000);
@@ -979,7 +991,9 @@ test('w: split batches and retries of one session date the same start; queued ba
   const [one, two, again] = list.slice(3);
   assert.equal(one.s, two.s);
   assert.notEqual(one.b, two.b);
-  assert.deepEqual([one.ev.length, two.ev.length], [200, 52]);
+  const pwCount = one.ev.concat(two.ev).filter(ev => ev[0] === 'pw').length;
+  assert.ok(pwCount <= 1);
+  assert.deepEqual([one.ev.length, two.ev.length], [200, 52 + pwCount]);
   // Sent at 60 s, 60 s and (the retry of the second) 80 s after the session started.
   assert.deepEqual([one.w, two.w, again.w], [60, 60, 80]);
   assert.deepEqual(bare(again), bare(two));
@@ -1104,5 +1118,177 @@ test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart 
   await setHidden(page, false);
   await home(page);
   await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'air-hockey'), 'air-hockey closing');
+  await checkBatches(page, batches(state));
+});
+
+test('pw emits clamped Portal Core Web Vitals + light flag at most twice per session and nothing when telemetry is off or GPC', async t => {
+  // 1) Real browser CWV + default light=0, then light=1 for both '1' and 'true'.
+  for (const [storedLight, expectedLight] of [[null, 0], ['1', 1], ['true', 1]]) {
+    await t.test(`real browser pw with sg:site:gfx-light=${storedLight}`, async t => {
+      const state = await setup(t), { page } = state;
+      await page.goto(origin + '/seed.html');
+      if (storedLight !== null) await page.evaluate(v => localStorage.setItem('sg:site:gfx-light', v), storedLight);
+      await page.goto(origin + '/');
+      await page.waitForFunction(() => document.querySelectorAll('.bento-grid .tile').length > 0 && performance.getEntriesByType('paint').some(e => e.name === 'first-contentful-paint'));
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await setHidden(page, true);
+      await until(() => allEvents(state).some(ev => ev[0] === 'pw'), `pw emitted for light=${storedLight}`);
+      const pws = allEvents(state).filter(ev => ev[0] === 'pw');
+      assert.equal(pws.length, 1, 'initial hide emits one pw');
+      assert.equal(pws[0].length, 7);
+      assert.equal(pws[0][6], expectedLight, `light flag for sg:site:gfx-light=${storedLight}`);
+      assert.ok(pws[0][5] >= 0 || pws[0][2] >= 0, 'captured real browser paint/LCP: ' + JSON.stringify(pws[0]));
+      await checkBatches(page, batches(state));
+    });
+  }
+
+  // 2) Controlled PerformanceObserver: never emits all-(-1), clamps bounds, ignores recent-input CLS
+  //    and interactionId=0 events, suppresses unchanged hides, emits a 2nd pw when INP/CLS grow, and caps strictly at 2.
+  await t.test('synthetic PerformanceObserver clamping, dedupe, growth, and 2-per-session cap', async t => {
+    const synth = await setup(t), sp = synth.page;
+    await synth.context.addInitScript(() => {
+      if (window.top !== window) return;
+      window.__poObs = Object.create(null);
+      performance.getEntriesByType = () => [];
+      class FakePO {
+        constructor(cb) { this.cb = cb; this.type = ''; }
+        observe(opts) { this.type = opts.type; (window.__poObs[opts.type] ||= []).push(this); }
+        takeRecords() { return []; }
+        disconnect() {}
+      }
+      FakePO.supportedEntryTypes = ['largest-contentful-paint', 'layout-shift', 'paint', 'event', 'first-input'];
+      window.PerformanceObserver = FakePO;
+      window.__poEmit = (type, entries) => {
+        for (const po of window.__poObs[type] || []) po.cb({ getEntries: () => entries });
+      };
+    });
+    await sp.goto(origin + '/');
+    // Nothing observed yet and light=0: hiding emits ss ONLY (no all-(-1) pw!).
+    await setHidden(sp, true);
+    await until(() => synth.posts.length === 1, 'initial ss without pw');
+    await sp.waitForFunction(() => window.fetched === 1);
+    assert.deepEqual(allEvents(synth).filter(ev => ev[0] === 'pw'), [], 'never emits an all-(-1) pw before observation');
+
+    // Observe FCP, clamped LCP (>60s), CLS (ignoring hadRecentInput), and INP (ignoring interactionId=0).
+    await setHidden(sp, false);
+    await sp.evaluate(() => {
+      window.__poEmit('paint', [{ name: 'first-paint', startTime: 50 }, { name: 'first-contentful-paint', startTime: 120.4 }]);
+      window.__poEmit('largest-contentful-paint', [{ startTime: 85000 }]);
+      window.__poEmit('layout-shift', [{ hadRecentInput: true, value: 0.5 }, { hadRecentInput: false, value: 0.042 }]);
+      window.__poEmit('event', [{ interactionId: 0, duration: 999 }, { interactionId: 1, duration: 64.2 }]);
+    });
+    await setHidden(sp, true);
+    await until(() => allEvents(synth).filter(ev => ev[0] === 'pw').length === 1, 'first observed pw');
+    await sp.waitForFunction(() => window.fetched === 2);
+    like(allEvents(synth).filter(ev => ev[0] === 'pw')[0], ['pw', int, 60000, 64, 42, 120, 0]);
+
+    // Hiding again with NO changes emits no duplicate pw and sends no extra request.
+    await setHidden(sp, false);
+    await setHidden(sp, true);
+    await sp.waitForTimeout(100);
+    assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 1, 'no duplicate pw when unchanged');
+    assert.equal(synth.posts.length, 2, 'no extra network request when unchanged');
+
+    // Grow INP & CLS -> 2nd (final) pw emitted on next hide.
+    await setHidden(sp, false);
+    await sp.evaluate(() => {
+      window.__poEmit('layout-shift', [{ hadRecentInput: false, value: 0.1 }]);
+      window.__poEmit('event', [{ interactionId: 2, duration: 180 }]);
+    });
+    await setHidden(sp, true);
+    await until(() => allEvents(synth).filter(ev => ev[0] === 'pw').length === 2, 'second updated pw');
+    await sp.waitForFunction(() => window.fetched === 3);
+    like(allEvents(synth).filter(ev => ev[0] === 'pw')[1], ['pw', int, 60000, 180, 142, 120, 0]);
+
+    // Further growth + hide + unload never emits a 3rd pw.
+    await setHidden(sp, false);
+    await sp.evaluate(() => { window.__poEmit('event', [{ interactionId: 3, duration: 500 }]); });
+    await setHidden(sp, true);
+    await sp.goto(origin + '/seed.html');
+    await until(() => allEvents(synth).some(ev => ev[0] === 'se'), 'session end');
+    assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 2, 'strictly capped at 2 pw per session');
+    await checkBatches(sp, batches(synth));
+  });
+
+  // 3) Disabled / GPC: zero PerformanceObservers created and zero pw emitted.
+  for (const [label, opts] of [['disabled', { telemetry: null }], ['GPC', { gpc: true }]]) {
+    await t.test(`zero pw overhead when ${label}`, async t => {
+      const off = await setup(t, opts), op = off.page;
+      await off.context.addInitScript(() => {
+        if (window.top !== window) return;
+        window.__poConstructed = 0;
+        const RealPO = window.PerformanceObserver;
+        window.PerformanceObserver = class extends RealPO {
+          constructor(cb) { window.__poConstructed++; super(cb); }
+        };
+      });
+      await op.goto(origin + '/');
+      await setHidden(op, true);
+      await op.waitForTimeout(100);
+      assert.equal(await op.evaluate(() => window.__poConstructed), 0, `${label}: zero PerformanceObserver overhead`);
+      assert.deepEqual(off.posts, [], `${label}: zero posts`);
+    });
+  }
+});
+
+test('er emits normalized subcategories (webgl, script, reject, boot, timeout, load, other) and never leaks raw error text', async t => {
+  const kitSrc = fs.readFileSync(path.join(repo, 'shared/kit.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
+  const webglSrc = fs.readFileSync(path.join(repo, 'shared/webgl.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
+  const state = await setup(t, { clock: true }), { page } = state;
+  const pageWith = (body, extra = '') => `<!doctype html><script>${kitSrc}<\/script>${extra}<script>${body}<\/script>`;
+  await state.context.route('**/games/rail-rush/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: pageWith('Kit.webgl.showNoGL({ callFail: true, error: "secret-webgl-token" });', `<script>${webglSrc}<\/script>`) }));
+  await state.context.route('**/games/maze-dash/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: pageWith('throw new Error("secret-script-token");') }));
+  await state.context.route('**/games/block-burst/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: pageWith('Promise.reject(new Error("secret-reject-token"));') }));
+  await state.context.route('**/games/merge-2048/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: pageWith('Kit.fail(new Error("secret-boot-token"));') }));
+  await state.context.route('**/games/snake-arena/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: '<!doctype html><title>timeout</title>' }));
+  await state.context.route('**/games/air-hockey/index.html', r => r.fulfill({ contentType: 'text/html',
+    body: '<!doctype html><script>parent.postMessage({ type: "sg:error", version: 1, sub: "secret-bad-sub", message: "secret-raw-msg" }, location.origin)<\/script>' }));
+
+  await page.goto(origin + '/');
+  for (const slug of ['rail-rush', 'maze-dash', 'block-burst', 'merge-2048', 'air-hockey']) {
+    await page.evaluate(s => { location.hash = '#/play/' + s; }, slug);
+    await page.locator('#stageMsg').waitFor({ state: 'visible' });
+    await home(page);
+  }
+  await page.evaluate(() => { location.hash = '#/play/snake-arena'; });
+  await page.waitForFunction(() => document.querySelector('#stage iframe'));
+  await page.clock.fastForward(20001);
+  await page.locator('#stageMsg').waitFor({ state: 'visible' });
+  await home(page);
+
+  // Direct load error + prototype-key sub rejection on SGTelemetry.fail.
+  await page.evaluate(() => {
+    SGTelemetry.open('pool-party', false);
+    SGTelemetry.mount(window);
+    SGTelemetry.fail('l');
+    SGTelemetry.fail('x', 'constructor');
+    SGTelemetry.close();
+  });
+  await page.clock.runFor(1500);
+  await until(() => allEvents(state).filter(ev => ev[0] === 'er').length >= 8, 'all er events received');
+
+  // Remove only the two intentional iframe throws from pageerror tracking.
+  state.errors = state.errors.filter(msg => !/secret-(?:script|reject)-token/.test(msg));
+
+  const ers = allEvents(state).filter(ev => ev[0] === 'er').map(ev => [ev[3], ev[4], ev[5]]);
+  assert.deepEqual(ers, [
+    ['rail-rush', 'x', 'webgl'],
+    ['maze-dash', 'x', 'script'],
+    ['block-burst', 'x', 'reject'],
+    ['merge-2048', 'x', 'boot'],
+    ['air-hockey', 'x', 'other'],
+    ['snake-arena', 't', 'timeout'],
+    ['pool-party', 'l', 'load'],
+    ['pool-party', 'x', 'other']
+  ]);
+  const wireText = state.posts.map(p => p.body).join('\n');
+  for (const secret of ['secret-webgl-token', 'secret-script-token', 'secret-reject-token', 'secret-boot-token', 'secret-bad-sub', 'secret-raw-msg', 'constructor']) {
+    assert.ok(!wireText.includes(secret), 'wire never leaks ' + secret);
+  }
   await checkBatches(page, batches(state));
 });

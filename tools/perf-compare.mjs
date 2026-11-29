@@ -9,6 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { summarize } from './perf.mjs';
 import { HEADROOM_WARN_RATIO } from './asset-budgets.mjs';
 
+export const PERF_GUARDRAILS = {
+  portalColdUsefulMs: 5000,
+  gameActiveP95Ms: 120,
+  heapGrowMB: 15
+};
+
 export function formatStepSummary(report, budgetReport = null) {
   if (!report || report.format !== 2 || !report.config || !Array.isArray(report.samples)) {
     throw new Error('Expected format-2 performance report');
@@ -20,6 +26,7 @@ export function formatStepSummary(report, budgetReport = null) {
   const fmtMB = d => d && Number.isFinite(d.median) ? `${d.median >= 0 ? '+' : ''}${d.median.toFixed(2)} MB` : 'n/a';
   const zeroSampleTargets = [];
   const partialTargets = [];
+  const guardrailWarnings = [];
   const lines = [
     '## Software Runtime Performance Summary',
     '',
@@ -32,6 +39,29 @@ export function formatStepSummary(report, budgetReport = null) {
     let icon = '✅';
     if (row.samples === 0) { icon = '❌'; zeroSampleTargets.push(row.target); }
     else if (row.samples < expected) { icon = '⚠️'; partialTargets.push({ target: row.target, samples: row.samples, expected }); }
+    if (row.samples > 0) {
+      if (row.target === 'portal' && Number.isFinite(row.cold.firstUsefulMs?.median) && row.cold.firstUsefulMs.median > PERF_GUARDRAILS.portalColdUsefulMs) {
+        const value = row.cold.firstUsefulMs.median;
+        guardrailWarnings.push({
+          target: row.target, metric: 'cold.firstUsefulMs', value, threshold: PERF_GUARDRAILS.portalColdUsefulMs, unit: 'ms',
+          message: `Performance guardrail: portal cold useful ${value.toFixed(1)} ms > ${PERF_GUARDRAILS.portalColdUsefulMs} ms`
+        });
+      }
+      if (row.target !== 'portal' && Number.isFinite(row.activity.p95FrameMs?.median) && row.activity.p95FrameMs.median > PERF_GUARDRAILS.gameActiveP95Ms) {
+        const value = row.activity.p95FrameMs.median;
+        guardrailWarnings.push({
+          target: row.target, metric: 'activity.p95FrameMs', value, threshold: PERF_GUARDRAILS.gameActiveP95Ms, unit: 'ms',
+          message: `Performance guardrail: ${row.target} active p95 ${value.toFixed(1)} ms > ${PERF_GUARDRAILS.gameActiveP95Ms} ms`
+        });
+      }
+      if (Number.isFinite(row.activity.heapGrowMB?.median) && row.activity.heapGrowMB.median > PERF_GUARDRAILS.heapGrowMB) {
+        const value = row.activity.heapGrowMB.median;
+        guardrailWarnings.push({
+          target: row.target, metric: 'activity.heapGrowMB', value, threshold: PERF_GUARDRAILS.heapGrowMB, unit: 'MB',
+          message: `Performance guardrail: ${row.target} heap grow +${value.toFixed(2)} MB > ${PERF_GUARDRAILS.heapGrowMB} MB`
+        });
+      }
+    }
     lines.push(
       `| \`${row.target}\` | ${icon} ${row.samples}/${expected} | ` +
       `${fmtMs(row.cold.loadMs)} | ${fmtMs(row.warm.loadMs)} | ` +
@@ -39,6 +69,12 @@ export function formatStepSummary(report, budgetReport = null) {
       `${fmtMs(row.cold.playableMs)} | ${fmtMs(row.warm.playableMs)} | ` +
       `${fmtMs(row.activity.p95FrameMs)} | ${fmtMs(row.activity.maxFrameMs)} | ${fmtMB(row.activity.heapGrowMB)} |`
     );
+  }
+  if (guardrailWarnings.length) {
+    lines.push('', '### Performance Guardrail Warnings', '');
+    for (const w of guardrailWarnings) lines.push(`- ⚠️ \`${w.target}\` (${w.metric}): ${w.message}`);
+  } else {
+    lines.push('', `All sampled targets are within performance guardrails (portal cold useful ≤ ${PERF_GUARDRAILS.portalColdUsefulMs} ms, game active p95 ≤ ${PERF_GUARDRAILS.gameActiveP95Ms} ms, heap grow ≤ ${PERF_GUARDRAILS.heapGrowMB} MB).`);
   }
   const headroomWarnings = [];
   if (budgetReport && Array.isArray(budgetReport.metrics)) {
@@ -66,7 +102,7 @@ export function formatStepSummary(report, budgetReport = null) {
     }
   }
   lines.push('');
-  return { markdown: lines.join('\n'), zeroSampleTargets, partialTargets, headroomWarnings };
+  return { markdown: lines.join('\n'), zeroSampleTargets, partialTargets, headroomWarnings, guardrailWarnings };
 }
 
 function profile(report) {
@@ -169,6 +205,9 @@ function main(argv) {
     }
     for (const item of summary.partialTargets) {
       console.warn(`::warning::Performance target "${item.target}" collected only ${item.samples}/${item.expected} samples`);
+    }
+    for (const w of summary.guardrailWarnings) {
+      console.warn(`::warning::${w.message}`);
     }
     if (summary.zeroSampleTargets.length) {
       const expected = perfReport.config?.samples ?? 5;

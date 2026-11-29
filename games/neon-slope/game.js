@@ -58,14 +58,14 @@
 
   /* ---------------------------------------------------------- missions */
   var MISSIONS = [
-    { id: 'dist', txt: 'تدحرج {n} م في جولة واحدة', vals: [250, 400, 600, 900, 1200, 1600, 2000, 2600], rew: [20, 25, 30, 40, 50, 60, 80, 100] },
-    { id: 'gems', txt: 'اجمع {n} في جولة واحدة', w: ['جوهرة واحدة', 'جوهرتين', 'جواهر', 'جوهرة'], vals: [10, 20, 30, 45, 60, 80, 100], rew: [20, 25, 35, 45, 60, 80, 100] },
-    { id: 'air', txt: 'نفّذ {n} في جولة واحدة', w: ['قفزة عالية واحدة', 'قفزتين عاليتين', 'قفزات عالية', 'قفزة عالية'], vals: [1, 2, 3, 5, 7, 9], rew: [20, 25, 35, 50, 70, 90] },
-    { id: 'near', txt: 'مُرّ بجانب الأحمر بفارق شعرة {n}', w: ['مرة واحدة', 'مرتين', 'مرات', 'مرة'], vals: [1, 2, 3, 5, 7, 9], rew: [20, 25, 35, 50, 70, 90] },
-    { id: 'zone', txt: 'صِل إلى المنطقة {n}', vals: [2, 3, 4, 5, 6, 7, 8, 9], rew: [25, 35, 50, 65, 80, 100, 120, 150] },
-    { id: 'power', txt: 'اجمع {n} في جولة واحدة', w: ['قوة خارقة واحدة', 'قوتين خارقتين', 'قوى خارقة', 'قوة خارقة'], vals: [1, 2, 3, 4], rew: [25, 40, 60, 80] },
-    { id: 'total', txt: 'تدحرج {n} م في كل جولاتك', vals: [1500, 3000, 6000, 10000, 16000, 25000], rew: [30, 45, 70, 100, 130, 170] }
-  ];
+    ['dist', 'تدحرج {n} م في جولة واحدة', [250, 400, 600, 900, 1200, 1600, 2000, 2600], [20, 25, 30, 40, 50, 60, 80, 100]],
+    ['gems', 'اجمع {n} في جولة واحدة', [10, 20, 30, 45, 60, 80, 100], [20, 25, 35, 45, 60, 80, 100], ['جوهرة واحدة', 'جوهرتين', 'جواهر', 'جوهرة']],
+    ['air', 'نفّذ {n} في جولة واحدة', [1, 2, 3, 5, 7, 9], [20, 25, 35, 50, 70, 90], ['قفزة عالية واحدة', 'قفزتين عاليتين', 'قفزات عالية', 'قفزة عالية']],
+    ['near', 'مُرّ بجانب الأحمر بفارق شعرة {n}', [1, 2, 3, 5, 7, 9], [20, 25, 35, 50, 70, 90], ['مرة واحدة', 'مرتين', 'مرات', 'مرة']],
+    ['zone', 'صِل إلى المنطقة {n}', [2, 3, 4, 5, 6, 7, 8, 9], [25, 35, 50, 65, 80, 100, 120, 150]],
+    ['power', 'اجمع {n} في جولة واحدة', [1, 2, 3, 4], [25, 40, 60, 80], ['قوة خارقة واحدة', 'قوتين خارقتين', 'قوى خارقة', 'قوة خارقة']],
+    ['total', 'تدحرج {n} م في كل جولاتك', [1500, 3000, 6000, 10000, 16000, 25000], [30, 45, 70, 100, 130, 170]]
+  ].map(function (r) { var o = { id: r[0], txt: r[1], vals: r[2], rew: r[3] }; if (r[4]) o.w = r[4]; return o; });
   function misDef(id) { for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i]; return null; }
   function newMission(exclude) {
     var pool = MISSIONS.filter(function (t) { return exclude.indexOf(t.id) < 0; });
@@ -88,15 +88,15 @@
   var ZONE_LEN = 400, START_D = 14;
   // sky: [top, horizon + fog, sun glow]. Dark and cool, so red hazards stay the boldest thing.
   var ZONES = [
-    { name: 'النبض الوردي', c: '#ff2bd6', sky: [0x02010c, 0x1c0638, 0xff4fa0] },
-    { name: 'المدار السماوي', c: '#19e6ff', sky: [0x00060f, 0x062a3e, 0x2fd6ff] },
-    { name: 'البرق الأخضر', c: '#7dff3a', sky: [0x010a05, 0x0a2c18, 0x6dff4a] },
-    { name: 'الدوامة البنفسجية', c: '#a855ff', sky: [0x060112, 0x2a0a52, 0xa855ff] },
-    { name: 'اللهب الأزرق', c: '#3d7bff', sky: [0x00020e, 0x0a1850, 0x3d7bff] },
-    { name: 'عاصفة النعناع', c: '#3dffc5', sky: [0x000c0b, 0x053630, 0x3dffc5] },
-    { name: 'مملكة الجليد', c: '#d8f6ff', sky: [0x030c18, 0x1d4058, 0xc8f2ff] },
-    { name: 'عاصفة الألوان', c: '#ffffff', prism: true, sky: [0x000000, 0x0c0820, 0xb48cff] }
-  ];
+    ['النبض الوردي', '#ff2bd6', [0x02010c, 0x1c0638, 0xff4fa0]],
+    ['المدار السماوي', '#19e6ff', [0x00060f, 0x062a3e, 0x2fd6ff]],
+    ['البرق الأخضر', '#7dff3a', [0x010a05, 0x0a2c18, 0x6dff4a]],
+    ['الدوامة البنفسجية', '#a855ff', [0x060112, 0x2a0a52, 0xa855ff]],
+    ['اللهب الأزرق', '#3d7bff', [0x00020e, 0x0a1850, 0x3d7bff]],
+    ['عاصفة النعناع', '#3dffc5', [0x000c0b, 0x053630, 0x3dffc5]],
+    ['مملكة الجليد', '#d8f6ff', [0x030c18, 0x1d4058, 0xc8f2ff]],
+    ['عاصفة الألوان', '#ffffff', [0x000000, 0x0c0820, 0xb48cff], true]
+  ].map(function (r) { var o = { name: r[0], c: r[1], sky: r[2] }; if (r[3]) o.prism = true; return o; });
   function colX(c) { return (c - 4) * TW; }
   function span(a, b) { var m = 0; for (var c = a; c <= b; c++) m |= (1 << c); return m; }
   function speedAt(d) { return 15 + 23 * (1 - Math.exp(-Math.max(0, d - START_D) / 2000)); }
@@ -219,10 +219,18 @@
     g.globalCompositeOperation = 'destination-out';
     for (var k = 0; k < 7; k++) { var y = 130 + k * 17, h = 2 + k * 1.6; g.fillRect(0, y, 256, h); }
   });
+  function addMat(o) { return new T.MeshBasicMaterial(Object.assign({ transparent: true, blending: T.AdditiveBlending, depthWrite: false }, o)); }
+  function dynInst(geo, mat, n, col) {
+    var m = new T.InstancedMesh(geo, mat, n);
+    m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    if (col) m.setColorAt(0, col);
+    m.count = 0; course.add(m); return m;
+  }
+  function f32(n) { return new Float32Array(n); }
   var sun = new T.Mesh(new T.PlaneGeometry(172, 172), new T.MeshBasicMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false, depthTest: false }));
   sun.renderOrder = -8; sun.frustumCulled = false;
   scene.add(sun);
-  var sunGlow = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshBasicMaterial({ map: glowTex, color: 0xff4fa0, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, fog: false, depthWrite: false, depthTest: false }));
+  var sunGlow = new T.Mesh(new T.PlaneGeometry(420, 420), addMat({ map: glowTex, color: 0xff4fa0, opacity: 0.55, fog: false, depthTest: false }));
   sunGlow.renderOrder = -8.5; sunGlow.frustumCulled = false;
   scene.add(sunGlow);
 
@@ -259,34 +267,20 @@
   voidFloor.rotation.x = -Math.PI / 2;
   course.add(voidFloor);
 
-  /* floating wireframe decorations beside the course */
-  var DEC_N = 28;
-  var decMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ wireframe: true, transparent: true, opacity: 0.6 }), DEC_N);
-  decMesh.frustumCulled = false; decMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  var decs = [];
-  for (var di = 0; di < DEC_N; di++) { decs.push({ x: 0, y: 0, d: -999, s: 1, ph: 0, sp: 1 }); decMesh.setColorAt(di, new T.Color(0xffffff)); }
-
   /* ------------------------------------------------------ course meshes */
-  var boxGeo = new T.BoxGeometry(1, 1, 1);
-  var NI = NR * COLS;
-  var tileMesh = new T.InstancedMesh(boxGeo, new T.MeshBasicMaterial({ map: tileTex }), NI);
-  var rampMesh = new T.InstancedMesh(boxGeo, new T.MeshBasicMaterial({ map: rampTex, color: 0xffe14d }), NI);
-  [tileMesh, rampMesh].forEach(function (m) {
-    m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    course.add(m);
-  });
-  var tmpM = new T.Matrix4(), tmpC = new T.Color();
-  tileMesh.setColorAt(0, tmpC.set(0xffffff)); rampMesh.setColorAt(0, tmpC);
-  tileMesh.count = 0; rampMesh.count = 0;
+  var boxGeo = new T.BoxGeometry(1, 1, 1), NI = NR * COLS, tmpM = new T.Matrix4(), tmpC = new T.Color(0xffffff);
+  var tileMesh = dynInst(boxGeo, new T.MeshBasicMaterial({ map: tileTex }), NI, tmpC);
+  var rampMesh = dynInst(boxGeo, new T.MeshBasicMaterial({ map: rampTex, color: 0xffe14d }), NI, tmpC);
   var courseDirty = false;
 
   var OBS_N = 80;
   var obsMat = new T.MeshBasicMaterial({ map: hazardTex });
-  var obsMesh = new T.InstancedMesh(boxGeo, obsMat, OBS_N);
-  obsMesh.frustumCulled = false; obsMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  obsMesh.count = 0;
-  course.add(obsMesh);
-  course.add(decMesh);
+  var obsMesh = dynInst(boxGeo, obsMat, OBS_N);
+  /* floating wireframe decorations beside the course */
+  var DEC_N = 28, decs = [];
+  var decMesh = dynInst(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ wireframe: true, transparent: true, opacity: 0.6 }), DEC_N);
+  decMesh.count = DEC_N;
+  for (var di = 0; di < DEC_N; di++) { decs.push({ x: 0, y: 0, d: -999, s: 1, ph: 0, sp: 1 }); decMesh.setColorAt(di, new T.Color(0xffffff)); }
   var obs = [];
   for (var oi = 0; oi < OBS_N; oi++) obs.push({ active: false });
 
@@ -295,7 +289,7 @@
   // Bake luminous crystal facet shading into vertex colors (multiplied by instanceColor)
   // so gems sparkle as rich neon gold/amber & neon pink crystals without blown-out white or muddy brown.
   (function () {
-    var pos = gemGeo.attributes.position, n = pos.count, col = new Float32Array(n * 3);
+    var pos = gemGeo.attributes.position, n = pos.count, col = f32(n * 3);
     var topF = [[1.0, 0.99, 0.86], [0.97, 0.90, 0.62], [1.0, 0.94, 0.72], [0.92, 0.82, 0.48]];
     var botF = [[0.96, 0.62, 0.22], [0.85, 0.48, 0.16], [0.92, 0.56, 0.18], [0.80, 0.44, 0.15]];
     for (var f = 0; f < n; f += 3) {
@@ -305,13 +299,8 @@
     }
     gemGeo.setAttribute('color', new T.BufferAttribute(col, 3));
   })();
-  var gemMesh = new T.InstancedMesh(gemGeo, new T.MeshBasicMaterial({ vertexColors: true }), GEM_N);
-  gemMesh.frustumCulled = false; gemMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  gemMesh.count = 0;
-  course.add(gemMesh);
-  var gems = [];
-  var GEM_COL = new T.Color(0xffe048), BIG_COL = new T.Color(0xff66ee);
-  gemMesh.setColorAt(0, GEM_COL);
+  var gems = [], GEM_COL = new T.Color(0xffe048), BIG_COL = new T.Color(0xff66ee);
+  var gemMesh = dynInst(gemGeo, new T.MeshBasicMaterial({ vertexColors: true }), GEM_N, GEM_COL);
   for (var gi = 0; gi < GEM_N; gi++) gems.push({ active: false });
 
   /* particles: one Points object with a tiny shader (size + color per point) */
@@ -321,8 +310,7 @@
     fragmentShader: 'varying vec3 vC; void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p); float a = 1.0 - smoothstep(0.0, 0.5, d); a *= a; gl_FragColor = vec4(vC * a * 1.6, 1.0); }'
   };
   function makePoints(n) {
-    var geo = new T.BufferGeometry();
-    var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n);
+    var geo = new T.BufferGeometry(), pos = f32(n * 3), col = f32(n * 3), size = f32(n);
     geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('pcolor', new T.BufferAttribute(col, 3).setUsage(T.DynamicDrawUsage));
     geo.setAttribute('psize', new T.BufferAttribute(size, 1).setUsage(T.DynamicDrawUsage));
@@ -338,9 +326,8 @@
   var P = makePoints(PN);
   P.obj.renderOrder = 5;
   course.add(P.obj);
-  var pd = { x: new Float32Array(PN), y: new Float32Array(PN), z: new Float32Array(PN), vx: new Float32Array(PN), vy: new Float32Array(PN), vz: new Float32Array(PN),
-    life: new Float32Array(PN), max: new Float32Array(PN), s: new Float32Array(PN), r: new Float32Array(PN), g: new Float32Array(PN), b: new Float32Array(PN),
-    grav: new Float32Array(PN), drag: new Float32Array(PN), next: 0 };
+  var pd = { next: 0 };
+  'x y z vx vy vz life max s r g b grav drag'.split(' ').forEach(function (k) { pd[k] = f32(PN); });
   var GG = makePoints(GEM_N); // gem glows
   GG.obj.renderOrder = 4;
   course.add(GG.obj);
@@ -397,12 +384,12 @@
   var ballMat = new T.MeshPhongMaterial({ emissive: 0x777777, shininess: 80, specular: 0x555555 });
   var ballMesh = new T.Mesh(new T.SphereGeometry(R, 32, 20), ballMat);
   ballSquash.add(ballMesh); ballRoot.add(ballSquash); course.add(ballRoot);
-  var underGlow = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), new T.MeshBasicMaterial({ map: glowTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+  var underGlow = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), addMat({ map: glowTex, opacity: 0.8 }));
   underGlow.rotation.x = -Math.PI / 2; underGlow.renderOrder = 2;
   course.add(underGlow);
-  var shieldMesh = new T.Mesh(new T.IcosahedronGeometry(R * 1.75, 1), new T.MeshBasicMaterial({ color: 0x3ff0ff, wireframe: true, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }));
+  var shieldMesh = new T.Mesh(new T.IcosahedronGeometry(R * 1.75, 1), addMat({ color: 0x3ff0ff, wireframe: true, opacity: 0.85 }));
   ballRoot.add(shieldMesh); shieldMesh.visible = false;
-  var magnetRing = new T.Mesh(new T.TorusGeometry(R * 1.9, 0.05, 6, 32), new T.MeshBasicMaterial({ color: 0xb46bff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+  var magnetRing = new T.Mesh(new T.TorusGeometry(R * 1.9, 0.05, 6, 32), addMat({ color: 0xb46bff, opacity: 0.9 }));
   ballRoot.add(magnetRing); magnetRing.visible = false;
   var skinTexCache = {};
   var glowCol = new T.Color(0x3ff0ff), glowHex = '#3ff0ff';
@@ -419,25 +406,19 @@
 
   /* trail ribbon */
   var TN = 14;
-  var trailGeo = new T.BufferGeometry();
-  var trailPos = new Float32Array(TN * 2 * 3), trailCol = new Float32Array(TN * 2 * 3), trailIdx = [];
+  var trailGeo = new T.BufferGeometry(), trailPos = f32(TN * 6), trailCol = f32(TN * 6), trailIdx = [];
   for (var ti = 0; ti < TN - 1; ti++) { var a0 = ti * 2; trailIdx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
   trailGeo.setIndex(trailIdx);
   trailGeo.setAttribute('position', new T.BufferAttribute(trailPos, 3).setUsage(T.DynamicDrawUsage));
   trailGeo.setAttribute('color', new T.BufferAttribute(trailCol, 3).setUsage(T.DynamicDrawUsage));
-  var trailMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+  var trailMat = addMat({ vertexColors: true, side: T.DoubleSide, fog: false });
   var trail = new T.Mesh(trailGeo, trailMat); trail.frustumCulled = false; trail.renderOrder = 3;
   course.add(trail);
   var trailPts = []; for (var tp = 0; tp < TN; tp++) trailPts.push({ x: 0, y: 0, z: 0 });
 
   /* shards */
-  var SH_N = 36;
-  var shardMesh = new T.InstancedMesh(new T.TetrahedronGeometry(0.2, 0), new T.MeshBasicMaterial({ color: 0xffffff }), SH_N);
-  shardMesh.frustumCulled = false; shardMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  shardMesh.setColorAt(0, tmpC.set(0xffffff));
-  shardMesh.count = 0;
-  course.add(shardMesh);
-  var shards = [];
+  var SH_N = 36, shards = [];
+  var shardMesh = dynInst(new T.TetrahedronGeometry(0.2, 0), new T.MeshBasicMaterial({ color: 0xffffff }), SH_N, tmpC.set(0xffffff));
   for (var sh = 0; sh < SH_N; sh++) shards.push({ p: new T.Vector3(), v: new T.Vector3(), q: new T.Quaternion(), w: new T.Vector3(), s: 1, life: 0, c: new T.Color(0xffffff) });
 
   /* pickups */
@@ -460,7 +441,7 @@
   ['shield', 'shield', 'magnet', 'magnet'].forEach(function (type) {
     var m = type === 'shield' ? makeShieldPickup() : makeMagnetPickup();
     m.visible = false; course.add(m);
-    var halo = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), new T.MeshBasicMaterial({ map: glowTex, color: type === 'shield' ? 0x3ff0ff : 0xb46bff, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.7 }));
+    var halo = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), addMat({ map: glowTex, color: type === 'shield' ? 0x3ff0ff : 0xb46bff, opacity: 0.7 }));
     m.add(halo); halo.renderOrder = 3;
     pickups.push({ type: type, mesh: m, halo: halo, active: false });
   });
@@ -499,7 +480,7 @@
   var markers = [];
   for (var mk = 0; mk < 3; mk++) {
     var mc = textCanvas(256, 128), mt = new T.CanvasTexture(mc); mt.colorSpace = T.SRGBColorSpace;
-    var mm = new T.Mesh(new T.PlaneGeometry(5, 2.5), new T.MeshBasicMaterial({ map: mt, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    var mm = new T.Mesh(new T.PlaneGeometry(5, 2.5), addMat({ map: mt }));
     mm.rotation.x = -Math.PI / 2; mm.visible = false; mm.renderOrder = 1; course.add(mm);
     markers.push({ cv: mc, tex: mt, mesh: mm, d: -1 });
   }
@@ -753,19 +734,12 @@
     }
   }
   var CHUNKS = [
-    { id: 'cruise', f: chCruise, w: function (D) { return 1.1 - 0.7 * D; }, min: 0 },
-    { id: 'blocks', f: chBlocks, w: function () { return 2; }, min: 0 },
-    { id: 'ramp', f: chRamp, w: function () { return 1.35; }, min: 0 },
-    { id: 'narrow', f: chNarrow, w: function () { return 1; }, min: 0 },
-    { id: 'stairs', f: chStairs, w: function () { return 0.7; }, min: 0.05 },
-    { id: 'holes', f: chHoles, w: function () { return 1.2; }, min: 0.09 },
-    { id: 'gates', f: chGates, w: function () { return 1.1; }, min: 0.13 },
-    { id: 'drop', f: chDrop, w: function () { return 0.6; }, min: 0.1 },
-    { id: 'bank', f: chBank, w: function () { return 1; }, min: 0.16 },
-    { id: 'sliders', f: chSliders, w: function () { return 1.2; }, min: 0.2 },
-    { id: 'split', f: chSplit, w: function () { return 0.9; }, min: 0.22 },
-    { id: 'slalom', f: chSlalom, w: function () { return 1; }, min: 0.26 }
-  ];
+    ['cruise', chCruise, function (D) { return 1.1 - 0.7 * D; }, 0],
+    ['blocks', chBlocks, 2, 0], ['ramp', chRamp, 1.35, 0], ['narrow', chNarrow, 1, 0],
+    ['stairs', chStairs, 0.7, 0.05], ['holes', chHoles, 1.2, 0.09], ['gates', chGates, 1.1, 0.13],
+    ['drop', chDrop, 0.6, 0.1], ['bank', chBank, 1, 0.16], ['sliders', chSliders, 1.2, 0.2],
+    ['split', chSplit, 0.9, 0.22], ['slalom', chSlalom, 1, 0.26]
+  ].map(function (r) { return { id: r[0], f: r[1], w: r[2], min: r[3] }; });
   var INTRO = ['cruise', 'blocks', 'ramp', 'narrow', 'stairs', 'holes'];
   function nextChunk() {
     var D = gDiff(), id = null;
@@ -776,7 +750,7 @@
       var tot = 0, list = [];
       for (var j = 0; j < CHUNKS.length; j++) {
         var c = CHUNKS[j]; if (D < c.min || c.id === gen.last) continue;
-        var w = Math.max(0.1, c.w(D)); tot += w; list.push([c, w]);
+        var w = Math.max(0.1, typeof c.w === 'function' ? c.w(D) : c.w); tot += w; list.push([c, w]);
       }
       var x = rand() * tot;
       for (var k = 0; k < list.length; k++) { x -= list[k][1]; if (x <= 0) { ch = list[k][0]; break; } }
@@ -1863,18 +1837,14 @@
     persist(); applySkin(); renderShop();
   }
 
-  onClick('btnPlay', startRun);
-  onClick('btnShop', openShop);
-  onClick('btnResume', resumeGame);
-  onClick('btnRestart', startRun);
-  onClick('btnMenu', showTitle);
-  onClick('btnAgain', startRun);
-  onClick('btnOShop', openShop);
-  onClick('btnOMenu', showTitle);
-  onClick('btnShopBack', closeShop);
-  onClick('tabBalls', function () { shopTab = 'balls'; renderShop(); SND.sfx.click(); });
-  onClick('tabTrails', function () { shopTab = 'trails'; renderShop(); SND.sfx.click(); });
-  onClick('btnPause', function () { if (st.mode === 'play') pauseGame(); else if (st.mode === 'paused') resumeGame(); });
+  [
+    ['btnPlay', startRun], ['btnShop', openShop], ['btnResume', resumeGame], ['btnRestart', startRun],
+    ['btnMenu', showTitle], ['btnAgain', startRun], ['btnOShop', openShop], ['btnOMenu', showTitle],
+    ['btnShopBack', closeShop],
+    ['tabBalls', function () { shopTab = 'balls'; renderShop(); SND.sfx.click(); }],
+    ['tabTrails', function () { shopTab = 'trails'; renderShop(); SND.sfx.click(); }],
+    ['btnPause', function () { if (st.mode === 'play') pauseGame(); else if (st.mode === 'paused') resumeGame(); }]
+  ].forEach(function (b) { onClick(b[0], b[1]); });
   canvas.addEventListener('pointerdown', function () { try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ } });
 
   // A paused scene is drawn once, then again only after a resize, a restored context or a late font.

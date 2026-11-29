@@ -13,9 +13,9 @@
 
   const NO = {};
   const Kit = {}, win = window, doc = document, M = Math;
-  const st = (f, ms) => setTimeout(f, ms), ct = id => clearTimeout(id);
+  const ct = id => clearTimeout(id);
   const max = M.max, min = M.min, flr = M.floor, rndI = M.round;
-  const PD = 'pointerdown', PM = 'pointermove', KD = 'keydown', VC = 'visibilitychange', TR = 'triangle', RD = 'reduce', SY = 'system', BTN = 'button', BO = 'boolean', NU = 'number';
+  const PD = 'pointerdown', PM = 'pointermove', KD = 'keydown', VC = 'visibilitychange', TR = 'triangle', RD = 'reduce', SY = 'system', BTN = 'button', BO = 'boolean', NU = 'number', ST = 'string', FN = 'function', OB = 'object', ER = 'error';
   const isArr = Array.isArray;
   const rnd = () => M.random();
   const bi = () => rnd() * 2 - 1;
@@ -26,7 +26,7 @@
   const stop = e => e.stopPropagation();
   const pd = e => e.preventDefault();
   const each = (list, fn) => list.forEach(fn);
-  const z6 = () => [0, 0, 0, 0, 0, 0];
+  const z = n => Array(n).fill(0);
 
   /* ---------------------------------------------------------------- math */
   const clamp = Kit.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -68,9 +68,10 @@
   const motionQuery = win.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
   const motionListeners = [];
   const validMotion = value => value === RD || value === 'full' ? value : SY;
+  const getMotion = () => validMotion(siteStore.get('motion', SY));
   const subscribe = (list, fn) => { list.push(fn); return () => { const i = list.indexOf(fn); if (i !== -1) list.splice(i, 1); }; };
   const motion = Kit.motion = {
-    preference: validMotion(siteStore.get('motion', SY)),
+    preference: getMotion(),
     reduced() { return this.preference === RD || (this.preference === SY && !!motionQuery?.matches); },
     setPreference(value) { this.preference = validMotion(value); siteStore.set('motion', this.preference); paintMotion(); },
     onChange: fn => subscribe(motionListeners, fn)
@@ -92,10 +93,11 @@
   let ready = false, failed = false;
   const clock = () => perf ? perf.now() | 0 : Date.now();
   const tellPortal = message => {
-    if (win.parent !== win) win.parent.postMessage(message, win.location && win.location.protocol !== 'file:' ? win.location.origin : '*');
+    const l = win.location;
+    if (win.parent !== win) win.parent.postMessage(message, l && l.protocol !== 'file:' ? l.origin : '*');
   };
   const tellV1 = (type, data) => {
-    data = data || {}; data.type = type; data.version = 1;
+    data = data || {}; data.type = 'sg:' + type; data.version = 1;
     tellPortal(data);
   };
   const listen = (type, fn) => on(win, type, fn, true);
@@ -112,68 +114,75 @@
     runHooks(reason);
   };
   Kit.lifecycle = hooks => {
-    if (!hooks || !is(hooks.pause, 'function')) throw new TypeError('Kit.lifecycle requires pause');
+    if (!hooks || !is(hooks.pause, FN)) throw new TypeError('Kit.lifecycle requires pause');
     return subscribe(lifecycleHandlers, hooks);
   };
   Kit.ready = () => {
     if (failed) return;
     ready = true;
-    tellV1('sg:ready');
+    tellV1('ready');
     tick();
   };
+  const ERR_SUB = /^(?:webgl|script|reject|boot|other)$/;
+  const errSub = (e, s) => ERR_SUB.test(is(s, ST) ? s : '') ? s
+    : (s = is(e, ST) ? e : is(e?.message, ST) ? e.message : '', ERR_SUB.test(s) ? s : /webgl|three\.?js/i.test(s) ? 'webgl' : 'boot');
   const errorText = error => String(error?.message || error || 'Game failed to initialize').slice(0, 240);
-  Kit.fail = error => {
+  Kit.fail = (error, sub) => {
     if (failed) return;
     failed = true;
-    tellV1('sg:error', { message: errorText(error) });
+    tellV1(ER, { message: errorText(error), sub: errSub(error, sub) });
   };
   let warnAt = -1, recent = [], reporting = false;
-  const runtimeError = error => {
+  const runtimeError = (error, sub) => {
     if (failed || reporting) return;
-    if (!ready) return Kit.fail(error);
+    if (!ready) return Kit.fail(error, sub);
     const t = clock();
     recent = recent.filter(x => t - x < 10000);
     recent.push(t);
     if (recent.length >= 5) {
       reporting = true;
-      runHooks('error');
-      return Kit.fail(error);
+      runHooks(ER);
+      return Kit.fail(error, sub);
     }
     if (warnAt >= 0 && t - warnAt < 10000) return;
     warnAt = t;
-    tellV1('sg:warn', { message: errorText(error) });
+    tellV1('warn', { message: errorText(error) });
   };
-  listen('error', e => {
-    if (e.message || e.target?.tagName === 'SCRIPT') runtimeError(e.error || e.message || 'Game script failed to load');
+  listen(ER, e => {
+    if (e.message || e.target?.tagName === 'SCRIPT') runtimeError(e.error || e.message || 'Game script failed to load', 'script');
   });
-  on(win, 'unhandledrejection', e => runtimeError(e.reason));
+  on(win, 'unhandledrejection', e => runtimeError(e.reason, 'reject'));
   on(win, 'blur', () => suspend('blur'));
   on(doc, VC, () => { if (doc.hidden) suspend('hidden'); });
-  let wasFullscreen = !!doc.fullscreenElement;
+  const fs = () => !!doc.fullscreenElement;
+  let wasFs = fs();
   on(doc, 'fullscreenchange', () => {
-    const fullscreen = !!doc.fullscreenElement;
-    if (wasFullscreen && !fullscreen) suspend('fullscreen-exit');
-    wasFullscreen = fullscreen;
+    const f = fs();
+    if (wasFs && !f) suspend('fullscreen-exit');
+    wasFs = f;
   });
   on(win, 'message', e => {
-    if (win.parent === win || e.source !== win.parent) return;
-    const m = e.data;
-    if (!m || !is(m, 'object')) return;
-    if (m.type === 'sg:pause') suspend(m.reason || 'portal');
-    else if (m.type === 'sg:request-ready' && ready && !failed) Kit.ready();
-    else if (m.type === 'sg:preferences') {
-      if (is(m.quiet, BO)) audio.setMuted(m.quiet);
-      if (is(m.motionPreference, 'string')) motion.setPreference(m.motionPreference);
-      else if (is(m.reducedMotion, BO)) motion.setPreference(m.reducedMotion ? RD : 'full');
-      if (is(m.telemetry, BO) && !(telemetry = m.telemetry)) { tev = []; unacked = []; il = z6(); cueAt = -1; ct(timer); timer = 0; }
+    const p = win.parent, m = e.data;
+    if (p === win || e.source !== p || !m || !is(m, OB)) return;
+    const { type: t, quiet, motionPreference: mp, reducedMotion: rm, telemetry: tm } = m;
+    if (t === 'sg:pause') suspend(m.reason || 'portal');
+    else if (t === 'sg:request-ready' && ready && !failed) Kit.ready();
+    else if (t === 'sg:preferences') {
+      if (is(quiet, BO)) audio.setMuted(quiet);
+      if (is(mp, ST)) motion.setPreference(mp);
+      else if (is(rm, BO)) motion.setPreference(rm ? RD : 'full');
+      if (is(tm, BO) && !(telemetry = tm)) { tev = []; unacked = []; il = z(6); cueAt = -1; ct(timer); timer = 0; }
       tick();
     }
   });
 
   /* ----------------------------------------------------- play statistics */
   let telemetry = win.parent !== win ? null : false, timer = 0, from, until, tn = 0, engaged = 0, roundMs = 0, roundId = '';
-  let frames = [0, 0, 0, 0], il = z6(), rt = z6(), tev = [], unacked = [], tutorials = {};
-  let tier = 0, hits = 0, misses = 0, cueAt = -1, r0 = 0, ri = 0, rd = 0, rp = 0, rsum = 0, rn = 0, dl = -1;
+  let frames = z(4), il = z(6), rt, tev = [], unacked = [], tutorials = {};
+  let tier = 0, hits, misses, cueAt, r0, ri, rd, rp, rsum, rn, dl = -1;
+  const clrRound = () => { hits = misses = ri = rd = rp = rsum = rn = 0; rt = z(6); cueAt = -1; r0 = tn; };
+  clrRound();
+  const active = () => telemetry && ready && !failed;
   const live = () => telemetry !== false && !failed;
   const push = (...a) => { if (live() && tev.length < 400) tev.push(...a); };
   const tally = () => {
@@ -208,22 +217,22 @@
   const send = (cut, out) => {
     tally();
     if (cut) until = 0;
-    while (telemetry && ready && !failed && (engaged || frames.some(Number) || il.some(Number) || tev.length)) {
+    while (active() && (engaged || frames.some(Number) || il.some(Number) || tev.length)) {
       const m = { type: 'sg:telemetry', version: 2, e: engaged, f: frames, il, ev: tev.splice(0, 64) };
       if (out) out.push(m); else { if (unacked.length < 16) unacked.push(m); tellPortal(m); }
-      engaged = 0; frames = [0, 0, 0, 0]; il = z6();
+      engaged = 0; frames = z(4); il = z(6);
     }
     return out;
   };
   const tick = () => {
-    if (!timer && telemetry && ready && !failed) timer = st(() => { timer = 0; send(); tick(); }, 10000);
+    if (!timer && active()) timer = setTimeout(() => { timer = 0; send(); tick(); }, 10000);
   };
   const put = (list, ms, bounds) => { let i = 0; for (; i < 5 && ms >= bounds[i]; i++); list[i]++; };
   const timed = ms => { put(rt, ms, [300, 500, 800, 1200, 2000]); rsum += ms; rn++; };
   const mark = (code, score) => {
     if (code == null) push(['rs', roundId, tier]);
     else push(['rx', tn - r0, ri, rd, rp, rsum, rn, dl], ['re', code, roundId, roundMs, fin(score) ? score : -1, tier, hits, misses, rt]);
-    hits = misses = ri = rd = rp = rsum = rn = 0; rt = z6(); cueAt = -1; r0 = tn;
+    clrRound();
   };
   const input = (e, key) => {
     engage();
@@ -242,7 +251,7 @@
   listen(PM, engage);
   listen('wheel', engage);
   const roundNews = (phase, code) => {
-    if (ready && !failed) tellV1('sg:round', { phase, result: code || '' });
+    if (ready && !failed) tellV1('round', { phase, result: code || '' });
   };
   Kit.stats = {
     round: id => {
@@ -280,14 +289,17 @@
 
   /* ------------------------------------------------------------- DDA */
   const fin = v => is(v, NU) && v >= 0 && v < 1 / 0;
-  const obj = v => v && is(v, 'object') && !isArr(v) ? v : {};
+  const obj = v => v && is(v, OB) && !isArr(v) ? v : {};
   const unit = (v, fallback) => fin(v) && v <= 1 ? v : fallback;
   const pair = v => isArr(v) && v[1] >= 1 && unit(v[0], -1) >= 0 ? v : null;
   const ddaSaved = store => {
-    const raw = obj(store.get('dda')), out = {};
-    for (const k in raw) if (!pair(raw[k])) { const old = obj(raw[k]); for (const id in old) if (pair(old[id])) out[id] = old[id]; }
-    for (const k in raw) if (pair(raw[k])) out[k] = raw[k];
-    return out;
+    const raw = obj(store.get('dda')), out = {}, flat = {};
+    for (const k in raw) {
+      const v = raw[k];
+      if (pair(v)) flat[k] = v;
+      else for (const id in obj(v)) if (pair(v[id])) out[id] = v[id];
+    }
+    return Object.assign(out, flat);
   };
   Kit.dda = (slug, opts) => {
     opts = opts || NO;
@@ -331,7 +343,8 @@
   };
 
   /* --------------------------------------------------------------- audio */
-  let personalMuted = !!siteStore.get('muted', false);
+  const getMuted = () => !!siteStore.get('muted', false);
+  let personalMuted = getMuted();
   const audio = Kit.audio = { ctx: null, master: null, muted: personalMuted };
   const muteListeners = [];
 
@@ -353,65 +366,61 @@
 
   const paintAudio = () => {
     audio.muted = personalMuted;
-    if (audio.master) audio.master.gain.setTargetAtTime(audio.muted ? 0 : 0.5, audio.ctx.currentTime, 0.015);
+    audio.master?.gain.setTargetAtTime(audio.muted ? 0 : 0.5, audio.ctx.currentTime, 0.015);
     each(muteListeners, fn => fn(audio.muted));
   };
   audio.setMuted = m => { personalMuted = !!m; siteStore.set('muted', personalMuted); paintAudio(); };
   audio.toggleMute = () => { audio.setMuted(!personalMuted); return audio.muted; };
-  audio.onMuteChange = fn => { muteListeners.push(fn); };
+  audio.onMuteChange = fn => subscribe(muteListeners, fn);
   on(win, 'storage', e => {
-    if (e.key === 'sg:site:motion' || e.key === null) { motion.preference = validMotion(siteStore.get('motion', SY)); paintMotion(); }
-    if (e.key === 'sg:site:muted' || e.key === null) { personalMuted = !!siteStore.get('muted', false); paintAudio(); }
+    if (e.key == null || e.key === 'sg:site:motion') { motion.preference = getMotion(); paintMotion(); }
+    if (e.key == null || e.key === 'sg:site:muted') { personalMuted = getMuted(); paintAudio(); }
   });
 
   const at = (p, v, t) => p.setValueAtTime(v, t);
   const expRamp = (p, v, t) => p.exponentialRampToValueAtTime(v, t);
-  const playNode = (ctx, src, node, t0, dur, g) => {
-    expRamp(g.gain, 0.0001, t0 + dur);
+  const voice = (opts, defDur, build) => {
+    const ctx = audio.ctx;
+    if (!ctx || audio.muted) return;
+    opts = opts || NO;
+    const t0 = ctx.currentTime + (opts.delay || 0), dur = opts.dur || defDur;
+    const g = ctx.createGain(), gg = g.gain;
+    gg.value = 0;
+    at(gg, 0.0001, t0);
+    const [src, node] = build(ctx, opts, t0, dur, gg);
+    expRamp(gg, 0.0001, t0 + dur);
     node.connect(g); g.connect(audio.master);
     src.start(t0); src.stop(t0 + dur + 0.02);
   };
-  audio.tone = opts => {
-    const ctx = audio.ctx;
-    if (!ctx || audio.muted) return;
-    opts = opts || NO;
-    const t0 = ctx.currentTime + (opts.delay || 0), dur = opts.dur || 0.12;
-    const osc = ctx.createOscillator(), g = ctx.createGain(), gg = g.gain;
-    gg.value = 0;
-    osc.type = opts.type || 'square';
-    at(osc.frequency, opts.freq || 440, t0);
-    if (opts.to) expRamp(osc.frequency, max(1, opts.to), t0 + dur);
-    at(gg, 0.0001, t0);
-    expRamp(gg, opts.vol ?? 0.3, t0 + (opts.attack || 0.005));
-    playNode(ctx, osc, osc, t0, dur, g);
-  };
+  audio.tone = opts => voice(opts, 0.12, (ctx, o, t0, dur, gg) => {
+    const osc = ctx.createOscillator();
+    osc.type = o.type || 'square';
+    at(osc.frequency, o.freq || 440, t0);
+    if (o.to) expRamp(osc.frequency, max(1, o.to), t0 + dur);
+    expRamp(gg, o.vol ?? 0.3, t0 + (o.attack || 0.005));
+    return [osc, osc];
+  });
 
   let noiseBuf = null;
-  audio.noise = opts => {
-    const ctx = audio.ctx;
-    if (!ctx || audio.muted) return;
-    opts = opts || NO;
+  audio.noise = opts => voice(opts, 0.25, (ctx, o, t0, dur, gg) => {
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = bi();
     }
-    const t0 = ctx.currentTime + (opts.delay || 0), dur = opts.dur || 0.25;
-    const src = ctx.createBufferSource(), g = ctx.createGain(), gg = g.gain;
+    const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
-    gg.value = 0;
-    at(gg, 0.0001, t0);
-    gg.linearRampToValueAtTime(opts.vol ?? 0.3, t0 + 0.003);
+    gg.linearRampToValueAtTime(o.vol ?? 0.3, t0 + 0.003);
     let node = src;
-    if (opts.filter) {
+    if (o.filter) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
-      at(f.frequency, opts.filter, t0);
-      if (opts.to) expRamp(f.frequency, max(20, opts.to), t0 + dur);
+      at(f.frequency, o.filter, t0);
+      if (o.to) expRamp(f.frequency, max(20, o.to), t0 + dur);
       src.connect(f); node = f;
     }
-    playNode(ctx, src, node, t0, dur, g);
-  };
+    return [src, node];
+  });
 
   const sfxTone = (f, to, t, d, v) => () => audio.tone({ freq: f, to, type: t, dur: d, vol: v });
   const sfxSeq = (a, d, v, step) => () => each(a, (f, i) => audio.tone({ freq: f, type: TR, dur: d, vol: v, delay: i * step }));
@@ -429,8 +438,9 @@
   /* ------------------------------------------------------------ keyboard */
   let held = {}, hit = {}, tabCapture = null;
   const scrollBlocked = new WeakSet();
-  const FORM_SEL = 'input,textarea,select,option,[role=textbox],[role=combobox],[role=slider],[role=spinbutton]';
-  const NATIVE_SEL = 'button,a[href],summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],' + FORM_SEL;
+  const rs = s => s.replace(/\w+/g, '[role=$&]');
+  const FORM_SEL = 'input,textarea,select,option,' + rs('textbox,combobox,slider,spinbutton');
+  const NATIVE_SEL = 'button,a[href],summary,' + rs('button,link,checkbox,radio,switch,tab,menuitem') + ',' + FORM_SEL;
   const nativeKeyTarget = t => !!(t && (t.isContentEditable || t.closest?.(NATIVE_SEL)));
   const hasMod = e => e.isComposing || e.ctrlKey || e.metaKey || e.altKey;
   const acceptsKeyEvent = e => {
@@ -479,13 +489,14 @@
 
   /* ------------------------------------------------------ canvas scaling */
   const lightCap = () => {
-    const v = siteStore.get('gfx-light', 0), nav = win.navigator, hc = nav?.hardwareConcurrency;
-    return v === true || v === 1 || v === '1' ? 0.85 : is(hc, NU) && hc > 0 && hc <= 4 && (nav.deviceMemory || 4) <= 4 ? 1 : 1.5;
+    const nav = win.navigator, hc = nav?.hardwareConcurrency;
+    return siteStore.get('gfx-light', 0) == 1 ? 0.85 : is(hc, NU) && hc > 0 && hc <= 4 && (nav.deviceMemory || 4) <= 4 ? 1 : 1.5;
   };
   Kit.fit = (canvas, width, height, opts) => {
     opts = opts || NO;
     const view = { canvas, width, height, scale: 1, dpr: 1, ctx: opts.webgl ? null : canvas.getContext('2d') }, stStyle = canvas.style;
     stStyle.position = 'absolute';
+    const ctx = view.ctx;
     const resize = () => {
       const ww = win.innerWidth, wh = win.innerHeight, s = min(ww / width, wh / height);
       const dpr = min(win.devicePixelRatio || 1, opts.maxDpr ?? 1.5, lightCap());
@@ -495,11 +506,11 @@
       stStyle.height = ch + 'px';
       stStyle.left = rndI((ww - cw) / 2) + 'px';
       stStyle.top = rndI((wh - ch) / 2) + 'px';
-      if (!opts.webgl) {
+      if (ctx) {
         canvas.width = rndI(cw * dpr);
         canvas.height = rndI(ch * dpr);
-        view.ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
-        view.ctx.imageSmoothingEnabled = opts.smooth !== false;
+        ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
+        ctx.imageSmoothingEnabled = opts.smooth !== false;
       }
       opts.onResize?.(view);
     };
@@ -514,13 +525,14 @@
   };
 
   Kit.pointer = view => {
-    const p = { x: view.width / 2, y: view.height / 2, down: false, pressed: false, released: false, right: false };
+    const p = { x: view.width / 2, y: view.height / 2 };
+    p.reset = () => { p.down = p.right = p.pressed = p.released = false; };
+    p.reset();
     const move = e => { const l = view.toLogical(e.clientX, e.clientY); p.x = l.x; p.y = l.y; };
     const btn = (e, down) => { move(e); if (e.button === 2) p.right = down; else { if (down) p.pressed = true; else if (p.down) p.released = true; p.down = down; } };
     on(win, PM, move);
     on(win, PD, e => btn(e, true));
     on(win, 'pointerup', e => btn(e, false));
-    p.reset = () => { p.down = p.right = p.pressed = p.released = false; };
     pointerResets.push(p.reset);
     p.endFrame = () => { p.pressed = p.released = false; };
     return p;
@@ -598,7 +610,9 @@
 
   Kit.shake = opts => {
     let peak = 0, tr = 0;
-    const decay = opts?.decay || 2.8, s = { x: 0, y: 0, rot: 0, power: 0, trauma: 0 };
+    const decay = opts?.decay || 2.8, s = {};
+    const zero = () => { peak = tr = s.trauma = s.power = s.x = s.y = s.rot = 0; };
+    zero();
     s.add = p => {
       if (isRed() || !(p > 0)) return;
       if (p > peak) peak = p;
@@ -606,11 +620,11 @@
       s.trauma = tr; s.power = peak * tr * tr;
     };
     s.update = dt => {
-      if (isRed() || tr <= 0) { peak = tr = s.trauma = s.power = s.x = s.y = s.rot = 0; return; }
+      if (isRed() || tr <= 0) return zero();
       tr = max(0, tr - dt * decay);
       const t2 = tr * tr;
       s.trauma = tr; s.power = peak * t2;
-      if (!tr) { peak = s.x = s.y = s.rot = 0; return; }
+      if (!tr) return zero();
       s.x = bi() * s.power; s.y = bi() * s.power; s.rot = bi() * t2 * 0.035;
     };
     return s;
@@ -622,8 +636,8 @@
     if (isRed()) { clrHit(); return 0; }
     if (sec > 0) {
       const s = clamp(sec, 0, 0.4), u = clock() + s * 1000;
-      if (s > hitLeft) hitLeft = s;
-      if (u > hitUntil) hitUntil = u;
+      hitLeft = max(hitLeft, s);
+      hitUntil = max(hitUntil, u);
     }
     return hitstop.active() ? hitLeft : 0;
   };
@@ -637,16 +651,17 @@
   hitstop.reset = clrHit;
   Kit.hitstop = hitstop;
 
-  const rtMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const rtMap = new WeakMap();
   Kit.retrigger = (el, cls) => {
     const cl = cls && el?.classList;
-    let p = cl && rtMap?.get(el);
+    let p = cl && rtMap.get(el);
     if (!cl || p?.[cls]) return;
     cl.remove(cls);
-    const raf = win.requestAnimationFrame || (typeof requestAnimationFrame === 'function' && requestAnimationFrame);
+    const raf = win.requestAnimationFrame || (typeof requestAnimationFrame === FN && requestAnimationFrame);
     if (!raf) { cl.add(cls); return; }
-    if (rtMap) { if (!p) rtMap.set(el, p = {}); p[cls] = 1; }
-    raf(() => raf(() => { if (p) delete p[cls]; cl.add(cls); }));
+    if (!p) rtMap.set(el, p = {});
+    p[cls] = 1;
+    raf(() => raf(() => { delete p[cls]; cl.add(cls); }));
   };
 
   /* ------------------------------------------------------------------ UI */
@@ -656,8 +671,8 @@
     const b = mkEl(BTN);
     b.className = 'sg-mute'; b.type = BTN;
     sa(b, 'aria-label', 'كتم الصوت');
-    b.title = opts.key === false ? 'الصوت' : 'الصوت (M)';
-    const paint = () => { b.textContent = audio.muted ? '🔇' : '🔊'; sa(b, 'aria-pressed', String(audio.muted)); };
+    b.title = 'الصوت' + (opts.key === false ? '' : ' (M)');
+    const paint = () => { b.textContent = audio.muted ? '🔇' : '🔊'; sa(b, 'aria-pressed', '' + audio.muted); };
     paint();
     audio.onMuteChange(paint);
     on(b, 'click', e => { stop(e); audio.unlock(); audio.toggleMute(); if (e.detail > 0) b.blur(); });
@@ -671,11 +686,12 @@
 
   Kit.saveStatus = opts => {
     opts = opts || NO;
+    const FAIL_MSG = 'تعذّر الحفظ — ', RETRY_TXT = 'أعد المحاولة';
     const panel = mkEl('div'), message = mkEl('span'), retry = mkEl(BTN);
     let timer = 0, foldTimer = 0, hasFailed = false, retrying = false;
     panel.className = 'sg-save-status'; panel.hidden = true;
     sa(panel, 'role', 'status'); sa(panel, 'aria-live', 'polite');
-    retry.type = BTN; retry.textContent = 'أعد المحاولة'; retry.title = 'تعذّر الحفظ — أعد المحاولة';
+    retry.type = BTN; retry.textContent = RETRY_TXT; retry.title = FAIL_MSG + RETRY_TXT;
     on(retry, PD, stop);
     on(retry, 'click', e => {
       stop(e);
@@ -684,14 +700,14 @@
       if (e.detail > 0) retry.blur();
     });
     ap(panel, message); ap(panel, retry); ap(doc.body, panel);
-    const dc = v => sa(panel, 'data-compact', String(v));
-    const fold = onF => { ct(foldTimer); dc(onF); if (!onF) foldTimer = st(() => fold(true), 6000); };
+    const dc = v => sa(panel, 'data-compact', '' + v);
+    const fold = onF => { ct(foldTimer); dc(onF); if (!onF) foldTimer = setTimeout(() => fold(true), 6000); };
     const set = (msg, state) => { message.textContent = msg; sa(panel, 'data-state', state); };
     return {
       failed: () => {
         const fresh = !hasFailed || retrying;
         ct(timer); hasFailed = true; panel.hidden = retry.hidden = false;
-        set('تعذّر الحفظ — ', 'failed');
+        set(FAIL_MSG, 'failed');
         if (fresh) fold(false);
       },
       saved: () => {
@@ -699,7 +715,7 @@
         ct(timer); ct(foldTimer); hasFailed = false; retry.hidden = true;
         dc(false);
         set('تم الحفظ', 'saved');
-        timer = st(() => { panel.hidden = true; }, 2500);
+        timer = setTimeout(() => { panel.hidden = true; }, 2500);
       }
     };
   };

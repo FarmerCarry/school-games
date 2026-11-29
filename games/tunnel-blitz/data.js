@@ -8,78 +8,46 @@
   // One entry per zone. After zone 8 the list loops with higher speed.
   // col = main neon, alt = second neon (bars / spirals), bg = far background, N = tunnel sides.
   TB.ZDEF = [
-    { name: 'الاندفاع السماوي', col: [25, 235, 255],  alt: [60, 130, 255],  bg: [6, 18, 42],  N: 6 },
-    { name: 'المتاهة الوردية', col: [255, 70, 230],  alt: [160, 90, 255],  bg: [28, 4, 36],  N: 8 },
-    { name: 'البرق الأخضر', col: [150, 255, 60],  alt: [30, 230, 160],  bg: [6, 26, 10], N: 12 },
-    { name: 'العاصفة الشمسية', col: [255, 160, 40],  alt: [255, 80, 60],   bg: [34, 13, 3],  N: 6 },
-    { name: 'الدوامة البنفسجية', col: [175, 125, 255], alt: [255, 100, 215], bg: [15, 7, 40],  N: 10 },
-    { name: 'اندفاع الياقوت', col: [255, 70, 120],  alt: [255, 180, 50],  bg: [36, 5, 18],  N: 7 },
-    { name: 'آلة النعناع', col: [60, 255, 195],  alt: [70, 175, 255],  bg: [3, 28, 24],  N: 16 },
-    { name: 'قوس قزح الخارق', col: [255, 255, 255], alt: [255, 225, 60],  bg: [10, 6, 24],  N: 8, rainbow: true }
-  ];
+    ['الاندفاع السماوي', [25, 235, 255], [60, 130, 255], [6, 18, 42], 6],
+    ['المتاهة الوردية', [255, 70, 230], [160, 90, 255], [28, 4, 36], 8],
+    ['البرق الأخضر', [150, 255, 60], [30, 230, 160], [6, 26, 10], 12],
+    ['العاصفة الشمسية', [255, 160, 40], [255, 80, 60], [34, 13, 3], 6],
+    ['الدوامة البنفسجية', [175, 125, 255], [255, 100, 215], [15, 7, 40], 10],
+    ['اندفاع الياقوت', [255, 70, 120], [255, 180, 50], [36, 5, 18], 7],
+    ['آلة النعناع', [60, 255, 195], [70, 175, 255], [3, 28, 24], 16],
+    ['قوس قزح الخارق', [255, 255, 255], [255, 225, 60], [10, 6, 24], 8, 1]
+  ].map(function (z) { return { name: z[0], col: z[1], alt: z[2], bg: z[3], N: z[4], rainbow: !!z[5] }; });
 
   // Ship skins. shape picks the drawing function below.
   TB.SHIPS = [
-    { id: 'blitz',  name: 'البرق',          price: 0,    shape: 'dart',   body: '#ffffff', trim: '#19e6ff', dark: '#0d3b66', flame: ['#ffffff', '#19e6ff'] },
-    { id: 'bubble', name: 'الفقاعة',        price: 80,   shape: 'pod',    body: '#ff7ad9', trim: '#ffffff', dark: '#6b1457', flame: ['#ffffff', '#ff5ad0'] },
-    { id: 'manta',  name: 'جناح البحر',     price: 180,  shape: 'manta',  body: '#3a6bff', trim: '#8ff4ff', dark: '#10205e', flame: ['#e8fdff', '#39b8ff'] },
-    { id: 'bee',    name: 'النحلة الطنانة', price: 300,  shape: 'bee',    body: '#ffd23f', trim: '#2a2230', dark: '#2a2230', flame: ['#fffbe0', '#ffb81a'] },
-    { id: 'saucer', name: 'الصحن الفضائي',  price: 450,  shape: 'saucer', body: '#aab6d6', trim: '#7dff3a', dark: '#39425e', flame: ['#f2ffe0', '#7dff3a'] },
-    { id: 'rocket', name: 'الصاروخ الأحمر', price: 650,  shape: 'rocket', body: '#ff4a4a', trim: '#ffffff', dark: '#6b0f16', flame: ['#fff6c0', '#ff7a1f'] },
-    { id: 'shark',  name: 'قرش السماء',     price: 900,  shape: 'shark',  body: '#5aa9d6', trim: '#ffffff', dark: '#1d4a66', flame: ['#e8fdff', '#5ad6ff'] },
-    { id: 'star',   name: 'النجمة السعيدة', price: 1200, shape: 'star',   body: '#ffdd33', trim: '#ff8a00', dark: '#8a4a00', flame: ['#ffffff', '#ffdd33'] },
-    { id: 'prism',  name: 'قوس قزح',        price: 1700, shape: 'dart',   body: '#ffffff', trim: '#ffffff', dark: '#222244', flame: ['#ffffff', '#ff5ad0'], rainbow: true },
-    { id: 'gold',   name: 'الجناح الذهبي',  price: 2500, shape: 'wing',   body: '#ffcf3f', trim: '#fff6c0', dark: '#7a4a00', flame: ['#ffffff', '#ffcf3f'] }
-  ];
+    ['blitz', 'البرق', 0, 'dart', '#fff', '#19e6ff', '#0d3b66', ['#fff', '#19e6ff']],
+    ['bubble', 'الفقاعة', 80, 'pod', '#ff7ad9', '#fff', '#6b1457', ['#fff', '#ff5ad0']],
+    ['manta', 'جناح البحر', 180, 'manta', '#3a6bff', '#8ff4ff', '#10205e', ['#e8fdff', '#39b8ff']],
+    ['bee', 'النحلة الطنانة', 300, 'bee', '#ffd23f', '#2a2230', '#2a2230', ['#fffbe0', '#ffb81a']],
+    ['saucer', 'الصحن الفضائي', 450, 'saucer', '#aab6d6', '#7dff3a', '#39425e', ['#f2ffe0', '#7dff3a']],
+    ['rocket', 'الصاروخ الأحمر', 650, 'rocket', '#ff4a4a', '#fff', '#6b0f16', ['#fff6c0', '#ff7a1f']],
+    ['shark', 'قرش السماء', 900, 'shark', '#5aa9d6', '#fff', '#1d4a66', ['#e8fdff', '#5ad6ff']],
+    ['star', 'النجمة السعيدة', 1200, 'star', '#ffdd33', '#ff8a00', '#8a4a00', ['#fff', '#ffdd33']],
+    ['prism', 'قوس قزح', 1700, 'dart', '#fff', '#fff', '#224', ['#fff', '#ff5ad0'], 1],
+    ['gold', 'الجناح الذهبي', 2500, 'wing', '#ffcf3f', '#fff6c0', '#7a4a00', ['#fff', '#ffcf3f']]
+  ].map(function (s) { return { id: s[0], name: s[1], price: s[2], shape: s[3], body: s[4], trim: s[5], dark: s[6], flame: s[7], rainbow: !!s[8] }; });
 
   TB.TUNNELS = [
-    { id: 'grid',    name: 'شبكة النيون',     price: 0 },
-    { id: 'stripes', name: 'خطوط السرعة',     price: 120 },
-    { id: 'stars',   name: 'غبار النجوم',     price: 280 },
-    { id: 'checker', name: 'المربعات',        price: 500 },
-    { id: 'rainbow', name: 'حلقات قوس قزح',   price: 800 },
-    { id: 'pulse',   name: 'نبض الإيقاع',     price: 1200 },
-    { id: 'lava',    name: 'مصباح الحمم',     price: 1600 },
-    { id: 'zebra',   name: 'الحمار الوحشي',   price: 2000 },
-    { id: 'candy',   name: 'دوامة الحلوى',    price: 2600 },
-    { id: 'galaxy',  name: 'المجرة',          price: 3500 }
-  ];
+    ['grid', 'شبكة النيون', 0], ['stripes', 'خطوط السرعة', 120], ['stars', 'غبار النجوم', 280],
+    ['checker', 'المربعات', 500], ['rainbow', 'حلقات قوس قزح', 800], ['pulse', 'نبض الإيقاع', 1200],
+    ['lava', 'مصباح الحمم', 1600], ['zebra', 'الحمار الوحشي', 2000], ['candy', 'دوامة الحلوى', 2600],
+    ['galaxy', 'المجرة', 3500]
+  ].map(function (t) { return { id: t[0], name: t[1], price: t[2] }; });
 
   // Missions are done in order; the first three unfinished ones are active.
-  // t: dist (m in one run), zone (reach), orbsRun, closeRun, combo (CLOSE! streak),
-  //    shield (grab in one run), runs (total), orbsTotal, closeTotal
   TB.MISSIONS = [
-    { t: 'dist', n: 200, r: 15 },
-    { t: 'orbsRun', n: 8, r: 15 },
-    { t: 'closeRun', n: 2, r: 20 },
-    { t: 'zone', n: 2, r: 25 },
-    { t: 'runs', n: 3, r: 20 },
-    { t: 'dist', n: 500, r: 30 },
-    { t: 'combo', n: 3, r: 30 },
-    { t: 'orbsRun', n: 20, r: 30 },
-    { t: 'zone', n: 3, r: 40 },
-    { t: 'shield', n: 1, r: 30 },
-    { t: 'dist', n: 900, r: 50 },
-    { t: 'closeRun', n: 8, r: 50 },
-    { t: 'orbsTotal', n: 300, r: 60 },
-    { t: 'zone', n: 4, r: 70 },
-    { t: 'runs', n: 15, r: 50 },
-    { t: 'orbsRun', n: 40, r: 70 },
-    { t: 'dist', n: 1500, r: 90 },
-    { t: 'combo', n: 5, r: 90 },
-    { t: 'zone', n: 5, r: 110 },
-    { t: 'closeTotal', n: 100, r: 100 },
-    { t: 'dist', n: 2200, r: 150 },
-    { t: 'zone', n: 6, r: 150 },
-    { t: 'orbsRun', n: 70, r: 150 },
-    { t: 'closeRun', n: 20, r: 150 },
-    { t: 'zone', n: 7, r: 200 },
-    { t: 'orbsTotal', n: 2000, r: 200 },
-    { t: 'dist', n: 3200, r: 250 },
-    { t: 'zone', n: 8, r: 300 },
-    { t: 'combo', n: 10, r: 300 },
-    { t: 'zone', n: 9, r: 500 }
-  ];
+    ['dist', 200, 15], ['orbsRun', 8, 15], ['closeRun', 2, 20], ['zone', 2, 25], ['runs', 3, 20],
+    ['dist', 500, 30], ['combo', 3, 30], ['orbsRun', 20, 30], ['zone', 3, 40], ['shield', 1, 30],
+    ['dist', 900, 50], ['closeRun', 8, 50], ['orbsTotal', 300, 60], ['zone', 4, 70], ['runs', 15, 50],
+    ['orbsRun', 40, 70], ['dist', 1500, 90], ['combo', 5, 90], ['zone', 5, 110], ['closeTotal', 100, 100],
+    ['dist', 2200, 150], ['zone', 6, 150], ['orbsRun', 70, 150], ['closeRun', 20, 150], ['zone', 7, 200],
+    ['orbsTotal', 2000, 200], ['dist', 3200, 250], ['zone', 8, 300], ['combo', 10, 300], ['zone', 9, 500]
+  ].map(function (m) { return { t: m[0], n: m[1], r: m[2] }; });
 
   // Mission descriptions (Arabic). Numbers stay as Western digits.
   var NUMFMT = new Intl.NumberFormat('en-US');

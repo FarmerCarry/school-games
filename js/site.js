@@ -341,7 +341,9 @@
   }
   function drawLogo() {
     var el = $('#logo');
-    if (el) el.innerHTML = logoSVG(SITE.name, logoTextW);
+    if (!el) return;
+    if (renderedHash === null && SITE.name === 'ألعاب الفسحة' && logoTextW === 204 && $('.logo-svg', el)) return;
+    el.innerHTML = logoSVG(SITE.name, logoTextW);
   }
   // Once the font is ready, fit the viewBox to the real text width.
   function fitLogo() {
@@ -365,11 +367,55 @@
     s = Math.min(s, 80 / Math.max(1, longest * 0.55));
     return Math.max(8, Math.round(s * 10) / 10);
   }
-  // The fast build (tools/build.mjs) inlines every thumbnail as window.SG_THUMBS so the
-  // home page needs no extra files; the plain source site loads games/<slug>/thumb.svg.
+  // The fast build (tools/build.mjs) inlines Tier-1 above-the-fold thumbnails into
+  // the portal and ships Tier-2 thumbnails as games/<slug>/thumb.svg (precached by
+  // sw.js and zipped into the offline download); the plain source site loads every
+  // thumbnail from games/<slug>/thumb.svg.
+  function hydrateSsgThumbs() {
+    var ssg = $('#app[data-ssg]');
+    if (!ssg) return;
+    var t = window.SG_THUMBS || (window.SG_THUMBS = {});
+    Array.prototype.forEach.call(ssg.querySelectorAll('img[data-ssg-thumb]'), function (img) {
+      var slug = img.getAttribute('data-ssg-thumb');
+      var src = img.getAttribute('src');
+      if (slug && src && src.indexOf('data:') === 0 && !t[slug]) t[slug] = src;
+    });
+  }
   function thumbSrc(slug) {
     var t = window.SG_THUMBS;
-    return t ? (t[slug] || '') : 'games/' + esc(slug) + '/thumb.svg';
+    return (t && t[slug]) ? t[slug] : 'games/' + esc(slug) + '/thumb.svg';
+  }
+  var thumbIO = null;
+  var thumbLoadPending = false;
+  function attachLazyObserver(root) {
+    if (thumbIO) { thumbIO.disconnect(); thumbIO = null; }
+    if (!root || typeof IntersectionObserver !== 'function') return;
+    var imgs = root.querySelectorAll('.grid img[loading="lazy"], .shelf-grid img[loading="lazy"]');
+    if (!imgs.length) return;
+    thumbIO = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (!entries[i].isIntersecting) continue;
+        var img = entries[i].target;
+        img.loading = 'eager';
+        img.setAttribute('loading', 'eager');
+        thumbIO.unobserve(img);
+      }
+    }, { rootMargin: '400px 0px' });
+    for (var i = 0; i < imgs.length; i++) thumbIO.observe(imgs[i]);
+  }
+  function observeLazyThumbs(root) {
+    if (thumbIO) { thumbIO.disconnect(); thumbIO = null; }
+    if (!root) return;
+    if (document.readyState === 'complete') {
+      attachLazyObserver(root);
+      return;
+    }
+    if (thumbLoadPending) return;
+    thumbLoadPending = true;
+    window.addEventListener('load', function () {
+      thumbLoadPending = false;
+      if (!current) attachLazyObserver($('#app'));
+    }, { once: true });
   }
   function tileHTML(g, opts) {
     opts = opts || {};
@@ -456,7 +502,12 @@
   }
   function refreshChips() {
     var el = $('#chips');
-    if (el) el.innerHTML = chipsHTML(parseRoute());
+    var route = parseRoute();
+    if (el) {
+      el.removeAttribute('data-ssg');
+      el.innerHTML = chipsHTML(route);
+      chipsKey = route.name + (route.id || '') + ':' + getFavs().length;
+    }
   }
 
   function renderQuick(route) {
@@ -550,6 +601,22 @@
     var more = favs.length > 6 ? '<a class="sec-more" href="#/favorites">' + T.seeAll + ' (' + favs.length + ') ‹</a>' : '';
     return sectionHTML('❤️', T.favsShelf, gridHTML(favs.slice(0, 6), 'favorites-grid shelf-grid', { tmSrc: 'favorites' }), more, 'shelf-sec');
   }
+  function renderHomeBelow(recent) {
+    // Brand-new games shelf
+    var newGames = GAMES.filter(function (g) { return g.isNew; });
+    var newSec = newGames.length ? sectionHTML('✨', T.newShelf, gridHTML(newGames, 'new-grid shelf-grid', { tmSrc: 'catalog' }), '', 'shelf-sec') : '';
+
+    // Dedicated 2-player shelf
+    var multiAll = featuredFirst(GAMES.filter(isMulti));
+    var friendsMore = multiAll.length > 8 ? '<a class="sec-more" href="#/quick/friends">' + T.seeAll + ' (' + multiAll.length + ') ‹</a>' : '';
+    var friendsSec = multiAll.length ? sectionHTML('👥', T.friendsShelf, gridHTML(multiAll.slice(0, 8), 'friends-grid shelf-grid', { tmSrc: 'quick' }), friendsMore, 'shelf-sec') : '';
+
+    return (recent.length ? sectionHTML('🕹️', T.recent, gridHTML(recent, 'recent-grid shelf-grid', { tmSrc: 'recent' }), '', 'shelf-sec') : '') +
+      '<div id="homeFavsWrap">' + homeFavsInner() + '</div>' +
+      newSec +
+      friendsSec +
+      sectionHTML('🏆', T.all, gridHTML(featuredFirst(GAMES), 'catalog-grid'), '<span class="count">' + nGames(GAMES.length) + '</span>');
+  }
   function renderHome() {
     if (!GAMES.length) {
       return '<div class="empty"><div class="empty-emoji">🛠️</div><h2>' + T.soon + '</h2><p>' + T.soonSub + '</p></div>';
@@ -565,22 +632,9 @@
     }).join('') + '</div>';
     var bentoMore = '<a class="sec-more" href="#/quick/hot">' + T.seeAll + ' ‹</a>';
 
-    // Brand-new games shelf
-    var newGames = GAMES.filter(function (g) { return g.isNew; });
-    var newSec = newGames.length ? sectionHTML('✨', T.newShelf, gridHTML(newGames, 'new-grid shelf-grid', { tmSrc: 'catalog' }), '', 'shelf-sec') : '';
-
-    // Dedicated 2-player shelf
-    var multiAll = featuredFirst(GAMES.filter(isMulti));
-    var friendsMore = multiAll.length > 8 ? '<a class="sec-more" href="#/quick/friends">' + T.seeAll + ' (' + multiAll.length + ') ‹</a>' : '';
-    var friendsSec = multiAll.length ? sectionHTML('👥', T.friendsShelf, gridHTML(multiAll.slice(0, 8), 'friends-grid shelf-grid', { tmSrc: 'quick' }), friendsMore, 'shelf-sec') : '';
-
     return (!recent.length ? starterCard(start) : '') +
       sectionHTML('🔥', T.hotShelf, bentoInner, bentoMore, 'bento-sec') +
-      (recent.length ? sectionHTML('🕹️', T.recent, gridHTML(recent, 'recent-grid shelf-grid', { tmSrc: 'recent' }), '', 'shelf-sec') : '') +
-      '<div id="homeFavsWrap">' + homeFavsInner() + '</div>' +
-      newSec +
-      friendsSec +
-      sectionHTML('🏆', T.all, gridHTML(featuredFirst(GAMES), 'catalog-grid'), '<span class="count">' + nGames(GAMES.length) + '</span>');
+      renderHomeBelow(recent);
   }
 
   function renderFavorites() {
@@ -663,7 +717,7 @@
         return tileHTML(o, { favBtn: false, compact: true });
       }).join('') + '</div></div>' : '';
 
-    var playThumb = thumbSrc(g.slug);
+    var playThumb = g.hidden && window.SG_THUMBS ? '' : thumbSrc(g.slug);
     return '<div class="play" id="play">' +
         '<div class="play-main" id="playMain">' +
           '<div class="stage-wrap" id="stageWrap">' +
@@ -783,7 +837,7 @@
       sendPreferences();
       focusGame();
     } else if (type === 'sg:round') onRound(e.data);
-    else if (type === 'sg:error') failFrame(f, 'x');
+    else if (type === 'sg:error') failFrame(f, 'x', e.data && e.data.sub);
     else if (type === 'sg:warn') noteGameWarn(e.data);
   }
   /* --------------------------------------------------------- play next */
@@ -881,9 +935,9 @@
     gameWarns++;
     try { window.__sgWarns = { n: gameWarns, last: String(data && data.message || '').slice(0, 240) }; } catch (e) { /* diagnostics stay local */ }
   }
-  function failFrame(f, kind) {
+  function failFrame(f, kind, sub) {
     if (frameEl() !== f) return;
-    tm('fail', kind);
+    tm('fail', kind, sub !== undefined ? sub : (kind === 't' ? 'timeout' : kind === 'l' ? 'load' : undefined));
     clearTimeout(readyTimer);
     frameReady = false;
     roundOpen = false;
@@ -924,7 +978,7 @@
       postGame({ type: 'sg:request-ready' });
       sendPreferences();
     });
-    f.addEventListener('error', function () { failFrame(f); });
+    f.addEventListener('error', function () { failFrame(f, 'l', 'load'); });
     f.src = 'games/' + encodeURIComponent(slug) + '/index.html';
     stage.appendChild(f);
     frameAt = performance.now();
@@ -1080,12 +1134,18 @@
     clearTimeout(nextTimer);
     if (current && route.name !== 'play') exitFullscreen();
     body.className = 'route-' + route.name;
+    var chipsEl = $('#chips');
     var nextChipsKey = route.name + (route.id || '') + ':' + getFavs().length;
+    if (chipsKey === null && chipsEl && chipsEl.getAttribute('data-ssg') === 'home') {
+      chipsEl.removeAttribute('data-ssg');
+      chipsKey = 'home:0';
+    }
     if (chipsKey !== nextChipsKey) {
-      $('#chips').innerHTML = chipsHTML(route);
+      chipsEl.innerHTML = chipsHTML(route);
       chipsKey = nextChipsKey;
     }
-    var html, title, name = noEmoji(SITE.name);
+    var html = '', title, name = noEmoji(SITE.name);
+    var hydrateSsgHome = renderedHash === null && route.name === 'home' && app.getAttribute('data-ssg') === 'home' && GAMES.length > 0;
     current = null;
     if (route.name === 'play') {
       var g = BY_SLUG[route.slug];
@@ -1104,7 +1164,7 @@
       html = renderQuick(route);
       title = (QUICK[route.id] ? QUICK[route.id].label + ' — ' : '') + name;
     } else {
-      html = renderHome();
+      if (!hydrateSsgHome) html = renderHome();
       var tag = noEmoji(SITE.tagline);
       title = name + (tag ? ' — ' + tag : '');
     }
@@ -1114,10 +1174,44 @@
     if (previousGame && !current) juice('back');
     // fullscreenchange comes only after the fullscreen stage is replaced here.
     parkToast();
-    app.innerHTML = html;
+    if (hydrateSsgHome) {
+      app.removeAttribute('data-ssg');
+      var recent = getRecent().slice(0, 6).map(function (s) { return VISIBLE_BY_SLUG[s]; });
+      if (recent.length) {
+        var firstEl = app.firstElementChild;
+        if (firstEl && firstEl.classList.contains('starter')) app.removeChild(firstEl);
+      }
+      if (getFavs().length) {
+        Array.prototype.forEach.call(app.querySelectorAll('.bento-sec .tile-fav[data-fav-slug]'), function (btn) {
+          var slug = btn.getAttribute('data-fav-slug');
+          var game = VISIBLE_BY_SLUG[slug];
+          if (!game) return;
+          var on = isFav(slug);
+          btn.classList.toggle('on', on);
+          btn.setAttribute('aria-pressed', String(on));
+          btn.title = on ? T.favOn : T.fav;
+          btn.setAttribute('aria-label', (on ? T.favOn : T.fav) + ': ' + game.title);
+          var sp = $('span', btn);
+          if (sp) sp.textContent = on ? '❤️' : '🤍';
+        });
+      }
+      Array.prototype.forEach.call(app.querySelectorAll('.bento-sec .tile img'), function (img) {
+        if (img.complete && img.naturalWidth) img.parentNode.parentNode.classList.add('loaded');
+      });
+      app.insertAdjacentHTML('beforeend', renderHomeBelow(recent));
+    } else {
+      app.removeAttribute('data-ssg');
+      app.innerHTML = html;
+    }
+    document.documentElement.classList.remove('sg-nonhome');
     document.title = title;
     fitStage();
-    if (current) setupPlay(current);
+    if (current) {
+      observeLazyThumbs(null);
+      setupPlay(current);
+    } else {
+      observeLazyThumbs(app);
+    }
     // Returning to a scrolled browse view needs exact section heights so scroll
     // restoration and scroll anchoring never drift against placeholder sizes.
     app.classList.toggle('restoring', !!(returnState && returnState.scroll > 0));
@@ -1324,7 +1418,7 @@
       else juice('tap');
       refreshChips();
       var homeFavs = $('#homeFavsWrap');
-      if (homeFavs) homeFavs.innerHTML = homeFavsInner();
+      if (homeFavs) { homeFavs.innerHTML = homeFavsInner(); observeLazyThumbs($('#app')); }
       else if (parseRoute().name === 'favorites') render();
       toast(result.saved ? (on ? T.favAdded : T.favRemoved) : T.favTemporary);
     });
@@ -1355,6 +1449,7 @@
 
   function init() {
     try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
+    hydrateSsgThumbs();
     drawLogo();
     try {
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitLogo(); fitStage(); });

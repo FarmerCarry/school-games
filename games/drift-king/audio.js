@@ -11,11 +11,45 @@
 
   var eng = null;       // engine nodes
   var scr = null;       // screech nodes
+  var fading = [];      // subgraphs currently fading out
 
   function ctx() { return A.ctx; }
+  function disc(nodes) {
+    for (var i = 0; i < nodes.length; i++) {
+      try { nodes[i].disconnect(); } catch (e) { /* ignore */ }
+    }
+  }
+  function killFading(t) {
+    for (var i = 0; i < fading.length; i++) {
+      var f = fading[i];
+      f.src.onended = null;
+      for (var j = 0; j < f.stops.length; j++) {
+        try { f.stops[j].stop(t); } catch (e) { /* ignore */ }
+      }
+      disc(f.nodes);
+    }
+    fading.length = 0;
+  }
+  function stopSub(obj, stops, t, tau, dur, now, running) {
+    var rec = { src: stops[0], stops: stops, nodes: obj.nodes };
+    var end = function () {
+      rec.src.onended = null;
+      var i = fading.indexOf(rec);
+      if (i >= 0) fading.splice(i, 1);
+      disc(rec.nodes);
+    };
+    try {
+      rec.src.onended = end;
+      fading.push(rec);
+      obj.g.gain.setTargetAtTime(0.0001, t, tau);
+      var stopAt = t + (now ? 0 : dur);
+      for (var i = 0; i < stops.length; i++) stops[i].stop(stopAt);
+      if (!running || now) end();
+    } catch (e) { end(); }
+  }
 
   function noiseBuffer(c) {
-    var b = c.createBuffer(1, c.sampleRate * 1, c.sampleRate);
+    var b = c.createBuffer(1, c.sampleRate, c.sampleRate);
     var d = b.getChannelData(0);
     for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return b;
@@ -24,7 +58,6 @@
   // Engine: a mellow sawtooth + triangle sub through a soft low-pass (a purr, not a buzz).
   // Tyre squeal: a TONAL "eeee" (triangle, ~800-1300 Hz) with a slow wobble and a fast rubbery
   // flutter, band-limited so it never gets shrill, plus just a touch of low grit.
-  // (A plain band-passed white-noise loop sounds like hiss/static, so it is not used.)
   S.startEngine = function (pitch) {
     var c = ctx();
     if (!c || !A.master) return;
@@ -51,14 +84,16 @@
       g2.gain.value = 0;
       so.connect(bp); bp.connect(lp); lp.connect(g2);
       // grit: noise low-passed well below the hiss range, very quiet
-      var src = c.createBufferSource(); src.buffer = S._nb || (S._nb = noiseBuffer(c)); src.loop = true;
+      var src = c.createBufferSource();
+      if (S._nbCtx !== c) { S._nb = noiseBuffer(c); S._nbCtx = c; }
+      src.buffer = S._nb; src.loop = true;
       var nf = c.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 900; nf.Q.value = 0.3;
       var ng = c.createGain(); ng.gain.value = 0.12;
       src.connect(nf); nf.connect(ng); ng.connect(g2);
       g2.connect(A.master);
       so.start(); wob.start(); flt.start(); src.start();
-      eng = { o1: o1, o2: o2, f: f, g: g, pitch: pitch || 1 };
-      scr = { so: so, wob: wob, flt: flt, src: src, bp: bp, g: g2, on: 0 };
+      eng = { o1: o1, o2: o2, f: f, g: g, nodes: [o1, o2, m2, f, g], pitch: pitch || 1 };
+      scr = { so: so, wob: wob, flt: flt, src: src, bp: bp, g: g2, nodes: [so, wob, flt, wg, fg, bp, lp, src, nf, ng, g2], on: 0 };
     } catch (e) { eng = null; scr = null; }
   };
 
@@ -83,58 +118,60 @@
   S.stopEngine = function (now) {
     var c = ctx();
     if (!c) return;
-    var t = c.currentTime;
+    var t = c.currentTime, running = c.state === 'running';
+    if (now || !running) killFading(t);
     if (eng) {
       var e = eng; eng = null;
-      try {
-        e.g.gain.setTargetAtTime(0.0001, t, now ? 0.01 : 0.15);
-        e.o1.stop(t + (now ? 0.05 : 0.6)); e.o2.stop(t + (now ? 0.05 : 0.6));
-      } catch (er) { /* ignore */ }
+      stopSub(e, [e.o1, e.o2], t, now ? 0.01 : 0.15, 0.6, now, running);
     }
     if (scr) {
       var s = scr; scr = null;
-      try {
-        s.g.gain.setTargetAtTime(0, t, 0.02);
-        s.src.stop(t + 0.2); s.so.stop(t + 0.2); s.wob.stop(t + 0.2); s.flt.stop(t + 0.2);
-      } catch (er) { /* ignore */ }
+      stopSub(s, [s.src, s.so, s.wob, s.flt], t, 0.02, 0.2, now, running);
     }
   };
 
+  if (root.addEventListener) root.addEventListener('pagehide', function () { S.stopEngine(true); });
+
   /* ----------------------------------------------------------- effects */
-  var T = function (o) { A.tone(o); };
+  function tn(f, d, v, dl, ty, to) {
+    var o = { freq: f, type: ty || 'triangle', dur: d, vol: v };
+    if (dl) o.delay = dl;
+    if (to) o.to = to;
+    A.tone(o);
+  }
+  function seq(fs, d, v, step, ty, mul) {
+    for (var i = 0; i < fs.length; i++) tn(fs[i] * (mul || 1), d, v, i * step, ty);
+  }
   S.coin = function (streak) {
     var k = Math.pow(2, Math.min(streak, 12) / 24);
-    T({ freq: 988 * k, type: 'square', dur: 0.06, vol: 0.13 });
-    T({ freq: 1480 * k, type: 'square', dur: 0.14, vol: 0.13, delay: 0.055 });
+    tn(988 * k, 0.06, 0.13, 0, 'square');
+    tn(1480 * k, 0.14, 0.13, 0.055, 'square');
   };
-  S.gem = function () { [1047, 1319, 1568, 2093].forEach(function (f, i) { T({ freq: f, type: 'triangle', dur: 0.12, vol: 0.2, delay: i * 0.04 }); }); };
+  S.gem = function () { seq([1047, 1319, 1568, 2093], 0.12, 0.2, 0.04); };
   S.perfect = function (combo) {
-    var base = 523 * Math.pow(2, Math.min(combo - 1, 10) / 12);
-    T({ freq: base, type: 'triangle', dur: 0.1, vol: 0.25 });
-    T({ freq: base * 1.26, type: 'triangle', dur: 0.1, vol: 0.25, delay: 0.06 });
-    T({ freq: base * 1.5, type: 'triangle', dur: 0.18, vol: 0.25, delay: 0.12 });
-    if (combo >= 5) T({ freq: base * 2, type: 'sine', dur: 0.25, vol: 0.18, delay: 0.18 });
+    var b = 523 * Math.pow(2, Math.min(combo - 1, 10) / 12);
+    tn(b, 0.1, 0.25); tn(b * 1.26, 0.1, 0.25, 0.06); tn(b * 1.5, 0.18, 0.25, 0.12);
+    if (combo >= 5) tn(b * 2, 0.25, 0.18, 0.18, 'sine');
   };
   S.turbo = function (tier) {
-    var b = tier > 1 ? 659 : 523;
-    [1, 1.25, 1.5, 1.875, 2.25].forEach(function (m, i) { T({ freq: b * m, type: 'triangle', dur: 0.16, vol: 0.18, delay: i * 0.05 }); });
+    seq([1, 1.25, 1.5, 1.875, 2.25], 0.16, 0.18, 0.05, 'triangle', tier > 1 ? 659 : 523);
     A.noise({ dur: 0.28, vol: 0.12, filter: 1400, to: 4200 });
   };
-  S.close = function () { T({ freq: 300, to: 900, type: 'sine', dur: 0.2, vol: 0.2 }); };
-  S.jump = function () { A.noise({ dur: 0.35, vol: 0.18, filter: 2500, to: 600 }); T({ freq: 220, to: 660, type: 'triangle', dur: 0.3, vol: 0.2 }); };
-  S.land = function () { T({ freq: 140, to: 60, type: 'triangle', dur: 0.15, vol: 0.35 }); A.noise({ dur: 0.15, vol: 0.2, filter: 900, to: 200 }); };
-  S.fall = function () {
-    T({ freq: 900, to: 180, type: 'sine', dur: 1.1, vol: 0.22 });
-    T({ freq: 180, to: 90, type: 'square', dur: 0.12, vol: 0.12 });
+  S.close = function () { tn(300, 0.2, 0.2, 0, 'sine', 900); };
+  S.jump = function () { A.noise({ dur: 0.35, vol: 0.18, filter: 2500, to: 600 }); tn(220, 0.3, 0.2, 0, 'triangle', 660); };
+  S.land = function () { tn(140, 0.15, 0.35, 0, 'triangle', 60); A.noise({ dur: 0.15, vol: 0.2, filter: 900, to: 200 }); };
+  S.fall = function () { tn(900, 1.1, 0.22, 0, 'sine', 180); tn(180, 0.12, 0.12, 0, 'square', 90); };
+  S.poof = function () { A.noise({ dur: 0.5, vol: 0.28, filter: 1400, to: 120 }); tn(200, 0.3, 0.2, 0, 'sine', 80); };
+  S.zone = function () { seq([659, 784, 988, 1319], 0.22, 0.2, 0.09); };
+  S.click = function () { tn(700, 0.04, 0.12, 0, 'square'); tn(1050, 0.05, 0.1, 0.035, 'square'); };
+  S.buy = function () { Kit.sfx.power(); tn(1568, 0.3, 0.2, 0.26); };
+  S.deny = function () { tn(200, 0.1, 0.14, 0, 'square'); tn(150, 0.14, 0.14, 0.1, 'square'); };
+  S.best = function () {
+    var fs = [523, 659, 784, 1047, 1319, 1568];
+    seq(fs, 0.14, 0.12, 0.08, 'square'); seq(fs, 0.14, 0.2, 0.08, 'triangle', 0.5);
   };
-  S.poof = function () { A.noise({ dur: 0.5, vol: 0.28, filter: 1400, to: 120 }); T({ freq: 200, to: 80, type: 'sine', dur: 0.3, vol: 0.2 }); };
-  S.zone = function () { [659, 784, 988, 1319].forEach(function (f, i) { T({ freq: f, type: 'triangle', dur: 0.22, vol: 0.2, delay: i * 0.09 }); }); };
-  S.click = function () { T({ freq: 700, type: 'square', dur: 0.04, vol: 0.12 }); T({ freq: 1050, type: 'square', dur: 0.05, vol: 0.1, delay: 0.035 }); };
-  S.buy = function () { Kit.sfx.power(); T({ freq: 1568, type: 'triangle', dur: 0.3, vol: 0.2, delay: 0.26 }); };
-  S.deny = function () { T({ freq: 200, type: 'square', dur: 0.1, vol: 0.14 }); T({ freq: 150, type: 'square', dur: 0.14, vol: 0.14, delay: 0.1 }); };
-  S.best = function () { [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { T({ freq: f, type: 'square', dur: 0.14, vol: 0.12, delay: i * 0.08 }); T({ freq: f / 2, type: 'triangle', dur: 0.14, vol: 0.2, delay: i * 0.08 }); }); };
   S.gift = function () { A.noise({ dur: 0.3, vol: 0.25, filter: 3000, to: 500 }); Kit.sfx.win(); };
-  S.mission = function () { [784, 1047, 1319].forEach(function (f, i) { T({ freq: f, type: 'square', dur: 0.1, vol: 0.12, delay: i * 0.07 }); }); };
-  S.start = function () { T({ freq: 330, to: 660, type: 'square', dur: 0.15, vol: 0.14 }); T({ freq: 660, to: 990, type: 'square', dur: 0.15, vol: 0.12, delay: 0.12 }); };
-  S.flick = function () { T({ freq: 180, to: 120, type: 'triangle', dur: 0.05, vol: 0.12 }); };
+  S.mission = function () { seq([784, 1047, 1319], 0.1, 0.12, 0.07, 'square'); };
+  S.start = function () { tn(330, 0.15, 0.14, 0, 'square', 660); tn(660, 0.15, 0.12, 0.12, 'square', 990); };
+  S.flick = function () { tn(180, 0.05, 0.12, 0, 'triangle', 120); };
 })(typeof window !== 'undefined' ? window : globalThis);

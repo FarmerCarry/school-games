@@ -40,7 +40,6 @@
   // Rates (can be fractional below 100).
   PZ.fmtRate = function (n) {
     if (n <= 0) return '0';
-    if (n < 10) return (Math.round(n * 10) / 10).toString();
     if (n < 100) return (Math.round(n * 10) / 10).toString();
     return PZ.fmt(n);
   };
@@ -50,17 +49,17 @@
   // 15-20 minute recess session reaches 4-5 building types instead of 3)
   PZ.COST_SCALE = 1.15;
   PZ.BUILDINGS = [
-    { name: 'طاهي البيتزا', cost: 15, pps: 0.2, desc: 'يعجن العجين ويغنّي بصوت عالٍ.' },
-    { name: 'فرن الحطب', cost: 100, pps: 1.4, desc: 'ساخن جدًا! يخبز البيتزا في لمح البصر.' },
-    { name: 'سكوتر التوصيل', cost: 650, pps: 8, desc: 'يوصل البيتزا ساخنة قبل أن تبرد!' },
-    { name: 'شاحنة الطعام', cost: 4500, pps: 48, desc: 'مطبخ على عجلات يبيع البيتزا في كل شارع.' },
-    { name: 'مطعم البيتزا', cost: 30000, pps: 280, desc: 'طاولات مربّعة وجبنة ممطوطة في كل مكان!' },
-    { name: 'مصنع البيتزا', cost: 200000, pps: 1650, desc: 'آلات عملاقة تصنع البيتزا ليلًا ونهارًا.' },
-    { name: 'منطاد البيتزا', cost: 1.4e6, pps: 9800, desc: 'يُسقط البيتزا بالمظلات من السماء!' },
-    { name: 'قاعدة القمر', cost: 1e7, pps: 60000, desc: 'البيتزا هنا تطفو... أمسكها قبل أن تطير!' },
-    { name: 'بوابة البيتزا', cost: 7.5e7, pps: 380000, desc: 'تجلب البيتزا من عالم آخر كله جبنة!' },
-    { name: 'مجرة البيتزا', cost: 5.5e8, pps: 2.4e6, desc: 'نجوم من الببروني وكواكب من الجبن!' }
-  ];
+    ['طاهي البيتزا', 15, 0.2, 'يعجن العجين ويغنّي بصوت عالٍ.'],
+    ['فرن الحطب', 100, 1.4, 'ساخن جدًا! يخبز البيتزا في لمح البصر.'],
+    ['سكوتر التوصيل', 650, 8, 'يوصل البيتزا ساخنة قبل أن تبرد!'],
+    ['شاحنة الطعام', 4500, 48, 'مطبخ على عجلات يبيع البيتزا في كل شارع.'],
+    ['مطعم البيتزا', 30000, 280, 'طاولات مربّعة وجبنة ممطوطة في كل مكان!'],
+    ['مصنع البيتزا', 200000, 1650, 'آلات عملاقة تصنع البيتزا ليلًا ونهارًا.'],
+    ['منطاد البيتزا', 1.4e6, 9800, 'يُسقط البيتزا بالمظلات من السماء!'],
+    ['قاعدة القمر', 1e7, 60000, 'البيتزا هنا تطفو... أمسكها قبل أن تطير!'],
+    ['بوابة البيتزا', 7.5e7, 380000, 'تجلب البيتزا من عالم آخر كله جبنة!'],
+    ['مجرة البيتزا', 5.5e8, 2.4e6, 'نجوم من الببروني وكواكب من الجبن!']
+  ].map(function (r) { return { name: r[0], cost: r[1], pps: r[2], desc: r[3] }; });
   PZ.buildCost = function (i, owned, n) {
     var b = PZ.BUILDINGS[i].cost, r = PZ.COST_SCALE;
     n = n || 1;
@@ -85,50 +84,44 @@
   ];
 
   var U = [];
+  function addU(id, kind, tier, name, desc, cost, cond, extra) {
+    var o = { id: id, kind: kind, tier: tier, name: name, desc: desc, cost: cost, cond: cond };
+    if (extra) Object.assign(o, extra);
+    U.push(o);
+  }
   PZ.BUILDINGS.forEach(function (b, i) {
     TIER_AT.forEach(function (at, t) {
-      U.push({
-        id: 'b' + i + '_' + t, kind: 'b', b: i, tier: t,
-        name: TIER_NAMES[i][t],
-        desc: 'ضِعف إنتاج «' + b.name + '»!',
-        cost: b.cost * TIER_COST[t],
-        cond: function (S) { return S.owned[i] >= at; }
-      });
+      addU('b' + i + '_' + t, 'b', t, TIER_NAMES[i][t], 'ضِعف إنتاج «' + b.name + '»!', b.cost * TIER_COST[t], function (S) { return S.owned[i] >= at; }, { b: i });
     });
   });
   // clicking
-  U.push({ id: 'c0', kind: 'click', val: 2, tier: 0, name: 'أصابع سريعة', desc: 'ضِعف قوة النقرة!', cost: 100, cond: function (S) { return S.clicks >= 15; } });
-  U.push({ id: 'c1', kind: 'click', val: 2, tier: 1, name: 'قفازات العجين', desc: 'ضِعف قوة النقرة!', cost: 800, cond: function (S) { return S.handBaked >= 300; } });
-  U.push({ id: 'c2', kind: 'click', val: 2, tier: 2, name: 'يدان ذهبيتان', desc: 'ضِعف قوة النقرة!', cost: 12000, cond: function (S) { return S.handBaked >= 4000; } });
-  U.push({ id: 'c3', kind: 'pct', val: 0.01, tier: 3, name: 'لمسة الشيف', desc: 'كل نقرة تعطي أيضًا 1% من إنتاجك في الثانية', cost: 6000, cond: function (S) { return S.handBaked >= 2500; } });
-  U.push({ id: 'c4', kind: 'pct', val: 0.01, tier: 4, name: 'نقرة الصاروخ', desc: 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', cost: 5e6, cond: function (S) { return S.handBaked >= 1e6; } });
-  U.push({ id: 'c5', kind: 'pct', val: 0.01, tier: 5, name: 'نقرة النيزك', desc: 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', cost: 5e8, cond: function (S) { return S.handBaked >= 1e8; } });
-  U.push({ id: 'c6', kind: 'pct', val: 0.01, tier: 6, name: 'نقرة المجرة', desc: 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', cost: 5e10, cond: function (S) { return S.handBaked >= 1e10; } });
-  // flavours: global multipliers
-  var FLAV = [
-    ['صلصة الطماطم السرية', 0.10, 3000, 1000],
-    ['جبنة ممطوطة', 0.10, 40000, 15000],
-    ['زيت الزيتون الذهبي', 0.15, 5e5, 1.5e5],
-    ['ريحان سحري', 0.15, 6e6, 2e6],
-    ['فلفل ناري', 0.20, 8e7, 2.5e7],
-    ['عجينة القمر', 0.20, 1e9, 3e8],
-    ['جبنة النجوم', 0.25, 1.5e10, 5e9],
-    ['صلصة المجرة', 0.25, 2e11, 6e10],
-    ['توابل الكون', 0.30, 3e12, 1e12]
-  ];
-  FLAV.forEach(function (f, i) {
-    U.push({
-      id: 'f' + i, kind: 'flav', tier: i, val: f[1], name: f[0],
-      desc: 'كل الإنتاج <bdi dir="ltr">+' + Math.round(f[1] * 100) + '%</bdi>', cost: f[2],
-      cond: function (S) { return S.runBaked >= f[3]; }
-    });
+  [
+    ['click', 2, 'أصابع سريعة', 'ضِعف قوة النقرة!', 100, 'clicks', 15],
+    ['click', 2, 'قفازات العجين', 'ضِعف قوة النقرة!', 800, 'handBaked', 300],
+    ['click', 2, 'يدان ذهبيتان', 'ضِعف قوة النقرة!', 12000, 'handBaked', 4000],
+    ['pct', 0.01, 'لمسة الشيف', 'كل نقرة تعطي أيضًا 1% من إنتاجك في الثانية', 6000, 'handBaked', 2500],
+    ['pct', 0.01, 'نقرة الصاروخ', 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', 5e6, 'handBaked', 1e6],
+    ['pct', 0.01, 'نقرة النيزك', 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', 5e8, 'handBaked', 1e8],
+    ['pct', 0.01, 'نقرة المجرة', 'كل نقرة تعطي 1% إضافية من إنتاجك في الثانية', 5e10, 'handBaked', 1e10]
+  ].forEach(function (r, t) {
+    addU('c' + t, r[0], t, r[2], r[3], r[4], function (S) { return S[r[5]] >= r[6]; }, { val: r[1] });
   });
-  U.push({ id: 'g0', kind: 'gold', tier: 0, name: 'أوريغانو الحظ', desc: 'البيتزا الذهبية تظهر أسرع مرتين', cost: 7777, cond: function (S) { return S.golden >= 2; } });
-  U.push({ id: 'g1', kind: 'gold', tier: 1, name: 'بريق طويل', desc: 'مفعول البيتزا الذهبية يدوم ضعف الوقت', cost: 77777, cond: function (S) { return S.golden >= 5; } });
-  U.push({ id: 'g2', kind: 'gold', tier: 2, name: 'بيتزا كسولة', desc: 'البيتزا الذهبية تبقى على الشاشة ضعف الوقت', cost: 777777, cond: function (S) { return S.golden >= 10; } });
-  U.push({ id: 'a0', kind: 'ach', tier: 0, name: 'رف الكؤوس', desc: 'كل كأس تعطي <bdi dir="ltr">+1%</bdi> إنتاج إضافي', cost: 50000, cond: function (S) { return S.achCount >= 10; } });
-  U.push({ id: 'a1', kind: 'ach', tier: 1, name: 'خزانة الجوائز', desc: 'كل كأس تعطي <bdi dir="ltr">+1%</bdi> إنتاج إضافي', cost: 5e7, cond: function (S) { return S.achCount >= 25; } });
-  U.push({ id: 'a2', kind: 'ach', tier: 2, name: 'متحف الجوائز', desc: 'كل كأس تعطي <bdi dir="ltr">+1%</bdi> إنتاج إضافي', cost: 5e10, cond: function (S) { return S.achCount >= 45; } });
+  // flavours: global multipliers
+  [
+    ['صلصة الطماطم السرية', 0.10, 3000, 1000], ['جبنة ممطوطة', 0.10, 40000, 15000], ['زيت الزيتون الذهبي', 0.15, 5e5, 1.5e5],
+    ['ريحان سحري', 0.15, 6e6, 2e6], ['فلفل ناري', 0.20, 8e7, 2.5e7], ['عجينة القمر', 0.20, 1e9, 3e8],
+    ['جبنة النجوم', 0.25, 1.5e10, 5e9], ['صلصة المجرة', 0.25, 2e11, 6e10], ['توابل الكون', 0.30, 3e12, 1e12]
+  ].forEach(function (f, i) {
+    addU('f' + i, 'flav', i, f[0], 'كل الإنتاج <bdi dir="ltr">+' + Math.round(f[1] * 100) + '%</bdi>', f[2], function (S) { return S.runBaked >= f[3]; }, { val: f[1] });
+  });
+  [
+    ['أوريغانو الحظ', 'البيتزا الذهبية تظهر أسرع مرتين', 7777, 2],
+    ['بريق طويل', 'مفعول البيتزا الذهبية يدوم ضعف الوقت', 77777, 5],
+    ['بيتزا كسولة', 'البيتزا الذهبية تبقى على الشاشة ضعف الوقت', 777777, 10]
+  ].forEach(function (g, t) { addU('g' + t, 'gold', t, g[0], g[1], g[2], function (S) { return S.golden >= g[3]; }); });
+  [['رف الكؤوس', 50000, 10], ['خزانة الجوائز', 5e7, 25], ['متحف الجوائز', 5e10, 45]].forEach(function (a, t) {
+    addU('a' + t, 'ach', t, a[0], 'كل كأس تعطي <bdi dir="ltr">+1%</bdi> إنتاج إضافي', a[1], function (S) { return S.achCount >= a[2]; });
+  });
   PZ.UPGRADES = U;
   PZ.UPG = {};
   U.forEach(function (u) { PZ.UPG[u.id] = u; });
@@ -195,17 +188,17 @@
   /* -------------------------------------------------------------- skins */
   // top: topping style drawn by art.js
   PZ.SKINS = [
-    { id: 'classic', name: 'مارغريتا', top: 'basil', sauce: '#e0402a', cheese: '#ffd766', crust: '#e59a3c', parts: ['#e0402a', '#ffd766', '#3aa845', '#fff1b8'], need: 'متاحة من البداية', cond: function () { return true; } },
-    { id: 'pepperoni', name: 'ببروني', top: 'pepperoni', sauce: '#e0402a', cheese: '#ffd25e', crust: '#e0923a', parts: ['#c7302a', '#ffd25e', '#a8231d'], need: 'اصنع 1,000 بيتزا', cond: function (S) { return S.lifetime >= 1000; } },
-    { id: 'veggie', name: 'خضار', top: 'veggie', sauce: '#e0402a', cheese: '#ffe07a', crust: '#e39a45', parts: ['#3aa845', '#ffcf2e', '#e0402a', '#7b3fa0'], need: 'امتلك 25 مبنى', cond: function (S) { return S.totalOwned >= 25 || S.skins.veggie; } },
-    { id: 'pineapple', name: 'أناناس', top: 'pineapple', sauce: '#e0402a', cheese: '#ffe07a', crust: '#e59a3c', parts: ['#ffd43b', '#ff8fa3', '#ffe07a'], need: 'اصنع 100,000 بيتزا', cond: function (S) { return S.lifetime >= 1e5; } },
-    { id: 'cheese', name: 'جبنة رباعية', top: 'cheese', sauce: '#f2a33a', cheese: '#ffe066', crust: '#e0923a', parts: ['#ffe066', '#fff4c2', '#ffc93c'], need: 'انقر 1,000 مرة', cond: function (S) { return S.clicks >= 1000; } },
-    { id: 'choco', name: 'شوكولاتة', top: 'sprinkles', sauce: '#6b3a1f', cheese: '#8a4b25', crust: '#d99a55', parts: ['#ff5fa2', '#4fc3f7', '#ffd43b', '#7ee081', '#6b3a1f'], need: 'اصنع 10 مليون بيتزا', cond: function (S) { return S.lifetime >= 1e7; } },
-    { id: 'rainbow', name: 'قوس قزح', top: 'rainbow', sauce: '#ff5a5f', cheese: '#fff1b8', crust: '#f0a94a', parts: ['#ff5a5f', '#ffb13b', '#ffe14d', '#5fd35f', '#4fa3ff', '#b36bff'], need: 'انقر على 7 بيتزا ذهبية', cond: function (S) { return S.golden >= 7; } },
-    { id: 'gold', name: 'ذهبية', top: 'gold', sauce: '#ffb300', cheese: '#ffe680', crust: '#d9a21b', parts: ['#ffd700', '#fff3a0', '#ffb300'], need: 'قُم بأول انطلاقة ذهبية', cond: function (S) { return S.rebirths >= 1; } },
-    { id: 'galaxy', name: 'مجرّيّة', top: 'stars', sauce: '#5b2bb5', cheese: '#8a55e6', crust: '#3b2a78', parts: ['#ffffff', '#ffe14d', '#b58cff', '#6fd3ff'], need: 'اشترِ أول مجرة بيتزا', cond: function (S) { return S.owned[9] >= 1 || S.skins.galaxy; } },
-    { id: 'melon', name: 'بطيخ', top: 'melon', sauce: '#ff4d6d', cheese: '#ff6b81', crust: '#3cb44b', parts: ['#ff4d6d', '#2b2b2b', '#3cb44b'], need: 'قُم بـ 3 انطلاقات ذهبية', cond: function (S) { return S.rebirths >= 3; } }
-  ];
+    ['classic', 'مارغريتا', 'basil', '#e0402a', '#ffd766', '#e59a3c', ['#e0402a', '#ffd766', '#3aa845', '#fff1b8'], 'متاحة من البداية', function () { return true; }],
+    ['pepperoni', 'ببروني', 'pepperoni', '#e0402a', '#ffd25e', '#e0923a', ['#c7302a', '#ffd25e', '#a8231d'], 'اصنع 1,000 بيتزا', function (S) { return S.lifetime >= 1000; }],
+    ['veggie', 'خضار', 'veggie', '#e0402a', '#ffe07a', '#e39a45', ['#3aa845', '#ffcf2e', '#e0402a', '#7b3fa0'], 'امتلك 25 مبنى', function (S) { return S.totalOwned >= 25 || S.skins.veggie; }],
+    ['pineapple', 'أناناس', 'pineapple', '#e0402a', '#ffe07a', '#e59a3c', ['#ffd43b', '#ff8fa3', '#ffe07a'], 'اصنع 100,000 بيتزا', function (S) { return S.lifetime >= 1e5; }],
+    ['cheese', 'جبنة رباعية', 'cheese', '#f2a33a', '#ffe066', '#e0923a', ['#ffe066', '#fff4c2', '#ffc93c'], 'انقر 1,000 مرة', function (S) { return S.clicks >= 1000; }],
+    ['choco', 'شوكولاتة', 'sprinkles', '#6b3a1f', '#8a4b25', '#d99a55', ['#ff5fa2', '#4fc3f7', '#ffd43b', '#7ee081', '#6b3a1f'], 'اصنع 10 مليون بيتزا', function (S) { return S.lifetime >= 1e7; }],
+    ['rainbow', 'قوس قزح', 'rainbow', '#ff5a5f', '#fff1b8', '#f0a94a', ['#ff5a5f', '#ffb13b', '#ffe14d', '#5fd35f', '#4fa3ff', '#b36bff'], 'انقر على 7 بيتزا ذهبية', function (S) { return S.golden >= 7; }],
+    ['gold', 'ذهبية', 'gold', '#ffb300', '#ffe680', '#d9a21b', ['#ffd700', '#fff3a0', '#ffb300'], 'قُم بأول انطلاقة ذهبية', function (S) { return S.rebirths >= 1; }],
+    ['galaxy', 'مجرّيّة', 'stars', '#5b2bb5', '#8a55e6', '#3b2a78', ['#ffffff', '#ffe14d', '#b58cff', '#6fd3ff'], 'اشترِ أول مجرة بيتزا', function (S) { return S.owned[9] >= 1 || S.skins.galaxy; }],
+    ['melon', 'بطيخ', 'melon', '#ff4d6d', '#ff6b81', '#3cb44b', ['#ff4d6d', '#2b2b2b', '#3cb44b'], 'قُم بـ 3 انطلاقات ذهبية', function (S) { return S.rebirths >= 3; }]
+  ].map(function (r) { return { id: r[0], name: r[1], top: r[2], sauce: r[3], cheese: r[4], crust: r[5], parts: r[6], need: r[7], cond: r[8] }; });
   PZ.SKIN = {};
   PZ.SKINS.forEach(function (s) { PZ.SKIN[s.id] = s; });
 

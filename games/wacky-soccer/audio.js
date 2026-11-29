@@ -178,92 +178,79 @@
   /* crowd-end */
 
   S.tone = tone; S.noise = noise;
+  var WT = { s: 'sine', t: 'triangle', q: 'square', w: 'sawtooth' };
+  function tn(f, to, ty, d, v, dl, ex) {
+    var o = { f: f, type: WT[ty] || ty, dur: d, vol: v };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    if (ex) Object.assign(o, ex);
+    tone(o);
+  }
+  function ns(f, to, d, v, ty, dl) {
+    var o = { f: f, dur: d, vol: v };
+    if (to) o.to = to;
+    if (ty) o.type = ty;
+    if (dl) o.delay = dl;
+    noise(o);
+  }
+  function sayCrowd(name, gap, o) { var c = ctx(); if (c && limit(name, gap)) crowd(c, A.master, o); }
 
   S.kick = function (p) {
     if (!limit('kick', 0.04)) return;
     var v = Math.min(1, p / 900);
-    tone({ f: 180, to: 45, type: 'sine', dur: 0.16, vol: 0.45 * (0.5 + v * 0.5) });
-    noise({ f: 2400, to: 300, dur: 0.09, vol: 0.25 * v });
+    tn(180, 45, 's', 0.16, 0.45 * (0.5 + v * 0.5));
+    ns(2400, 300, 0.09, 0.25 * v);
   };
-  S.touch = function (p) {
-    if (!limit('touch', 0.05)) return;
-    var v = Math.min(1, p / 700);
-    tone({ f: 220, to: 90, type: 'sine', dur: 0.09, vol: 0.25 * v + 0.05 });
-  };
+  S.touch = function (p) { if (limit('touch', 0.05)) tn(220, 90, 's', 0.09, 0.25 * Math.min(1, p / 700) + 0.05); };
   S.header = function () {
     if (!limit('head', 0.08)) return;
-    tone({ f: 520, to: 260, type: 'sine', dur: 0.12, vol: 0.28 });
-    tone({ f: 780, to: 390, type: 'triangle', dur: 0.08, vol: 0.12 });
+    tn(520, 260, 's', 0.12, 0.28); tn(780, 390, 't', 0.08, 0.12);
   };
-  S.bounce = function (p) {
-    if (!limit('bounce', 0.05)) return;
-    var v = Math.min(1, p / 900);
-    tone({ f: 150, to: 70, type: 'sine', dur: 0.1, vol: 0.2 * v + 0.04 });
-  };
+  S.bounce = function (p) { if (limit('bounce', 0.05)) tn(150, 70, 's', 0.1, 0.2 * Math.min(1, p / 900) + 0.04); };
   S.post = function () {
     if (!limit('post', 0.08)) return;
-    tone({ f: 1320, type: 'triangle', dur: 0.5, vol: 0.2 });
-    tone({ f: 1870, type: 'sine', dur: 0.35, vol: 0.12 });
-    tone({ f: 990, to: 960, type: 'square', dur: 0.12, vol: 0.06 });
+    tn(1320, 0, 't', 0.5, 0.2); tn(1870, 0, 's', 0.35, 0.12); tn(990, 960, 'q', 0.12, 0.06);
   };
   S.jump = function (pitch) {
     if (!limit('jump', 0.03)) return;
     pitch = pitch || 1;
-    tone({ f: 200 * pitch, to: 520 * pitch, type: 'sine', dur: 0.16, vol: 0.18, vib: 25, vibF: 18 });
+    tn(200 * pitch, 520 * pitch, 's', 0.16, 0.18, 0, { vib: 25, vibF: 18 });
   };
-  S.flip = function () { tone({ f: 300, to: 900, type: 'triangle', dur: 0.2, vol: 0.14 }); };
-  S.land = function (p) {
-    if (!limit('land', 0.05)) return;
-    noise({ f: 500, to: 120, dur: 0.12, vol: Math.min(0.25, p / 3000) });
-  };
+  S.flip = function () { tn(300, 900, 't', 0.2, 0.14); };
+  S.land = function (p) { if (limit('land', 0.05)) ns(500, 120, 0.12, Math.min(0.25, p / 3000)); };
   S.bonk = function () {
     if (!limit('bonk', 0.1)) return;
-    tone({ f: 600, to: 200, type: 'square', dur: 0.1, vol: 0.1 });
-    tone({ f: 900, to: 450, type: 'sine', dur: 0.14, vol: 0.18, delay: 0.02 });
+    tn(600, 200, 'q', 0.1, 0.1); tn(900, 450, 's', 0.14, 0.18, 0.02);
   };
   S.bump = function () {
     if (!limit('bump', 0.12)) return;
-    tone({ f: 140, to: 90, type: 'square', dur: 0.08, vol: 0.09 });
-    tone({ f: 330, to: 180, type: 'sine', dur: 0.12, vol: 0.16 });
+    tn(140, 90, 'q', 0.08, 0.09); tn(330, 180, 's', 0.12, 0.16);
   };
-  S.boing = function () {
-    if (!limit('boing', 0.12)) return;
-    tone({ f: 180, to: 620, type: 'sine', dur: 0.35, vol: 0.2, vib: 60, vibF: 14 });
-  };
+  S.boing = function () { if (limit('boing', 0.12)) tn(180, 620, 's', 0.35, 0.2, 0, { vib: 60, vibF: 14 }); };
   S.whistle = function (n) {
     n = n || 1;
     for (var i = 0; i < n; i++) {
-      var long = (i === n - 1) ? (n > 1 ? 0.7 : 0.4) : 0.18;
-      tone({ f: 2900, type: 'sine', dur: long, vol: 0.13, vib: 160, vibF: 34, hold: long * 0.7, delay: i * 0.28 });
-      tone({ f: 3350, type: 'sine', dur: long, vol: 0.05, vib: 160, vibF: 34, hold: long * 0.7, delay: i * 0.28 });
+      var long = (i === n - 1) ? (n > 1 ? 0.7 : 0.4) : 0.18, ex = { vib: 160, vibF: 34, hold: long * 0.7 };
+      tn(2900, 0, 's', long, 0.13, i * 0.28, ex);
+      tn(3350, 0, 's', long, 0.05, i * 0.28, ex);
     }
   };
   S.cheer = function (big) {
-    var c = ctx(); if (!c) return;
-    if (!limit('cheer', 0.5)) return;
-    crowd(c, A.master, big ? { dur: 2.8, vol: 0.2, voices: 11, lo: 190, hi: 460, rise: 1.3, vowel: 'e', attack: 0.15, claps: 45 }
+    sayCrowd('cheer', 0.5, big ? { dur: 2.8, vol: 0.2, voices: 11, lo: 190, hi: 460, rise: 1.3, vowel: 'e', attack: 0.15, claps: 45 }
       : { dur: 1.5, vol: 0.12, voices: 9, lo: 180, hi: 420, rise: 1.2, vowel: 'a', attack: 0.15, claps: 12 });
   };
   // near miss: "ooooh!" (rising then falling, round vowel)
-  S.ooh = function () {
-    var c = ctx(); if (!c) return;
-    if (!limit('ooh', 1.2)) return;
-    crowd(c, A.master, { dur: 1.3, vol: 0.13, voices: 10, lo: 160, hi: 340, rise: 1.18, vowel: 'o', attack: 0.18, breath: 0.6 });
-  };
+  S.ooh = function () { sayCrowd('ooh', 1.2, { dur: 1.3, vol: 0.13, voices: 10, lo: 160, hi: 340, rise: 1.18, vowel: 'o', attack: 0.18, breath: 0.6 }); };
   // the other team scored: a small disappointed "awww"
-  S.aww = function () {
-    var c = ctx(); if (!c) return;
-    if (!limit('aww', 1.2)) return;
-    crowd(c, A.master, { dur: 1.2, vol: 0.08, voices: 8, lo: 200, hi: 380, rise: 0.78, vowel: 'w', attack: 0.12, breath: 0.5 });
-  };
+  S.aww = function () { sayCrowd('aww', 1.2, { dur: 1.2, vol: 0.08, voices: 8, lo: 200, hi: 380, rise: 0.78, vowel: 'w', attack: 0.12, breath: 0.5 }); };
   S.horn = function () {
-    [220, 277, 330, 440].forEach(function (f) { tone({ f: f, type: 'sawtooth', dur: 0.9, vol: 0.07, hold: 0.6, attack: 0.02 }); });
+    [220, 277, 330, 440].forEach(function (f) { tn(f, 0, 'w', 0.9, 0.07, 0, { hold: 0.6, attack: 0.02 }); });
   };
   // mine = the goal was scored by a human player (or anyone in 2-player mode)
   S.goal = function (mine) {
     S.horn();
     if (mine === false) { S.aww(); return; }
-    [523, 659, 784, 1047].forEach(function (f, i) { tone({ f: f, type: 'square', dur: 0.14, vol: 0.1, delay: 0.1 + i * 0.08 }); });
+    [523, 659, 784, 1047].forEach(function (f, i) { tn(f, 0, 'q', 0.14, 0.1, 0.1 + i * 0.08); });
     S.cheer(true);
   };
   // one noise source with a scheduled hit envelope (was ~33 separate sources)
@@ -281,39 +268,37 @@
     src.start(t0, Math.random()); src.stop(t0 + n * 0.045 + 0.05);
   };
   S.tada = function () {
-    [392, 523, 659, 784].forEach(function (f, i) { tone({ f: f, type: 'triangle', dur: 0.5, vol: 0.14, delay: i * 0.05 }); });
-    tone({ f: 1047, type: 'square', dur: 0.4, vol: 0.06, delay: 0.2 });
-    noise({ type: 'highpass', f: 6000, dur: 0.5, vol: 0.08, delay: 0.2 });
+    [392, 523, 659, 784].forEach(function (f, i) { tn(f, 0, 't', 0.5, 0.14, i * 0.05); });
+    tn(1047, 0, 'q', 0.4, 0.06, 0.2);
+    ns(6000, 0, 0.5, 0.08, 'highpass', 0.2);
   };
-  S.tick = function () { tone({ f: 1600, type: 'square', dur: 0.025, vol: 0.05 }); };
-  S.beep = function (hi) { tone({ f: hi ? 1047 : 587, type: 'square', dur: hi ? 0.35 : 0.14, vol: 0.12 }); };
-  S.click = function () { tone({ f: 700, to: 1000, type: 'square', dur: 0.06, vol: 0.09 }); };
-  S.hover = function () { if (limit('hover', 0.05)) tone({ f: 1200, type: 'sine', dur: 0.04, vol: 0.05 }); };
-  S.nope = function () { tone({ f: 220, to: 160, type: 'square', dur: 0.18, vol: 0.1 }); };
+  S.tick = function () { tn(1600, 0, 'q', 0.025, 0.05); };
+  S.beep = function (hi) { tn(hi ? 1047 : 587, 0, 'q', hi ? 0.35 : 0.14, 0.12); };
+  S.click = function () { tn(700, 1000, 'q', 0.06, 0.09); };
+  S.hover = function () { if (limit('hover', 0.05)) tn(1200, 0, 's', 0.04, 0.05); };
+  S.nope = function () { tn(220, 160, 'q', 0.18, 0.1); };
   S.coin = function () {
     if (!limit('coin', 0.05)) return;
-    tone({ f: 988, type: 'square', dur: 0.06, vol: 0.08 }); tone({ f: 1319, type: 'square', dur: 0.12, vol: 0.08, delay: 0.06 });
+    tn(988, 0, 'q', 0.06, 0.08); tn(1319, 0, 'q', 0.12, 0.08, 0.06);
   };
   S.buy = function () {
-    [659, 784, 988, 1319].forEach(function (f, i) { tone({ f: f, type: 'square', dur: 0.1, vol: 0.09, delay: i * 0.06 }); });
-    noise({ type: 'highpass', f: 5000, dur: 0.4, vol: 0.06, delay: 0.2 });
+    [659, 784, 988, 1319].forEach(function (f, i) { tn(f, 0, 'q', 0.1, 0.09, i * 0.06); });
+    ns(5000, 0, 0.4, 0.06, 'highpass', 0.2);
   };
   S.win = function () {
     var m = [523, 659, 784, 1047, 784, 1047, 1319];
-    m.forEach(function (f, i) { tone({ f: f, type: 'square', dur: i === m.length - 1 ? 0.6 : 0.14, vol: 0.1, delay: i * 0.12 }); });
-    m.forEach(function (f, i) { tone({ f: f / 2, type: 'triangle', dur: 0.16, vol: 0.12, delay: i * 0.12 }); });
+    m.forEach(function (f, i) { tn(f, 0, 'q', i === m.length - 1 ? 0.6 : 0.14, 0.1, i * 0.12); tn(f / 2, 0, 't', 0.16, 0.12, i * 0.12); });
     S.cheer(true);
   };
   S.lose = function () {
-    tone({ f: 392, to: 370, type: 'sawtooth', dur: 0.35, vol: 0.08, vib: 8, vibF: 6 });
-    tone({ f: 370, to: 349, type: 'sawtooth', dur: 0.35, vol: 0.08, vib: 8, vibF: 6, delay: 0.38 });
-    tone({ f: 349, to: 330, type: 'sawtooth', dur: 0.35, vol: 0.08, vib: 8, vibF: 6, delay: 0.76 });
-    tone({ f: 330, to: 220, type: 'sawtooth', dur: 1.0, vol: 0.09, vib: 12, vibF: 5, delay: 1.14 });
+    [[392, 370, 0.35, 0.08, 8, 6], [370, 349, 0.35, 0.08, 8, 6], [349, 330, 0.35, 0.08, 8, 6], [330, 220, 1.0, 0.09, 12, 5]].forEach(function (n, i) {
+      tn(n[0], n[1], 'w', n[2], n[3], i * 0.38, { vib: n[4], vibF: n[5] });
+    });
   };
   S.trophy = function () {
     var m = [523, 523, 523, 698, 880, 784, 880, 1047];
     var d = [0, 0.12, 0.24, 0.36, 0.72, 0.96, 1.08, 1.2];
-    m.forEach(function (f, i) { tone({ f: f, type: 'square', dur: i === m.length - 1 ? 0.8 : 0.16, vol: 0.1, delay: d[i] }); tone({ f: f / 2, type: 'triangle', dur: 0.2, vol: 0.12, delay: d[i] }); });
+    m.forEach(function (f, i) { tn(f, 0, 'q', i === m.length - 1 ? 0.8 : 0.16, 0.1, d[i]); tn(f / 2, 0, 't', 0.2, 0.12, d[i]); });
     S.cheer(true);
   };
 })();

@@ -27,38 +27,45 @@
     for (var k = -1; k <= 1; k++) { g.beginPath(); g.ellipse(x + k * W, y, rx, ry, 0, 0, TAU); g.fill(); }
   }
 
+  function mkBall(id, name, glow, draw, price, req, rainbow) {
+    var o = { id: id, name: name, glow: glow, draw: draw };
+    if (price != null) o.price = price;
+    if (req) o.req = req;
+    if (rainbow) o.rainbow = true;
+    return o;
+  }
   var BALLS = [
-    { id: 'neon', name: 'قلب النيون', price: 0, glow: '#3ff0ff', draw: function (g) {
+    mkBall('neon', 'قلب النيون', '#3ff0ff', function (g) {
       fill(g, '#0b1236');
       g.beginPath();
       for (var i = 0; i <= 8; i++) { g.moveTo(i * 32, 0); g.lineTo(i * 32, H); }
       for (var j = 1; j < 4; j++) { g.moveTo(0, j * 32); g.lineTo(W, j * 32); }
       g.strokeStyle = 'rgba(63,240,255,0.28)'; g.lineWidth = 11; g.stroke();
       g.strokeStyle = '#3ff0ff'; g.lineWidth = 4.5; g.stroke();
-    } },
-    { id: 'bubblegum', name: 'علكة', price: 25, glow: '#ff5fc8', draw: function (g) {
+    }, 0),
+    mkBall('bubblegum', 'علكة', '#ff5fc8', function (g) {
       fill(g, '#ff4fbf');
       g.fillStyle = '#ffffff';
       g.fillRect(0, 22, W, 14); g.fillRect(0, 57, W, 14); g.fillRect(0, 92, W, 14);
       var r = rng(3);
       for (var i = 0; i < 30; i++) dot(g, r() * W, 40 + (r() < 0.5 ? 0 : 35) + r() * 12, 3, '#ffd1f0');
-    } },
-    { id: 'cookie', name: 'بسكويتة', price: 40, glow: '#ffb46b', draw: function (g) {
+    }, 25),
+    mkBall('cookie', 'بسكويتة', '#ffb46b', function (g) {
       fill(g, '#dba26a');
       var r = rng(7);
       for (var i = 0; i < 60; i++) dot(g, r() * W, r() * H, 2 + r() * 2, 'rgba(160,100,40,0.5)');
       for (var k = 0; k < 26; k++) ell(g, r() * W, 10 + r() * (H - 20), 6 + r() * 4, 5 + r() * 3, '#4a2812');
-    } },
-    { id: 'lime', name: 'ليمونة', price: 60, glow: '#7dff3a', draw: function (g) {
+    }, 40),
+    mkBall('lime', 'ليمونة', '#7dff3a', function (g) {
       fill(g, '#7dff3a');
       for (var y = 0; y < 4; y++) for (var x = 0; x < 8; x++) dot(g, x * 32 + (y % 2) * 16 + 8, y * 32 + 16, 8, '#2fa014');
-    } },
-    { id: 'checkers', name: 'شطرنج', price: 80, glow: '#ffffff', draw: function (g) {
+    }, 60),
+    mkBall('checkers', 'شطرنج', '#ffffff', function (g) {
       for (var y = 0; y < 4; y++) for (var x = 0; x < 8; x++) {
         g.fillStyle = (x + y) % 2 ? '#141414' : '#ffffff'; g.fillRect(x * 32, y * 32, 32, 32);
       }
-    } },
-    { id: 'tennis', name: 'كرة تنس', price: 100, glow: '#d7ff3d', draw: function (g) {
+    }, 80),
+    mkBall('tennis', 'كرة تنس', '#d7ff3d', function (g) {
       fill(g, '#d4f53a');
       g.strokeStyle = '#ffffff'; g.lineWidth = 7; g.beginPath();
       for (var x = 0; x <= W; x += 4) {
@@ -66,16 +73,16 @@
         if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.stroke();
-    } },
-    { id: 'eight', name: 'رقم الحظ', price: 120, glow: '#b98cff', draw: function (g) {
+    }, 100),
+    mkBall('eight', 'رقم الحظ', '#b98cff', function (g) {
       fill(g, '#15121f');
       g.fillStyle = '#ffffff';
       g.beginPath(); g.ellipse(64, 64, 26, 30, 0, 0, TAU); g.fill();
       g.beginPath(); g.ellipse(192, 64, 26, 30, 0, 0, TAU); g.fill();
       g.fillStyle = '#15121f'; g.font = 'bold 40px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('8', 64, 66); g.fillText('8', 192, 66);
-    } },
-    { id: 'melon', name: 'بطيخة', price: 150, glow: '#5fff6a', draw: function (g) {
+    }, 120),
+    mkBall('melon', 'بطيخة', '#5fff6a', function (g) {
       fill(g, '#79e36c');
       g.strokeStyle = '#1d7a2a'; g.lineWidth = 11;
       for (var k = 0; k < 8; k++) {
@@ -86,13 +93,13 @@
         }
         g.stroke();
       }
-    } },
-    { id: 'smiley', name: 'وجه ضاحك', price: 180, glow: '#ffd93b', draw: function (g) {
+    }, 150),
+    mkBall('smiley', 'وجه ضاحك', '#ffd93b', function (g) {
       fill(g, '#ffd93b');
       function face(cx, wink) {
         g.fillStyle = '#2b1a00';
         g.beginPath(); g.ellipse(cx - 17, 50, 6, 10, 0, 0, TAU); g.fill();
-        if (wink) { g.fillRect(cx + 10, 50, 14, 4); }
+        if (wink) g.fillRect(cx + 10, 50, 14, 4);
         else { g.beginPath(); g.ellipse(cx + 17, 50, 6, 10, 0, 0, TAU); g.fill(); }
         g.strokeStyle = '#2b1a00'; g.lineWidth = 6; g.lineCap = 'round';
         g.beginPath(); g.arc(cx, 62, 24, 0.18 * Math.PI, 0.82 * Math.PI); g.stroke();
@@ -101,13 +108,13 @@
         g.beginPath(); g.arc(cx + 28, 70, 7, 0, TAU); g.fill();
       }
       face(128, false); face(0, true); face(256, true);
-    } },
-    { id: 'beach', name: 'كرة الشاطئ', price: 220, glow: '#ffffff', draw: function (g) {
+    }, 180),
+    mkBall('beach', 'كرة الشاطئ', '#ffffff', function (g) {
       var cols = ['#ff3b3b', '#ffffff', '#2f7bff', '#ffd93b', '#ffffff', '#2fd35f'];
       for (var i = 0; i < 6; i++) { g.fillStyle = cols[i]; g.fillRect(i * W / 6, 0, W / 6 + 1, H); }
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 12); g.fillRect(0, H - 12, W, 12);
-    } },
-    { id: 'pizza', name: 'بيتزا', price: 260, glow: '#ffb13b', draw: function (g) {
+    }, 220),
+    mkBall('pizza', 'بيتزا', '#ffb13b', function (g) {
       fill(g, '#ffc83d');
       var r = rng(11);
       for (var i = 0; i < 40; i++) dot(g, r() * W, r() * H, 3 + r() * 3, '#ffe27a');
@@ -116,8 +123,8 @@
         dot(g, x, y, 11, '#d0312a'); dot(g, x - 3, y - 2, 2, '#8e1a14'); dot(g, x + 4, y + 3, 2, '#8e1a14');
       }
       for (var m = 0; m < 12; m++) { g.fillStyle = '#2f9e3a'; g.fillRect(r() * W, r() * H, 7, 3); }
-    } },
-    { id: 'disco', name: 'ديسكو', price: 320, glow: '#e0e8ff', draw: function (g) {
+    }, 260),
+    mkBall('disco', 'ديسكو', '#e0e8ff', function (g) {
       fill(g, '#2a2a3a');
       var r = rng(5);
       for (var y = 0; y < 8; y++) for (var x = 0; x < 16; x++) {
@@ -125,8 +132,8 @@
         g.fillStyle = t < 0.12 ? 'rgb(255,' + (v - 60) + ',255)' : t < 0.24 ? 'rgb(' + (v - 60) + ',255,255)' : 'rgb(' + v + ',' + v + ',' + v + ')';
         g.fillRect(x * 16 + 1, y * 16 + 1, 14, 14);
       }
-    } },
-    { id: 'lava', name: 'صخرة الحمم', price: 380, glow: '#ff6a1a', draw: function (g) {
+    }, 320),
+    mkBall('lava', 'صخرة الحمم', '#ff6a1a', function (g) {
       fill(g, '#2a0c06');
       var r = rng(9);
       g.lineCap = 'round'; g.beginPath();
@@ -137,8 +144,8 @@
       g.strokeStyle = 'rgba(255,204,51,0.3)'; g.lineWidth = 9; g.stroke();
       g.strokeStyle = '#ff7a1a'; g.lineWidth = 4; g.stroke();
       for (var k = 0; k < 10; k++) dot(g, r() * W, r() * H, 4, '#ffd23a');
-    } },
-    { id: 'planet', name: 'كوكب', price: 450, glow: '#4da6ff', draw: function (g) {
+    }, 380),
+    mkBall('planet', 'كوكب', '#4da6ff', function (g) {
       fill(g, '#1a5cff');
       var r = rng(21);
       for (var i = 0; i < 9; i++) {
@@ -148,23 +155,23 @@
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 13); g.fillRect(0, H - 13, W, 13);
       g.fillStyle = 'rgba(255,255,255,0.35)';
       for (var c = 0; c < 8; c++) g.fillRect(r() * W, 20 + r() * 88, 40, 5);
-    } },
-    { id: 'gold', name: 'ذهب خالص', price: 750, glow: '#ffd21f', draw: function (g) {
+    }, 450),
+    mkBall('gold', 'ذهب خالص', '#ffd21f', function (g) {
       var gr = g.createLinearGradient(0, 0, 0, H);
       gr.addColorStop(0, '#fff6b0'); gr.addColorStop(0.45, '#ffc21a'); gr.addColorStop(1, '#a8740a');
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(255,255,255,0.5)';
       for (var i = 0; i < 4; i++) { g.save(); g.translate(i * 64 + 20, 0); g.rotate(0.35); g.fillRect(0, -20, 10, 180); g.restore(); }
-    } },
-    { id: 'comet', name: 'مذنّب', req: 800, glow: '#9ff3ff', draw: function (g) {
+    }, 750),
+    mkBall('comet', 'مذنّب', '#9ff3ff', function (g) {
       var gr = g.createLinearGradient(0, 0, 0, H);
       gr.addColorStop(0, '#e8fdff'); gr.addColorStop(1, '#2a8cff');
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
       var r = rng(4);
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.lineCap = 'round';
       for (var i = 0; i < 22; i++) { var x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 8); g.stroke(); }
-    } },
-    { id: 'galaxy', name: 'مجرّة', req: 1500, glow: '#c05bff', draw: function (g) {
+    }, null, 800),
+    mkBall('galaxy', 'مجرّة', '#c05bff', function (g) {
       fill(g, '#10002a');
       var r = rng(8), cols = ['rgba(255,60,200,', 'rgba(80,120,255,', 'rgba(160,60,255,'];
       for (var i = 0; i < 14; i++) {
@@ -176,27 +183,34 @@
         }
       }
       for (var s = 0; s < 70; s++) dot(g, r() * W, r() * H, r() < 0.15 ? 2 : 1, '#ffffff');
-    } },
-    { id: 'prism', name: 'ألوان الطيف', req: 2500, glow: '#ffffff', rainbow: true, draw: function (g) {
+    }, null, 1500),
+    mkBall('prism', 'ألوان الطيف', '#ffffff', function (g) {
       for (var x = 0; x < W; x += 2) { g.fillStyle = 'hsl(' + (x / W * 720 % 360) + ',100%,58%)'; g.fillRect(x, 0, 2, H); }
       g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 56, W, 16);
-    } }
+    }, null, 2500, true)
   ];
 
   // Trails: ribbon colors plus an optional particle effect.
   var TRAILS = [
-    { id: 'glow', name: 'توهّج', price: 0, fx: null },
-    { id: 'sparkle', name: 'بريق', price: 40, fx: 'sparkle', colors: ['#ffffff', '#bff8ff'] },
-    { id: 'fire', name: 'نار', price: 90, fx: 'fire', colors: ['#fff27a', '#ff9a1f', '#ff3b1f'] },
-    { id: 'snow', name: 'ثلج', price: 120, fx: 'snow', colors: ['#ffffff', '#dff6ff'] },
-    { id: 'confetti', name: 'قصاصات ملونة', price: 150, fx: 'confetti', colors: ['#ff4fbf', '#3ff0ff', '#ffd93b', '#7dff3a', '#a855ff'] },
-    { id: 'bubbles', name: 'فقاعات', price: 190, fx: 'bubbles', colors: ['#7fd8ff', '#bff0ff', '#ffffff'] },
-    { id: 'rainbow', name: 'قوس قزح', price: 240, fx: null, rainbow: true },
-    { id: 'toxic', name: 'هلام أخضر', price: 280, fx: 'toxic', colors: ['#7dff3a', '#b6ff3a', '#2fd35f'] },
-    { id: 'stars', name: 'غبار النجوم', price: 340, fx: 'stars', colors: ['#ffe14d', '#ffffff'] },
-    { id: 'lightning', name: 'برق', req: 1200, fx: 'zap', colors: ['#bfe8ff', '#6fb6ff', '#ffffff'] },
-    { id: 'plasma', name: 'بلازما', req: 2000, fx: 'zap', colors: ['#ff3fd0', '#b46bff', '#ffffff'] }
-  ];
+    ['glow', 'توهّج', 0, null],
+    ['sparkle', 'بريق', 40, 'sparkle', ['#ffffff', '#bff8ff']],
+    ['fire', 'نار', 90, 'fire', ['#fff27a', '#ff9a1f', '#ff3b1f']],
+    ['snow', 'ثلج', 120, 'snow', ['#ffffff', '#dff6ff']],
+    ['confetti', 'قصاصات ملونة', 150, 'confetti', ['#ff4fbf', '#3ff0ff', '#ffd93b', '#7dff3a', '#a855ff']],
+    ['bubbles', 'فقاعات', 190, 'bubbles', ['#7fd8ff', '#bff0ff', '#ffffff']],
+    ['rainbow', 'قوس قزح', 240, null, null, 0, true],
+    ['toxic', 'هلام أخضر', 280, 'toxic', ['#7dff3a', '#b6ff3a', '#2fd35f']],
+    ['stars', 'غبار النجوم', 340, 'stars', ['#ffe14d', '#ffffff']],
+    ['lightning', 'برق', null, 'zap', ['#bfe8ff', '#6fb6ff', '#ffffff'], 1200],
+    ['plasma', 'بلازما', null, 'zap', ['#ff3fd0', '#b46bff', '#ffffff'], 2000]
+  ].map(function (r) {
+    var o = { id: r[0], name: r[1], fx: r[3] };
+    if (r[2] != null) o.price = r[2];
+    if (r[4]) o.colors = r[4];
+    if (r[5]) o.req = r[5];
+    if (r[6]) o.rainbow = true;
+    return o;
+  });
 
   var cache = {};
   function patternCanvas(skin) {

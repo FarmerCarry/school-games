@@ -299,7 +299,8 @@ body.route-play { --hdr: 48px; }
   margin: 0 auto;
   padding: 4px var(--pad) 22px;
 }
-.app:empty { min-height: 100vh; }
+.app:empty, .app[data-ssg] { min-height: 100vh; }
+.sg-nonhome #app[data-ssg] { visibility: hidden; }
 .route-play .app { max-width: none; padding-top: 2px; }
 
 .sec { margin: 14px 0 24px; }

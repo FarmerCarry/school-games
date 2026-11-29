@@ -299,11 +299,11 @@
   /* ------------------------------------------------------ backgrounds */
   function seeded(seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
-  function makeBackground(theme, W, H, pxScale) {
-    var cv = document.createElement('canvas');
+  function makeBackground(theme, W, H, pxScale, cv) {
+    cv = cv || document.createElement('canvas');
     cv.width = Math.max(1, Math.round(W * pxScale)); cv.height = Math.max(1, Math.round(H * pxScale));
     var ctx = cv.getContext('2d');
-    ctx.scale(pxScale, pxScale);
+    ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
     var rnd = seeded(theme === 'gift' ? 99 : 7), i, x, y;
     if (theme === 'gift') {
       var g = ctx.createLinearGradient(0, 0, 0, H);

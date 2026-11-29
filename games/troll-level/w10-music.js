@@ -385,18 +385,15 @@
     // a music-box pluck: the note, a soft octave and a tiny bell tick
     Art.SFX.beatNote = function (A) {
       var f = mf(TUNE[noteN % TUNE.length] + 12);
-      A.tone({ freq: f, type: 'sine', dur: 0.55, vol: 0.2 });
-      A.tone({ freq: f * 2, type: 'sine', dur: 0.25, vol: 0.06 });
-      A.tone({ freq: f * 4, type: 'triangle', dur: 0.05, vol: 0.04 });
+      Art.tn(A, f, 0, 's', 0.55, 0.2); Art.tn(A, f * 2, 0, 's', 0.25, 0.06); Art.tn(A, f * 4, 0, 't', 0.05, 0.04);
     };
-    Art.SFX.beatSet = function (A) { A.tone({ freq: 900, to: 1300, type: 'triangle', dur: 0.06, vol: 0.08 }); };
     Art.SFX.drumroll = function (A) {
-      for (var i = 0; i < 16; i++) A.noise({ dur: 0.07, vol: 0.06 + i * 0.012, filter: 1800, to: 500, delay: i * 0.062 });
+      for (var i = 0; i < 16; i++) Art.ns(A, 0.07, 0.06 + i * 0.012, 1800, 500, i * 0.062);
     };
-    Art.SFX.crash = function (A) {
-      A.noise({ dur: 0.9, vol: 0.22, filter: 9000, to: 2500 });
-      A.tone({ freq: 98, to: 60, type: 'sine', dur: 0.35, vol: 0.3 });
-    };
+    Art.addSfx({
+      beatSet: [[900, 1300, 't', 0.06, 0.08]],
+      crash: [['n', 0.9, 0.22, 9000, 2500], [98, 60, 's', 0.35, 0.3]]
+    });
   }
 
   /* ================================================================ levels */

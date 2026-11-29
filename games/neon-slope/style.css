@@ -27,7 +27,7 @@ html, body { background: #07021a; }
 
 /* ------------------------------------------------------------ HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-#hud[hidden] { display: none; }
+[hidden] { display: none !important; }
 #hDist {
   position: absolute; left: calc(var(--u) * 1.6); top: 10px;
   font-weight: 700; font-size: calc(var(--u) * 4.8); line-height: 1.05; color: #fff; font-style: italic;
@@ -57,7 +57,6 @@ html, body { background: #07021a; }
 #hPower { position: absolute; left: 50%; bottom: calc(var(--u) * 2.5); transform: translateX(-50%); display: flex; gap: 14px; }
 .pw { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: calc(var(--u) * 1.8);
   background: rgba(10,4,30,0.72); border: 2px solid currentColor; box-shadow: 0 0 12px currentColor; }
-.pw[hidden] { display: none; }
 .pw .pbar { width: calc(var(--u) * 8); height: 8px; border-radius: 9px; background: rgba(255,255,255,0.2); overflow: hidden; }
 .pw .pbar i { display: block; height: 100%; background: currentColor; }
 #hHint {
@@ -74,7 +73,6 @@ html, body { background: #07021a; }
   border: 2px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.35); cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0;
 }
-#btnPause[hidden] { display: none; }
 #btnPause b { display: block; width: 5px; height: 16px; background: #fff; border-radius: 2px; }
 #btnPause:hover { background: rgba(0,0,0,0.55); }
 
@@ -94,14 +92,13 @@ html, body { background: #07021a; }
 /* Classroom mode / reduced motion cuts animations to their last, invisible frame, so popups
    and banners fade in and out in place instead. Only the durations need !important to beat
    the shared rule; the name stays overridable so the inline restart trick still works. */
-html[data-sg-motion="reduce"] .pop, html[data-sg-motion="reduce"] #banner.show { animation-name: nsFadeHold; }
+html[data-sg-motion="reduce"] :is(.pop, #banner.show) { animation-name: nsFadeHold; }
 html[data-sg-motion="reduce"] .pop { animation-duration: 1s !important; }
 html[data-sg-motion="reduce"] .pop.callout { animation-duration: 1.4s !important; }
 html[data-sg-motion="reduce"] #banner.show { animation-duration: 2.2s !important; }
 
 /* ------------------------------------------------------------ overlays */
 .ov { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; }
-.ov[hidden] { display: none; }
 .ov.dim { background: rgba(6, 0, 22, 0.55); }
 #title { background: radial-gradient(ellipse at 50% 45%, rgba(8,0,30,0.1) 20%, rgba(8,0,30,0.55) 100%); }
 .tbox { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
@@ -174,9 +171,8 @@ html[data-sg-motion="reduce"] #banner.show { animation-duration: 2.2s !important
 .ocol { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: calc(var(--u) * 30); }
 .ocol.right { justify-content: flex-start; padding-inline-start: calc(var(--u) * 3); border-inline-start: 2px solid rgba(255,255,255,0.12); }
 #oSub { font-size: calc(var(--u) * 1.9); opacity: 0.85; }
-.odist { font-size: calc(var(--u) * 9); font-weight: 700; line-height: 1; font-style: italic; margin-top: calc(var(--u) * 0.6);
+.odist { font-size: calc(var(--u) * 9); font-weight: 700; line-height: 1; font-style: italic; margin-top: calc(var(--u) * 0.6); direction: rtl;
   color: #fff; text-shadow: 0 0 14px var(--cyan), 0 0 36px var(--cyan), 0 6px 0 rgba(0,0,0,0.45); }
-.odist { direction: rtl; }
 .odist small { font-size: 0.4em; margin-inline-start: 0.15em; font-style: normal; }
 #oBest { min-height: calc(var(--u) * 3.6); font-size: calc(var(--u) * 2.1); font-weight: 700; color: var(--cyan); margin: calc(var(--u) * 0.4) 0; display: flex; align-items: center; text-align: center; }
 #oBest.newbest { color: var(--ink); background: linear-gradient(90deg, #ffd93b, #ff9d1a); padding: 0 calc(var(--u) * 2.4); border-radius: 99px;
@@ -184,9 +180,8 @@ html[data-sg-motion="reduce"] #banner.show { animation-duration: 2.2s !important
 #oBest.close { color: var(--gold); max-width: calc(var(--u) * 30); line-height: 1.15; }
 .ogems { width: 100%; font-size: calc(var(--u) * 1.8); margin-top: calc(var(--u) * 0.4); }
 .ogems .gl { display: flex; justify-content: space-between; align-items: center; padding: 1px 4px; }
-.ogems b { line-height: 1.2; }
+.ogems b { line-height: 1.2; color: var(--gold); }
 .ogems .gl span { opacity: 0.8; }
-.ogems b { color: var(--gold); }
 .ogems .gl.tot { margin-top: 4px; padding: 3px 12px; border-radius: 99px; background: rgba(255,217,59,0.15); border: 2px solid rgba(255,217,59,0.6); }
 .ogems .gl.tot span { opacity: 1; }
 .mhead { font-size: calc(var(--u) * 2.6); font-weight: 700; color: var(--gold); text-shadow: 0 0 10px rgba(255,217,59,0.6); margin-bottom: calc(var(--u) * 0.6); }
@@ -204,7 +199,6 @@ html[data-sg-motion="reduce"] #banner.show { animation-duration: 2.2s !important
 .mlist.small .mrow .mt { font-size: calc(var(--u) * 1.45); }
 #oUnlock { display: flex; align-items: center; gap: calc(var(--u) * 1.4); margin: calc(var(--u) * 1) 0 0; width: calc(var(--u) * 34); box-sizing: border-box; padding-block: calc(var(--u) * 0.6); padding-inline: calc(var(--u) * 1) calc(var(--u) * 2);
   background: rgba(255,255,255,0.07); border-radius: 18px; text-align: start; font-size: calc(var(--u) * 1.9); line-height: 1.3; }
-#oUnlock[hidden] { display: none; }
 #oUnlockCv { width: calc(var(--u) * 6); height: calc(var(--u) * 6); flex: none; }
 #oUnlock .bar { margin-top: 6px; width: calc(var(--u) * 22); height: 12px; border-radius: 9px; background: rgba(255,255,255,0.15); overflow: hidden; }
 #oUnlockFill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd93b, #ff9d1a); border-radius: 9px; transition: width 0.8s ease-out; }
@@ -244,7 +238,6 @@ html[data-sg-motion="reduce"] #banner.show { animation-duration: 2.2s !important
 .sfoot .phint { margin: 0; }
 
 #nogl { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; }
-#nogl[hidden] { display: none; }
 
 /* ------------------------------------------------------------ anims */
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }

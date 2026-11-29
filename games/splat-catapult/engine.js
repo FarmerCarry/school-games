@@ -18,48 +18,54 @@
   }
 
   var WORLDS = [
-    { id: 0, name: 'تلال الخشب', sub: 'أبراج الدومينو وبراميل الطلاء', theme: 'day', sky: ['#5ec2ff', '#dff6ff'], hill: '#44cf6c', ground: '#279648', trim: '#7be86b' },
-    { id: 1, name: 'قلعة الجليد', sub: 'أعمدة الصقيع وكرات الثلج العملاقة', theme: 'day', sky: ['#49a6ff', '#e8fbff'], hill: '#9be4ff', ground: '#4fb8eb', trim: '#d6f6ff' },
-    { id: 2, name: 'مصنع الآليين', sub: 'عوارض الفولاذ وبوابات المغناطيس', theme: 'neon', sky: ['#1f295c', '#5268b5'], hill: '#44507a', ground: '#2e3756', trim: '#64dfdf' },
-    { id: 3, name: 'جزيرة البركان', sub: 'ينابيع البخار وحصن الزعيم العملاق', theme: 'night', sky: ['#3d1642', '#ff6e40'], hill: '#692b3c', ground: '#3e1a26', trim: '#ff9e2c' }
-  ];
+    ['تلال الخشب', 'أبراج الدومينو وبراميل الطلاء', 'day', ['#5ec2ff', '#dff6ff'], '#44cf6c', '#279648', '#7be86b'],
+    ['قلعة الجليد', 'أعمدة الصقيع وكرات الثلج العملاقة', 'day', ['#49a6ff', '#e8fbff'], '#9be4ff', '#4fb8eb', '#d6f6ff'],
+    ['مصنع الآليين', 'عوارض الفولاذ وبوابات المغناطيس', 'neon', ['#1f295c', '#5268b5'], '#44507a', '#2e3756', '#64dfdf'],
+    ['جزيرة البركان', 'ينابيع البخار وحصن الزعيم العملاق', 'night', ['#3d1642', '#ff6e40'], '#692b3c', '#3e1a26', '#ff9e2c']
+  ].map(function (r, i) { return { id: i, name: r[0], sub: r[1], theme: r[2], sky: r[3], hill: r[4], ground: r[5], trim: r[6] }; });
 
-  var PROJECTILES = {
-    bomb: { id: 'bomb', name: 'قنبلة الألوان', hint: 'موجة صدمة لونية!', r: 19, m: 2.3, dmg: 82, blastR: 132, blastJ: 580, color: '#ff3877', accent: '#ffe033' },
-    cluster: { id: 'cluster', name: 'الثلاثي المتفرّع', hint: 'ينقسم لـ 3 صواريخ!', r: 17, m: 1.7, dmg: 56, blastR: 88, blastJ: 390, color: '#00c8ff', accent: '#ffffff' },
-    drill: { id: 'drill', name: 'صاروخ الحفر', hint: 'اندفاع يخترق الجدران!', r: 16, m: 2.1, dmg: 76, blastR: 82, blastJ: 430, color: '#ff8c00', accent: '#fff066' },
-    melon: { id: 'melon', name: 'البطيخة العملاقة', hint: 'سحق نيزكي للأبراج!', r: 24, m: 3.5, dmg: 112, blastR: 152, blastJ: 700, color: '#34d85c', accent: '#ff3b5c' },
-    saw: { id: 'saw', name: 'منشار الارتداد', hint: 'يقطع العوارض ويرتدّ!', r: 18, m: 2.0, dmg: 68, blastR: 88, blastJ: 410, color: '#b44cff', accent: '#52f7ff' }
-  };
+  function mapById(rows, build) {
+    var o = {};
+    for (var i = 0; i < rows.length; i++) o[rows[i][0]] = build(rows[i]);
+    return o;
+  }
 
-  var MATERIALS = {
-    wood: { id: 'wood', name: 'خشب', density: 0.0014, hp: 68, mu: 0.56, rest: 0.10, color: '#d8893b' },
-    ice: { id: 'ice', name: 'جليد', density: 0.0011, hp: 44, mu: 0.28, rest: 0.16, color: '#84e3ff' },
-    steel: { id: 'steel', name: 'فولاذ', density: 0.0029, hp: 220, mu: 0.50, rest: 0.06, color: '#7d8da8' },
-    boulder: { id: 'boulder', name: 'صخرة', density: 0.0025, hp: 190, mu: 0.34, rest: 0.24, color: '#a8b8d0' },
-    tnt: { id: 'tnt', name: 'برميل متفجر', density: 0.0015, hp: 26, mu: 0.54, rest: 0.10, color: '#ff3b5c' }
-  };
+  var PROJECTILES = mapById([
+    ['bomb', 'قنبلة الألوان', 'موجة صدمة لونية!', 19, 2.3, 82, 132, 580, '#ff3877', '#ffe033'],
+    ['cluster', 'الثلاثي المتفرّع', 'ينقسم لـ 3 صواريخ!', 17, 1.7, 56, 88, 390, '#00c8ff', '#ffffff'],
+    ['drill', 'صاروخ الحفر', 'اندفاع يخترق الجدران!', 16, 2.1, 76, 82, 430, '#ff8c00', '#fff066'],
+    ['melon', 'البطيخة العملاقة', 'سحق نيزكي للأبراج!', 24, 3.5, 112, 152, 700, '#34d85c', '#ff3b5c'],
+    ['saw', 'منشار الارتداد', 'يقطع العوارض ويرتدّ!', 18, 2.0, 68, 88, 410, '#b44cff', '#52f7ff']
+  ], function (r) { return { id: r[0], name: r[1], hint: r[2], r: r[3], m: r[4], dmg: r[5], blastR: r[6], blastJ: r[7], color: r[8], accent: r[9] }; });
+
+  var MATERIALS = mapById([
+    ['wood', 'خشب', 0.0014, 68, 0.56, 0.10, '#d8893b'],
+    ['ice', 'جليد', 0.0011, 44, 0.28, 0.16, '#84e3ff'],
+    ['steel', 'فولاذ', 0.0029, 220, 0.50, 0.06, '#7d8da8'],
+    ['boulder', 'صخرة', 0.0025, 190, 0.34, 0.24, '#a8b8d0'],
+    ['tnt', 'برميل متفجر', 0.0015, 26, 0.54, 0.10, '#ff3b5c']
+  ], function (r) { return { id: r[0], name: r[1], density: r[2], hp: r[3], mu: r[4], rest: r[5], color: r[6] }; });
 
   var LAUNCHERS = [
-    { id: 0, name: 'مقلاع الألوان', desc: 'القاذف الكلاسيكي السريع', price: 0, body: '#c87838', trim: '#ff3877', glow: '#ffe033' },
-    { id: 1, name: 'مدفع التنين', desc: 'فوهة نارية بوهج بركاني', price: 15, body: '#e5383b', trim: '#ffb703', glow: '#ff6d00' },
-    { id: 2, name: 'مقلاع البرق', desc: 'ملفّات كهربائية زرقاء', price: 30, body: '#0077b6', trim: '#48cae4', glow: '#90e0ef' },
-    { id: 3, name: 'قاذف الفضاء', desc: 'تيتانيوم مستقبلي مشعّ', price: 45, body: '#7209b7', trim: '#4cc9f0', glow: '#f72585' },
-    { id: 4, name: 'المقلاع الذهبي', desc: 'إصدار الأبطال الملكي', price: 65, body: '#f59e0b', trim: '#fef08a', glow: '#ffffff' }
-  ];
+    ['مقلاع الألوان', 'القاذف الكلاسيكي السريع', 0, '#c87838', '#ff3877', '#ffe033'],
+    ['مدفع التنين', 'فوهة نارية بوهج بركاني', 15, '#e5383b', '#ffb703', '#ff6d00'],
+    ['مقلاع البرق', 'ملفّات كهربائية زرقاء', 30, '#0077b6', '#48cae4', '#90e0ef'],
+    ['قاذف الفضاء', 'تيتانيوم مستقبلي مشعّ', 45, '#7209b7', '#4cc9f0', '#f72585'],
+    ['المقلاع الذهبي', 'إصدار الأبطال الملكي', 65, '#f59e0b', '#fef08a', '#ffffff']
+  ].map(function (r, i) { return { id: i, name: r[0], desc: r[1], price: r[2], body: r[3], trim: r[4], glow: r[5] }; });
 
   var PALETTES = [
-    { id: 0, name: 'نيون المهرجان', price: 0, colors: ['#ff3877', '#00c8ff', '#ffe033', '#34d85c', '#b44cff'] },
-    { id: 1, name: 'لهب البركان', price: 12, colors: ['#ff2a54', '#ff7b00', '#ffd000', '#ff5492', '#ff9e00'] },
-    { id: 2, name: 'جليد القطب', price: 22, colors: ['#00f5d4', '#00bbf9', '#9b5de5', '#72efdd', '#fee440'] },
-    { id: 3, name: 'طيف المجرة', price: 35, colors: ['#f72585', '#7209b7', '#4cc9f0', '#4361ee', '#ffd166'] }
-  ];
+    ['نيون المهرجان', 0, ['#ff3877', '#00c8ff', '#ffe033', '#34d85c', '#b44cff']],
+    ['لهب البركان', 12, ['#ff2a54', '#ff7b00', '#ffd000', '#ff5492', '#ff9e00']],
+    ['جليد القطب', 22, ['#00f5d4', '#00bbf9', '#9b5de5', '#72efdd', '#fee440']],
+    ['طيف المجرة', 35, ['#f72585', '#7209b7', '#4cc9f0', '#4361ee', '#ffd166']]
+  ].map(function (r, i) { return { id: i, name: r[0], price: r[1], colors: r[2] }; });
 
-  var DIFFS = {
-    easy: { id: 'easy', name: 'سهل', arcSteps: 54, bonusShots: 2, hpScale: 0.75, blastScale: 1.28, hitBonus: 7, windMax: 0, scoreMult: 1.0 },
-    mid: { id: 'mid', name: 'متوسط', arcSteps: 26, bonusShots: 0, hpScale: 1.0, blastScale: 1.0, hitBonus: 2, windMax: 0, scoreMult: 1.15 },
-    hero: { id: 'hero', name: 'بطل', arcSteps: 14, bonusShots: 0, hpScale: 1.15, blastScale: 0.96, hitBonus: 0, windMax: 88, scoreMult: 1.35 }
-  };
+  var DIFFS = mapById([
+    ['easy', 'سهل', 54, 2, 0.75, 1.28, 7, 0, 1.0],
+    ['mid', 'متوسط', 26, 0, 1.0, 1.0, 2, 0, 1.15],
+    ['hero', 'بطل', 14, 0, 1.15, 0.96, 0, 88, 1.35]
+  ], function (r) { return { id: r[0], name: r[1], arcSteps: r[2], bonusShots: r[3], hpScale: r[4], blastScale: r[5], hitBonus: r[6], windMax: r[7], scoreMult: r[8] }; });
 
   function params(diffId, ddaLevel) {
     if (typeof diffId === 'number') { ddaLevel = diffId; diffId = 'mid'; }
@@ -82,69 +88,59 @@
   function gob(x, baseY, boss) { var r = boss ? 34 : 21; return { x: x, y: baseY - r, r: r, boss: !!boss }; }
   function ped(x, topY, bw) { return { x: x, y: (G + topY) / 2, bw: bw, bh: G - topY, topY: topY }; }
 
+  var MAT_CODE = { w: 'wood', i: 'ice', s: 'steel' };
+  var PROJ_CODE = { b: 'bomb', c: 'cluster', d: 'drill', m: 'melon', s: 'saw' };
+  function decodeStage(row, idx) {
+    var w = idx >> 2, id = (w + 1) + '-' + ((idx & 3) + 1);
+    var queue = row[2].split('').map(function (c) { return PROJ_CODE[c]; });
+    return {
+      id: id, world: w, name: row[0], par: row[1], queue: queue,
+      build: function () {
+        var blocks = [], bSpec = row[3], gSpec = row[4], ex = row[5] || {};
+        for (var i = 0; i < bSpec.length; i++) {
+          var s = bSpec[i];
+          if (s[0] === 'a') {
+            var base = G - (s[10] || 0);
+            blocks.push(
+              box(s[1], base, s[4], s[3], MAT_CODE[s[5] || 'w']),
+              box(s[2], base, s[4], s[3], MAT_CODE[s[6] || 'w']),
+              box((s[1] + s[2]) >> 1, base - s[3], s[7], s[8] || 20, MAT_CODE[s[9] || 'w'])
+            );
+          } else if (s[0] === 't') blocks.push(tnt(s[1], G - (s[2] || 0)));
+          else if (s[0] === 'r') blocks.push(boulder(s[1], G - (s[2] || 0), s[3]));
+          else blocks.push(box(s[0], G - s[1], s[2], s[3], MAT_CODE[s[4] || 'w']));
+        }
+        var out = { blocks: blocks, goblins: gSpec.map(function (g) { return gob(g[0], G - (g[1] || 0), g[2]); }) };
+        if (ex.p) out.pedestals = ex.p.map(function (p) { return ped(p[0], p[1], p[2]); });
+        if (ex.o) out.portals = ex.o.map(function (p) { return { x1: p[0], y1: p[1], x2: p[2], y2: p[3], r: 36, color: p[4] }; });
+        if (ex.g) out.geysers = ex.g.map(function (g) { return { x: g[0], y: G, w: g[1], boostVy: g[2], boostVx: g[3] }; });
+        return out;
+      }
+    };
+  }
+
   var STAGES = [
     // World 1: تلال الخشب
-    { id: '1-1', world: 0, name: 'برج الدومينو', par: 2, queue: ['bomb', 'cluster', 'melon', 'bomb'], build: function () { return {
-      blocks: [box(800, G, 22, 140, 'wood'), box(890, G, 22, 140, 'wood'), box(845, G - 140, 126, 20, 'wood'), box(965, G, 22, 130, 'wood'), box(1045, G, 22, 130, 'wood'), box(1005, G - 130, 116, 20, 'wood'), tnt(845, G)],
-      goblins: [gob(845, G - 160), gob(1005, G), gob(1005, G - 150)] }; } },
-    { id: '1-2', world: 0, name: 'جسر البراميل', par: 2, queue: ['cluster', 'bomb', 'melon', 'saw'], build: function () { return {
-      blocks: [box(760, G, 22, 120, 'wood'), box(880, G, 22, 120, 'wood'), box(1000, G, 22, 120, 'wood'), box(820, G - 120, 118, 20, 'wood'), box(940, G - 120, 118, 20, 'wood'), box(845, G - 140, 20, 90, 'wood'), box(915, G - 140, 20, 90, 'wood'), box(880, G - 230, 108, 20, 'wood'), tnt(820, G), tnt(940, G)],
-      goblins: [gob(785, G - 140), gob(975, G - 140), gob(880, G - 250)] }; } },
-    { id: '1-3', world: 0, name: 'قلعة الدومينو', par: 2, queue: ['melon', 'bomb', 'cluster', 'drill', 'bomb'], build: function () { return {
-      blocks: [box(740, G, 20, 150, 'wood'), box(805, G, 20, 150, 'wood'), box(880, G, 22, 140, 'wood'), box(970, G, 22, 140, 'wood'), box(925, G - 140, 126, 20, 'wood'), box(895, G - 160, 20, 96, 'wood'), box(955, G - 160, 20, 96, 'wood'), box(925, G - 256, 98, 20, 'wood'), box(1045, G, 22, 120, 'wood'), tnt(925, G)],
-      goblins: [gob(925, G - 160), gob(925, G - 276), gob(1010, G)] }; } },
-    { id: '1-4', world: 0, name: 'سلسلة الانفجار', par: 2, queue: ['drill', 'cluster', 'melon', 'saw', 'bomb'], build: function () { return {
-      blocks: [box(745, G, 22, 130, 'wood'), box(835, G, 22, 130, 'wood'), box(790, G - 130, 122, 20, 'wood'), box(905, G, 22, 150, 'wood'), box(995, G, 22, 150, 'wood'), box(950, G - 150, 122, 20, 'wood'), box(1055, G, 22, 130, 'wood'), box(1135, G, 22, 130, 'wood'), box(1095, G - 130, 112, 20, 'wood'), tnt(790, G), tnt(950, G), tnt(1095, G)],
-      goblins: [gob(790, G - 150), gob(950, G - 170), gob(1095, G - 150), gob(1025, G)] }; } },
+    ['برج الدومينو', 2, 'bcmb', [['a', 800, 890, 140, 22, 'w', 'w', 126], ['a', 965, 1045, 130, 22, 'w', 'w', 116], ['t', 845]], [[845, 160], [1005], [1005, 150]]],
+    ['جسر البراميل', 2, 'cbms', [[760, 0, 22, 120], [880, 0, 22, 120], [1000, 0, 22, 120], [820, 120, 118, 20], [940, 120, 118, 20], ['a', 845, 915, 90, 20, 'w', 'w', 108, 20, 'w', 140], ['t', 820], ['t', 940]], [[785, 140], [975, 140], [880, 250]]],
+    ['قلعة الدومينو', 2, 'mbcdb', [[740, 0, 20, 150], [805, 0, 20, 150], ['a', 880, 970, 140, 22, 'w', 'w', 126], ['a', 895, 955, 96, 20, 'w', 'w', 98, 20, 'w', 160], [1045, 0, 22, 120], ['t', 925]], [[925, 160], [925, 276], [1010]]],
+    ['سلسلة الانفجار', 2, 'dcmsb', [['a', 745, 835, 130, 22, 'w', 'w', 122], ['a', 905, 995, 150, 22, 'w', 'w', 122], ['a', 1055, 1135, 130, 22, 'w', 'w', 112], ['t', 790], ['t', 950], ['t', 1095]], [[790, 150], [950, 170], [1095, 150], [1025]]],
     // World 2: قلعة الجليد
-    { id: '2-1', world: 1, name: 'أعمدة الصقيع', par: 2, queue: ['drill', 'cluster', 'bomb', 'melon'], build: function () { return {
-      blocks: [box(780, G, 20, 150, 'ice'), box(865, G, 20, 150, 'ice'), box(822, G - 150, 120, 20, 'wood'), box(940, G, 20, 150, 'ice'), box(1025, G, 20, 150, 'ice'), box(982, G - 150, 120, 20, 'wood'), box(902, G - 170, 180, 20, 'ice'), tnt(902, G)],
-      goblins: [gob(822, G), gob(982, G), gob(902, G - 190)] }; } },
-    { id: '2-2', world: 1, name: 'كرة الثلج العملاقة', par: 2, queue: ['bomb', 'drill', 'melon', 'cluster', 'saw'], build: function () { return {
-      pedestals: [ped(735, 480, 130)],
-      blocks: [box(782, 480, 18, 54, 'ice'), boulder(725, 480, 30), box(875, G, 20, 132, 'ice'), box(965, G, 20, 132, 'ice'), box(920, G - 132, 124, 20, 'ice'), box(1035, G, 20, 120, 'ice'), box(1115, G, 20, 120, 'ice'), box(1075, G - 120, 114, 20, 'wood'), tnt(920, G)],
-      goblins: [gob(920, G - 152), gob(1000, G), gob(1075, G - 140)] }; } },
-    { id: '2-3', world: 1, name: 'برجا الجليد', par: 2, queue: ['saw', 'drill', 'melon', 'cluster', 'bomb'], build: function () { return {
-      blocks: [box(790, G, 20, 146, 'ice'), box(880, G, 20, 146, 'ice'), box(835, G - 146, 124, 20, 'wood'), box(805, G - 166, 18, 96, 'ice'), box(865, G - 166, 18, 96, 'ice'), box(835, G - 262, 96, 18, 'ice'), box(970, G, 20, 146, 'ice'), box(1060, G, 20, 146, 'ice'), box(1015, G - 146, 124, 20, 'wood'), boulder(835, G - 280, 26), tnt(925, G)],
-      goblins: [gob(835, G), gob(1015, G), gob(1015, G - 166)] }; } },
-    { id: '2-4', world: 1, name: 'قلعة الجليد الكبرى', par: 3, queue: ['drill', 'melon', 'cluster', 'saw', 'bomb'], build: function () { return {
-      pedestals: [ped(720, 500, 110)],
-      blocks: [box(762, 500, 18, 48, 'ice'), boulder(712, 500, 28), box(845, G, 20, 144, 'ice'), box(935, G, 20, 144, 'ice'), box(890, G - 144, 124, 20, 'wood'), box(1005, G, 20, 144, 'ice'), box(1095, G, 20, 144, 'ice'), box(1050, G - 144, 124, 20, 'wood'), box(970, G - 164, 108, 20, 'ice'), tnt(890, G), tnt(1050, G)],
-      goblins: [gob(862, G - 164), gob(1078, G - 164), gob(970, G), gob(970, G - 184)] }; } },
+    ['أعمدة الصقيع', 2, 'dcbm', [['a', 780, 865, 150, 20, 'i', 'i', 120], ['a', 940, 1025, 150, 20, 'i', 'i', 120], [902, 170, 180, 20, 'i'], ['t', 902]], [[822], [982], [902, 190]]],
+    ['كرة الثلج العملاقة', 2, 'bdmcs', [[782, 152, 18, 54, 'i'], ['r', 725, 152, 30], ['a', 875, 965, 132, 20, 'i', 'i', 124, 20, 'i'], ['a', 1035, 1115, 120, 20, 'i', 'i', 114], ['t', 920]], [[920, 152], [1000], [1075, 140]], { p: [[735, 480, 130]] }],
+    ['برجا الجليد', 2, 'sdmcb', [['a', 790, 880, 146, 20, 'i', 'i', 124], ['a', 805, 865, 96, 18, 'i', 'i', 96, 18, 'i', 166], ['a', 970, 1060, 146, 20, 'i', 'i', 124], ['r', 835, 280, 26], ['t', 925]], [[835], [1015], [1015, 166]]],
+    ['قلعة الجليد الكبرى', 3, 'dmcsb', [[762, 132, 18, 48, 'i'], ['r', 712, 132, 28], ['a', 845, 935, 144, 20, 'i', 'i', 124], ['a', 1005, 1095, 144, 20, 'i', 'i', 124], [970, 164, 108, 20, 'i'], ['t', 890], ['t', 1050]], [[862, 164], [1078, 164], [970], [970, 184]], { p: [[720, 500, 110]] }],
     // World 3: مصنع الآليين
-    { id: '3-1', world: 2, name: 'عوارض الفولاذ', par: 2, queue: ['drill', 'bomb', 'melon', 'cluster', 'saw'], build: function () { return {
-      blocks: [box(800, G, 20, 140, 'wood'), box(920, G, 20, 140, 'ice'), box(860, G - 140, 158, 24, 'steel'), box(995, G, 20, 140, 'ice'), box(1095, G, 20, 140, 'wood'), box(1045, G - 140, 136, 24, 'steel'), tnt(860, G), tnt(1045, G - 164)],
-      goblins: [gob(860, G - 164), gob(958, G), gob(1045, G)] }; } },
-    { id: '3-2', world: 2, name: 'بوابة المغناطيس', par: 2, queue: ['bomb', 'cluster', 'drill', 'saw', 'melon'], build: function () { return {
-      portals: [{ x1: 560, y1: 390, x2: 960, y2: 250, r: 36, color: '#00f5d4' }],
-      blocks: [box(770, G, 28, 220, 'steel'), box(875, G, 22, 136, 'wood'), box(965, G, 22, 136, 'wood'), box(920, G - 136, 124, 20, 'wood'), box(1035, G, 22, 136, 'wood'), box(1125, G, 22, 136, 'wood'), box(1080, G - 136, 124, 20, 'wood'), tnt(960, G - 156), tnt(1000, G)],
-      goblins: [gob(920, G), gob(1080, G), gob(1080, G - 156)] }; } },
-    { id: '3-3', world: 2, name: 'ممر المناشير', par: 2, queue: ['saw', 'cluster', 'drill', 'melon', 'bomb'], build: function () { return {
-      portals: [{ x1: 590, y1: 350, x2: 990, y2: 255, r: 36, color: '#ff3877' }],
-      blocks: [box(805, G, 22, 150, 'wood'), box(895, G, 22, 150, 'wood'), box(850, G - 150, 124, 22, 'steel'), box(965, G, 20, 140, 'ice'), box(1065, G, 20, 140, 'ice'), box(1015, G - 140, 134, 20, 'wood'), tnt(850, G), tnt(1015, G - 160)],
-      goblins: [gob(850, G - 172), gob(930, G), gob(1015, G)] }; } },
-    { id: '3-4', world: 2, name: 'زعيم المصنع الآلي', par: 3, queue: ['melon', 'drill', 'cluster', 'saw', 'bomb', 'bomb'], build: function () { return {
-      portals: [{ x1: 545, y1: 365, x2: 955, y2: 225, r: 36, color: '#00c8ff' }],
-      blocks: [box(795, G, 22, 148, 'wood'), box(885, G, 22, 148, 'ice'), box(840, G - 148, 116, 22, 'steel'), box(915, G, 22, 148, 'ice'), box(1005, G, 22, 148, 'wood'), box(960, G - 148, 116, 22, 'steel'), box(1045, G, 22, 130, 'wood'), box(1125, G, 22, 130, 'wood'), box(1085, G - 130, 114, 20, 'wood'), tnt(840, G), tnt(960, G), tnt(1085, G)],
-      goblins: [gob(955, G - 170, true), gob(840, G - 170), gob(1085, G - 150)] }; } },
+    ['عوارض الفولاذ', 2, 'dbmcs', [['a', 800, 920, 140, 20, 'w', 'i', 158, 24, 's'], ['a', 995, 1095, 140, 20, 'i', 'w', 136, 24, 's'], ['t', 860], ['t', 1045, 164]], [[860, 164], [958], [1045]]],
+    ['بوابة المغناطيس', 2, 'bcdsm', [[770, 0, 28, 220, 's'], ['a', 875, 965, 136, 22, 'w', 'w', 124], ['a', 1035, 1125, 136, 22, 'w', 'w', 124], ['t', 960, 156], ['t', 1000]], [[920], [1080], [1080, 156]], { o: [[560, 390, 960, 250, '#00f5d4']] }],
+    ['ممر المناشير', 2, 'scdmb', [['a', 805, 895, 150, 22, 'w', 'w', 124, 22, 's'], ['a', 965, 1065, 140, 20, 'i', 'i', 134], ['t', 850], ['t', 1015, 160]], [[850, 172], [930], [1015]], { o: [[590, 350, 990, 255, '#ff3877']] }],
+    ['زعيم المصنع الآلي', 3, 'mdcsbb', [['a', 795, 885, 148, 22, 'w', 'i', 116, 22, 's'], ['a', 915, 1005, 148, 22, 'i', 'w', 116, 22, 's'], ['a', 1045, 1125, 130, 22, 'w', 'w', 114], ['t', 840], ['t', 960], ['t', 1085]], [[955, 170, 1], [840, 170], [1085, 150]], { o: [[545, 365, 955, 225, '#00c8ff']] }],
     // World 4: جزيرة البركان
-    { id: '4-1', world: 3, name: 'ينبوع البخار', par: 2, queue: ['bomb', 'melon', 'cluster', 'drill', 'saw'], build: function () { return {
-      geysers: [{ x: 565, y: G, w: 96, boostVy: -820, boostVx: 240 }],
-      blocks: [box(720, G, 28, 210, 'steel'), box(840, G, 22, 142, 'wood'), box(936, G, 22, 142, 'wood'), box(888, G - 142, 130, 20, 'wood'), box(1016, G, 22, 132, 'wood'), box(1106, G, 22, 132, 'wood'), box(1061, G - 132, 124, 20, 'wood'), tnt(888, G), tnt(976, G)],
-      goblins: [gob(888, G - 162), gob(1061, G), gob(1061, G - 152)] }; } },
-    { id: '4-2', world: 3, name: 'صخور البركان', par: 2, queue: ['drill', 'saw', 'melon', 'cluster', 'bomb'], build: function () { return {
-      geysers: [{ x: 530, y: G, w: 92, boostVy: -790, boostVx: 230 }], pedestals: [ped(745, 486, 120)],
-      blocks: [box(790, 486, 18, 52, 'wood'), boulder(735, 486, 30), box(880, G, 22, 144, 'wood'), box(970, G, 22, 144, 'ice'), box(925, G - 144, 124, 22, 'steel'), box(1055, G, 22, 130, 'wood'), box(1135, G, 22, 130, 'wood'), box(1095, G - 130, 114, 20, 'wood'), tnt(925, G), tnt(1095, G)],
-      goblins: [gob(925, G - 166), gob(1012, G), gob(1095, G - 150)] }; } },
-    { id: '4-3', world: 3, name: 'بوابة الحمم', par: 2, queue: ['cluster', 'saw', 'drill', 'melon', 'bomb', 'bomb'], build: function () { return {
-      geysers: [{ x: 510, y: G, w: 92, boostVy: -800, boostVx: 210 }], portals: [{ x1: 660, y1: 300, x2: 995, y2: 230, r: 36, color: '#ff9e00' }],
-      blocks: [box(805, G, 22, 146, 'wood'), box(895, G, 22, 146, 'wood'), box(850, G - 146, 124, 22, 'steel'), box(975, G, 22, 146, 'ice'), box(1065, G, 22, 146, 'ice'), box(1020, G - 146, 124, 20, 'wood'), tnt(850, G), tnt(1020, G), tnt(1020, G - 166)],
-      goblins: [gob(850, G - 168), gob(935, G), gob(1115, G)] }; } },
-    { id: '4-4', world: 3, name: 'قلعة البركان العملاقة', par: 3, queue: ['melon', 'drill', 'cluster', 'saw', 'bomb', 'melon'], build: function () { return {
-      geysers: [{ x: 530, y: G, w: 96, boostVy: -830, boostVx: 245 }], portals: [{ x1: 665, y1: 285, x2: 960, y2: 205, r: 36, color: '#ffe033' }],
-      blocks: [box(770, G, 22, 152, 'wood'), box(860, G, 22, 152, 'ice'), box(815, G - 152, 124, 22, 'steel'), box(915, G, 22, 156, 'ice'), box(1005, G, 22, 156, 'ice'), box(960, G - 156, 124, 22, 'steel'), box(1085, G, 22, 142, 'wood'), box(1170, G, 22, 142, 'wood'), box(1127, G - 142, 120, 20, 'wood'), tnt(815, G), tnt(960, G), tnt(1127, G)],
-      goblins: [gob(960, G - 178, true), gob(815, G - 174), gob(1127, G - 162), gob(1045, G)] }; } }
-  ];
+    ['ينبوع البخار', 2, 'bmcds', [[720, 0, 28, 210, 's'], ['a', 840, 936, 142, 22, 'w', 'w', 130], ['a', 1016, 1106, 132, 22, 'w', 'w', 124], ['t', 888], ['t', 976]], [[888, 162], [1061], [1061, 152]], { g: [[565, 96, -820, 240]] }],
+    ['صخور البركان', 2, 'dsmcb', [[790, 146, 18, 52], ['r', 735, 146, 30], ['a', 880, 970, 144, 22, 'w', 'i', 124, 22, 's'], ['a', 1055, 1135, 130, 22, 'w', 'w', 114], ['t', 925], ['t', 1095]], [[925, 166], [1012], [1095, 150]], { g: [[530, 92, -790, 230]], p: [[745, 486, 120]] }],
+    ['بوابة الحمم', 2, 'csdmbb', [['a', 805, 895, 146, 22, 'w', 'w', 124, 22, 's'], ['a', 975, 1065, 146, 22, 'i', 'i', 124], ['t', 850], ['t', 1020], ['t', 1020, 166]], [[850, 168], [935], [1115]], { g: [[510, 92, -800, 210]], o: [[660, 300, 995, 230, '#ff9e00']] }],
+    ['قلعة البركان العملاقة', 3, 'mdcsbm', [['a', 770, 860, 152, 22, 'w', 'i', 124, 22, 's'], ['a', 915, 1005, 156, 22, 'i', 'i', 124, 22, 's'], ['a', 1085, 1170, 142, 22, 'w', 'w', 120], ['t', 815], ['t', 960], ['t', 1127]], [[960, 178, 1], [815, 174], [1127, 162], [1045]], { g: [[530, 96, -830, 245]], o: [[665, 285, 960, 205, '#ffe033']] }]
+  ].map(decodeStage);
 
   function makeBlock(spec, id, P, side) {
     var mat = MATERIALS[spec.mat] || MATERIALS.wood, bw = spec.bw || 40, bh = spec.bh || 40, r = spec.r || bw / 2;

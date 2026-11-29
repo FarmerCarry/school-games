@@ -30,12 +30,14 @@
   var BIG_RIM_R = 64;
 
   var POWERS = [
-    { id: 'mega', name: 'كرة عملاقة! +2', icon: '🏀', color: 0xff7b00, hex: '#ff7b00', dur: 10 },
-    { id: 'ice', name: 'تجميد السلة!', icon: '❄️', color: 0x38bdf8, hex: '#38bdf8', dur: 7 },
-    { id: 'rocket', name: 'أحذية الصاروخ!', icon: '🚀', color: 0xfb7185, hex: '#fb7185', dur: 8 },
-    { id: 'magnet', name: 'مغناطيس الكرة!', icon: '🧲', color: 0xc084fc, hex: '#c084fc', dur: 8 },
-    { id: 'bigrim', name: 'سلة واسعة!', icon: '⭕', color: 0x22d36b, hex: '#22d36b', dur: 9 }
-  ];
+    ['mega', 'كرة عملاقة! +2', '🏀', 0xff7b00, 10],
+    ['ice', 'تجميد السلة!', '❄️', 0x38bdf8, 7],
+    ['rocket', 'أحذية الصاروخ!', '🚀', 0xfb7185, 8],
+    ['magnet', 'مغناطيس الكرة!', '🧲', 0xc084fc, 8],
+    ['bigrim', 'سلة واسعة!', '⭕', 0x22d36b, 9]
+  ].map(function (r) {
+    return { id: r[0], name: r[1], icon: r[2], color: r[3], hex: '#' + ('000000' + r[3].toString(16)).slice(-6), dur: r[4] };
+  });
 
   var HOOPS_SPEC = [
     { side: 0, x: 152, y: 326, rimR: 42, boardX: 96, boardTop: 212, boardBot: 362 },
@@ -44,56 +46,37 @@
 
   // 5-Opponent CPU Ladder (distinct 3D heads, outfits, arena themes & skill curves)
   var OPPONENTS = [
-    {
-      id: 'rami', name: 'رامي السريع', title: 'ملعب الحديقة',
-      head: 'classic', jersey: 0xe63946, trim: 0xffe066, skin: 0xffcda3,
-      skyTop: 0x56c8ff, skyFog: 0x8de0ff, floorTint: 0xe3a857, keyL: 0x2589ff, keyR: 0xff5a5f,
-      baseSkill: 0.22, speed: 0.90, jump: 0.94, shoot: 0.92
-    },
-    {
-      id: 'tamer', name: 'تامر الكاب', title: 'ملعب الشاطئ',
-      head: 'cap', jersey: 0x10b981, trim: 0xfef08a, skin: 0xf0b286,
-      skyTop: 0xff9a5a, skyFog: 0xffc78a, floorTint: 0xe8b468, keyL: 0x0ea5e9, keyR: 0xf97316,
-      baseSkill: 0.38, speed: 0.96, jump: 0.98, shoot: 0.96
-    },
-    {
-      id: 'dino', name: 'دينو القافز', title: 'صالة الأبطال',
-      head: 'dino', jersey: 0x8b5cf6, trim: 0x6ee7b7, skin: 0x4ade80,
-      skyTop: 0x4fd1c5, skyFog: 0x99f6e4, floorTint: 0xdca04c, keyL: 0x3b82f6, keyR: 0x8b5cf6,
-      baseSkill: 0.54, speed: 1.00, jump: 1.06, shoot: 0.98
-    },
-    {
-      id: 'robo', name: 'روبوت 3000', title: 'ملعب النيون',
-      head: 'robo', jersey: 0xec4899, trim: 0x22d3ee, skin: 0xb8d4f0,
-      skyTop: 0x3b3d8f, skyFog: 0x625bb8, floorTint: 0xc98f4a, keyL: 0x06b6d4, keyR: 0xec4899,
-      baseSkill: 0.70, speed: 1.04, jump: 1.03, shoot: 1.05
-    },
-    {
-      id: 'king', name: 'الملك الذهبي', title: 'استاد الكأس',
-      head: 'crown', jersey: 0xf59e0b, trim: 0xfff3b0, skin: 0xf6be90,
-      skyTop: 0x38bdf8, skyFog: 0x7dd3fc, floorTint: 0xe7ad52, keyL: 0x2563eb, keyR: 0xd97706,
-      baseSkill: 0.84, speed: 1.07, jump: 1.07, shoot: 1.08
-    }
-  ];
+    ['rami', 'رامي السريع', 'ملعب الحديقة', 'classic', 0xe63946, 0xffe066, 0xffcda3, 0x56c8ff, 0x8de0ff, 0xe3a857, 0x2589ff, 0xff5a5f, 0.22, 0.90, 0.94, 0.92],
+    ['tamer', 'تامر الكاب', 'ملعب الشاطئ', 'cap', 0x10b981, 0xfef08a, 0xf0b286, 0xff9a5a, 0xffc78a, 0xe8b468, 0x0ea5e9, 0xf97316, 0.38, 0.96, 0.98, 0.96],
+    ['dino', 'دينو القافز', 'صالة الأبطال', 'dino', 0x8b5cf6, 0x6ee7b7, 0x4ade80, 0x4fd1c5, 0x99f6e4, 0xdca04c, 0x3b82f6, 0x8b5cf6, 0.54, 1.00, 1.06, 0.98],
+    ['robo', 'روبوت 3000', 'ملعب النيون', 'robo', 0xec4899, 0x22d3ee, 0xb8d4f0, 0x3b3d8f, 0x625bb8, 0xc98f4a, 0x06b6d4, 0xec4899, 0.70, 1.04, 1.03, 1.05],
+    ['king', 'الملك الذهبي', 'استاد الكأس', 'crown', 0xf59e0b, 0xfff3b0, 0xf6be90, 0x38bdf8, 0x7dd3fc, 0xe7ad52, 0x2563eb, 0xd97706, 0.84, 1.07, 1.07, 1.08]
+  ].map(function (r) {
+    return {
+      id: r[0], name: r[1], title: r[2], head: r[3], jersey: r[4], trim: r[5], skin: r[6],
+      skyTop: r[7], skyFog: r[8], floorTint: r[9], keyL: r[10], keyR: r[11],
+      baseSkill: r[12], speed: r[13], jump: r[14], shoot: r[15]
+    };
+  });
 
   // Unlockable 3D Player Heads & Accessories (for P1 customization)
   var HEADS = [
-    { id: 'classic', name: 'عصابة النجم', icon: '⚡', cost: 0, skin: 0xffd1a9, jersey: 0x2563eb, trim: 0xffe066 },
-    { id: 'cap', name: 'كاب الشارع', icon: '🧢', cost: 30, skin: 0xf5be92, jersey: 0x0284c7, trim: 0x38bdf8 },
-    { id: 'dino', name: 'تاج الديناصور', icon: '🦖', cost: 60, skin: 0x6ee7b7, jersey: 0x059669, trim: 0xfde047 },
-    { id: 'robo', name: 'خوذة الروبوت', icon: '🤖', cost: 95, skin: 0xcbd5e1, jersey: 0x4f46e5, trim: 0x22d3ee },
-    { id: 'wizard', name: 'قبعة الساحر', icon: '🧙', cost: 130, skin: 0xffd1a9, jersey: 0x7c3aed, trim: 0xfacc15 },
-    { id: 'crown', name: 'التاج الذهبي', icon: '👑', cost: 180, skin: 0xffcfa4, jersey: 0xe11d48, trim: 0xfde047 }
-  ];
+    ['classic', 'عصابة النجم', '⚡', 0, 0xffd1a9, 0x2563eb, 0xffe066],
+    ['cap', 'كاب الشارع', '🧢', 30, 0xf5be92, 0x0284c7, 0x38bdf8],
+    ['dino', 'تاج الديناصور', '🦖', 60, 0x6ee7b7, 0x059669, 0xfde047],
+    ['robo', 'خوذة الروبوت', '🤖', 95, 0xcbd5e1, 0x4f46e5, 0x22d3ee],
+    ['wizard', 'قبعة الساحر', '🧙', 130, 0xffd1a9, 0x7c3aed, 0xfacc15],
+    ['crown', 'التاج الذهبي', '👑', 180, 0xffcfa4, 0xe11d48, 0xfde047]
+  ].map(function (r) { return { id: r[0], name: r[1], icon: r[2], cost: r[3], skin: r[4], jersey: r[5], trim: r[6] }; });
 
   // Unlockable 3D Basketball Skins
   var BALLS = [
-    { id: 'classic', name: 'كرة كلاسيكية', icon: '🏀', cost: 0, primary: '#f97316', seam: '#271710', glow: 0xff9f1c },
-    { id: 'neon', name: 'كرة النيون', icon: '💠', cost: 35, primary: '#06b6d4', seam: '#f43f5e', glow: 0x22d3ee },
-    { id: 'fire', name: 'كرة اللهب', icon: '🔥', cost: 75, primary: '#ef4444', seam: '#fef08a', glow: 0xff6b00 },
-    { id: 'galaxy', name: 'كرة المجرة', icon: '🌌', cost: 120, primary: '#4c1d95', seam: '#38bdf8', glow: 0xa855f7 },
-    { id: 'gold', name: 'الكرة الذهبية', icon: '🏆', cost: 180, primary: '#f59e0b', seam: '#fffbeb', glow: 0xfde047 }
-  ];
+    ['classic', 'كرة كلاسيكية', '🏀', 0, '#f97316', '#271710', 0xff9f1c],
+    ['neon', 'كرة النيون', '💠', 35, '#06b6d4', '#f43f5e', 0x22d3ee],
+    ['fire', 'كرة اللهب', '🔥', 75, '#ef4444', '#fef08a', 0xff6b00],
+    ['galaxy', 'كرة المجرة', '🌌', 120, '#4c1d95', '#38bdf8', 0xa855f7],
+    ['gold', 'الكرة الذهبية', '🏆', 180, '#f59e0b', '#fffbeb', 0xfde047]
+  ].map(function (r) { return { id: r[0], name: r[1], icon: r[2], cost: r[3], primary: r[4], seam: r[5], glow: r[6] }; });
 
   /* --------------------------------------------------------------- Helpers */
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -135,13 +118,11 @@
     };
   }
 
+  function posInt(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0; }
   function loadSave(raw) {
     var s = defaultSave();
     if (!raw || typeof raw !== 'object' || raw.v !== 3) return s;
-    if (typeof raw.coins === 'number' && isFinite(raw.coins) && raw.coins >= 0) s.coins = Math.floor(raw.coins);
-    if (typeof raw.bestScore === 'number' && isFinite(raw.bestScore) && raw.bestScore >= 0) s.bestScore = Math.floor(raw.bestScore);
-    if (typeof raw.streak === 'number' && isFinite(raw.streak) && raw.streak >= 0) s.streak = Math.floor(raw.streak);
-    if (typeof raw.bestStreak === 'number' && isFinite(raw.bestStreak) && raw.bestStreak >= 0) s.bestStreak = Math.floor(raw.bestStreak);
+    ['coins', 'bestScore', 'streak', 'bestStreak'].forEach(function (k) { s[k] = posInt(raw[k]); });
     if (typeof raw.unlocked === 'number' && isFinite(raw.unlocked)) s.unlocked = clamp(Math.floor(raw.unlocked), 0, OPPONENTS.length - 1);
     if (Array.isArray(raw.stars)) {
       for (var i = 0; i < OPPONENTS.length; i++) {
@@ -149,20 +130,12 @@
         s.stars[i] = typeof st === 'number' && isFinite(st) ? clamp(Math.floor(st), 0, 3) : 0;
       }
     }
-    if (raw.ownedHeads && typeof raw.ownedHeads === 'object') {
-      for (var h = 0; h < HEADS.length; h++) if (raw.ownedHeads[HEADS[h].id]) s.ownedHeads[HEADS[h].id] = true;
-    }
-    if (raw.ownedBalls && typeof raw.ownedBalls === 'object') {
-      for (var b = 0; b < BALLS.length; b++) if (raw.ownedBalls[BALLS[b].id]) s.ownedBalls[BALLS[b].id] = true;
-    }
+    if (raw.ownedHeads && typeof raw.ownedHeads === 'object') HEADS.forEach(function (h) { if (raw.ownedHeads[h.id]) s.ownedHeads[h.id] = true; });
+    if (raw.ownedBalls && typeof raw.ownedBalls === 'object') BALLS.forEach(function (b) { if (raw.ownedBalls[b.id]) s.ownedBalls[b.id] = true; });
     s.head = s.ownedHeads[raw.head] ? raw.head : 'classic';
     s.ball = s.ownedBalls[raw.ball] ? raw.ball : 'classic';
     if (raw.stats && typeof raw.stats === 'object') {
-      s.stats.games = Math.max(0, Math.floor(Number(raw.stats.games) || 0));
-      s.stats.wins = Math.max(0, Math.floor(Number(raw.stats.wins) || 0));
-      s.stats.baskets = Math.max(0, Math.floor(Number(raw.stats.baskets) || 0));
-      s.stats.dunks = Math.max(0, Math.floor(Number(raw.stats.dunks) || 0));
-      s.stats.swishes = Math.max(0, Math.floor(Number(raw.stats.swishes) || 0));
+      ['games', 'wins', 'baskets', 'dunks', 'swishes'].forEach(function (k) { s.stats[k] = Math.max(0, Math.floor(Number(raw.stats[k]) || 0)); });
     }
     return s;
   }
@@ -173,31 +146,14 @@
     return sum;
   }
 
-  function buyOrEquipHead(save, id) {
-    var item = headById(id);
-    if (save.ownedHeads[item.id]) {
-      save.head = item.id;
-      return { ok: true, bought: false, item: item };
-    }
+  function buyOrEquip(save, item, ownedKey, eqKey) {
+    if (save[ownedKey][item.id]) { save[eqKey] = item.id; return { ok: true, bought: false, item: item }; }
     if (save.coins < item.cost) return { ok: false, bought: false, item: item };
-    save.coins -= item.cost;
-    save.ownedHeads[item.id] = true;
-    save.head = item.id;
+    save.coins -= item.cost; save[ownedKey][item.id] = true; save[eqKey] = item.id;
     return { ok: true, bought: true, item: item };
   }
-
-  function buyOrEquipBall(save, id) {
-    var item = ballById(id);
-    if (save.ownedBalls[item.id]) {
-      save.ball = item.id;
-      return { ok: true, bought: false, item: item };
-    }
-    if (save.coins < item.cost) return { ok: false, bought: false, item: item };
-    save.coins -= item.cost;
-    save.ownedBalls[item.id] = true;
-    save.ball = item.id;
-    return { ok: true, bought: true, item: item };
-  }
+  function buyOrEquipHead(save, id) { return buyOrEquip(save, headById(id), 'ownedHeads', 'head'); }
+  function buyOrEquipBall(save, id) { return buyOrEquip(save, ballById(id), 'ownedBalls', 'ball'); }
 
   function computeRewards(match) {
     var p0 = match.players[0];

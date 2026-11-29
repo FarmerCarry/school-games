@@ -198,52 +198,53 @@
   // All sounds are tonal (no noise bursts): soft sine/triangle voices with gentle attacks, and
   // merges play notes of a pentatonic scale that climb with the tile value, so bigger merges ring
   // higher and several merges in one move become a little rising arpeggio.
-  function tn(o) {
+  function tn(f, dur, vol, to, tp, dl, gl, at) {
     var ctx = A.ctx;
     if (!ctx || A.muted) return;
-    var t0 = ctx.currentTime + (o.delay || 0), dur = o.dur;
-    var osc = ctx.createOscillator(); osc.type = o.type || 'sine';
-    osc.frequency.setValueAtTime(o.f, t0);
-    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + Math.min(dur, o.glide || dur));
+    var t0 = ctx.currentTime + (dl || 0);
+    var osc = ctx.createOscillator(); osc.type = tp ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(f, t0);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + Math.min(dur, gl || dur));
     var g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(o.vol, t0 + (o.attack || 0.006));
+    g.gain.linearRampToValueAtTime(vol, t0 + (at || 0.006));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g); g.connect(A.master);
     osc.start(t0); osc.stop(t0 + dur + 0.03);
   }
+  function seq(arr, dur, vol, step, tp, dl, at) { arr.forEach(function (f, i) { tn(f, dur, vol, 0, tp, (dl || 0) + i * step, 0, at); }); }
   var slideN = 0;
   var sfx = {
     // a soft wooden "tock" (two alternating pitches so fast play doesn't sound like a machine gun)
-    slide: function () { var f = (slideN++ & 1) ? 196 : 220; tn({ f: f * 1.5, to: f, dur: 0.07, vol: 0.065, glide: 0.03 }); tn({ f: f * 3, dur: 0.03, vol: 0.015, type: 'triangle' }); },
+    slide: function () { var f = (slideN++ & 1) ? 196 : 220; tn(f * 1.5, 0.07, 0.065, f, 0, 0, 0.03); tn(f * 3, 0.03, 0.015, 0, 1); },
     merge: function (v, i) {
       if (i > 3) return; // 4 notes are plenty for one move
       var k = log2(v), f = noteFreq(k), d = i * 0.05;
-      tn({ f: f * 0.75, to: f, type: 'triangle', dur: 0.2, vol: 0.26, delay: d, glide: 0.04 });
-      tn({ f: f * 2, dur: 0.16, vol: k >= 5 ? 0.1 : 0.06, delay: d + 0.012 });
-      if (k >= 6) tn({ f: f * 1.5, dur: 0.22, vol: 0.06, delay: d + 0.04, attack: 0.02 });
-      if (k >= 8 && f * 3 < 6000) tn({ f: f * 3, dur: 0.35, vol: 0.05, delay: d + 0.08, attack: 0.02 });
-      if (k >= 9) [4, 5, 6].forEach(function (m, j) { tn({ f: f * m, dur: 0.12, vol: 0.025, delay: d + 0.1 + j * 0.05 }); });
+      tn(f * 0.75, 0.2, 0.26, f, 1, d, 0.04);
+      tn(f * 2, 0.16, k >= 5 ? 0.1 : 0.06, 0, 0, d + 0.012);
+      if (k >= 6) tn(f * 1.5, 0.22, 0.06, 0, 0, d + 0.04, 0, 0.02);
+      if (k >= 8 && f * 3 < 6000) tn(f * 3, 0.35, 0.05, 0, 0, d + 0.08, 0, 0.02);
+      if (k >= 9) seq([f * 4, f * 5, f * 6], 0.12, 0.025, 0.05, 0, d + 0.1);
     },
-    spawn: function () { tn({ f: 1250, to: 1600, dur: 0.05, vol: 0.035 }); },
-    blocked: function () { tn({ f: 140, to: 90, type: 'triangle', dur: 0.12, vol: 0.28 }); },
-    undo: function () { tn({ f: 900, to: 320, dur: 0.24, vol: 0.18 }); tn({ f: 1350, to: 480, dur: 0.18, vol: 0.05, delay: 0.03 }); },
-    combo: function (n) { for (var i = 0; i < Math.min(n, 5); i++) tn({ f: 660 * Math.pow(1.19, i), type: 'triangle', dur: 0.1, vol: 0.09, delay: 0.12 + i * 0.05 }); },
+    spawn: function () { tn(1250, 0.05, 0.035, 1600); },
+    blocked: function () { tn(140, 0.12, 0.28, 90, 1); },
+    undo: function () { tn(900, 0.24, 0.18, 320); tn(1350, 0.18, 0.05, 480, 0, 0.03); },
+    combo: function (n) { for (var i = 0; i < Math.min(n, 5); i++) tn(660 * Math.pow(1.19, i), 0.1, 0.09, 0, 1, 0.12 + i * 0.05); },
     milestone: function (v) {
       var f = noteFreq(Math.min(log2(v), 12)) / 2;
-      [1, 1.26, 1.5, 2].forEach(function (m, i) { tn({ f: f * m, type: 'triangle', dur: 0.22, vol: 0.22, delay: i * 0.08 }); });
-      [2, 2.52, 3].forEach(function (m) { tn({ f: f * m, dur: 0.7, vol: 0.05, delay: 0.32, attack: 0.03 }); });
+      seq([f, f * 1.26, f * 1.5, f * 2], 0.22, 0.22, 0.08, 1);
+      seq([f * 2, f * 2.52, f * 3], 0.7, 0.05, 0, 0, 0.32, 0.03);
     },
-    click: function () { tn({ f: 700, to: 900, type: 'triangle', dur: 0.06, vol: 0.12 }); },
-    start: function () { [523, 659, 784].forEach(function (f, i) { tn({ f: f, type: 'triangle', dur: 0.12, vol: 0.2, delay: i * 0.06 }); }); },
+    click: function () { tn(700, 0.06, 0.12, 900, 1); },
+    start: function () { seq([523, 659, 784], 0.12, 0.2, 0.06, 1); },
     win: function () {
-      [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { tn({ f: f, type: 'triangle', dur: 0.2, vol: 0.26, delay: i * 0.11 }); tn({ f: f / 2, dur: 0.16, vol: 0.08, delay: i * 0.11 }); });
-      [1047, 1319, 1568, 2093].forEach(function (f, i) { tn({ f: f, dur: 0.9, vol: 0.05, delay: 0.8 + i * 0.04, attack: 0.04 }); });
+      [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { tn(f, 0.2, 0.26, 0, 1, i * 0.11); tn(f / 2, 0.16, 0.08, 0, 0, i * 0.11); });
+      seq([1047, 1319, 1568, 2093], 0.9, 0.05, 0.04, 0, 0.8, 0.04);
     },
-    lose: function () { [392, 330, 262, 196].forEach(function (f, i) { tn({ f: f, type: 'triangle', dur: 0.26, vol: 0.24, delay: i * 0.15 }); }); },
-    unlock: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tn({ f: f, type: 'triangle', dur: 0.12, vol: 0.14, delay: i * 0.07 }); }); },
-    best: function () { [659, 880, 1109, 1319].forEach(function (f, i) { tn({ f: f, type: 'triangle', dur: 0.16, vol: 0.2, delay: i * 0.07 }); }); },
-    deny: function () { tn({ f: 220, to: 160, type: 'triangle', dur: 0.14, vol: 0.2 }); }
+    lose: function () { seq([392, 330, 262, 196], 0.26, 0.24, 0.15, 1); },
+    unlock: function () { seq([784, 988, 1175, 1568], 0.12, 0.14, 0.07, 1); },
+    best: function () { seq([659, 880, 1109, 1319], 0.16, 0.2, 0.07, 1); },
+    deny: function () { tn(220, 0.14, 0.2, 160, 1); }
   };
 
   /* ============================================================ sprites */

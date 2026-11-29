@@ -278,7 +278,7 @@ jobs:
     name: Software runtime performance (informational)
     needs: [build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -302,8 +302,8 @@ jobs:
         run: npm run perf:assets -- --report artifacts/asset-budgets.json
       - name: Measure software-rendered startup and active frames (informational)
         continue-on-error: true
-        timeout-minutes: 8
-        run: node tools/perf.mjs --samples 5 --seconds 5 --json artifacts/runtime-performance.json portal hoop-heads splat-strike steady-hand
+        timeout-minutes: 14
+        run: node tools/perf.mjs --samples 5 --seconds 5 --json artifacts/runtime-performance.json portal hoop-heads splat-strike steady-hand desk-karts pool-party rail-rush
         env:
           SG_ROOT: _site
       - name: Upload informational runtime performance report

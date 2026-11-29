@@ -22,19 +22,8 @@
 
   // Worlds 1-4 teach one input each and world 5 mixes them; worlds 6-10 teach five more
   // (drag, double click, press and hold, all four arrows, letter keys) and world 11 mixes those.
-  BB.WORLDS = [
-    { mode: 'touch', scene: 'sea' },
-    { mode: 'tap', scene: 'sky' },
-    { mode: 'jump', scene: 'pond' },
-    { mode: 'catch', scene: 'orchard' },
-    { mode: 'mix', scene: 'party' },
-    { mode: 'drag', scene: 'beach' },
-    { mode: 'dbl', scene: 'reef' },
-    { mode: 'hold', scene: 'garden' },
-    { mode: 'steer', scene: 'deep' },
-    { mode: 'keys', scene: 'dusk' },
-    { mode: 'grand', scene: 'carnival' }
-  ];
+  BB.WORLDS = 'touch:sea,tap:sky,jump:pond,catch:orchard,mix:party,drag:beach,dbl:reef,hold:garden,steer:deep,keys:dusk,grand:carnival'
+    .split(',').map(function (s) { var p = s.split(':'); return { mode: p[0], scene: p[1] }; });
   BB.N = BB.WORLDS.length;
   BB.MODES = ['touch', 'tap', 'jump', 'catch'];
   BB.MODES2 = ['drag', 'dbl', 'hold', 'steer', 'keys'];
@@ -46,17 +35,11 @@
   BB.NEAR = 1.3;
   BB.BASKET = { y: 604, ground: 676 };
   // On-screen keys that light up with the real ones (art draws them, game clicks them).
-  BB.KEYS = {
-    space: { x: 640, y: 676, w: 460, h: 62 },
-    left: { x: 86, y: 650, w: 112, h: 84 },
-    right: { x: 1194, y: 650, w: 112, h: 84 },
-    mouse: { x: 1206, y: 636, w: 76, h: 104 },
-    // all four arrows (world 9): an inverted T at the bottom right, where it is on a real keyboard
-    up: { x: 1126, y: 572, w: 92, h: 70 },
-    down: { x: 1126, y: 650, w: 92, h: 70 },
-    west: { x: 1026, y: 650, w: 92, h: 70 },
-    east: { x: 1226, y: 650, w: 92, h: 70 }
-  };
+  BB.KEYS = {};
+  [
+    ['space', 640, 676, 460, 62], ['left', 86, 650, 112, 84], ['right', 1194, 650, 112, 84], ['mouse', 1206, 636, 76, 104],
+    ['up', 1126, 572, 92, 70], ['down', 1126, 650, 92, 70], ['west', 1026, 650, 92, 70], ['east', 1226, 650, 92, 70]
+  ].forEach(function (r) { BB.KEYS[r[0]] = { x: r[1], y: r[2], w: r[3], h: r[4] }; });
   // The bubble wand (world 8), the submarine (world 9) and the play area it steers in.
   BB.WAND = { x: 640, y: 330 };
   BB.SUB = { r: 46, x0: 70, x1: 1210, y0: 132, y1: 486 };
@@ -64,22 +47,23 @@
   // The letter keys (world 10), one entry per key as the school's keyboards print it
   // (Windows Arabic 101): the code the key sends in either input language, its Latin
   // legend (large, top left) and its Arabic letter (bottom right). Adjust labels here only.
-  BB.KEY_LABELS = {
-    KeyQ: ['Q', 'ض'], KeyW: ['W', 'ص'], KeyE: ['E', 'ث'], KeyR: ['R', 'ق'], KeyT: ['T', 'ف'], KeyY: ['Y', 'غ'],
-    KeyU: ['U', 'ع'], KeyI: ['I', 'ه'], KeyO: ['O', 'خ'], KeyP: ['P', 'ح'], BracketLeft: ['[', 'ج'], BracketRight: [']', 'د'],
-    KeyA: ['A', 'ش'], KeyS: ['S', 'س'], KeyD: ['D', 'ي'], KeyF: ['F', 'ب'], KeyG: ['G', 'ل'], KeyH: ['H', 'ا'],
-    KeyJ: ['J', 'ت'], KeyK: ['K', 'ن'], KeyL: ['L', 'م'], Semicolon: [';', 'ك'], Quote: ["'", 'ط'],
-    KeyZ: ['Z', 'ئ'], KeyX: ['X', 'ء'], KeyC: ['C', 'ؤ'], KeyV: ['V', 'ر'], KeyB: ['B', 'لا'], KeyN: ['N', 'ى'],
-    KeyM: ['M', 'ة'], Comma: [',', 'و'], Period: ['.', 'ز'], Slash: ['/', 'ظ']
-  };
+  BB.KEY_LABELS = {};
+  BB.KB_ROWS = [
+    [1.5, 'Q:ض W:ص E:ث R:ق T:ف Y:غ U:ع I:ه O:خ P:ح BracketLeft:[:ج BracketRight:]:د'],
+    [1.75, "A:ش S:س D:ي F:ب G:ل H:ا J:ت K:ن L:م Semicolon:;:ك Quote:':ط"],
+    [2.25, 'Z:ئ X:ء C:ؤ V:ر B:لا N:ى M:ة Comma:,:و Period:.:ز Slash:/:ظ']
+  ].map(function (row) {
+    return {
+      off: row[0],
+      codes: row[1].split(' ').map(function (spec) {
+        var p = spec.split(':'), key = p.length === 2 ? 'Key' + p[0] : p[0];
+        BB.KEY_LABELS[key] = p.length === 2 ? [p[0], p[1]] : [p[1], p[2]];
+        return key;
+      })
+    };
+  });
   BB.latin = function (code) { return (BB.KEY_LABELS[code] || '')[0] || ''; };
   BB.arabic = function (code) { return (BB.KEY_LABELS[code] || '')[1] || ''; };
-  // The three letter rows as printed, with the stagger of a real keyboard (in key widths).
-  BB.KB_ROWS = [
-    { off: 1.5, codes: ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'BracketLeft', 'BracketRight'] },
-    { off: 1.75, codes: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Quote'] },
-    { off: 2.25, codes: ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'] }
-  ];
   BB.KB = { x: 145, y: 488, u: 66, cap: 58, rows: 3 };
   // Where a key sits on the on-screen keyboard (its centre, logical pixels).
   BB.keyAt = function (code) {
@@ -91,10 +75,9 @@
   };
   // The letters a balloon may carry: never P or M (they pause and mute), never Esc or Space.
   // Tier 1 only has F and J (the keys with bumps), then the home row, then the rows above and below.
-  var FJ = ['KeyF', 'KeyJ'], DK = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], HOME8 = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'];
-  var HOME = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'];
-  var TOP = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO'], TOPI = ['KeyR', 'KeyT', 'KeyY', 'KeyU'];
-  var BOT = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'Comma'], BOTI = ['KeyV', 'KeyB', 'KeyN'];
+  function ks(s) { return s.split(' ').map(function (k) { return k.length === 1 ? 'Key' + k : k; }); }
+  var FJ = ks('F J'), DK = ks('D F J K'), HOME8 = ks('A S D F J K L Semicolon'), HOME = ks('A S D F G H J K L Semicolon');
+  var TOP = ks('Q W E R T Y U I O'), TOPI = ks('R T Y U'), BOT = ks('Z X C V B N Comma'), BOTI = ks('V B N');
   BB.LETTER_SETS = [
     [FJ, FJ, FJ],
     [DK, HOME8, HOME],
@@ -107,141 +90,63 @@
   // One entry per DDA tier: 1 is tuned for a six-year-old who has never held a mouse,
   // 5 is a brisk challenge for a ten-year-old. BB.HARDER says which way each knob moves
   // as the tiers get harder; tools/tests/bubble-bop-rules.test.mjs checks every row.
+  var GOLD = [0.05, 0.07, 0.09, 0.11, 0.13], LIVE13 = [1, 1, 2, 2, 3], GAP11 = [1.1, 0.95, 0.8, 0.68, 0.56];
+  var EX28 = [0, 2, 4, 6, 8], EX14 = [0, 1, 2, 3, 4], EX25 = [0, 2, 3, 4, 5], PAR5 = [5, 3.6, 2.8, 2.2, 1.8];
   BB.TUNE = {
     touch: {
-      r: [66, 58, 50, 43, 37],            // bubble art radius
-      margin: [26, 20, 14, 10, 6],        // hit reach beyond the art (and Bop's body)
-      speed: [42, 60, 82, 108, 138],      // drift up, px/s
-      live: [3, 4, 4, 5, 6],              // bubbles on screen at once
-      gap: [1.1, 0.95, 0.8, 0.68, 0.56],  // s between new bubbles
-      magnet: [170, 125, 88, 56, 30],     // strongest pull towards a moving Bop, px/s
-      reach: [240, 205, 170, 140, 115],   // pull range beyond touching, px
-      wait: [999, 8, 5.5, 3.8, 2.6],      // s a bubble waits near the top, then floats away
-      spread: [380, 480, 620, 820, 1280], // how far from Bop a new bubble may start, px
-      sway: [14, 22, 32, 44, 56],         // side-to-side wobble, px
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13], // share of gold bubbles in a party
-      par: [6, 4.6, 3.6, 2.9, 2.3],       // s per bubble for the pace star
-      extra: [0, 3, 6, 9, 12]             // more bubbles per level
+      r: [66, 58, 50, 43, 37], margin: [26, 20, 14, 10, 6], speed: [42, 60, 82, 108, 138],
+      live: [3, 4, 4, 5, 6], gap: GAP11, magnet: [170, 125, 88, 56, 30], reach: [240, 205, 170, 140, 115],
+      wait: [999, 8, 5.5, 3.8, 2.6], spread: [380, 480, 620, 820, 1280], sway: [14, 22, 32, 44, 56],
+      gold: GOLD, par: [6, 4.6, 3.6, 2.9, 2.3], extra: [0, 3, 6, 9, 12]
     },
     tap: {
-      r: [70, 61, 53, 46, 40],
-      margin: [46, 36, 27, 19, 12],
-      live: [1, 2, 2, 3, 4],
-      gap: [1.1, 0.95, 0.8, 0.68, 0.56],
-      life: [999, 9, 6.5, 5, 4],          // s before a balloon floats away
-      drift: [0, 10, 26, 44, 64],         // sideways wander, px/s
-      bob: [8, 11, 15, 19, 24],           // up-and-down bob, px
-      magnet: [80, 62, 45, 28, 14],       // pull towards a moving pointer, px/s
-      reach: [210, 180, 150, 120, 95],
-      spread: [420, 520, 640, 820, 1280],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [5, 3.8, 3, 2.4, 1.9],
-      extra: [0, 2, 4, 6, 8]
+      r: [70, 61, 53, 46, 40], margin: [46, 36, 27, 19, 12], live: [1, 2, 2, 3, 4], gap: GAP11,
+      life: [999, 9, 6.5, 5, 4], drift: [0, 10, 26, 44, 64], bob: [8, 11, 15, 19, 24],
+      magnet: [80, 62, 45, 28, 14], reach: [210, 180, 150, 120, 95], spread: [420, 520, 640, 820, 1280],
+      gold: GOLD, par: [5, 3.8, 3, 2.4, 1.9], extra: EX28
     },
     jump: {
-      speed: [140, 170, 200, 240, 290],   // fly speed, px/s
-      window: [140, 118, 100, 86, 74],     // how far beside the frog a fly is still caught, px
-      slow: [0, 0.34, 0.48, 0.62, 0.75],   // speed share while passing the frog (0: it waits)
-      wait: [999, 0, 0, 0, 0],            // s a fly waits above the frog
-      buffer: [0.5, 0.4, 0.3, 0.22, 0.16], // s a press in the air is kept for the next jump
-      anyKey: [1, 0, 0, 0, 0],            // 1: any key or a click on the Space bar jumps
-      live: [1, 1, 2, 2, 3],
-      gap: [1.3, 1.15, 1, 0.85, 0.7],
-      spread: [340, 420, 500, 580, 680],  // how far from the frog a fly appears
-      zig: [6, 12, 20, 28, 36],           // up-and-down flutter, px
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [5, 3.6, 2.8, 2.2, 1.8],
-      extra: [0, 2, 4, 6, 8]
+      speed: [140, 170, 200, 240, 290], window: [140, 118, 100, 86, 74], slow: [0, 0.34, 0.48, 0.62, 0.75],
+      wait: [999, 0, 0, 0, 0], buffer: [0.5, 0.4, 0.3, 0.22, 0.16], anyKey: [1, 0, 0, 0, 0],
+      live: LIVE13, gap: [1.3, 1.15, 1, 0.85, 0.7], spread: [340, 420, 500, 580, 680],
+      zig: [6, 12, 20, 28, 36], gold: GOLD, par: PAR5, extra: EX28
     },
     catch: {
-      hw: [125, 106, 90, 77, 65],         // half the basket's catching width
-      fall: [90, 125, 165, 210, 260],     // fruit speed, px/s
-      basket: [560, 600, 650, 700, 760],  // basket top speed, keeps pace with the fruit
-      magnet: [150, 110, 76, 46, 22],     // sideways pull into the basket, px/s
-      reach: [260, 220, 185, 150, 120],
-      live: [1, 1, 2, 2, 3],
-      gap: [1.3, 1.1, 0.95, 0.8, 0.66],
-      spread: [360, 480, 620, 820, 1280], // how far from the basket a fruit may fall
-      sway: [0, 10, 20, 34, 50],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [6, 4.2, 3.2, 2.6, 2.1],
-      extra: [0, 2, 4, 6, 8]
+      hw: [125, 106, 90, 77, 65], fall: [90, 125, 165, 210, 260], basket: [560, 600, 650, 700, 760],
+      magnet: [150, 110, 76, 46, 22], reach: [260, 220, 185, 150, 120], live: LIVE13,
+      gap: [1.3, 1.1, 0.95, 0.8, 0.66], spread: [360, 480, 620, 820, 1280], sway: [0, 10, 20, 34, 50],
+      gold: GOLD, par: [6, 4.2, 3.2, 2.6, 2.1], extra: EX28
     },
-    // World 6: press on a baby turtle, hold, move it to its pool and let go.
     drag: {
-      r: [60, 54, 49, 45, 41],            // turtle art radius
-      grab: [56, 42, 30, 20, 12],         // a press this far beyond the art still picks it up
-      pool: [96, 88, 80, 72, 64],         // home pool radius
-      snap: [92, 70, 52, 36, 22],         // a turtle let go this far outside its pool still slides in
-      pull: [0.55, 0.42, 0.3, 0.18, 0.08], // how much a carried turtle leans into its pool when near
-      dist: [300, 380, 470, 560, 660],    // how far from its pool a turtle hatches, px
-      sort: [0, 1, 1, 2, 2],              // more pool colours per level
-      move: [0, 0, 0, 16, 28],            // pools drift in levels 2 and 3, px/s
-      sticky: [1, 0, 0, 0, 0],            // 1: a click also picks a turtle up and a click puts it down
-      live: [1, 1, 2, 2, 3],
-      gap: [1, 0.9, 0.8, 0.7, 0.6],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [8, 6, 4.8, 4, 3.4],
-      extra: [0, 1, 2, 3, 4]
+      r: [60, 54, 49, 45, 41], grab: [56, 42, 30, 20, 12], pool: [96, 88, 80, 72, 64],
+      snap: [92, 70, 52, 36, 22], pull: [0.55, 0.42, 0.3, 0.18, 0.08], dist: [300, 380, 470, 560, 660],
+      sort: [0, 1, 1, 2, 2], move: [0, 0, 0, 16, 28], sticky: [1, 0, 0, 0, 0],
+      live: LIVE13, gap: [1, 0.9, 0.8, 0.7, 0.6], gold: GOLD, par: [8, 6, 4.8, 4, 3.4], extra: EX14
     },
-    // World 7: two quick clicks open a clam and show its pearl.
     dbl: {
-      r: [70, 62, 55, 49, 44],            // clam art radius (half its width)
-      margin: [44, 32, 22, 14, 8],
-      dbl: [1.2, 0.9, 0.7, 0.55, 0.4],    // s allowed between the two clicks
-      slack: [999, 80, 54, 34, 20],       // px the second click may drift from the first
-      live: [1, 2, 2, 3, 3],
-      gap: [1.1, 0.95, 0.8, 0.7, 0.6],
-      life: [999, 10, 7.5, 6, 5],         // s before a clam closes and digs into the sand
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [5, 3.8, 3, 2.5, 2.1],
-      extra: [0, 2, 3, 4, 5]
+      r: [70, 62, 55, 49, 44], margin: [44, 32, 22, 14, 8], dbl: [1.2, 0.9, 0.7, 0.55, 0.4],
+      slack: [999, 80, 54, 34, 20], live: [1, 2, 2, 3, 3], gap: [1.1, 0.95, 0.8, 0.7, 0.6],
+      life: [999, 10, 7.5, 6, 5], gold: GOLD, par: [5, 3.8, 3, 2.5, 2.1], extra: EX25
     },
-    // World 8: hold the button (or Space) to blow a bubble; let go when it fills the ring.
     hold: {
-      tol: [44, 34, 26, 19, 14],          // half the width of the ring's band, px of radius
-      grow: [78, 90, 102, 116, 130],      // how fast the bubble grows, px of radius per s
-      slow: [0.45, 0.6, 0.72, 0.86, 1],   // growth share while the bubble is in the band
-      pulse: [0, 0, 6, 10, 14],           // the ring breathes in level 3, px
-      gap: [0.9, 0.8, 0.7, 0.6, 0.5],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [6, 4.6, 3.8, 3.2, 2.7],
-      extra: [0, 1, 2, 3, 4]
+      tol: [44, 34, 26, 19, 14], grow: [78, 90, 102, 116, 130], slow: [0.45, 0.6, 0.72, 0.86, 1],
+      pulse: [0, 0, 6, 10, 14], gap: [0.9, 0.8, 0.7, 0.6, 0.5], gold: GOLD, par: [6, 4.6, 3.8, 3.2, 2.7], extra: EX14
     },
-    // World 9: steer a submarine with all four arrows (or WASD) to the starfish.
     steer: {
-      sub: [180, 220, 260, 300, 340],     // top speed, px/s
-      r: [36, 33, 30, 28, 26],            // starfish art radius
-      margin: [44, 36, 28, 22, 16],       // reach beyond the art and the submarine
-      magnet: [140, 95, 60, 30, 10],      // pull towards a moving submarine, px/s
-      reach: [190, 160, 130, 100, 80],
-      dist: [300, 340, 390, 440, 500],    // how far from the submarine the next starfish appears
-      coral: [0, 1, 2, 3, 4],             // soft coral walls in levels 2 and 3
-      life: [999, 14, 10, 8, 6.5],
-      live: [1, 1, 2, 2, 3],
-      gap: [0.8, 0.7, 0.62, 0.55, 0.48],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [6, 4.6, 3.7, 3.1, 2.6],
-      extra: [0, 2, 3, 4, 5]
+      sub: [180, 220, 260, 300, 340], r: [36, 33, 30, 28, 26], margin: [44, 36, 28, 22, 16],
+      magnet: [140, 95, 60, 30, 10], reach: [190, 160, 130, 100, 80], dist: [300, 340, 390, 440, 500],
+      coral: [0, 1, 2, 3, 4], life: [999, 14, 10, 8, 6.5], live: LIVE13, gap: [0.8, 0.7, 0.62, 0.55, 0.48],
+      gold: GOLD, par: [6, 4.6, 3.7, 3.1, 2.6], extra: EX25
     },
-    // World 10: a balloon carries a keycap; pressing that key pops it.
     keys: {
-      r: [52, 48, 44, 41, 38],            // balloon radius
-      cap: [86, 80, 74, 68, 62],          // keycap size
-      live: [1, 1, 2, 2, 3],
-      gap: [1.3, 1.1, 0.95, 0.8, 0.68],
-      life: [999, 12, 9, 7, 5.5],         // s before a balloon floats away
-      drift: [0, 8, 16, 26, 36],
-      gold: [0.05, 0.07, 0.09, 0.11, 0.13],
-      par: [5, 3.6, 2.8, 2.2, 1.8],
-      extra: [0, 2, 4, 6, 8]
+      r: [52, 48, 44, 41, 38], cap: [86, 80, 74, 68, 62], live: LIVE13, gap: [1.3, 1.1, 0.95, 0.8, 0.68],
+      life: [999, 12, 9, 7, 5.5], drift: [0, 8, 16, 26, 36], gold: GOLD, par: PAR5, extra: EX28
     }
   };
   // +1: grows with the tier, -1: shrinks with the tier.
-  BB.HARDER = { r: -1, margin: -1, speed: 1, live: 1, gap: -1, magnet: -1, reach: -1, wait: -1, spread: 1, sway: 1,
-    gold: 1, par: -1, extra: 1, life: -1, drift: 1, bob: 1, window: -1, slow: 1, buffer: -1, anyKey: -1, zig: 1,
-    hw: -1, fall: 1, basket: 1, grab: -1, pool: -1, snap: -1, pull: -1, dist: 1, sort: 1, move: 1, sticky: -1,
-    dbl: -1, slack: -1, tol: -1, grow: 1, pulse: 1, sub: 1, coral: 1, cap: -1 };
+  BB.HARDER = {};
+  'r margin gap magnet reach wait par life window buffer anyKey hw grab pool snap pull sticky dbl slack tol cap'.split(' ').forEach(function (k) { BB.HARDER[k] = -1; });
+  'speed live spread sway gold extra drift bob slow zig fall basket dist sort move grow pulse sub coral'.split(' ').forEach(function (k) { BB.HARDER[k] = 1; });
   // Targets per level (before the tier's extra), and per mode in a world-5 or world-11 level.
   BB.GOALS = { touch: [8, 12, 16], tap: [6, 9, 12], jump: [5, 7, 9], catch: [5, 7, 9], mix: [3, 4, 5],
     drag: [4, 6, 8], dbl: [5, 7, 9], hold: [4, 6, 8], steer: [5, 7, 9], keys: [5, 8, 10], grand: [2, 3, 4] };

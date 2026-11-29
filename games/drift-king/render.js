@@ -574,7 +574,9 @@
         case 5: drawCarFull(ctx, G, carS, !falling); break;
         case 6: drawGhostCar(ctx, e.o); break;
       }
+      e.o = null;
     }
+    drawList.length = 0;
     // popups
     for (i = 0; i < G.popups.length; i++) drawPopup(ctx, G.popups[i]);
   };

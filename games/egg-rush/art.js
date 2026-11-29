@@ -9,10 +9,10 @@
   ER.softwareGL = function () { return Kit.webgl.isSoftware(); };
 
   var THEMES = [
-    { sky: 0x4fb2ff, horizon: 0xd5f0ff, ground: 0x7fd65a, ground2: 0x6cc54b, track: 0xe8553f, line: 0xffffff, curbA: 0xffffff, curbB: 0xe8343a, fog: 0xd5f0ff },
-    { sky: 0x62bdfc, horizon: 0xfff0c8, ground: 0x93d24e, ground2: 0x7fbf3f, track: 0xc98b4f, line: 0xf4e3bf, curbA: 0x8a5a33, curbB: 0xb98149, fog: 0xfff0c8 },
-    { sky: 0x34b4ff, horizon: 0xd9f7ff, ground: 0xf6d998, ground2: 0xefcd84, track: 0x27b3c4, line: 0xffffff, curbA: 0xffffff, curbB: 0xff7a5c, fog: 0xd9f7ff }
-  ];
+    [0x4fb2ff, 0xd5f0ff, 0x7fd65a, 0x6cc54b, 0xe8553f, 0xffffff, 0xffffff, 0xe8343a, 0xd5f0ff],
+    [0x62bdfc, 0xfff0c8, 0x93d24e, 0x7fbf3f, 0xc98b4f, 0xf4e3bf, 0x8a5a33, 0xb98149, 0xfff0c8],
+    [0x34b4ff, 0xd9f7ff, 0xf6d998, 0xefcd84, 0x27b3c4, 0xffffff, 0xffffff, 0xff7a5c, 0xd9f7ff]
+  ].map(function (r) { return { sky: r[0], horizon: r[1], ground: r[2], ground2: r[3], track: r[4], line: r[5], curbA: r[6], curbB: r[7], fog: r[8] }; });
   ER.THEMES = THEMES;
 
   ER.createView = function (canvas, opts) {
@@ -40,6 +40,9 @@
       if (s == null) S.set(1, 1, 1); else if (typeof s === 'number') S.set(s, s, s); else S.set(s[0], s[1], s[2]);
       return { g: g, c: c, m: new T.Matrix4().compose(new T.Vector3(x || 0, y || 0, z || 0), Q.clone(), S.clone()) };
     }
+    function p0(g, c, x, y, z, s) { return part(g, c, x, y, z, 0, 0, 0, s); }
+    function py(g, c, x, y, z, ry, s) { return part(g, c, x, y, z, 0, ry, 0, s); }
+    function sym(list, fn) { fn(-1, list); fn(1, list); }
     // Cylinder from point a to point b.
     function limb(a, b, r, c, seg) {
       var d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
@@ -120,8 +123,8 @@
       }
       skyGeo.attributes.color.needsUpdate = true;
     }
-    var cloudGeo = merge([part(SPH_LO, 0xffffff, 0, 0, 0, 0, 0, 0, [6, 3.2, 4]), part(SPH_LO, 0xffffff, 5, -0.6, 1, 0, 0, 0, [4.4, 2.6, 3.4]),
-      part(SPH_LO, 0xffffff, -5, -0.8, 0, 0, 0, 0, [4, 2.2, 3]), part(SPH_LO, 0xf1f7ff, 1, -1.6, 0, 0, 0, 0, [8, 1.2, 4])]);
+    var cloudGeo = merge([p0(SPH_LO, 0xffffff, 0, 0, 0, [6, 3.2, 4]), p0(SPH_LO, 0xffffff, 5, -0.6, 1, [4.4, 2.6, 3.4]),
+      p0(SPH_LO, 0xffffff, -5, -0.8, 0, [4, 2.2, 3]), p0(SPH_LO, 0xf1f7ff, 1, -1.6, 0, [8, 1.2, 4])]);
     var clouds = new T.InstancedMesh(cloudGeo, new T.MeshBasicMaterial({ vertexColors: true, fog: false }), 10);
     scene.add(clouds);
 
@@ -172,11 +175,10 @@
     function archParts(tr, s, big, list, w) {
       var th = headingAt(tr, s), h = big ? 5.2 : 4.4, half = 5.4, post = w === 1 ? 0x9a6234 : 0xffffff;
       var A = tf(tr, s, -half, 0), B = tf(tr, s, half, 0);
-      list.push(part(CYL, post, A[0], h / 2, A[2], 0, 0, 0, [0.22, h, 0.22]), part(CYL, post, B[0], h / 2, B[2], 0, 0, 0, [0.22, h, 0.22]));
-      list.push(part(SPH_LO, FLAGS[1], A[0], h + 0.2, A[2], 0, 0, 0, 0.35), part(SPH_LO, FLAGS[1], B[0], h + 0.2, B[2], 0, 0, 0, 0.35));
+      [A, B].forEach(function (P) { list.push(p0(CYL, post, P[0], h / 2, P[2], [0.22, h, 0.22]), p0(SPH_LO, FLAGS[1], P[0], h + 0.2, P[2], 0.35)); });
       var mid = tf(tr, s, 0, 0);
       var bannerCol = big ? { face: function (x, y) { return (M.floor((x + 6) * 1.6) + M.floor((y + 1) * 1.6)) % 2 ? 0x222222 : 0xffffff; } } : (w === 1 ? 0xd94b3b : w === 2 ? 0x2fb7c4 : 0x2b59c3);
-      list.push(part(big ? new T.BoxGeometry(11.4, 1.0, 0.25, 18, 2, 1) : BOX, bannerCol, mid[0], h - 0.3, mid[2], 0, -th, 0, big ? 1 : [11.4, 0.7, 0.2]));
+      list.push(py(big ? new T.BoxGeometry(11.4, 1.0, 0.25, 18, 2, 1) : BOX, bannerCol, mid[0], h - 0.3, mid[2], -th, big ? 1 : [11.4, 0.7, 0.2]));
       // Bunting triangles under the banner.
       for (var i = 0; i < 11; i++) {
         var x = -5 + i, p = tf(tr, s, x, 0);
@@ -188,37 +190,31 @@
     function coneParts(w, list, at) {
       var x = at[0], z = at[2], r = at[3];
       if (w === 0) {
-        list.push(part(BOX, 0xff7b1a, x, 0.03, z, 0, r, 0, [0.7, 0.06, 0.7]), part(CONE, 0xff8a1f, x, 0.36, z, 0, r, 0, [0.3, 0.66, 0.3]),
-          part(CYL, 0xffffff, x, 0.38, z, 0, r, 0, [0.2, 0.1, 0.2]));
+        list.push(py(BOX, 0xff7b1a, x, 0.03, z, r, [0.7, 0.06, 0.7]), py(CONE, 0xff8a1f, x, 0.36, z, r, [0.3, 0.66, 0.3]),
+          py(CYL, 0xffffff, x, 0.38, z, r, [0.2, 0.1, 0.2]));
       } else if (w === 1) {
-        list.push(part(SPH, function (px, py, pz) { return M.abs(M.sin(M.atan2(pz, px) * 4)) > 0.85 ? 0xe06a10 : 0xff8c1a; }, x, 0.32, z, 0, r, 0, [0.42, 0.32, 0.42]),
-          part(CYL, 0x4f8a2b, x, 0.68, z, 0.2, r, 0, [0.05, 0.16, 0.05]), part(SPH_LO, 0x5fae3a, x + 0.1, 0.62, z, 0, r, 0, [0.14, 0.04, 0.1]));
+        list.push(py(SPH, function (px, py, pz) { return M.abs(M.sin(M.atan2(pz, px) * 4)) > 0.85 ? 0xe06a10 : 0xff8c1a; }, x, 0.32, z, r, [0.42, 0.32, 0.42]),
+          part(CYL, 0x4f8a2b, x, 0.68, z, 0.2, r, 0, [0.05, 0.16, 0.05]), py(SPH_LO, 0x5fae3a, x + 0.1, 0.62, z, r, [0.14, 0.04, 0.1]));
       } else {
-        list.push(part(CYL, 0xf3c46e, x, 0.25, z, 0, r, 0, [0.42, 0.5, 0.42]), part(CYL, 0xeab65c, x, 0.6, z, 0, r, 0, [0.26, 0.24, 0.26]));
-        for (var i = 0; i < 4; i++) list.push(part(CYL, 0xf7cf80, x + M.cos(i * 1.57 + r) * 0.34, 0.6, z + M.sin(i * 1.57 + r) * 0.34, 0, 0, 0, [0.1, 0.22, 0.1]));
-        list.push(part(CYL, 0x8a5a33, x, 0.85, z, 0, 0, 0, [0.02, 0.3, 0.02]), part(BOX, 0xff4d4d, x + 0.1, 0.94, z, 0, r, 0, [0.2, 0.12, 0.02]));
+        list.push(py(CYL, 0xf3c46e, x, 0.25, z, r, [0.42, 0.5, 0.42]), py(CYL, 0xeab65c, x, 0.6, z, r, [0.26, 0.24, 0.26]));
+        for (var i = 0; i < 4; i++) list.push(p0(CYL, 0xf7cf80, x + M.cos(i * 1.57 + r) * 0.34, 0.6, z + M.sin(i * 1.57 + r) * 0.34, [0.1, 0.22, 0.1]));
+        list.push(p0(CYL, 0x8a5a33, x, 0.85, z, [0.02, 0.3, 0.02]), py(BOX, 0xff4d4d, x + 0.1, 0.94, z, r, [0.2, 0.12, 0.02]));
       }
     }
     function hurdleParts(tr, it, w, list) {
       var n = it.full ? 9 : 4, th = headingAt(tr, it.s), x0 = it.x - it.hw, x1 = it.x + it.hw;
       if (w === 0) {
-        var A = tf(tr, it.s, x0 + 0.15, 0), B = tf(tr, it.s, x1 - 0.15, 0);
-        [A, B].forEach(function (P) { list.push(part(BOX, 0xdddddd, P[0], 0.25, P[2], 0, -th, 0, [0.1, 0.5, 0.1]), part(BOX, 0x666666, P[0], 0.03, P[2], 0, -th, 0, [0.12, 0.06, 0.7])); });
-        for (var i = 0; i < n; i++) {
-          var xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, mid = tf(tr, it.s, (xa + xb) / 2, 0);
-          list.push(part(BOX, i % 2 ? 0xffffff : 0xe8343a, mid[0], 0.48, mid[2], 0, -th, 0, [xb - xa, 0.16, 0.08]));
-        }
-      } else if (w === 1) {
-        for (i = 0; i < n; i++) {
-          xa = x0 + (x1 - x0) * i / n; xb = x0 + (x1 - x0) * (i + 1) / n; mid = tf(tr, it.s, (xa + xb) / 2, 0);
-          list.push(part(new T.BoxGeometry(1, 1, 1, 1, 3, 1), function (px, py) { return py > 0.3 ? 0xf2d16b : py < -0.3 ? 0xd4a842 : 0xe6c25a; }, mid[0], 0.27, mid[2], 0, -th, 0, [(xb - xa) * 0.96, 0.54, 0.5]));
-          list.push(part(BOX, 0xb5442f, mid[0], 0.27, mid[2], 0, -th, 0, [0.05, 0.56, 0.52]));
-        }
-      } else {
-        for (i = 0; i < n; i++) {
-          xa = x0 + (x1 - x0) * i / n; xb = x0 + (x1 - x0) * (i + 1) / n; mid = tf(tr, it.s, (xa + xb) / 2, 0);
-          list.push(part(CYL, i % 2 ? 0xa8774c : 0x96683f, mid[0], 0.24, mid[2], 0, -th, M.PI / 2, [0.24, (xb - xa) * 1.0, 0.24]));
-        }
+        [tf(tr, it.s, x0 + 0.15, 0), tf(tr, it.s, x1 - 0.15, 0)].forEach(function (P) {
+          list.push(py(BOX, 0xdddddd, P[0], 0.25, P[2], -th, [0.1, 0.5, 0.1]), py(BOX, 0x666666, P[0], 0.03, P[2], -th, [0.12, 0.06, 0.7]));
+        });
+      }
+      for (var i = 0; i < n; i++) {
+        var xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, mid = tf(tr, it.s, (xa + xb) / 2, 0);
+        if (w === 0) list.push(py(BOX, i % 2 ? 0xffffff : 0xe8343a, mid[0], 0.48, mid[2], -th, [xb - xa, 0.16, 0.08]));
+        else if (w === 1) list.push(
+          py(new T.BoxGeometry(1, 1, 1, 1, 3, 1), function (px, py) { return py > 0.3 ? 0xf2d16b : py < -0.3 ? 0xd4a842 : 0xe6c25a; }, mid[0], 0.27, mid[2], -th, [(xb - xa) * 0.96, 0.54, 0.5]),
+          py(BOX, 0xb5442f, mid[0], 0.27, mid[2], -th, [0.05, 0.56, 0.52]));
+        else list.push(part(CYL, i % 2 ? 0xa8774c : 0x96683f, mid[0], 0.24, mid[2], 0, -th, M.PI / 2, [0.24, xb - xa, 0.24]));
       }
     }
     function puddleParts(tr, it, w, list) {
@@ -229,12 +225,10 @@
     }
     function padParts(tr, it, list) {
       var p = tf(tr, it.s, it.x, 0), th = headingAt(tr, it.s);
-      list.push(part(BOX, 0x1a2c54, p[0], 0.048, p[2], 0, -th, 0, [it.hw * 1.9, 0.04, it.hd * 1.9]));
+      list.push(py(BOX, 0x1a2c54, p[0], 0.048, p[2], -th, [it.hw * 1.9, 0.04, it.hd * 1.9]));
       for (var c = -1; c <= 1; c++) {
-        var q = tf(tr, it.s + c * 0.9, it.x, 0);
-        var col = c === 1 ? 0x4df5ff : 0xffe033;
-        list.push(part(BOX, col, q[0], 0.068, q[2], 0, -th + 0.45, 0, [0.95, 0.04, 0.24]),
-          part(BOX, col, q[0], 0.068, q[2], 0, -th - 0.45, 0, [0.95, 0.04, 0.24]));
+        var q = tf(tr, it.s + c * 0.9, it.x, 0), col = c === 1 ? 0x4df5ff : 0xffe033;
+        list.push(py(BOX, col, q[0], 0.068, q[2], -th + 0.45, [0.95, 0.04, 0.24]), py(BOX, col, q[0], 0.068, q[2], -th - 0.45, [0.95, 0.04, 0.24]));
       }
     }
     function rampParts(tr, it, list) {
@@ -249,25 +243,27 @@
     var critterGeo = [], ballGeo = [];
     function getCritterGeo(w) {
       if (critterGeo[w]) return critterGeo[w];
-      var g;
+      var list = [];
       if (w === 2) {
-        g = merge([part(SPH, 0xff5a3c, 0, 0.22, 0, 0, 0, 0, [0.36, 0.18, 0.28]), part(SPH_LO, 0xffffff, -0.1, 0.42, -0.2, 0, 0, 0, 0.07), part(SPH_LO, 0xffffff, 0.1, 0.42, -0.2, 0, 0, 0, 0.07),
-          part(SPH_LO, 0x111111, -0.1, 0.43, -0.25, 0, 0, 0, 0.035), part(SPH_LO, 0x111111, 0.1, 0.43, -0.25, 0, 0, 0, 0.035),
-          limb([-0.1, 0.3, -0.18], [-0.1, 0.4, -0.2], 0.02, 0xff5a3c), limb([0.1, 0.3, -0.18], [0.1, 0.4, -0.2], 0.02, 0xff5a3c),
-          part(SPH_LO, 0xff3a2a, -0.4, 0.26, -0.18, 0, 0, 0.4, [0.14, 0.09, 0.1]), part(SPH_LO, 0xff3a2a, 0.4, 0.26, -0.18, 0, 0, -0.4, [0.14, 0.09, 0.1]),
-          limb([-0.3, 0.15, 0], [-0.45, 0, 0.05], 0.025, 0xd8402a), limb([0.3, 0.15, 0], [0.45, 0, 0.05], 0.025, 0xd8402a)]);
+        list.push(p0(SPH, 0xff5a3c, 0, 0.22, 0, [0.36, 0.18, 0.28]));
+        sym(list, function (s) {
+          list.push(p0(SPH_LO, 0xffffff, s * 0.1, 0.42, -0.2, 0.07), p0(SPH_LO, 0x111111, s * 0.1, 0.43, -0.25, 0.035),
+            limb([s * 0.1, 0.3, -0.18], [s * 0.1, 0.4, -0.2], 0.02, 0xff5a3c),
+            part(SPH_LO, 0xff3a2a, s * 0.4, 0.26, -0.18, 0, 0, -s * 0.4, [0.14, 0.09, 0.1]),
+            limb([s * 0.3, 0.15, 0], [s * 0.45, 0, 0.05], 0.025, 0xd8402a));
+        });
       } else {
         var body = w === 0 ? 0xfff8ee : 0xffffff;
-        g = merge([part(SPH, body, 0, 0.42, 0.05, 0, 0, 0, [0.26, 0.24, 0.32]), part(SPH, body, 0, 0.7, -0.18, 0, 0, 0, 0.16),
-          part(CONE, 0xffa31a, 0, 0.68, -0.36, -M.PI / 2, 0, 0, [0.06, 0.12, 0.05]), part(SPH_LO, 0xff2d2d, 0, 0.88, -0.17, 0, 0, 0, [0.04, 0.08, 0.1]),
-          part(SPH_LO, 0xff2d2d, 0, 0.6, -0.3, 0, 0, 0, [0.03, 0.06, 0.03]),
-          part(SPH_LO, 0x111111, -0.1, 0.74, -0.28, 0, 0, 0, 0.03), part(SPH_LO, 0x111111, 0.1, 0.74, -0.28, 0, 0, 0, 0.03),
-          part(SPH_LO, 0xf3ece0, -0.24, 0.45, 0.06, 0, 0, 0.3, [0.06, 0.14, 0.2]), part(SPH_LO, 0xf3ece0, 0.24, 0.45, 0.06, 0, 0, -0.3, [0.06, 0.14, 0.2]),
-          part(SPH_LO, body, 0, 0.5, 0.36, 0.5, 0, 0, [0.12, 0.14, 0.08]),
-          limb([-0.08, 0.2, 0.05], [-0.08, 0.0, 0.02], 0.025, 0xffa31a), limb([0.08, 0.2, 0.05], [0.08, 0.0, 0.02], 0.025, 0xffa31a)]);
+        list.push(p0(SPH, body, 0, 0.42, 0.05, [0.26, 0.24, 0.32]), p0(SPH, body, 0, 0.7, -0.18, 0.16),
+          part(CONE, 0xffa31a, 0, 0.68, -0.36, -M.PI / 2, 0, 0, [0.06, 0.12, 0.05]), p0(SPH_LO, 0xff2d2d, 0, 0.88, -0.17, [0.04, 0.08, 0.1]),
+          p0(SPH_LO, 0xff2d2d, 0, 0.6, -0.3, [0.03, 0.06, 0.03]), part(SPH_LO, body, 0, 0.5, 0.36, 0.5, 0, 0, [0.12, 0.14, 0.08]));
+        sym(list, function (s) {
+          list.push(p0(SPH_LO, 0x111111, s * 0.1, 0.74, -0.28, 0.03),
+            part(SPH_LO, 0xf3ece0, s * 0.24, 0.45, 0.06, 0, 0, -s * 0.3, [0.06, 0.14, 0.2]),
+            limb([s * 0.08, 0.2, 0.05], [s * 0.08, 0, 0.02], 0.025, 0xffa31a));
+        });
       }
-      critterGeo[w] = g;
-      return g;
+      return (critterGeo[w] = merge(list));
     }
     function getBallGeo(w) {
       if (ballGeo[w]) return ballGeo[w];
@@ -293,73 +289,74 @@
 
     // Scenery props per world.
     function treeGeo(c1, c2) {
-      return merge([part(CYL_LO, 0x8a5a33, 0, 1.0, 0, 0, 0, 0, [0.22, 2, 0.22]), part(SPH_LO, c1, 0, 2.6, 0, 0, 0, 0, [1.5, 1.4, 1.5]),
-        part(SPH_LO, c2, 0.7, 2.2, 0.4, 0, 0, 0, [1.0, 0.9, 1.0]), part(SPH_LO, c2, -0.6, 2.3, -0.3, 0, 0, 0, [0.9, 0.9, 0.9])]);
+      return merge([p0(CYL_LO, 0x8a5a33, 0, 1.0, 0, [0.22, 2, 0.22]), p0(SPH_LO, c1, 0, 2.6, 0, [1.5, 1.4, 1.5]),
+        p0(SPH_LO, c2, 0.7, 2.2, 0.4, [1.0, 0.9, 1.0]), p0(SPH_LO, c2, -0.6, 2.3, -0.3, [0.9, 0.9, 0.9])]);
     }
     function palmGeo() {
       var list = [], x = 0, y = 0;
       for (var i = 0; i < 6; i++) { list.push(part(CYL, i % 2 ? 0xb9874f : 0xa8773f, x, y + 0.45, 0, 0, 0, -0.08 * i, [0.2 - i * 0.012, 0.9, 0.2 - i * 0.012])); x += 0.07 * i; y += 0.88; }
       for (var k = 0; k < 6; k++) { var a = k * 1.047; list.push(part(SPH_LO, k % 2 ? 0x3fbf4a : 0x2fa83c, x + M.cos(a) * 1.1, y - 0.15, M.sin(a) * 1.1, 0, -a, 0.35, [1.3, 0.12, 0.4])); }
-      list.push(part(SPH_LO, 0x7a4a22, x, y - 0.3, 0.2, 0, 0, 0, 0.2), part(SPH_LO, 0x7a4a22, x + 0.2, y - 0.35, -0.1, 0, 0, 0, 0.2));
+      list.push(p0(SPH_LO, 0x7a4a22, x, y - 0.3, 0.2, 0.2), p0(SPH_LO, 0x7a4a22, x + 0.2, y - 0.35, -0.1, 0.2));
       return merge(list);
     }
     function propSets(w) {
       if (w === 0) {
         return [
           { g: treeGeo(0x4cc35a, 0x3aa84a), n: 60, near: 8, far: 30, s: [0.8, 1.3] },
-          { g: merge([part(SPH_LO, 0x52c75e, 0, 0.4, 0, 0, 0, 0, [0.8, 0.6, 0.8]), part(SPH_LO, 0x45b553, 0.6, 0.3, 0, 0, 0, 0, [0.6, 0.5, 0.6]), part(BOX, 0xff7ab8, 0.3, 0.75, 0.2, 0, 0, 0, 0.18), part(BOX, 0xffe14d, -0.3, 0.7, 0.3, 0, 0, 0, 0.18)]), n: 50, near: 6.8, far: 14, s: [0.8, 1.4] },
-          { g: merge([part(CYL, 0xffffff, 0, 1.6, 0, 0, 0, 0, [0.06, 3.2, 0.06]), part(BOX, 0xff4d4d, 0.45, 2.8, 0, 0, 0, 0, [0.9, 0.55, 0.04]), part(BOX, 0xffffff, 0.45, 2.8, 0, 0, 0, 0, [0.3, 0.56, 0.05])]), n: 14, near: 6.5, far: 7.2, s: [1, 1] }
+          { g: merge([p0(SPH_LO, 0x52c75e, 0, 0.4, 0, [0.8, 0.6, 0.8]), p0(SPH_LO, 0x45b553, 0.6, 0.3, 0, [0.6, 0.5, 0.6]), p0(BOX, 0xff7ab8, 0.3, 0.75, 0.2, 0.18), p0(BOX, 0xffe14d, -0.3, 0.7, 0.3, 0.18)]), n: 50, near: 6.8, far: 14, s: [0.8, 1.4] },
+          { g: merge([p0(CYL, 0xffffff, 0, 1.6, 0, [0.06, 3.2, 0.06]), p0(BOX, 0xff4d4d, 0.45, 2.8, 0, [0.9, 0.55, 0.04]), p0(BOX, 0xffffff, 0.45, 2.8, 0, [0.3, 0.56, 0.05])]), n: 14, near: 6.5, far: 7.2, s: [1, 1] }
         ];
       }
       if (w === 1) {
         return [
           { g: treeGeo(0x5cbf3f, 0x4aa833), n: 40, near: 12, far: 34, s: [0.9, 1.4] },
-          { g: merge([part(CYL, 0xf0c95a, 0, 0.7, 0, 0, 0, 0, [1.0, 1.4, 1.0]), part(CONE, 0xe8bd4c, 0, 1.75, 0, 0, 0, 0, [1.05, 0.8, 1.05])]), n: 24, near: 8, far: 24, s: [0.7, 1.2] },
-          { g: merge([part(BOX, 0xa8743f, 0, 0.45, 0, 0, 0, 0, [0.14, 0.9, 0.14]), part(BOX, 0xc48a4d, 1, 0.65, 0, 0, 0, 0, [2, 0.12, 0.06]), part(BOX, 0xc48a4d, 1, 0.35, 0, 0, 0, 0, [2, 0.12, 0.06])]), n: 0, fence: true, s: [1, 1] },
-          { g: merge([part(CYL, 0x4f8a2b, 0, 0.6, 0, 0, 0, 0, [0.04, 1.2, 0.04]), part(CYL, 0x5a3a1a, 0, 1.25, 0, M.PI / 2, 0, 0, [0.16, 0.06, 0.16]), part(CYL, 0xffd23f, 0, 1.25, 0.02, M.PI / 2, 0, 0, [0.3, 0.03, 0.3])]), n: 70, near: 6.6, far: 10, s: [0.8, 1.3] }
+          { g: merge([p0(CYL, 0xf0c95a, 0, 0.7, 0, [1.0, 1.4, 1.0]), p0(CONE, 0xe8bd4c, 0, 1.75, 0, [1.05, 0.8, 1.05])]), n: 24, near: 8, far: 24, s: [0.7, 1.2] },
+          { g: merge([p0(BOX, 0xa8743f, 0, 0.45, 0, [0.14, 0.9, 0.14]), p0(BOX, 0xc48a4d, 1, 0.65, 0, [2, 0.12, 0.06]), p0(BOX, 0xc48a4d, 1, 0.35, 0, [2, 0.12, 0.06])]), n: 0, fence: true, s: [1, 1] },
+          { g: merge([p0(CYL, 0x4f8a2b, 0, 0.6, 0, [0.04, 1.2, 0.04]), part(CYL, 0x5a3a1a, 0, 1.25, 0, M.PI / 2, 0, 0, [0.16, 0.06, 0.16]), part(CYL, 0xffd23f, 0, 1.25, 0.02, M.PI / 2, 0, 0, [0.3, 0.03, 0.3])]), n: 70, near: 6.6, far: 10, s: [0.8, 1.3] }
         ];
       }
       return [
         { g: palmGeo(), n: 34, near: 8, far: 26, s: [0.8, 1.2] },
-        { g: merge([part(CYL, 0xffffff, 0, 1.1, 0, 0, 0, 0, [0.04, 2.2, 0.04]), part(new T.ConeGeometry(1, 0.5, 10), { face: function (x, y, z) { var a = (M.atan2(z, x) + M.PI) / (M.PI * 2); return M.floor(a * 10) % 2 ? 0xffffff : 0xff5a8a; } }, 0, 2.2, 0, 0, 0, 0, [1.3, 1, 1.3]),
-          part(BOX, 0x2ea8ff, 0.6, 0.02, 0.6, 0, 0.4, 0, [0.9, 0.03, 1.7])]), n: 26, near: 7, far: 18, s: [0.9, 1.1] },
-        { g: merge([part(SPH_LO, 0x9aa3ad, 0, 0.2, 0, 0, 0, 0, [0.7, 0.45, 0.6]), part(SPH_LO, 0xb3bbc4, 0.5, 0.15, 0.2, 0, 0, 0, [0.4, 0.3, 0.4])]), n: 30, near: 6.6, far: 20, s: [0.7, 1.4] }
+        { g: merge([p0(CYL, 0xffffff, 0, 1.1, 0, [0.04, 2.2, 0.04]), p0(new T.ConeGeometry(1, 0.5, 10), { face: function (x, y, z) { var a = (M.atan2(z, x) + M.PI) / (M.PI * 2); return M.floor(a * 10) % 2 ? 0xffffff : 0xff5a8a; } }, 0, 2.2, 0, [1.3, 1, 1.3]),
+          py(BOX, 0x2ea8ff, 0.6, 0.02, 0.6, 0.4, [0.9, 0.03, 1.7])]), n: 26, near: 7, far: 18, s: [0.9, 1.1] },
+        { g: merge([p0(SPH_LO, 0x9aa3ad, 0, 0.2, 0, [0.7, 0.45, 0.6]), p0(SPH_LO, 0xb3bbc4, 0.5, 0.15, 0.2, [0.4, 0.3, 0.4])]), n: 30, near: 6.6, far: 20, s: [0.7, 1.4] }
       ];
     }
     function landmark(w, list, tr) {
       // A big building near the start, off to the left.
       var p = tf(tr, 10, -22, 0), th = headingAt(tr, 10);
       if (w === 0) {
-        list.push(part(BOX, 0xfff1d6, p[0], 4, p[2], 0, -th, 0, [10, 8, 16]), part(BOX, 0xe8553f, p[0], 8.4, p[2], 0, -th, 0, [10.6, 0.8, 16.6]));
-        for (var i = 0; i < 4; i++) for (var j = 0; j < 2; j++) { var q = tf(tr, 2 + i * 4, -16.95, 0); list.push(part(BOX, 0x7fd0ff, q[0], 2.4 + j * 3, q[2], 0, -th, 0, [0.1, 1.6, 2])); }
-        var dq = tf(tr, 18, -16.95, 0); list.push(part(BOX, 0x2b59c3, dq[0], 1.2, dq[2], 0, -th, 0, [0.12, 2.4, 1.6]));
+        list.push(py(BOX, 0xfff1d6, p[0], 4, p[2], -th, [10, 8, 16]), py(BOX, 0xe8553f, p[0], 8.4, p[2], -th, [10.6, 0.8, 16.6]));
+        for (var i = 0; i < 4; i++) for (var j = 0; j < 2; j++) { var q = tf(tr, 2 + i * 4, -16.95, 0); list.push(py(BOX, 0x7fd0ff, q[0], 2.4 + j * 3, q[2], -th, [0.1, 1.6, 2])); }
+        var dq = tf(tr, 18, -16.95, 0); list.push(py(BOX, 0x2b59c3, dq[0], 1.2, dq[2], -th, [0.12, 2.4, 1.6]));
         var cq = tf(tr, 10, -16.95, 0); list.push(part(CYL, 0xffffff, cq[0], 7, cq[2], 0, -th, M.PI / 2, [0.7, 0.1, 0.7]));
       } else if (w === 1) {
-        list.push(part(BOX, 0xd94b3b, p[0], 3.5, p[2], 0, -th, 0, [9, 7, 12]), part(new T.CylinderGeometry(0, 6.4, 3.4, 4, 1), 0x6b3b2a, p[0], 8.7, p[2], 0, -th + M.PI / 4, 0, [1, 1, 1.35]));
-        var dd = tf(tr, 10, -17.45, 0); list.push(part(BOX, 0xffffff, dd[0], 2.4, dd[2], 0, -th, 0, [0.12, 4.8, 4.4]), part(BOX, 0xb33a2c, dd[0], 2.4, dd[2], 0, -th, 0, [0.14, 4.2, 3.8]));
-        var sil = tf(tr, 0, -28, 0); list.push(part(CYL, 0xe0e0e0, sil[0], 5, sil[2], 0, 0, 0, [2, 10, 2]), part(SPH, 0xc0392b, sil[0], 10, sil[2], 0, 0, 0, [2, 1.4, 2]));
+        list.push(py(BOX, 0xd94b3b, p[0], 3.5, p[2], -th, [9, 7, 12]), py(new T.CylinderGeometry(0, 6.4, 3.4, 4, 1), 0x6b3b2a, p[0], 8.7, p[2], -th + M.PI / 4, [1, 1, 1.35]));
+        var dd = tf(tr, 10, -17.45, 0); list.push(py(BOX, 0xffffff, dd[0], 2.4, dd[2], -th, [0.12, 4.8, 4.4]), py(BOX, 0xb33a2c, dd[0], 2.4, dd[2], -th, [0.14, 4.2, 3.8]));
+        var sil = tf(tr, 0, -28, 0); list.push(p0(CYL, 0xe0e0e0, sil[0], 5, sil[2], [2, 10, 2]), p0(SPH, 0xc0392b, sil[0], 10, sil[2], [2, 1.4, 2]));
       } else {
-        list.push(part(BOX, 0xffe066, p[0], 1.8, p[2], 0, -th, 0, [4, 3.6, 4]), part(new T.CylinderGeometry(0, 3.6, 2, 4, 1), 0xff5a8a, p[0], 4.6, p[2], 0, -th + M.PI / 4, 0, [1, 1, 1]));
-        var h2 = tf(tr, 22, -20, 0); list.push(part(BOX, 0x7fe0ff, h2[0], 1.8, h2[2], 0, -th, 0, [4, 3.6, 4]), part(new T.CylinderGeometry(0, 3.6, 2, 4, 1), 0xffffff, h2[0], 4.6, h2[2], 0, -th + M.PI / 4, 0, [1, 1, 1]));
-        var lh = tf(tr, 0, 26, 0); list.push(part(CYL, { face: function (x, y) { return M.floor((y + 0.5) * 6) % 2 ? 0xffffff : 0xff4d4d; } }, lh[0], 6, lh[2], 0, 0, 0, [1.4, 12, 1.4]), part(CYL, 0xffe14d, lh[0], 12.6, lh[2], 0, 0, 0, [1.1, 1.2, 1.1]), part(CONE, 0xff4d4d, lh[0], 13.8, lh[2], 0, 0, 0, [1.4, 1.4, 1.4]));
+        list.push(py(BOX, 0xffe066, p[0], 1.8, p[2], -th, [4, 3.6, 4]), py(new T.CylinderGeometry(0, 3.6, 2, 4, 1), 0xff5a8a, p[0], 4.6, p[2], -th + M.PI / 4, [1, 1, 1]));
+        var h2 = tf(tr, 22, -20, 0); list.push(py(BOX, 0x7fe0ff, h2[0], 1.8, h2[2], -th, [4, 3.6, 4]), py(new T.CylinderGeometry(0, 3.6, 2, 4, 1), 0xffffff, h2[0], 4.6, h2[2], -th + M.PI / 4, [1, 1, 1]));
+        var lh = tf(tr, 0, 26, 0); list.push(p0(CYL, { face: function (x, y) { return M.floor((y + 0.5) * 6) % 2 ? 0xffffff : 0xff4d4d; } }, lh[0], 6, lh[2], [1.4, 12, 1.4]), p0(CYL, 0xffe14d, lh[0], 12.6, lh[2], [1.1, 1.2, 1.1]), p0(CONE, 0xff4d4d, lh[0], 13.8, lh[2], [1.4, 1.4, 1.4]));
       }
       // Bleachers with front/back stadium rails at the start (right side).
       for (var t = 0; t < 3; t++) {
         var b = tf(tr, 6, 9 + t * 1.2, 0);
-        list.push(part(BOX, t % 2 ? 0x2b59c3 : 0x3a6fd8, b[0], 0.4 + t * 0.5, b[2], 0, -th, 0, [1.2, 0.8 + t, 18]));
+        list.push(py(BOX, t % 2 ? 0x2b59c3 : 0x3a6fd8, b[0], 0.4 + t * 0.5, b[2], -th, [1.2, 0.8 + t, 18]));
       }
       var rb = tf(tr, 6, 8.38, 0);
-      list.push(part(BOX, 0xffffff, rb[0], 0.88, rb[2], 0, -th, 0, [0.1, 0.1, 18]), part(BOX, 0xffd23f, rb[0], 0.44, rb[2], 0, -th, 0, [0.08, 0.78, 18]));
+      list.push(py(BOX, 0xffffff, rb[0], 0.88, rb[2], -th, [0.1, 0.1, 18]), py(BOX, 0xffd23f, rb[0], 0.44, rb[2], -th, [0.08, 0.78, 18]));
     }
     // Fans: lean low-poly jersey body (per-instance team color) + cheerful face/hair/headband head.
-    var fanBodyGeo = merge([part(CYL_LO, 0xffffff, 0, 0.36, 0, 0, 0, 0, [0.24, 0.56, 0.22]), part(SPH_XS, 0xf3f4f6, 0, 0.62, 0, 0, 0, 0, [0.25, 0.12, 0.23]),
+    var fanBodyGeo = merge([p0(CYL_LO, 0xffffff, 0, 0.36, 0, [0.24, 0.56, 0.22]), p0(SPH_XS, 0xf3f4f6, 0, 0.62, 0, [0.25, 0.12, 0.23]),
       limb([0.24, 0.52, 0], [0.42, 0.96, -0.06], 0.065, 0xffffff, 5), limb([-0.24, 0.52, 0], [-0.42, 0.96, -0.06], 0.065, 0xffffff, 5),
       part(new T.TorusGeometry(0.22, 0.04, 5, 8), 0xffffff, 0, 0.96, 0, M.PI / 2, 0, 0)]);
-    var fanHeadGeo = merge([part(SPH_LO, 0xffd4a8, 0, 0.86, 0, 0, 0, 0, 0.23), part(HEMI_LO, 0x4b2e24, 0, 0.91, 0.02, -0.2, 0, 0, [0.24, 0.22, 0.24]),
-      part(BOX, 0x1b1b2a, -0.075, 0.88, -0.2, 0, 0, 0, 0.065), part(BOX, 0x1b1b2a, 0.075, 0.88, -0.2, 0, 0, 0, 0.065),
-      part(BOX, 0xff8fa3, -0.14, 0.82, -0.16, 0, 0, 0, 0.06), part(BOX, 0xff8fa3, 0.14, 0.82, -0.16, 0, 0, 0, 0.06),
-      part(BOX, 0xb8324c, 0, 0.77, -0.2, 0, 0, 0, [0.09, 0.055, 0.04]),
-      part(SPH_XS, 0xffd4a8, 0.43, 0.99, -0.07, 0, 0, 0, 0.07), part(SPH_XS, 0xffd4a8, -0.43, 0.99, -0.07, 0, 0, 0, 0.07)]);
+    var fhList = [p0(SPH_LO, 0xffd4a8, 0, 0.86, 0, 0.23), part(HEMI_LO, 0x4b2e24, 0, 0.91, 0.02, -0.2, 0, 0, [0.24, 0.22, 0.24]),
+      p0(BOX, 0xb8324c, 0, 0.77, -0.2, [0.09, 0.055, 0.04])];
+    sym(fhList, function (s) {
+      fhList.push(p0(BOX, 0x1b1b2a, s * 0.075, 0.88, -0.2, 0.065), p0(BOX, 0xff8fa3, s * 0.14, 0.82, -0.16, 0.06), p0(SPH_XS, 0xffd4a8, s * 0.43, 0.99, -0.07, 0.07));
+    });
+    var fanHeadGeo = merge(fhList);
     var FANC = [0xff4d4d, 0xffd23f, 0x4cd964, 0x2ea8ff, 0xff6fb5, 0xff9f1c, 0x9b59ff, 0x2dd4bf];
     var FAN_MAT = new T.MeshLambertMaterial({ vertexColors: true });
 
@@ -517,24 +514,24 @@
     var rigCache = {};
     function headParts(sk, tone) {
       var hair = sk.hair, cap = sk.capColor, list = [
-        part(SPH, tone, 0, 0.38, 0, 0, 0, 0, 0.42),
-        part(SPH, 0xffffff, -0.15, 0.43, -0.33, 0, 0, 0, [0.12, 0.14, 0.08]), part(SPH, 0xffffff, 0.15, 0.43, -0.33, 0, 0, 0, [0.12, 0.14, 0.08]),
-        part(SPH_LO, 0x1b1b2a, -0.15, 0.42, -0.4, 0, 0, 0, [0.065, 0.08, 0.04]), part(SPH_LO, 0x1b1b2a, 0.15, 0.42, -0.4, 0, 0, 0, [0.065, 0.08, 0.04]),
-        part(SPH_LO, 0xffffff, -0.13, 0.45, -0.43, 0, 0, 0, 0.02), part(SPH_LO, 0xffffff, 0.17, 0.45, -0.43, 0, 0, 0, 0.02),
-        part(SPH_LO, 0xff8fa3, -0.27, 0.3, -0.3, 0, 0, 0, [0.07, 0.05, 0.04]), part(SPH_LO, 0xff8fa3, 0.27, 0.3, -0.3, 0, 0, 0, [0.07, 0.05, 0.04]),
-        part(new T.TorusGeometry(0.08, 0.022, 6, 10, M.PI), 0x8a2c2c, 0, 0.27, -0.39, 0, 0, M.PI),
-        part(SPH_LO, tone, -0.41, 0.36, 0, 0, 0, 0, [0.07, 0.1, 0.08]), part(SPH_LO, tone, 0.41, 0.36, 0, 0, 0, 0, [0.07, 0.1, 0.08])
+        p0(SPH, tone, 0, 0.38, 0, 0.42),
+        part(new T.TorusGeometry(0.08, 0.022, 6, 10, M.PI), 0x8a2c2c, 0, 0.27, -0.39, 0, 0, M.PI)
       ];
+      sym(list, function (s) {
+        list.push(p0(SPH, 0xffffff, s * 0.15, 0.43, -0.33, [0.12, 0.14, 0.08]), p0(SPH_LO, 0x1b1b2a, s * 0.15, 0.42, -0.4, [0.065, 0.08, 0.04]),
+          p0(SPH_LO, 0xffffff, s * 0.15 + 0.02, 0.45, -0.43, 0.02), p0(SPH_LO, 0xff8fa3, s * 0.27, 0.3, -0.3, [0.07, 0.05, 0.04]),
+          p0(SPH_LO, tone, s * 0.41, 0.36, 0, [0.07, 0.1, 0.08]));
+      });
       var top = part(HEMI, hair, 0, 0.42, 0.03, -0.25, 0, 0, [0.45, 0.42, 0.45]);
       switch (sk.hat) {
-        case 'cap': list.push(part(HEMI, cap, 0, 0.47, 0.02, -0.1, 0, 0, [0.45, 0.38, 0.45]), part(CYL, cap, 0, 0.55, -0.36, 0.12, 0, 0, [0.28, 0.04, 0.22]), part(SPH_LO, 0xffffff, 0, 0.85, 0.02, 0, 0, 0, 0.06)); break;
-        case 'crest': list.push(part(HEMI, hair, 0, 0.44, 0.02, -0.15, 0, 0, [0.46, 0.44, 0.46]), part(SPH_LO, cap, 0, 0.92, -0.05, 0, 0, 0, [0.06, 0.12, 0.1]), part(SPH_LO, cap, 0, 0.88, 0.1, 0, 0, 0, [0.06, 0.1, 0.09]), part(SPH_LO, cap, 0, 0.84, -0.18, 0, 0, 0, [0.06, 0.09, 0.08])); break;
-        case 'band': list.push(top, part(new T.TorusGeometry(0.42, 0.05, 6, 20), cap, 0, 0.55, 0, M.PI / 2 - 0.15, 0, 0), part(SPH_LO, 0xff4d4d, 0, 0.62, 0.42, 0, 0, 0, [0.08, 0.06, 0.06])); break;
+        case 'cap': list.push(part(HEMI, cap, 0, 0.47, 0.02, -0.1, 0, 0, [0.45, 0.38, 0.45]), part(CYL, cap, 0, 0.55, -0.36, 0.12, 0, 0, [0.28, 0.04, 0.22]), p0(SPH_LO, 0xffffff, 0, 0.85, 0.02, 0.06)); break;
+        case 'crest': list.push(part(HEMI, hair, 0, 0.44, 0.02, -0.15, 0, 0, [0.46, 0.44, 0.46]), p0(SPH_LO, cap, 0, 0.92, -0.05, [0.06, 0.12, 0.1]), p0(SPH_LO, cap, 0, 0.88, 0.1, [0.06, 0.1, 0.09]), p0(SPH_LO, cap, 0, 0.84, -0.18, [0.06, 0.09, 0.08])); break;
+        case 'band': list.push(top, part(new T.TorusGeometry(0.42, 0.05, 6, 20), cap, 0, 0.55, 0, M.PI / 2 - 0.15, 0, 0), p0(SPH_LO, 0xff4d4d, 0, 0.62, 0.42, [0.08, 0.06, 0.06])); break;
         case 'spikes': list.push(part(HEMI, hair, 0, 0.44, 0.02, -0.15, 0, 0, [0.46, 0.44, 0.46])); for (var i = 0; i < 4; i++) list.push(part(CONE, cap, 0, 0.88 - i * 0.04, -0.2 + i * 0.17, -0.3 + i * 0.25, 0, 0, [0.07, 0.18, 0.05])); break;
-        case 'bun': list.push(top, part(SPH, hair, 0, 0.82, 0.18, 0, 0, 0, 0.16), part(new T.TorusGeometry(0.1, 0.03, 6, 12), cap, 0, 0.75, 0.15, 1.2, 0, 0)); break;
-        case 'ears': list.push(top, part(SPH, hair, -0.16, 1.0, 0.05, 0, 0, 0.2, [0.09, 0.3, 0.06]), part(SPH, hair, 0.16, 1.0, 0.05, 0, 0, -0.2, [0.09, 0.3, 0.06]), part(SPH_LO, cap, -0.16, 1.0, 0.0, 0, 0, 0.2, [0.05, 0.22, 0.03]), part(SPH_LO, cap, 0.16, 1.0, 0.0, 0, 0, -0.2, [0.05, 0.22, 0.03])); break;
-        case 'helmet': list.push(part(HEMI, 0xffffff, 0, 0.36, 0.06, -0.5, 0, 0, [0.52, 0.52, 0.52]), part(new T.TorusGeometry(0.47, 0.05, 6, 20), 0xc9d3e0, 0, 0.36, 0.0, M.PI / 2 + 0.5, 0, 0), part(CYL, 0x9aa3ad, 0.25, 0.92, 0.1, 0, 0, -0.3, [0.02, 0.25, 0.02]), part(SPH_LO, cap, 0.3, 1.05, 0.1, 0, 0, 0, 0.07)); break;
-        case 'crown': list.push(top); for (var c = 0; c < 6; c++) { var a = c * 1.047; list.push(part(CONE, cap, M.cos(a) * 0.24, 0.92, M.sin(a) * 0.24 + 0.03, 0, 0, 0, [0.07, 0.18, 0.07])); } list.push(part(CYL, cap, 0, 0.82, 0.03, 0, 0, 0, [0.27, 0.1, 0.27]), part(SPH_LO, 0xff4d4d, 0, 0.82, -0.25, 0, 0, 0, 0.05)); break;
+        case 'bun': list.push(top, p0(SPH, hair, 0, 0.82, 0.18, 0.16), part(new T.TorusGeometry(0.1, 0.03, 6, 12), cap, 0, 0.75, 0.15, 1.2, 0, 0)); break;
+        case 'ears': list.push(top); sym(list, function (s) { list.push(part(SPH, hair, s * 0.16, 1.0, 0.05, 0, 0, -s * 0.2, [0.09, 0.3, 0.06]), part(SPH_LO, cap, s * 0.16, 1.0, 0, 0, 0, -s * 0.2, [0.05, 0.22, 0.03])); }); break;
+        case 'helmet': list.push(part(HEMI, 0xffffff, 0, 0.36, 0.06, -0.5, 0, 0, [0.52, 0.52, 0.52]), part(new T.TorusGeometry(0.47, 0.05, 6, 20), 0xc9d3e0, 0, 0.36, 0, M.PI / 2 + 0.5, 0, 0), part(CYL, 0x9aa3ad, 0.25, 0.92, 0.1, 0, 0, -0.3, [0.02, 0.25, 0.02]), p0(SPH_LO, cap, 0.3, 1.05, 0.1, 0.07)); break;
+        case 'crown': list.push(top); for (var c = 0; c < 6; c++) { var a = c * 1.047; list.push(p0(CONE, cap, M.cos(a) * 0.24, 0.92, M.sin(a) * 0.24 + 0.03, [0.07, 0.18, 0.07])); } list.push(p0(CYL, cap, 0, 0.82, 0.03, [0.27, 0.1, 0.27]), p0(SPH_LO, 0xff4d4d, 0, 0.82, -0.25, 0.05)); break;
         default: list.push(top);
       }
       return list;
@@ -544,16 +541,16 @@
       if (rigCache[key]) return rigCache[key];
       var sk = ER.RUNNERS[skinIndex] || ER.RUNNERS[0], tone = SKIN2[toneIndex % SKIN2.length];
       var g = {
-        torso: merge([part(SPH, sk.shirt, 0, 0.95, 0, 0, 0, 0, [0.38, 0.42, 0.33]), part(CYL, sk.shorts, 0, 0.62, 0, 0, 0, 0, [0.34, 0.26, 0.3]),
+        torso: merge([p0(SPH, sk.shirt, 0, 0.95, 0, [0.38, 0.42, 0.33]), p0(CYL, sk.shorts, 0, 0.62, 0, [0.34, 0.26, 0.3]),
           part(BOX, 0xffffff, 0, 0.98, -0.31, -0.15, 0, 0, [0.28, 0.22, 0.03]), part(CYL, sk.shorts, 0, 0.98, -0.33, M.PI / 2 - 0.15, 0, 0, [0.06, 0.02, 0.06]),
-          part(CYL, tone, 0, 1.3, 0, 0, 0, 0, [0.12, 0.14, 0.12])]),
+          p0(CYL, tone, 0, 1.3, 0, [0.12, 0.14, 0.12])]),
         head: merge(headParts(sk, tone)),
-        leg: merge([limb([0, 0, 0], [0, -0.4, 0], 0.1, tone), part(CYL, 0xffffff, 0, -0.38, 0, 0, 0, 0, [0.105, 0.08, 0.105]), part(SPH_LO, sk.shorts === 0xffffff ? 0xff4d4d : 0xffffff, 0, -0.47, -0.07, 0, 0, 0, [0.13, 0.09, 0.2]),
-          part(BOX, 0x333333, 0, -0.545, -0.05, 0, 0, 0, [0.22, 0.03, 0.36])]),
-        arm: merge([limb([0, 0, 0], [0, -0.38, 0], 0.085, sk.shirt), part(SPH_LO, tone, 0, -0.42, 0, 0, 0, 0, 0.1)]),
+        leg: merge([limb([0, 0, 0], [0, -0.4, 0], 0.1, tone), p0(CYL, 0xffffff, 0, -0.38, 0, [0.105, 0.08, 0.105]), p0(SPH_LO, sk.shorts === 0xffffff ? 0xff4d4d : 0xffffff, 0, -0.47, -0.07, [0.13, 0.09, 0.2]),
+          p0(BOX, 0x333333, 0, -0.545, -0.05, [0.22, 0.03, 0.36])]),
+        arm: merge([limb([0, 0, 0], [0, -0.38, 0], 0.085, sk.shirt), p0(SPH_LO, tone, 0, -0.42, 0, 0.1)]),
         // Spoon arm in the spoon group's space (group at the chest, in front of the body).
-        spoon: merge([limb([0.3, 0.06, 0.28], [0.08, -0.04, -0.2], 0.085, sk.shirt), part(SPH_LO, tone, 0.06, -0.04, -0.24, 0, 0, 0, 0.1),
-          limb([0.05, -0.03, -0.28], [0, 0.0, -0.58], 0.028, 0xc9d3e0), part(SPH, 0xdde4ee, 0, 0.0, -0.72, 0, 0, 0, [0.24, 0.07, 0.24]), part(SPH_LO, 0xaab4c2, 0, 0.035, -0.72, 0, 0, 0, [0.19, 0.03, 0.19])])
+        spoon: merge([limb([0.3, 0.06, 0.28], [0.08, -0.04, -0.2], 0.085, sk.shirt), p0(SPH_LO, tone, 0.06, -0.04, -0.24, 0.1),
+          limb([0.05, -0.03, -0.28], [0, 0.0, -0.58], 0.028, 0xc9d3e0), p0(SPH, 0xdde4ee, 0, 0.0, -0.72, [0.24, 0.07, 0.24]), p0(SPH_LO, 0xaab4c2, 0, 0.035, -0.72, [0.19, 0.03, 0.19])])
       };
       rigCache[key] = g;
       return g;

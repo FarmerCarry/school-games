@@ -259,7 +259,7 @@
         el.hidden = false;
       }
     }
-    if (opts.callFail && Kit.fail) Kit.fail(opts.error || 'WebGL is unavailable');
+    if (opts.callFail && Kit.fail) Kit.fail(opts.error || 'webgl', 'webgl');
     return el;
   }
 

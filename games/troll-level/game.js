@@ -88,43 +88,43 @@
   }
 
   /* ============================================================== sounds */
-  var A = K.audio;
+  var A = K.audio, STY = { s: 'sine', t: 'triangle', q: 'square', w: 'sawtooth' };
+  function tn(f, to, ty, d, v, dl) {
+    var o = { freq: f, type: STY[ty] || 'triangle', dur: d, vol: v };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    A.tone(o);
+  }
+  function ns(d, v, fl, to) { A.noise({ dur: d, vol: v, filter: fl, to: to }); }
   var S = {
-    jump: function () { A.tone({ freq: 300, to: 640, type: 'triangle', dur: 0.12, vol: 0.2 }); A.tone({ freq: 600, to: 1280, type: 'square', dur: 0.06, vol: 0.035 }); },
-    land: function (v) { A.tone({ freq: 170, to: 70, type: 'triangle', dur: 0.08, vol: Math.min(0.3, 0.08 + v / 4000) }); },
-    splat: function () {
-      A.noise({ dur: 0.28, vol: 0.4, filter: 2400, to: 200 });
-      A.tone({ freq: 520, to: 90, type: 'sawtooth', dur: 0.25, vol: 0.16 });
-      A.tone({ freq: 140, to: 50, type: 'sine', dur: 0.3, vol: 0.3 });
-    },
-    respawn: function () { A.tone({ freq: 420, to: 900, type: 'sine', dur: 0.1, vol: 0.14 }); },
-    shing: function () {
-      A.tone({ freq: 1500, to: 2600, type: 'square', dur: 0.06, vol: 0.07 });
-      A.noise({ dur: 0.08, vol: 0.18, filter: 7000, to: 3000 });
-    },
-    rumble: function () { A.noise({ dur: 0.35, vol: 0.2, filter: 300, to: 120 }); },
-    thud: function () { A.noise({ dur: 0.35, vol: 0.45, filter: 900, to: 60 }); A.tone({ freq: 110, to: 40, type: 'sine', dur: 0.25, vol: 0.35 }); },
-    crack: function () { A.noise({ dur: 0.09, vol: 0.22, filter: 3500, to: 800 }); A.tone({ freq: 240, to: 120, type: 'square', dur: 0.05, vol: 0.06 }); },
+    jump: function () { tn(300, 640, 't', 0.12, 0.2); tn(600, 1280, 'q', 0.06, 0.035); },
+    land: function (v) { tn(170, 70, 't', 0.08, Math.min(0.3, 0.08 + v / 4000)); },
+    splat: function () { ns(0.28, 0.4, 2400, 200); tn(520, 90, 'w', 0.25, 0.16); tn(140, 50, 's', 0.3, 0.3); },
+    respawn: function () { tn(420, 900, 's', 0.1, 0.14); },
+    shing: function () { tn(1500, 2600, 'q', 0.06, 0.07); ns(0.08, 0.18, 7000, 3000); },
+    rumble: function () { ns(0.35, 0.2, 300, 120); },
+    thud: function () { ns(0.35, 0.45, 900, 60); tn(110, 40, 's', 0.25, 0.35); },
+    crack: function () { ns(0.09, 0.22, 3500, 800); tn(240, 120, 'q', 0.05, 0.06); },
     giggle: function () {
-      [880, 1175, 988, 1319].forEach(function (f, i) { A.tone({ freq: f, to: f * 1.12, type: 'triangle', dur: 0.07, vol: 0.12, delay: i * 0.07 }); });
-      A.noise({ dur: 0.25, vol: 0.12, filter: 3000, to: 500 });
+      [880, 1175, 988, 1319].forEach(function (f, i) { tn(f, f * 1.12, 't', 0.07, 0.12, i * 0.07); });
+      ns(0.25, 0.12, 3000, 500);
     },
-    buzz: function () { A.tone({ freq: 90, to: 150, type: 'sawtooth', dur: 0.45, vol: 0.13 }); A.tone({ freq: 180, to: 300, type: 'sawtooth', dur: 0.45, vol: 0.06 }); },
-    flip: function (up) { A.tone({ freq: up ? 250 : 900, to: up ? 900 : 250, type: 'sine', dur: 0.22, vol: 0.2 }); A.tone({ freq: up ? 500 : 1800, to: up ? 1800 : 500, type: 'triangle', dur: 0.22, vol: 0.06 }); },
-    wobble: function () { [0, 1, 2, 3].forEach(function (i) { A.tone({ freq: i % 2 ? 500 : 350, to: i % 2 ? 350 : 500, type: 'sine', dur: 0.1, vol: 0.15, delay: i * 0.09 }); }); },
-    boing: function () { A.tone({ freq: 180, to: 760, type: 'sine', dur: 0.18, vol: 0.28 }); A.tone({ freq: 760, to: 420, type: 'sine', dur: 0.14, vol: 0.14, delay: 0.16 }); },
-    bonk: function () { A.tone({ freq: 300, to: 120, type: 'square', dur: 0.07, vol: 0.12 }); },
-    sparkle: function () { [1319, 1568, 2093].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.1, vol: 0.12, delay: i * 0.06 }); }); },
-    raspberry: function () { A.tone({ freq: 110, to: 70, type: 'sawtooth', dur: 0.45, vol: 0.2 }); A.tone({ freq: 116, to: 74, type: 'square', dur: 0.45, vol: 0.08 }); },
-    elevator: function () { A.tone({ freq: 200, to: 420, type: 'triangle', dur: 0.6, vol: 0.12 }); },
-    moon: function () { [392, 523, 659, 784].forEach(function (f, i) { A.tone({ freq: f, to: f * 1.5, type: 'sine', dur: 0.35, vol: 0.12, delay: i * 0.09 }); }); },
-    whoosh: function () { A.noise({ dur: 0.22, vol: 0.14, filter: 2500, to: 400 }); },
-    poof: function () { A.noise({ dur: 0.2, vol: 0.2, filter: 1600, to: 300 }); A.tone({ freq: 600, to: 200, type: 'sine', dur: 0.12, vol: 0.12 }); },
-    win: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { A.tone({ freq: f, type: 'square', dur: 0.12, vol: 0.12, delay: i * 0.075 }); A.tone({ freq: f / 2, type: 'triangle', dur: 0.14, vol: 0.18, delay: i * 0.075 }); }); },
-    star: function (i) { A.tone({ freq: [784, 988, 1319][i], to: [1175, 1480, 1976][i], type: 'square', dur: 0.14, vol: 0.14 }); A.tone({ freq: [1568, 1976, 2637][i], type: 'triangle', dur: 0.2, vol: 0.08, delay: 0.06 }); },
-    cheer: function () { [659, 784, 988, 1319, 988, 1319, 1568].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.15, vol: 0.2, delay: i * 0.09 }); }); },
-    click: function () { A.tone({ freq: 700, to: 900, type: 'square', dur: 0.05, vol: 0.1 }); },
-    nope: function () { A.tone({ freq: 220, to: 160, type: 'square', dur: 0.12, vol: 0.12 }); A.tone({ freq: 180, to: 120, type: 'square', dur: 0.14, vol: 0.12, delay: 0.1 }); }
+    buzz: function () { tn(90, 150, 'w', 0.45, 0.13); tn(180, 300, 'w', 0.45, 0.06); },
+    flip: function (up) { tn(up ? 250 : 900, up ? 900 : 250, 's', 0.22, 0.2); tn(up ? 500 : 1800, up ? 1800 : 500, 't', 0.22, 0.06); },
+    wobble: function () { [0, 1, 2, 3].forEach(function (i) { tn(i % 2 ? 500 : 350, i % 2 ? 350 : 500, 's', 0.1, 0.15, i * 0.09); }); },
+    boing: function () { tn(180, 760, 's', 0.18, 0.28); tn(760, 420, 's', 0.14, 0.14, 0.16); },
+    bonk: function () { tn(300, 120, 'q', 0.07, 0.12); },
+    sparkle: function () { [1319, 1568, 2093].forEach(function (f, i) { tn(f, 0, 't', 0.1, 0.12, i * 0.06); }); },
+    raspberry: function () { tn(110, 70, 'w', 0.45, 0.2); tn(116, 74, 'q', 0.45, 0.08); },
+    elevator: function () { tn(200, 420, 't', 0.6, 0.12); },
+    moon: function () { [392, 523, 659, 784].forEach(function (f, i) { tn(f, f * 1.5, 's', 0.35, 0.12, i * 0.09); }); },
+    whoosh: function () { ns(0.22, 0.14, 2500, 400); },
+    poof: function () { ns(0.2, 0.2, 1600, 300); tn(600, 200, 's', 0.12, 0.12); },
+    win: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tn(f, 0, 'q', 0.12, 0.12, i * 0.075); tn(f / 2, 0, 't', 0.14, 0.18, i * 0.075); }); },
+    star: function (i) { tn([784, 988, 1319][i], [1175, 1480, 1976][i], 'q', 0.14, 0.14); tn([1568, 1976, 2637][i], 0, 't', 0.2, 0.08, 0.06); },
+    cheer: function () { [659, 784, 988, 1319, 988, 1319, 1568].forEach(function (f, i) { tn(f, 0, 't', 0.15, 0.2, i * 0.09); }); },
+    click: function () { tn(700, 900, 'q', 0.05, 0.1); },
+    nope: function () { tn(220, 160, 'q', 0.12, 0.12); tn(180, 120, 'q', 0.14, 0.12, 0.1); }
   };
 
   /* ============================================================== text */

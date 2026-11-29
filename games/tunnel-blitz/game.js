@@ -187,55 +187,45 @@
     };
   })();
 
+  function tn(f, d, v, dl, to, ty) {
+    var o = { freq: f, type: ty || 'triangle', dur: d, vol: v };
+    if (dl) o.delay = dl; if (to) o.to = to;
+    A.tone(o);
+  }
+  function seq(fs, d, v, step, dl, toMul) {
+    for (var i = 0; i < fs.length; i++) tn(fs[i], d, v, (dl || 0) + i * step, toMul ? fs[i] * toMul : 0);
+  }
   var Sfx = {
-    orb: function (n) {
-      var f = 820 * M.pow(2, min(n, 14) / 12);
-      A.tone({ freq: f, type: 'sine', dur: 0.09, vol: 0.2 });
-      A.tone({ freq: f * 1.5, type: 'triangle', dur: 0.12, vol: 0.1, delay: 0.04 });
-    },
+    orb: function (n) { var f = 820 * M.pow(2, min(n, 14) / 12); tn(f, 0.09, 0.2, 0, 0, 'sine'); tn(f * 1.5, 0.12, 0.1, 0.04); },
     close: function (n) {
-      var base = 1320 * M.pow(2, min(n - 1, 8) / 12);
-      [1, 1.26, 1.5, 2].forEach(function (m, i) { A.tone({ freq: base * m, type: 'sine', dur: 0.09, vol: 0.12, delay: i * 0.03 }); });
+      var b = 1320 * M.pow(2, min(n - 1, 8) / 12);
+      [1, 1.26, 1.5, 2].forEach(function (m, i) { tn(b * m, 0.09, 0.12, i * 0.03, 0, 'sine'); });
       A.noise({ dur: 0.2, vol: 0.07, filter: 9000, to: 2500 });
     },
     whoosh: function () { A.noise({ dur: 0.14, vol: 0.05, filter: 2600, to: 400 }); },
-    shieldGet: function () { [392, 523, 659, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.1, vol: 0.2, delay: i * 0.045 }); }); },
+    shieldGet: function () { seq([392, 523, 659, 784, 1047], 0.1, 0.2, 0.045); },
     shieldBreak: function () {
       A.noise({ dur: 0.35, vol: 0.28, filter: 4000, to: 400 });
-      A.tone({ freq: 900, to: 200, type: 'triangle', dur: 0.25, vol: 0.18 });
-      for (var i = 0; i < 5; i++) A.tone({ freq: rnd(2500, 4200), type: 'triangle', dur: 0.06, vol: 0.06, delay: 0.03 + i * 0.03 });
+      tn(900, 0.25, 0.18, 0, 200);
+      for (var i = 0; i < 5; i++) tn(rnd(2500, 4200), 0.06, 0.06, 0.03 + i * 0.03);
     },
-    overdrive: function () {
-      [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { A.tone({ freq: f, to: f * 1.06, type: 'triangle', dur: 0.15, vol: 0.17, delay: i * 0.04 }); });
-      A.noise({ dur: 0.35, vol: 0.09, filter: 1200, to: 5200 });
-    },
-    boost: function () {
-      A.tone({ freq: 360, to: 1440, type: 'triangle', dur: 0.26, vol: 0.2 });
-      A.noise({ dur: 0.28, vol: 0.12, filter: 900, to: 4200 });
-    },
+    overdrive: function () { seq([523, 659, 784, 1047, 1319, 1568], 0.15, 0.17, 0.04, 0, 1.06); A.noise({ dur: 0.35, vol: 0.09, filter: 1200, to: 5200 }); },
+    boost: function () { tn(360, 0.26, 0.2, 0, 1440); A.noise({ dur: 0.28, vol: 0.12, filter: 900, to: 4200 }); },
     crash: function () {
       A.noise({ dur: 0.7, vol: 0.42, filter: 2000, to: 70 });
-      A.tone({ freq: 300, to: 40, type: 'triangle', dur: 0.6, vol: 0.32 });
-      for (var i = 0; i < 8; i++) A.tone({ freq: rnd(2000, 4400), type: 'triangle', dur: 0.07, vol: 0.07, delay: 0.02 + i * 0.035 });
+      tn(300, 0.6, 0.32, 0, 40);
+      for (var i = 0; i < 8; i++) tn(rnd(2000, 4400), 0.07, 0.07, 0.02 + i * 0.035);
     },
-    zone: function () {
-      A.tone({ freq: 200, to: 1200, type: 'triangle', dur: 0.45, vol: 0.12 });
-      A.noise({ dur: 0.5, vol: 0.1, filter: 400, to: 3500 });
-      [523, 659, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.13, delay: 0.32 + i * 0.02 }); });
-    },
-    go: function () {
-      A.tone({ freq: 523, type: 'triangle', dur: 0.1, vol: 0.2 });
-      A.tone({ freq: 1047, type: 'triangle', dur: 0.22, vol: 0.2, delay: 0.09 });
-      A.noise({ dur: 0.4, vol: 0.1, filter: 600, to: 3500 });
-    },
-    newBest: function () { [659, 784, 988, 1319].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.18, delay: i * 0.07 }); }); },
-    mission: function () { [784, 988, 1175, 1568].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.22, delay: i * 0.08 }); }); },
-    buy: function () { [988, 1319, 1568, 1976, 2637].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.1, vol: 0.17, delay: i * 0.05 }); }); },
-    deny: function () { A.tone({ freq: 180, type: 'triangle', dur: 0.16, vol: 0.2 }); A.tone({ freq: 130, type: 'triangle', dur: 0.2, vol: 0.18, delay: 0.1 }); },
-    click: function () { A.tone({ freq: 660, to: 880, type: 'triangle', dur: 0.06, vol: 0.16 }); },
+    zone: function () { tn(200, 0.45, 0.12, 0, 1200); A.noise({ dur: 0.5, vol: 0.1, filter: 400, to: 3500 }); seq([523, 659, 784, 1047], 0.3, 0.13, 0.02, 0.32); },
+    go: function () { tn(523, 0.1, 0.2); tn(1047, 0.22, 0.2, 0.09); A.noise({ dur: 0.4, vol: 0.1, filter: 600, to: 3500 }); },
+    newBest: function () { seq([659, 784, 988, 1319], 0.14, 0.18, 0.07); },
+    mission: function () { seq([784, 988, 1175, 1568], 0.14, 0.22, 0.08); },
+    buy: function () { seq([988, 1319, 1568, 1976, 2637], 0.1, 0.17, 0.05); },
+    deny: function () { tn(180, 0.16, 0.2); tn(130, 0.2, 0.18, 0.1); },
+    click: function () { tn(660, 0.06, 0.16, 0, 880); },
     equip: function () { Kit.sfx.pop(); },
-    pause: function () { A.tone({ freq: 660, to: 330, type: 'triangle', dur: 0.15, vol: 0.18 }); },
-    resume: function () { A.tone({ freq: 330, to: 660, type: 'triangle', dur: 0.15, vol: 0.18 }); }
+    pause: function () { tn(660, 0.15, 0.18, 0, 330); },
+    resume: function () { tn(330, 0.15, 0.18, 0, 660); }
   };
 
   /* -------------------------------------------------------- game state */

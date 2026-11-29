@@ -366,3 +366,77 @@ test('minute counts agree with their number in round estimates', async t => {
   assert.match(await tip('merge-2048'), /⁦5–15⁩ دقيقة للجولة/);
 });
 
+test('SSG home hydrates in place without replacing bento hero nodes, deep links clear sg-nonhome, and sg:error forwards sub', async t => {
+  const page = await pageFor(t);
+  await page.addInitScript(() => {
+    window.__ssgProbe = { hadSsg: false, heroImgBefore: null, bentoBefore: null, sawNonhome: false };
+    new MutationObserver(() => {
+      if (!window.__ssgProbe.hadSsg) {
+        const app = document.getElementById('app');
+        if (app && app.getAttribute('data-ssg') === 'home') {
+          window.__ssgProbe.hadSsg = true;
+          window.__ssgProbe.bentoBefore = app.querySelector('.bento-sec');
+          window.__ssgProbe.heroImgBefore = app.querySelector('.bento-grid .hero-tile img');
+        }
+      }
+      if (document.documentElement && document.documentElement.classList.contains('sg-nonhome')) window.__ssgProbe.sawNonhome = true;
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => document.querySelectorAll('.catalog-grid .tile').length > 20);
+  const homeState = await page.evaluate(() => ({
+    hadSsg: window.__ssgProbe.hadSsg,
+    hasDataSsgAfter: document.getElementById('app').hasAttribute('data-ssg'),
+    hasNonhomeAfter: document.documentElement.classList.contains('sg-nonhome'),
+    sameBento: !window.__ssgProbe.hadSsg || window.__ssgProbe.bentoBefore === document.querySelector('.bento-sec'),
+    sameHeroImg: !window.__ssgProbe.hadSsg || window.__ssgProbe.heroImgBefore === document.querySelector('.bento-grid .hero-tile img'),
+    heroSrc: document.querySelector('.bento-grid .hero-tile img')?.getAttribute('src') || '',
+    tier2Src: document.querySelector('.catalog-grid .tile[data-slug="air-hockey"] img')?.getAttribute('src') || ''
+  }));
+  assert.equal(homeState.hasDataSsgAfter, false, 'data-ssg is removed after hydration');
+  assert.equal(homeState.hasNonhomeAfter, false, 'sg-nonhome is cleared on home');
+  assert.equal(homeState.sameBento, true, 'SSG hydration preserves .bento-sec DOM node in place');
+  assert.equal(homeState.sameHeroImg, true, 'SSG hydration preserves decoded hero <img> in place');
+  if (homeState.hadSsg) {
+    assert.ok(homeState.heroSrc.startsWith('data:image/svg+xml,'), 'Tier-1 hero thumbnail is inlined');
+    assert.equal(homeState.tier2Src, 'games/air-hockey/thumb.svg', 'Tier-2 thumbnail loads from external thumb.svg');
+  }
+
+  // Verify IntersectionObserver upgrades approaching Tier-2 lazy thumbnails to eager.
+  await page.locator('.catalog-grid .tile[data-slug="air-hockey"]').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.catalog-grid .tile[data-slug="air-hockey"] img');
+    return img && img.getAttribute('loading') === 'eager' && img.complete && img.naturalWidth > 0;
+  });
+
+  // Deep link to a category clears sg-nonhome and renders cleanly.
+  const deep = await pageFor(t);
+  await deep.goto(`${origin}/#/c/speed`);
+  await deep.waitForFunction(() => document.body.className === 'route-cat' && document.querySelectorAll('#app .tile').length > 0);
+  assert.equal(await deep.evaluate(() => document.documentElement.classList.contains('sg-nonhome')), false);
+  assert.equal(await deep.evaluate(() => document.getElementById('app').hasAttribute('data-ssg')), false);
+
+  // Verify sg:error forwards normalized error subcategory to SGTelemetry.fail(kind, sub).
+  const errPage = await pageFor(t);
+  await errPage.addInitScript(() => {
+    window.__tmFails = [];
+    const orig = window.SGTelemetry;
+    Object.defineProperty(window, 'SGTelemetry', {
+      configurable: true,
+      get() { return this.__sgTm; },
+      set(v) {
+        this.__sgTm = Object.assign({}, v, { fail(kind, sub) { window.__tmFails.push([kind, sub]); } });
+      }
+    });
+    if (orig) window.SGTelemetry = orig;
+  });
+  await errPage.route('**/games/air-hockey/index.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<script>parent.postMessage({type:"sg:ready",version:1},location.origin)</script>'
+  }));
+  const frame = await openGame(errPage, 'air-hockey');
+  await frame.evaluate(() => parent.postMessage({ type: 'sg:error', version: 1, sub: 'webgl' }, location.origin));
+  await errPage.locator('#stageMsg').waitFor({ state: 'visible' });
+  assert.deepEqual(await errPage.evaluate(() => window.__tmFails), [['x', 'webgl']]);
+});
+

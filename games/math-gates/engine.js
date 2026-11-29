@@ -13,15 +13,13 @@
   var MINUS = '−', FLOOR = 1, CAP_SQUAD = 999, LANE_W = 4;
 
   var WORLDS = [
-    { id: 'galaxy', name: 'طريق المجرة', sub: 'مدار السفينة النجمية', bossName: 'حارس المجرة', icon: '🚀',
-      sky: ['#060b24', '#162d6e'], track: '#0f1c44', laneAlt: '#162a63', edge: '#00e5ff', accent: '#38bdf8' },
-    { id: 'mars', name: 'قاعدة المريخ', sub: 'وادي الحمم الآلية', bossName: 'عقرب المريخ', icon: '☄️',
-      sky: ['#1f0914', '#5c1826'], track: '#2b1020', laneAlt: '#3d172d', edge: '#ff5d3b', accent: '#fb923c' },
-    { id: 'reactor', name: 'مفاعل البرق', sub: 'قلب الطاقة الكهرومغناطيسية', bossName: 'عملاق البرق', icon: '⚡',
-      sky: ['#12082e', '#3b1578'], track: '#1c1044', laneAlt: '#291861', edge: '#ffd23f', accent: '#c084fc' },
-    { id: 'titan', name: 'عرين العملاق', sub: 'قلعة التيتان المدرعة', bossName: 'إمبراطور التيتان', icon: '🤖',
-      sky: ['#051c1d', '#0f4c45'], track: '#0b272a', laneAlt: '#123a3e', edge: '#2eff9b', accent: '#f43f5e' }
-  ];
+    ['galaxy', 'طريق المجرة', 'مدار السفينة النجمية', 'حارس المجرة', '🚀', ['#060b24', '#162d6e'], '#0f1c44', '#162a63', '#00e5ff', '#38bdf8'],
+    ['mars', 'قاعدة المريخ', 'وادي الحمم الآلية', 'عقرب المريخ', '☄️', ['#1f0914', '#5c1826'], '#2b1020', '#3d172d', '#ff5d3b', '#fb923c'],
+    ['reactor', 'مفاعل البرق', 'قلب الطاقة الكهرومغناطيسية', 'عملاق البرق', '⚡', ['#12082e', '#3b1578'], '#1c1044', '#291861', '#ffd23f', '#c084fc'],
+    ['titan', 'عرين العملاق', 'قلعة التيتان المدرعة', 'إمبراطور التيتان', '🤖', ['#051c1d', '#0f4c45'], '#0b272a', '#123a3e', '#2eff9b', '#f43f5e']
+  ].map(function (r) {
+    return { id: r[0], name: r[1], sub: r[2], bossName: r[3], icon: r[4], sky: r[5], track: r[6], laneAlt: r[7], edge: r[8], accent: r[9] };
+  });
 
   var PER_WORLD = 3, STAGES_N = WORLDS.length * PER_WORLD, ENDLESS_INDEX = STAGES_N;
   var STAGES = [];
@@ -37,19 +35,26 @@
   }
   STAGES.push({ i: ENDLESS_INDEX, world: 0, sub: 0, endless: true, tag: '∞', name: 'طور الفضاء اللانهائي', roundKey: 'mg_endless', rows: 6 });
 
-  var DIFFS = {
-    easy: { id: 'easy', name: 'سهل', badge: '5–7', speed: 22, gap: 33, firstRowD: 28, startCount: 5, shieldRatio: 0.54, marginMin: 2, meteorHp: [4, 7], movingChance: 0, mysteryChance: 0, exprChance: 0.25, laserChance: 0.22, pips: true },
-    normal: { id: 'normal', name: 'متوسط', badge: '7–9', speed: 25, gap: 37.5, firstRowD: 30, startCount: 5, shieldRatio: 0.67, marginMin: 2, meteorHp: [6, 12], movingChance: 0.36, mysteryChance: 0, exprChance: 0.48, laserChance: 0.42, pips: false },
-    pro: { id: 'pro', name: 'بطل', badge: '10–11', speed: 28, gap: 42, firstRowD: 32, startCount: 6, shieldRatio: 0.75, marginMin: 1, meteorHp: [9, 18], movingChance: 0.46, mysteryChance: 0.34, exprChance: 0.62, laserChance: 0.58, pips: false }
-  };
+  var DIFFS = {};
+  [
+    ['easy', 'سهل', '5–7', 22, 33, 28, 5, 0.54, 2, [4, 7], 0, 0, 0.25, 0.22, true],
+    ['normal', 'متوسط', '7–9', 25, 37.5, 30, 5, 0.67, 2, [6, 12], 0.36, 0, 0.48, 0.42, false],
+    ['pro', 'بطل', '10–11', 28, 42, 32, 6, 0.75, 1, [9, 18], 0.46, 0.34, 0.62, 0.58, false]
+  ].forEach(function (r) {
+    DIFFS[r[0]] = {
+      id: r[0], name: r[1], badge: r[2], speed: r[3], gap: r[4], firstRowD: r[5], startCount: r[6],
+      shieldRatio: r[7], marginMin: r[8], meteorHp: r[9], movingChance: r[10], mysteryChance: r[11],
+      exprChance: r[12], laserChance: r[13], pips: r[14]
+    };
+  });
   var DIFF_KEYS = ['easy', 'normal', 'pro'];
 
   var SKINS = [
-    { id: 'neon', name: 'فرسان النيون', cost: 0, primary: '#2563eb', secondary: '#00f0ff', visor: '#7dd3fc', flame: '#38bdf8' },
-    { id: 'dragon', name: 'التنين الأحمر', cost: 60, primary: '#dc2626', secondary: '#facc15', visor: '#fef08a', flame: '#fb923c' },
-    { id: 'hawk', name: 'صقور الذهب', cost: 140, primary: '#eab308', secondary: '#f8fafc', visor: '#38bdf8', flame: '#fde047' },
-    { id: 'plasma', name: 'آليو البلازما', cost: 250, primary: '#9333ea', secondary: '#2eff9b', visor: '#86efac', flame: '#c084fc' }
-  ];
+    ['neon', 'فرسان النيون', 0, '#2563eb', '#00f0ff', '#7dd3fc', '#38bdf8'],
+    ['dragon', 'التنين الأحمر', 60, '#dc2626', '#facc15', '#fef08a', '#fb923c'],
+    ['hawk', 'صقور الذهب', 140, '#eab308', '#f8fafc', '#38bdf8', '#fde047'],
+    ['plasma', 'آليو البلازما', 250, '#9333ea', '#2eff9b', '#86efac', '#c084fc']
+  ].map(function (r) { return { id: r[0], name: r[1], cost: r[2], primary: r[3], secondary: r[4], visor: r[5], flame: r[6] }; });
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function laneX(lane) { return (clamp(lane, 0, 2) - 1) * LANE_W; }

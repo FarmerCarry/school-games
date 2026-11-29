@@ -614,23 +614,19 @@
   /* ------------------------------------------------------------ skins + save */
   // Runner looks: shirt, shorts, hair, extra (hat kind), price in golden eggs.
   ER.RUNNERS = [
-    { name: 'رياضي', shirt: '#ff4d4d', shorts: '#2b59c3', hair: '#3b2416', hat: 'cap', capColor: '#ffd23f', price: 0 },
-    { name: 'كتكوت', shirt: '#ffd23f', shorts: '#ff9f1c', hair: '#ffd23f', hat: 'crest', capColor: '#ff5a36', price: 5 },
-    { name: 'بطل أزرق', shirt: '#2ea8ff', shorts: '#1b3a8a', hair: '#1f1a17', hat: 'band', capColor: '#ffffff', price: 0 },
-    { name: 'ديناصور', shirt: '#4cd964', shorts: '#2a8f3d', hair: '#4cd964', hat: 'spikes', capColor: '#ffe14d', price: 8 },
-    { name: 'وردي', shirt: '#ff6fb5', shorts: '#8e44ad', hair: '#6b3b1e', hat: 'bun', capColor: '#ff6fb5', price: 10 },
-    { name: 'أرنب', shirt: '#f4f4f8', shorts: '#ff8fb8', hair: '#f4f4f8', hat: 'ears', capColor: '#ffb3cf', price: 12 },
-    { name: 'رائد فضاء', shirt: '#e8eef7', shorts: '#ff7a1a', hair: '#e8eef7', hat: 'helmet', capColor: '#5bd1ff', price: 16 },
-    { name: 'ملك السباق', shirt: '#7a3cff', shorts: '#2b1a66', hair: '#2b1a10', hat: 'crown', capColor: '#ffd23f', price: 22 }
-  ];
+    ['رياضي', '#ff4d4d', '#2b59c3', '#3b2416', 'cap', '#ffd23f', 0],
+    ['كتكوت', '#ffd23f', '#ff9f1c', '#ffd23f', 'crest', '#ff5a36', 5],
+    ['بطل أزرق', '#2ea8ff', '#1b3a8a', '#1f1a17', 'band', '#ffffff', 0],
+    ['ديناصور', '#4cd964', '#2a8f3d', '#4cd964', 'spikes', '#ffe14d', 8],
+    ['وردي', '#ff6fb5', '#8e44ad', '#6b3b1e', 'bun', '#ff6fb5', 10],
+    ['أرنب', '#f4f4f8', '#ff8fb8', '#f4f4f8', 'ears', '#ffb3cf', 12],
+    ['رائد فضاء', '#e8eef7', '#ff7a1a', '#e8eef7', 'helmet', '#5bd1ff', 16],
+    ['ملك السباق', '#7a3cff', '#2b1a66', '#2b1a10', 'crown', '#ffd23f', 22]
+  ].map(function (r) { return { name: r[0], shirt: r[1], shorts: r[2], hair: r[3], hat: r[4], capColor: r[5], price: r[6] }; });
   ER.EGGS = [
-    { name: 'أبيض', base: '#fffaf0', spot: null, price: 0 },
-    { name: 'بني', base: '#e3b07a', spot: null, price: 3 },
-    { name: 'منقّط', base: '#fff3df', spot: '#c98a4b', price: 5 },
-    { name: 'ديناصور', base: '#9be564', spot: '#3c8d2f', price: 8 },
-    { name: 'قوس قزح', base: 'rainbow', spot: null, price: 12 },
-    { name: 'ذهبي', base: '#ffcc1a', spot: '#fff2a8', price: 18 }
-  ];
+    ['أبيض', '#fffaf0', null, 0], ['بني', '#e3b07a', null, 3], ['منقّط', '#fff3df', '#c98a4b', 5],
+    ['ديناصور', '#9be564', '#3c8d2f', 8], ['قوس قزح', 'rainbow', null, 12], ['ذهبي', '#ffcc1a', '#fff2a8', 18]
+  ].map(function (r) { return { name: r[0], base: r[1], spot: r[2], price: r[3] }; });
   ER.SAVE_VERSION = 2;
   ER.newSave = function () {
     return { v: 2, stars: zeros(9), best: zeros(9), gold: zeros(9), eggs: 0, runner: 0, egg: 0, ownR: [0, 2], ownE: [0], coach: false, duo: false };

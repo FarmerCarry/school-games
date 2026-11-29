@@ -101,12 +101,6 @@ body {
   padding: 14px 38px;
   min-width: 270px;
 }
-.btn-duel {
-  background: linear-gradient(180deg, #ff5d8f, #eb1e62);
-  color: #ffffff;
-  font-size: 23px;
-  padding: 13px 24px;
-}
 .btn-sub {
   background: linear-gradient(180deg, #ffffff, #e4ecff);
   color: #1b1640;

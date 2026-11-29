@@ -6,77 +6,47 @@
 
   var EMOJI_FONT = '"Segoe UI Emoji","Segoe UI Symbol","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
-  // [fill, text] per power of two: index 0 = 2, 1 = 4, ... last entry repeats.
+  // Tile spec per power of two (index 0 = 2, 1 = 4, ...): string defaults to '#ffffff' text (or neon single-color entry).
   var THEMES = [
-    {
-      id: 'classic', name: 'أرقام', req: 0, style: 'chunky', icon: 2048,
-      bg: ['#7b5cff', '#3b1fa3'], page: '#3b1fa3', deco: 'bubbles',
-      board: '#2b1673', boardLip: '#170a45', cell: 'rgba(255,255,255,0.11)',
-      tiles: [
-        ['#fff3d1', '#8a5a2b'], ['#ffe08a', '#8a5a10'], ['#ffb347', '#ffffff'], ['#ff8a3d', '#ffffff'],
-        ['#ff5e57', '#ffffff'], ['#ff2e63', '#ffffff'], ['#f542b3', '#ffffff'], ['#b84dff', '#ffffff'],
-        ['#7b61ff', '#ffffff'], ['#3d8bff', '#ffffff'], ['#ffc400', '#ffffff'], ['#17c3b2', '#ffffff'],
-        ['#2ecc71', '#ffffff'], ['#222a4f', '#ffffff']
-      ]
-    },
-    {
-      id: 'candy', name: 'حلوى', req: 128, style: 'candy', icon: 64,
-      bg: ['#ffc2e2', '#ff7fbf'], page: '#ff8fc5', deco: 'sprinkles',
-      board: '#fff0f7', boardLip: '#e35d9f', cell: '#ffd3e8',
-      tiles: [
-        ['#ffe4f0', '#d23c7e'], ['#ffc9e3', '#c2306e'], ['#b8f0dc', '#138a5e'], ['#7fe0bd', '#ffffff'],
-        ['#ffe9a8', '#b07800'], ['#ffc94d', '#ffffff'], ['#d8c7ff', '#6a3fd1'], ['#a88bff', '#ffffff'],
-        ['#ff9ec7', '#ffffff'], ['#ff5fa2', '#ffffff'], ['#ff3d8b', '#ffffff'], ['#5fd3ff', '#ffffff'],
-        ['#36c98f', '#ffffff'], ['#8a4dff', '#ffffff']
-      ]
-    },
-    {
-      id: 'evo', name: 'تطوّر', req: 256, style: 'emoji', icon: 64,
-      bg: ['#8fe0ff', '#b8f07a'], page: '#9ee6b0', deco: 'meadow',
-      board: '#9a6332', boardLip: '#5e3514', cell: '#b98049',
-      emoji: ['🥚', '🐣', '🐥', '🐔', '🦅', '🐉', '🦖', '🦄', '🧞', '👑', '🌟', '🚀', '🌍', '🌞', '🌌', '💎'],
-      names: ['بيضة', 'كتكوت يفقس', 'كتكوت', 'دجاجة', 'نسر', 'تنّين', 'ديناصور', 'حصان سحري', 'جنّي', 'ملك', 'نجمة', 'صاروخ', 'كوكب', 'شمس', 'مجرّة', 'ماسة'],
-      tiles: [
-        ['#fffaf0', '#6b4a2a'], ['#fff2c2', '#6b4a2a'], ['#ffe27a', '#6b4a2a'], ['#ffc9a3', '#6b4a2a'],
-        ['#bfe3ff', '#23507a'], ['#a8f0b0', '#1d6b2f'], ['#d6f59a', '#4d6b12'], ['#f5c8ff', '#7a2d8f'],
-        ['#b9c3ff', '#2d3a8f'], ['#ff7aa8', '#ffffff'], ['#7b61ff', '#ffffff'], ['#ff7a59', '#ffffff'],
-        ['#26379a', '#ffffff'], ['#4fb8ff', '#ffffff'], ['#6b4dff', '#ffffff'], ['#3fe0ff', '#0b3a4a']
-      ]
-    },
-    {
-      id: 'fruit', name: 'فواكه', req: 0, style: 'emoji', icon: 64,
-      bg: ['#5ff0d2', '#1aa7c9'], page: '#2bbccb', deco: 'dots',
-      board: '#fff7e8', boardLip: '#d99a52', cell: '#fbe2c4',
-      emoji: ['🍒', '🍓', '🍇', '🍋', '🍊', '🍎', '🍑', '🍍', '🥥', '🍉', '🎂', '🍦', '🍭', '🍩', '🏆', '💎'],
-      names: ['كرز', 'فراولة', 'عنب', 'ليمون', 'برتقال', 'تفاح', 'خوخ', 'أناناس', 'جوز هند', 'بطيخ', 'كعكة', 'بوظة', 'مصاصة', 'دونات', 'كأس', 'ماسة'],
-      tiles: [
-        ['#ffe0e4', '#8f1d2c'], ['#ffd1d1', '#8f1d2c'], ['#e8d6ff', '#4b2a8f'], ['#fff6a8', '#7a6500'],
-        ['#ffdcae', '#8f4a00'], ['#ffc8c8', '#8f1d2c'], ['#ffe3cc', '#8f4a00'], ['#fff0a0', '#6b5a00'],
-        ['#e9d8c4', '#5e3514'], ['#c9f7c0', '#1d6b2f'], ['#ffd1f0', '#8f1d6b'], ['#d6f3ff', '#1d5a8f'],
-        ['#ffb3e6', '#8f1d6b'], ['#ffd9a8', '#8f4a00'], ['#ffe066', '#7a5200'], ['#bff4ff', '#0b3a4a']
-      ]
-    },
-    {
-      id: 'neon', name: 'نيون', req: 1024, style: 'neon', icon: 128,
-      bg: ['#140a3a', '#05020f'], page: '#07031a', deco: 'grid',
-      board: '#0d0a24', boardLip: '#6b3cff', cell: '#17123a',
-      tiles: [
-        ['#3ff0ff'], ['#39ff88'], ['#b6ff3b'], ['#ffe53b'], ['#ff9f1c'], ['#ff3b6b'], ['#ff3bd4'],
-        ['#b23bff'], ['#7b7bff'], ['#3b9bff'], ['#ffffff'], ['#3ff0ff'], ['#39ff88'], ['#ff3bd4']
-      ]
-    },
-    {
-      id: 'gold', name: 'كنز', req: 2048, style: 'metal', icon: 2048,
-      bg: ['#4a1a8a', '#12052e'], page: '#1d0845', deco: 'sparkle',
-      board: '#3b1d0f', boardLip: '#c98a2b', cell: 'rgba(255,215,120,0.13)',
-      tiles: [
-        ['#c98a4b', '#3b1d05'], ['#dca46a', '#3b1d05'], ['#b9c3cf', '#26303d'], ['#dfe6ee', '#26303d'],
-        ['#f2c14e', '#4a2d00'], ['#ffd76a', '#4a2d00'], ['#f49a9a', '#5c1414'], ['#4fd1a5', '#0b3d2c'],
-        ['#5b8cff', '#ffffff'], ['#b27bff', '#ffffff'], ['#ff4d6d', '#ffffff'], ['#bff4ff', '#0b3a4a'],
-        ['#ffd700', '#4a2d00'], ['#ff9ec7', '#5c1430']
-      ]
-    }
-  ];
+    ['classic', 'أرقام', 0, 'chunky', 2048, ['#7b5cff', '#3b1fa3'], '#3b1fa3', 'bubbles', '#2b1673', '#170a45', 'rgba(255,255,255,0.11)', [
+      ['#fff3d1', '#8a5a2b'], ['#ffe08a', '#8a5a10'], '#ffb347', '#ff8a3d', '#ff5e57', '#ff2e63', '#f542b3', '#b84dff',
+      '#7b61ff', '#3d8bff', '#ffc400', '#17c3b2', '#2ecc71', '#222a4f'
+    ]],
+    ['candy', 'حلوى', 128, 'candy', 64, ['#ffc2e2', '#ff7fbf'], '#ff8fc5', 'sprinkles', '#fff0f7', '#e35d9f', '#ffd3e8', [
+      ['#ffe4f0', '#d23c7e'], ['#ffc9e3', '#c2306e'], ['#b8f0dc', '#138a5e'], '#7fe0bd', ['#ffe9a8', '#b07800'], '#ffc94d',
+      ['#d8c7ff', '#6a3fd1'], '#a88bff', '#ff9ec7', '#ff5fa2', '#ff3d8b', '#5fd3ff', '#36c98f', '#8a4dff'
+    ]],
+    ['evo', 'تطوّر', 256, 'emoji', 64, ['#8fe0ff', '#b8f07a'], '#9ee6b0', 'meadow', '#9a6332', '#5e3514', '#b98049', [
+      ['#fffaf0', '#6b4a2a'], ['#fff2c2', '#6b4a2a'], ['#ffe27a', '#6b4a2a'], ['#ffc9a3', '#6b4a2a'],
+      ['#bfe3ff', '#23507a'], ['#a8f0b0', '#1d6b2f'], ['#d6f59a', '#4d6b12'], ['#f5c8ff', '#7a2d8f'],
+      ['#b9c3ff', '#2d3a8f'], '#ff7aa8', '#7b61ff', '#ff7a59', '#26379a', '#4fb8ff', '#6b4dff', ['#3fe0ff', '#0b3a4a']
+    ], ['🥚', '🐣', '🐥', '🐔', '🦅', '🐉', '🦖', '🦄', '🧞', '👑', '🌟', '🚀', '🌍', '🌞', '🌌', '💎'],
+      ['بيضة', 'كتكوت يفقس', 'كتكوت', 'دجاجة', 'نسر', 'تنّين', 'ديناصور', 'حصان سحري', 'جنّي', 'ملك', 'نجمة', 'صاروخ', 'كوكب', 'شمس', 'مجرّة', 'ماسة']],
+    ['fruit', 'فواكه', 0, 'emoji', 64, ['#5ff0d2', '#1aa7c9'], '#2bbccb', 'dots', '#fff7e8', '#d99a52', '#fbe2c4', [
+      ['#ffe0e4', '#8f1d2c'], ['#ffd1d1', '#8f1d2c'], ['#e8d6ff', '#4b2a8f'], ['#fff6a8', '#7a6500'],
+      ['#ffdcae', '#8f4a00'], ['#ffc8c8', '#8f1d2c'], ['#ffe3cc', '#8f4a00'], ['#fff0a0', '#6b5a00'],
+      ['#e9d8c4', '#5e3514'], ['#c9f7c0', '#1d6b2f'], ['#ffd1f0', '#8f1d6b'], ['#d6f3ff', '#1d5a8f'],
+      ['#ffb3e6', '#8f1d6b'], ['#ffd9a8', '#8f4a00'], ['#ffe066', '#7a5200'], ['#bff4ff', '#0b3a4a']
+    ], ['🍒', '🍓', '🍇', '🍋', '🍊', '🍎', '🍑', '🍍', '🥥', '🍉', '🎂', '🍦', '🍭', '🍩', '🏆', '💎'],
+      ['كرز', 'فراولة', 'عنب', 'ليمون', 'برتقال', 'تفاح', 'خوخ', 'أناناس', 'جوز هند', 'بطيخ', 'كعكة', 'بوظة', 'مصاصة', 'دونات', 'كأس', 'ماسة']],
+    ['neon', 'نيون', 1024, 'neon', 128, ['#140a3a', '#05020f'], '#07031a', 'grid', '#0d0a24', '#6b3cff', '#17123a', [
+      '#3ff0ff', '#39ff88', '#b6ff3b', '#ffe53b', '#ff9f1c', '#ff3b6b', '#ff3bd4',
+      '#b23bff', '#7b7bff', '#3b9bff', '#ffffff', '#3ff0ff', '#39ff88', '#ff3bd4'
+    ]],
+    ['gold', 'كنز', 2048, 'metal', 2048, ['#4a1a8a', '#12052e'], '#1d0845', 'sparkle', '#3b1d0f', '#c98a2b', 'rgba(255,215,120,0.13)', [
+      ['#c98a4b', '#3b1d05'], ['#dca46a', '#3b1d05'], ['#b9c3cf', '#26303d'], ['#dfe6ee', '#26303d'],
+      ['#f2c14e', '#4a2d00'], ['#ffd76a', '#4a2d00'], ['#f49a9a', '#5c1414'], ['#4fd1a5', '#0b3d2c'],
+      '#5b8cff', '#b27bff', '#ff4d6d', ['#bff4ff', '#0b3a4a'], ['#ffd700', '#4a2d00'], ['#ff9ec7', '#5c1430']
+    ]]
+  ].map(function (r) {
+    var o = {
+      id: r[0], name: r[1], req: r[2], style: r[3], icon: r[4], bg: r[5], page: r[6], deco: r[7],
+      board: r[8], boardLip: r[9], cell: r[10],
+      tiles: r[11].map(function (t) { return Array.isArray(t) ? t : (r[3] === 'neon' ? [t] : [t, '#ffffff']); })
+    };
+    if (r[12]) { o.emoji = r[12]; o.names = r[13]; }
+    return o;
+  });
 
   var byId = {};
   THEMES.forEach(function (t) { byId[t.id] = t; });

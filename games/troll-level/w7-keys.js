@@ -507,24 +507,14 @@
     Art.CAUSE.key = ['المفتاح عضّك!', 'مفتاح بأسنان!'];
     Art.SKINS.push({ id: 'knight', name: 'الفارس', stars: 150, body: '#cfd6e6' });
     Art.ACC.knight = knight;
-    Art.SFX.jingle = function (A) {
-      A.tone({ freq: 1568, type: 'triangle', dur: 0.1, vol: 0.12 });
-      A.tone({ freq: 2093, type: 'triangle', dur: 0.1, vol: 0.12, delay: 0.06 });
-      A.tone({ freq: 2637, type: 'triangle', dur: 0.18, vol: 0.12, delay: 0.12 });
-      A.noise({ dur: 0.2, vol: 0.05, filter: 9000, to: 4000 });
-    };
-    Art.SFX.unlock = function (A) { // click, clack, poof
-      A.tone({ freq: 1800, to: 1100, type: 'square', dur: 0.03, vol: 0.1 });
-      A.tone({ freq: 2500, to: 1400, type: 'square', dur: 0.03, vol: 0.09, delay: 0.07 });
-      A.noise({ dur: 0.22, vol: 0.16, filter: 1800, to: 300, delay: 0.1 });
-    };
+    Art.addSfx({
+      jingle: [[1568, 0, 't', 0.1, 0.12], [2093, 0, 't', 0.1, 0.12, 0.06], [2637, 0, 't', 0.18, 0.12, 0.12], ['n', 0.2, 0.05, 9000, 4000]],
+      unlock: [[1800, 1100, 'q', 0.03, 0.1], [2500, 1400, 'q', 0.03, 0.09, 0.07], ['n', 0.22, 0.16, 1800, 300, 0.1]],
+      chomp: [[420, 90, 'w', 0.09, 0.16], [400, 80, 'w', 0.09, 0.16, 0.11]]
+    });
     Art.SFX.locked = function (A) { // a rattle
-      for (var i = 0; i < 4; i++) A.tone({ freq: i % 2 ? 240 : 320, to: 180, type: 'square', dur: 0.045, vol: 0.08, delay: i * 0.055 });
-      A.noise({ dur: 0.22, vol: 0.07, filter: 3000, to: 900 });
-    };
-    Art.SFX.chomp = function (A) {
-      A.tone({ freq: 420, to: 90, type: 'sawtooth', dur: 0.09, vol: 0.16 });
-      A.tone({ freq: 400, to: 80, type: 'sawtooth', dur: 0.09, vol: 0.16, delay: 0.11 });
+      for (var i = 0; i < 4; i++) Art.tn(A, i % 2 ? 240 : 320, 180, 'q', 0.045, 0.08, i * 0.055);
+      Art.ns(A, 0.22, 0.07, 3000, 900);
     };
     Art.EV.key = function (d, ui) {
       ui.fx.burst(d.k.x + 20, d.k.y + 20, { count: 14, colors: [GOLD, '#ffffff'], speed: 230, life: 0.5, size: 6, gravity: -80 });

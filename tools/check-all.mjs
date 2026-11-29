@@ -98,9 +98,10 @@ async function main() {
     console.error(problem);
   };
 
-  // Release thumbnails are embedded in the portal. Check every entry against its
-  // editable source, so omitting the unused separate copies cannot hide missing or
-  // stale artwork. Source/ZIP checks continue to validate the separate SVG files.
+  // Two-tier release thumbnails: Tier-1 above-the-fold artwork is embedded in the
+  // portal (either inside SSG <img data-ssg-thumb> or window.SG_THUMBS), while
+  // Tier-2 visible games ship as games/<slug>/thumb.svg. Verify every visible game
+  // against its editable source so neither tier can drift or go missing.
   const built = ROOT !== REPO && !fs.existsSync(path.join(ROOT, 'js/catalog.js'));
   let embeddedThumbs;
   if (built) {
@@ -108,13 +109,35 @@ async function main() {
       const portal = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       const table = portal.match(/window\.SG_THUMBS=(\{[^\r\n]*\});/);
       if (!table) throw new Error('missing embedded thumbnail table');
-      embeddedThumbs = JSON.parse(table[1]);
+      embeddedThumbs = Object.assign(Object.create(null), JSON.parse(table[1]));
+      for (const m of portal.matchAll(/<img\b[^>]*\bsrc="(data:image\/svg\+xml,[^"]*)"[^>]*\bdata-ssg-thumb="([^"]+)"[^>]*>|<img\b[^>]*\bdata-ssg-thumb="([^"]+)"[^>]*\bsrc="(data:image\/svg\+xml,[^"]*)"[^>]*>/gi)) {
+        const slug = m[2] || m[3], uri = m[1] || m[4];
+        if (slug && uri) embeddedThumbs[slug] = uri;
+      }
       const visibleGames = games.filter(g => !g.hidden);
+      const hotRank = g => (typeof g.hot === 'number' && g.hot > 0 ? g.hot : 99);
+      const byHotRank = list => list.map((g, i) => [g, i]).sort((a, b) => hotRank(a[0]) - hotRank(b[0]) || a[1] - b[1]).map(x => x[0]);
+      const hotGames = visibleGames.filter(g => g.hot);
+      const bentoGames = (hotGames.length ? byHotRank(hotGames) : visibleGames).slice(0, 9);
+      const starterGame = visibleGames.find(g => g.starter) || null;
+      const tier1Slugs = new Set([...(starterGame ? [starterGame.slug] : []), ...bentoGames.map(g => g.slug)]);
       for (const g of visibleGames) {
         const source = path.join(REPO, 'games', g.slug, 'thumb.svg');
-        if (!Object.hasOwn(embeddedThumbs, g.slug)) add(g.slug, 'missing embedded thumbnail');
-        else if (!fs.existsSync(source) || embeddedThumbs[g.slug] !== svgDataUri(fs.readFileSync(source, 'utf8'))) {
-          add(g.slug, 'embedded thumbnail does not match its source');
+        if (tier1Slugs.has(g.slug)) {
+          if (!Object.hasOwn(embeddedThumbs, g.slug)) add(g.slug, 'missing embedded thumbnail');
+          else if (!fs.existsSync(source) || embeddedThumbs[g.slug] !== svgDataUri(fs.readFileSync(source, 'utf8'))) {
+            add(g.slug, 'embedded thumbnail does not match its source');
+          }
+        } else if (Object.hasOwn(embeddedThumbs, g.slug)) {
+          if (!fs.existsSync(source) || embeddedThumbs[g.slug] !== svgDataUri(fs.readFileSync(source, 'utf8'))) {
+            add(g.slug, 'embedded thumbnail does not match its source');
+          }
+        } else {
+          const builtThumb = path.join(ROOT, 'games', g.slug, 'thumb.svg');
+          if (!fs.existsSync(builtThumb)) add(g.slug, 'missing built Tier-2 thumb.svg');
+          else if (!fs.existsSync(source) || !fs.readFileSync(builtThumb).equals(fs.readFileSync(source))) {
+            add(g.slug, 'built Tier-2 thumb.svg does not match its source');
+          }
         }
       }
       for (const slug of Object.keys(embeddedThumbs)) if (!visibleGames.some(g => g.slug === slug)) add(slug, 'embedded thumbnail has no catalog entry');

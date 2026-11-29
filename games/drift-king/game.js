@@ -63,31 +63,31 @@
 
   /* ---------------------------------------------------------- missions */
   var MISSIONS = [
-    { id: 's150', text: 'اجمع 150 نقطة في جولة', type: 'score', n: 150, r: 25 },
-    { id: 'c10', text: 'اجمع 10 عملات في جولة', type: 'coins', n: 10, r: 25 },
-    { id: 'p3', text: '3 انعطافات ممتازة متتالية', type: 'combo', n: 3, r: 30 },
-    { id: 'j1', text: 'اقفز من فوق منحدر', type: 'jumps', n: 1, r: 30 },
-    { id: 's400', text: 'اجمع 400 نقطة في جولة', type: 'score', n: 400, r: 40 },
-    { id: 'r5', text: 'العب 5 جولات', type: 'runs', n: 5, r: 30 },
-    { id: 'z2', text: 'انطلق حتى الغروب الذهبي', type: 'zone', n: 2, r: 50 },
-    { id: 'c25', text: 'اجمع 25 عملة في جولة', type: 'coins', n: 25, r: 50 },
-    { id: 'p6', text: '6 انعطافات ممتازة متتالية', type: 'combo', n: 6, r: 60 },
-    { id: 'buy', text: 'اشترِ سيارة جديدة', type: 'cars', n: 2, r: 40, noCount: true },
-    { id: 's800', text: 'اجمع 800 نقطة في جولة', type: 'score', n: 800, r: 80 },
-    { id: 'g1', text: 'اجمع جوهرة زرقاء', type: 'gems', n: 1, r: 40 },
-    { id: 'j4', text: '4 قفزات في جولة واحدة', type: 'jumps', n: 4, r: 70 },
-    { id: 'z3', text: 'انطلق حتى الشفق البنفسجي', type: 'zone', n: 3, r: 90 },
-    { id: 'p10', text: '10 انعطافات ممتازة متتالية', type: 'combo', n: 10, r: 100 },
-    { id: 's1500', text: 'اجمع 1500 نقطة في جولة', type: 'score', n: 1500, r: 150 },
-    { id: 'c50', text: 'اجمع 50 عملة في جولة', type: 'coins', n: 50, r: 120 },
-    { id: 'z4', text: 'انطلق حتى ليل النجوم', type: 'zone', n: 4, r: 150 },
-    { id: 'r30', text: 'العب 30 جولة', type: 'runs', n: 30, r: 120 },
-    { id: 'p15', text: '15 انعطافًا ممتازًا متتاليًا', type: 'combo', n: 15, r: 180 },
-    { id: 's2500', text: 'اجمع 2500 نقطة في جولة', type: 'score', n: 2500, r: 250 },
-    { id: 'cars6', text: 'امتلك 6 سيارات', type: 'cars', n: 6, r: 200 },
-    { id: 'z5', text: 'انطلق حتى فجر الحلوى', type: 'zone', n: 5, r: 250 },
-    { id: 's4000', text: 'اجمع 4000 نقطة في جولة', type: 'score', n: 4000, r: 400 }
-  ];
+    ['s150', 'اجمع 150 نقطة في جولة', 'score', 150, 25],
+    ['c10', 'اجمع 10 عملات في جولة', 'coins', 10, 25],
+    ['p3', '3 انعطافات ممتازة متتالية', 'combo', 3, 30],
+    ['j1', 'اقفز من فوق منحدر', 'jumps', 1, 30],
+    ['s400', 'اجمع 400 نقطة في جولة', 'score', 400, 40],
+    ['r5', 'العب 5 جولات', 'runs', 5, 30],
+    ['z2', 'انطلق حتى الغروب الذهبي', 'zone', 2, 50],
+    ['c25', 'اجمع 25 عملة في جولة', 'coins', 25, 50],
+    ['p6', '6 انعطافات ممتازة متتالية', 'combo', 6, 60],
+    ['buy', 'اشترِ سيارة جديدة', 'cars', 2, 40, 1],
+    ['s800', 'اجمع 800 نقطة في جولة', 'score', 800, 80],
+    ['g1', 'اجمع جوهرة زرقاء', 'gems', 1, 40],
+    ['j4', '4 قفزات في جولة واحدة', 'jumps', 4, 70],
+    ['z3', 'انطلق حتى الشفق البنفسجي', 'zone', 3, 90],
+    ['p10', '10 انعطافات ممتازة متتالية', 'combo', 10, 100],
+    ['s1500', 'اجمع 1500 نقطة في جولة', 'score', 1500, 150],
+    ['c50', 'اجمع 50 عملة في جولة', 'coins', 50, 120],
+    ['z4', 'انطلق حتى ليل النجوم', 'zone', 4, 150],
+    ['r30', 'العب 30 جولة', 'runs', 30, 120],
+    ['p15', '15 انعطافًا ممتازًا متتاليًا', 'combo', 15, 180],
+    ['s2500', 'اجمع 2500 نقطة في جولة', 'score', 2500, 250],
+    ['cars6', 'امتلك 6 سيارات', 'cars', 6, 200],
+    ['z5', 'انطلق حتى فجر الحلوى', 'zone', 5, 250],
+    ['s4000', 'اجمع 4000 نقطة في جولة', 'score', 4000, 400]
+  ].map(function (a) { return { id: a[0], text: a[1], type: a[2], n: a[3], r: a[4], noCount: !!a[5] }; });
   var save = loadSave();
   function activeMissions() {
     var out = [];
@@ -199,6 +199,7 @@
   function newWorld(seed) {
     G.road = new DK.Road(seed);
     G.car = new DK.Car();
+    if (G._vis) G._vis.length = 0;
     G.cam.x = 0; G.cam.y = 0;
     G.skids.n = 0; G.skids.head = 0;
     lastRear[0] = lastRear[1] = null;
@@ -266,17 +267,26 @@
       lbl.innerHTML = 'هدية بعد <span dir="ltr">' + m + ':' + (s < 10 ? '0' : '') + s + '</span>';
     }
   }
-  setInterval(function () { if (G.mode === 'title') refreshGift(); }, 1000);
+  var giftTimer = 0, countUpId = 0;
+  function setGiftTick(on) {
+    clearInterval(giftTimer); giftTimer = 0;
+    if (on) giftTimer = setInterval(function () { if (G.mode === 'title') refreshGift(); }, 1000);
+  }
+  function stopCountUp() { if (countUpId) { cancelAnimationFrame(countUpId); countUpId = 0; } }
+  function showScreen(active) {
+    show(el.title, active === 'title'); show(el.over, active === 'over'); show(el.pause, active === 'pause');
+    show(el.garage, active === 'garage'); show(el.gift, active === 'gift');
+    setGiftTick(active === 'title');
+  }
 
   /* ------------------------------------------------------------ flow */
   function toTitle() {
-    clearTimeout(overTimer);
+    clearTimeout(overTimer); clearTimeout(toastTimer); stopCountUp();
     G.mode = 'title';
     DK.snd.stopEngine();
-    show(el.title, true); show(el.over, false); show(el.pause, false); show(el.garage, false); show(el.gift, false);
-    show(el.btnPause, false);
+    showScreen('title'); show(el.btnPause, false);
     G.model = DK.carById(save.car);
-    G.turbo = 0; G.ghost = null; G.run = null;
+    G.turbo = 0; G.ghost = null; G.run = null; G.bestFlag = null;
     newWorld((ran() * 1e9) | 0);
     refreshTitle();
   }
@@ -284,9 +294,8 @@
   function startRun() {
     Kit.audio.unlock();
     // a quick replay must not bring the results celebration onto the new road
-    clearTimeout(overTimer); confetti.length = 0;
-    show(el.title, false); show(el.over, false); show(el.pause, false); show(el.garage, false); show(el.gift, false);
-    show(el.btnPause, true);
+    clearTimeout(overTimer); stopCountUp(); confetti.length = 0;
+    showScreen(null); show(el.btnPause, true);
     G.model = DK.carById(save.car);
     newWorld((ran() * 1e9) | 0);
     G.mode = 'play';
@@ -379,11 +388,13 @@
     countUp($('oScore'), st.score, 700);
   }
   function countUp(node, target, ms) {
+    stopCountUp();
     var t0 = performance.now();
     function f() {
+      countUpId = 0;
       var k = min(1, (performance.now() - t0) / ms);
       node.textContent = Kit.fmt(target * (1 - M.pow(1 - k, 3)));
-      if (k < 1 && G.mode === 'over') requestAnimationFrame(f); else node.textContent = Kit.fmt(target);
+      if (k < 1 && G.mode === 'over') countUpId = requestAnimationFrame(f); else node.textContent = Kit.fmt(target);
     }
     f();
   }
@@ -481,22 +492,21 @@
   function openGarage(from) {
     garageFrom = from;
     if (!gCards.length) buildGarage();
-    show(el.title, false); show(el.over, false);
-    show(el.garage, true);
+    showScreen('garage');
     refreshGarage();
     G.mode = 'garage';
   }
   function closeGarage() {
-    show(el.garage, false);
-    if (garageFrom === 'over') { G.mode = 'over'; overT = 1; show(el.over, true); refreshOverAfterGarage(); }
-    else { G.mode = 'title'; show(el.title, true); refreshTitle(); }
+    if (garageFrom === 'over') { G.mode = 'over'; overT = 1; showScreen('over'); refreshOverAfterGarage(); }
+    else { G.mode = 'title'; showScreen('title'); refreshTitle(); }
   }
   function refreshOverAfterGarage() {
     // a car bought in the garage may have completed a mission
     $('oMissions').innerHTML = missionHTML(overMissions, run);
     renderNextCar();
   }
-  // "Next car" progress block on the game-over panel.
+  // "Next car" progress block on the game-over panel (reuses one canvas across runs).
+  var nextCv = null;
   function renderNextCar() {
     var nx = null;
     for (var k = 0; k < DK.CARS.length; k++) if (save.owned.indexOf(DK.CARS[k].id) < 0) { nx = DK.CARS[k]; break; }
@@ -505,11 +515,13 @@
     var ready = save.coins >= nx.price;
     var pct = min(100, M.round(save.coins / nx.price * 100));
     on.classList.toggle('ready', ready);
-    on.innerHTML = '<canvas width="220" height="140"></canvas><div class="ntxt">' +
+    if (!nextCv) { nextCv = document.createElement('canvas'); nextCv.width = 220; nextCv.height = 140; }
+    on.innerHTML = '<div class="ntxt">' +
       (ready ? 'يمكنك شراء «' + nx.name + '» الآن!' : 'السيارة التالية: «' + nx.name + '»') +
       '<div class="nbar"><i style="width:' + pct + '%"></i></div></div>' +
       '<div style="font-weight:700;direction:ltr;white-space:nowrap"><i class="coin sm"></i> ' + Kit.fmt(min(save.coins, nx.price)) + ' / ' + Kit.fmt(nx.price) + '</div>';
-    drawPreview(on.querySelector('canvas'), nx, PREVIEW_YAW);
+    on.insertBefore(nextCv, on.firstChild);
+    drawPreview(nextCv, nx, PREVIEW_YAW);
   }
 
   /* ------------------------------------------------------------- gift */
@@ -520,7 +532,7 @@
     $('giftBox').classList.remove('open');
     show($('giftAmount'), false); show($('btnGiftOk'), false); show($('giftHint'), true);
     $('giftTitle').textContent = 'صندوق هدايا!';
-    show(el.title, false); show(el.gift, true);
+    showScreen('gift');
     G.mode = 'gift';
   }
   function crackGift() {
@@ -539,7 +551,7 @@
   }
   $('giftBox').addEventListener('click', function (e) { e.stopPropagation(); Kit.audio.unlock(); crackGift(); });
   function closeGift() {
-    show(el.gift, false); show(el.title, true); G.mode = 'title'; refreshTitle();
+    showScreen('title'); G.mode = 'title'; refreshTitle();
   }
 
   click('btnPlay', startRun);
@@ -1085,6 +1097,10 @@
   // optional autopilot for automated tests
   var origHold = holdInput;
   holdInput = function () { return G.debug.autopilot && G.mode === 'play' ? DK.botHold(G.car, G.road, DK.LEAD) : origHold(); };
+  window.addEventListener('pagehide', function () {
+    setGiftTick(false); clearTimeout(overTimer); clearTimeout(toastTimer); stopCountUp();
+    DK.snd.stopEngine(true);
+  });
   Kit.lifecycle({ pause: pauseGame, reset: function () { mouseDown = false; } });
   Kit.ready();
 })();

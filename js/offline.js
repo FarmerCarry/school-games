@@ -120,7 +120,10 @@
       var result = await ask(worker, false);
       if (owner !== registration || worker !== owner.active) { refreshing = false; inspect(false); return; }
       remember(result);
-      if (!complete(result)) paint('unavailable', 'النسخة دون إنترنت غير مكتملة — اتصل بالإنترنت ثم أعد المحاولة', true);
+      if (!complete(result)) {
+        if (result.syncing) paint('preparing', 'جارٍ تجهيز الألعاب للعمل دون إنترنت… (' + result.count + '/' + result.total + ')', false);
+        else paint('unavailable', 'النسخة دون إنترنت غير مكتملة — اتصل بالإنترنت ثم أعد المحاولة', true);
+      }
       // Verification can yield while a game opens. Never discard a live session.
       if (availableVersion === expected && !alreadyReloaded(expected)) {
         if (safeToRefresh()) {
@@ -169,6 +172,8 @@
       if (complete(result)) {
         checkServer(SERVER_SOON);
         paint('ready', registration.installing ? 'جاهز دون إنترنت — جارٍ تنزيل تحديث' : 'جاهز دون إنترنت', false);
+      } else if (result.syncing) {
+        paint('preparing', 'جارٍ تجهيز الألعاب للعمل دون إنترنت… (' + result.count + '/' + result.total + ')', false);
       } else {
         paint('unavailable', 'النسخة دون إنترنت غير مكتملة — اتصل بالإنترنت ثم أعد المحاولة', true);
       }
@@ -331,6 +336,12 @@
   });
   setInterval(function () { checkServer(SERVER_EVERY); }, 60 * 1000);
   navigator.serviceWorker.addEventListener('controllerchange', function () { inspect(false); });
+  navigator.serviceWorker.addEventListener('message', function (event) {
+    var data = event && event.data;
+    if (!data || data.type !== 'sg:offline-synced') return;
+    if (checking) { queued = true; return; }
+    inspect(false);
+  });
   // Reconnecting repairs an incomplete copy; a ready one only needs the quick check.
   // A look at version.json made while offline found nothing, so coming back online looks again.
   window.addEventListener('online', function () {

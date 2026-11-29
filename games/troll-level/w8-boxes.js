@@ -396,19 +396,11 @@
       ui.sfx('boxland');
     };
 
-    Art.SFX.boxhit = function (A) {
-      A.tone({ freq: 260, to: 130, type: 'square', dur: 0.06, vol: 0.12 });
-      A.tone({ freq: 1568, type: 'triangle', dur: 0.16, vol: 0.12, delay: 0.04 });
-      A.tone({ freq: 2093, type: 'sine', dur: 0.2, vol: 0.06, delay: 0.04 });
-    };
-    Art.SFX.coin = function (A) {
-      A.tone({ freq: 988, type: 'square', dur: 0.07, vol: 0.08 });
-      A.tone({ freq: 1319, type: 'square', dur: 0.22, vol: 0.08, delay: 0.07 });
-    };
-    Art.SFX.boxland = function (A) {
-      A.tone({ freq: 200, to: 80, type: 'triangle', dur: 0.1, vol: 0.2 });
-      A.noise({ dur: 0.08, vol: 0.1, filter: 1500, to: 300 });
-    };
+    Art.addSfx({
+      boxhit: [[260, 130, 'q', 0.06, 0.12], [1568, 0, 't', 0.16, 0.12, 0.04], [2093, 0, 's', 0.2, 0.06, 0.04]],
+      coin: [[988, 0, 'q', 0.07, 0.08], [1319, 0, 'q', 0.22, 0.08, 0.07]],
+      boxland: [[200, 80, 't', 0.1, 0.2], ['n', 0.08, 0.1, 1500, 300]]
+    });
   }
 
   /* ================================================================ levels */

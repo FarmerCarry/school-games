@@ -108,6 +108,12 @@ export function installObservers({ target, active, ready }) {
     }
     if (target === 'hoop-heads') return visible(document.getElementById('scrTitle')) && visible(document.querySelector('[data-act="cpu"]'));
     if (target === 'splat-strike') return visible(document.getElementById('title')) && visible(document.getElementById('playBtn')) && document.getElementById('mapSeg')?.children.length > 0;
+    if (target === 'steady-hand' || target === 'desk-karts') return visible(document.getElementById('scrTitle')) &&
+      visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
+    if (target === 'pool-party') return visible(document.getElementById('scr-title')) &&
+      visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
+    if (target === 'rail-rush') return visible(document.getElementById('title')) &&
+      visible(document.getElementById('playBtn')) && [...document.querySelectorAll('canvas')].some(visible);
     if (target === 'typing-test') return visible(document.getElementById('scrTitle')) &&
       visible(document.querySelector('[data-lang="en"]')) && [...document.querySelectorAll('canvas')].some(visible);
     if (target === 'connect-four' || target === 'tic-tac-toe') return visible(document.getElementById('boardApp')) &&
@@ -119,8 +125,11 @@ export function installObservers({ target, active, ready }) {
   function startReady() {
     if (target === 'portal') return usefulScreen();
     if (!window.__game && !window.GolfArt && !document.getElementById('boardApp')) return false;
-    const button = target === 'hoop-heads' ? document.querySelector('[data-act="cpu"]') : target === 'splat-strike' ? document.getElementById('playBtn') :
-      target === 'typing-test' ? document.querySelector('[data-lang="en"]') : target === 'connect-four' || target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
+    const button = target === 'hoop-heads' ? document.querySelector('[data-act="cpu"]')
+      : target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
+      : target === 'steady-hand' || target === 'desk-karts' || target === 'pool-party' ? document.getElementById('btnPlay')
+      : target === 'typing-test' ? document.querySelector('[data-lang="en"]')
+      : target === 'connect-four' || target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
     return usefulScreen() && (!button || !button.disabled);
   }
   const pending = {};

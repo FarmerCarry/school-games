@@ -48,81 +48,80 @@
 
   /* --------------------------------------------------------------- themes */
   var THEMES = [
-    { name: 'الحديقة المشمسة', sky: ['#38b8ff', '#c4f1ff'], sun: '#fff5a0', far: '#9be58a', near: '#52c862', hill: 'round',
-      wall: '#ff9f43', wallTop: '#5ed36a', wallDark: '#d97a2a', sea: '#2f86ff', seaTop: '#8fd0ff', ink: '#23244a', cloud: '#ffffff', tile: '#2fb4ff' },
-    { name: 'غيوم الحلوى', sky: ['#ff86cc', '#ffe6f5'], sun: '#fffbe0', far: '#ffc6ea', near: '#c796ff', hill: 'round',
-      wall: '#8f6bff', wallTop: '#ffffff', wallDark: '#6a47d6', sea: '#8a4dff', seaTop: '#d0b3ff', ink: '#35164f', cloud: '#ffffff', tile: '#ff5fb8' },
-    { name: 'وادي الغروب', sky: ['#ff5f4a', '#ffd584'], sun: '#fff1a8', far: '#ee8a5c', near: '#c45a3a', hill: 'mesa',
-      wall: '#c0633a', wallTop: '#ffcf5c', wallDark: '#8e3f22', sea: '#14b3a6', seaTop: '#7ae8dc', ink: '#3a1c14', cloud: '#ffe8cc', tile: '#ff7a3d' },
-    { name: 'ليلة النجوم', sky: ['#120c3a', '#4e2c95'], sun: '#fff6cf', far: '#2c2272', near: '#3d2f98', hill: 'spiky',
-      wall: '#27c6f5', wallTop: '#ffffff', wallDark: '#1784b8', sea: '#2d44d6', seaTop: '#7f95ff', ink: '#0e0a2a', cloud: '#7d6bd0', tile: '#7b5cff', night: true }
-  ];
+    ['الحديقة المشمسة', '#38b8ff', '#c4f1ff', '#fff5a0', '#9be58a', '#52c862', 'round', '#ff9f43', '#5ed36a', '#d97a2a', '#2f86ff', '#8fd0ff', '#23244a', '#ffffff', '#2fb4ff'],
+    ['غيوم الحلوى', '#ff86cc', '#ffe6f5', '#fffbe0', '#ffc6ea', '#c796ff', 'round', '#8f6bff', '#ffffff', '#6a47d6', '#8a4dff', '#d0b3ff', '#35164f', '#ffffff', '#ff5fb8'],
+    ['وادي الغروب', '#ff5f4a', '#ffd584', '#fff1a8', '#ee8a5c', '#c45a3a', 'mesa', '#c0633a', '#ffcf5c', '#8e3f22', '#14b3a6', '#7ae8dc', '#3a1c14', '#ffe8cc', '#ff7a3d'],
+    ['ليلة النجوم', '#120c3a', '#4e2c95', '#fff6cf', '#2c2272', '#3d2f98', 'spiky', '#27c6f5', '#ffffff', '#1784b8', '#2d44d6', '#7f95ff', '#0e0a2a', '#7d6bd0', '#7b5cff', 1]
+  ].map(function (r) {
+    var t = { name: r[0], sky: [r[1], r[2]], sun: r[3], far: r[4], near: r[5], hill: r[6], wall: r[7], wallTop: r[8], wallDark: r[9], sea: r[10], seaTop: r[11], ink: r[12], cloud: r[13], tile: r[14] };
+    if (r[15]) t.night = true;
+    return t;
+  });
   var WORLD_NAMES = THEMES.map(function (t) { return t.name; });
   function worldOf(i) { return Math.min(THEMES.length - 1, Math.floor(i / 6)); }
 
   /* ---------------------------------------------------------- skins/trails */
   var SKINS = [
-    { name: 'علكة', col: '#ff4fa3', head: '#ffc4e1', acc: 'bow', ac: '#ffe14d', req: 0 },
-    { name: 'بحر', col: '#1e9bff', head: '#c4e8ff', acc: 'cap', ac: '#ff4a4a', req: 2 },
-    { name: 'ليمون', col: '#2fcf5f', head: '#caffd8', acc: 'sprout', ac: '#2fcf5f', req: 5 },
-    { name: 'شمسي', col: '#ffb000', head: '#fff0b0', acc: 'shades', ac: '#23244a', req: 9 },
-    { name: 'عنب', col: '#9b5cff', head: '#e4d2ff', acc: 'ears', ac: '#9b5cff', req: 14 },
-    { name: 'نينجا', col: '#34385a', head: '#4a5078', acc: 'band', ac: '#ff3b3b', req: 20 },
-    { name: 'روبوت', col: '#8d9bb8', head: '#dfe6f5', acc: 'antenna', ac: '#ff3b3b', req: 27 },
-    { name: 'نمر', col: '#ff8a1f', head: '#ffd29e', acc: 'tiger', ac: '#3a1c14', req: 35 },
-    { name: 'مجرّة', col: '#5a3cff', head: '#241556', acc: 'galaxy', ac: '#7ff6ff', req: 46 },
-    { name: 'ذهبي', col: '#ffc21a', head: '#fff3b0', acc: 'crown', ac: '#ffd21f', req: 60 }
-  ];
+    ['علكة', '#ff4fa3', '#ffc4e1', 'bow', '#ffe14d', 0],
+    ['بحر', '#1e9bff', '#c4e8ff', 'cap', '#ff4a4a', 2],
+    ['ليمون', '#2fcf5f', '#caffd8', 'sprout', '#2fcf5f', 5],
+    ['شمسي', '#ffb000', '#fff0b0', 'shades', '#23244a', 9],
+    ['عنب', '#9b5cff', '#e4d2ff', 'ears', '#9b5cff', 14],
+    ['نينجا', '#34385a', '#4a5078', 'band', '#ff3b3b', 20],
+    ['روبوت', '#8d9bb8', '#dfe6f5', 'antenna', '#ff3b3b', 27],
+    ['نمر', '#ff8a1f', '#ffd29e', 'tiger', '#3a1c14', 35],
+    ['مجرّة', '#5a3cff', '#241556', 'galaxy', '#7ff6ff', 46],
+    ['ذهبي', '#ffc21a', '#fff3b0', 'crown', '#ffd21f', 60]
+  ].map(function (r) { return { name: r[0], col: r[1], head: r[2], acc: r[3], ac: r[4], req: r[5] }; });
   var TRAILS = [
-    { name: 'نسيم', req: 0 }, { name: 'قوس قزح', req: 3 }, { name: 'نار', req: 7 }, { name: 'فقاعات', req: 12 },
-    { name: 'حلوى', req: 18 }, { name: 'نيون', req: 24 }, { name: 'بريق', req: 32 }, { name: 'ذهب', req: 42 }
-  ];
+    ['نسيم', 0], ['قوس قزح', 3], ['نار', 7], ['فقاعات', 12],
+    ['حلوى', 18], ['نيون', 24], ['بريق', 32], ['ذهب', 42]
+  ].map(function (r) { return { name: r[0], req: r[1] }; });
   if (save.skin >= SKINS.length || SKINS[save.skin].req > totalStars()) save.skin = 0;
   if (save.trail >= TRAILS.length || TRAILS[save.trail].req > totalStars()) save.trail = 0;
 
   /* ----------------------------------------------------------------- audio */
   var A = Kit.audio;
+  function tn(f, to, ty, d, v, dl) {
+    var o = { freq: f, type: ty === 's' ? 'sine' : 'triangle', dur: d, vol: v };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    A.tone(o);
+  }
+  function ns(d, v, fl, to) { A.noise({ dur: d, vol: v, filter: fl, to: to }); }
   var sfx = {
-    grab: function () { A.tone({ freq: 700, to: 1500, type: 'triangle', dur: 0.07, vol: 0.18 }); A.noise({ dur: 0.05, vol: 0.05, filter: 5000, to: 2000 }); },
+    grab: function () { tn(700, 1500, 't', 0.07, 0.18); ns(0.05, 0.05, 5000, 2000); },
     whoosh: function (sp) {
       var v = Kit.clamp(sp / 1700, 0.15, 1);
-      A.noise({ dur: 0.22 + 0.18 * v, vol: 0.08 + 0.14 * v, filter: 700 + 1600 * v, to: 200 });
-      A.tone({ freq: 240 + 260 * v, to: 120, type: 'sine', dur: 0.22, vol: 0.08 });
+      ns(0.22 + 0.18 * v, 0.08 + 0.14 * v, 700 + 1600 * v, 200);
+      tn(240 + 260 * v, 120, 's', 0.22, 0.08);
     },
-    launch: function () { A.tone({ freq: 160, to: 700, type: 'sine', dur: 0.25, vol: 0.3 }); A.noise({ dur: 0.3, vol: 0.12, filter: 2000, to: 300 }); },
+    launch: function () { tn(160, 700, 's', 0.25, 0.3); ns(0.3, 0.12, 2000, 300); },
     boing: function (v) {
       var p = Kit.clamp(v / 1400, 0.7, 1.4);
-      A.tone({ freq: 130 * p, to: 560 * p, type: 'sine', dur: 0.24, vol: 0.34 });
-      A.tone({ freq: 260 * p, to: 980 * p, type: 'triangle', dur: 0.16, vol: 0.12, delay: 0.03 });
+      tn(130 * p, 560 * p, 's', 0.24, 0.34); tn(260 * p, 980 * p, 't', 0.16, 0.12, 0.03);
     },
-    bumper: function () {
-      A.tone({ freq: 740, type: 'triangle', dur: 0.07, vol: 0.16 }); A.tone({ freq: 1110, type: 'triangle', dur: 0.11, vol: 0.15, delay: 0.05 });
-      A.tone({ freq: 170, to: 460, type: 'sine', dur: 0.16, vol: 0.28 });
-    },
+    bumper: function () { tn(740, 0, 't', 0.07, 0.16); tn(1110, 0, 't', 0.11, 0.15, 0.05); tn(170, 460, 's', 0.16, 0.28); },
     flip: function (c) {
       var f = 523 * Math.pow(1.1225, Math.min(c, 8) * 2 - 2);
-      A.tone({ freq: f, to: f * 1.5, type: 'triangle', dur: 0.1, vol: 0.16 });
-      A.tone({ freq: f * 1.5, type: 'triangle', dur: 0.16, vol: 0.16, delay: 0.07 });
-      if (c >= 2) A.tone({ freq: f * 2, type: 'triangle', dur: 0.2, vol: 0.12, delay: 0.14 });
+      tn(f, f * 1.5, 't', 0.1, 0.16); tn(f * 1.5, 0, 't', 0.16, 0.16, 0.07);
+      if (c >= 2) tn(f * 2, 0, 't', 0.2, 0.12, 0.14);
     },
-    ring: function () {
-      [784, 1047, 1319, 1568].forEach(function (f, i) { A.tone({ freq: f, type: 'sine', dur: 0.12, vol: 0.16, delay: i * 0.04 }); });
-      A.noise({ dur: 0.4, vol: 0.13, filter: 3000, to: 300 });
-    },
-    poof: function () { A.noise({ dur: 0.35, vol: 0.3, filter: 2000, to: 150 }); A.tone({ freq: 520, to: 110, type: 'triangle', dur: 0.32, vol: 0.28 }); },
+    ring: function () { [784, 1047, 1319, 1568].forEach(function (f, i) { tn(f, 0, 's', 0.12, 0.16, i * 0.04); }); ns(0.4, 0.13, 3000, 300); },
+    poof: function () { ns(0.35, 0.3, 2000, 150); tn(520, 110, 't', 0.32, 0.28); },
     splash: function () {
-      A.noise({ dur: 0.7, vol: 0.34, filter: 1400, to: 90 }); A.tone({ freq: 650, to: 180, type: 'sine', dur: 0.16, vol: 0.16 });
-      A.tone({ freq: 1300, to: 1700, type: 'sine', dur: 0.05, vol: 0.08, delay: 0.25 }); A.tone({ freq: 1100, to: 1500, type: 'sine', dur: 0.05, vol: 0.07, delay: 0.38 });
+      ns(0.7, 0.34, 1400, 90); tn(650, 180, 's', 0.16, 0.16);
+      tn(1300, 1700, 's', 0.05, 0.08, 0.25); tn(1100, 1500, 's', 0.05, 0.07, 0.38);
     },
-    thud: function (v) { A.tone({ freq: 150, to: 70, type: 'triangle', dur: 0.09, vol: Kit.clamp(v / 2200, 0.06, 0.3) }); },
-    star: function (i) { var f = [784, 988, 1175][i] || 1175; A.tone({ freq: f, type: 'triangle', dur: 0.22, vol: 0.28 }); A.tone({ freq: f * 2, type: 'sine', dur: 0.3, vol: 0.12, delay: 0.05 }); },
+    thud: function (v) { tn(150, 70, 't', 0.09, Kit.clamp(v / 2200, 0.06, 0.3)); },
+    star: function (i) { var f = [784, 988, 1175][i] || 1175; tn(f, 0, 't', 0.22, 0.28); tn(f * 2, 0, 's', 0.3, 0.12, 0.05); },
     win: function () {
-      [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.18, vol: 0.26, delay: i * 0.1 }); A.tone({ freq: f / 2, type: 'sine', dur: 0.18, vol: 0.1, delay: i * 0.1 }); });
-      A.noise({ dur: 0.25, vol: 0.12, filter: 3500, to: 800 });
+      [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { tn(f, 0, 't', 0.18, 0.26, i * 0.1); tn(f / 2, 0, 's', 0.18, 0.1, i * 0.1); });
+      ns(0.25, 0.12, 3500, 800);
     },
-    click: function () { A.tone({ freq: 660, to: 880, type: 'triangle', dur: 0.06, vol: 0.16 }); },
-    unlock: function () { [523, 659, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.12, vol: 0.2, delay: i * 0.06 }); }); },
-    tick: function () { A.tone({ freq: 1200, type: 'sine', dur: 0.03, vol: 0.06 }); }
+    click: function () { tn(660, 880, 't', 0.06, 0.16); },
+    unlock: function () { [523, 659, 784, 1047].forEach(function (f, i) { tn(f, 0, 't', 0.12, 0.2, i * 0.06); }); },
+    tick: function () { tn(1200, 0, 's', 0.03, 0.06); }
   };
   // Air rush that rises with speed: deep brown noise through a low-pass (a soft "whoom",
   // not a hiss), only when you are really flying. It is the only continuous sound (there is

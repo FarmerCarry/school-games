@@ -24,22 +24,29 @@
   // finger (0-3 left pinky..index, 4-7 right index..pinky, 8 thumbs, -1 a key the game never
   // asks for), the width in key units and the Shift sign printed top-left on digit and sign keys.
   var ROWS = [
-    [['Backquote', '`', 'ذ', 0, 1, '~'], ['Digit1', '1', '١', 0, 1, '!'], ['Digit2', '2', '٢', 1, 1, '@'], ['Digit3', '3', '٣', 2, 1, '#'],
-      ['Digit4', '4', '٤', 3, 1, '$'], ['Digit5', '5', '٥', 3, 1, '%'], ['Digit6', '6', '٦', 4, 1, '^'], ['Digit7', '7', '٧', 4, 1, '&'],
-      ['Digit8', '8', '٨', 5, 1, '*'], ['Digit9', '9', '٩', 6, 1, '('], ['Digit0', '0', '٠', 7, 1, ')'], ['Minus', '-', '', -1, 1, '_'],
+    [['Backquote', '`', 'ذ', 0, 1, '~'], ['1', '١', 0, 1, '!'], ['2', '٢', 1, 1, '@'], ['3', '٣', 2, 1, '#'],
+      ['4', '٤', 3, 1, '$'], ['5', '٥', 3, 1, '%'], ['6', '٦', 4, 1, '^'], ['7', '٧', 4, 1, '&'],
+      ['8', '٨', 5, 1, '*'], ['9', '٩', 6, 1, '('], ['0', '٠', 7, 1, ')'], ['Minus', '-', '', -1, 1, '_'],
       ['Equal', '=', '', -1, 1, '+'], ['Backspace', '', '', -1, 2]],
-    [['Tab', 'Tab', '', -1, 1.5], ['KeyQ', 'Q', 'ض', 0], ['KeyW', 'W', 'ص', 1], ['KeyE', 'E', 'ث', 2], ['KeyR', 'R', 'ق', 3],
-      ['KeyT', 'T', 'ف', 3], ['KeyY', 'Y', 'غ', 4], ['KeyU', 'U', 'ع', 4], ['KeyI', 'I', 'ه', 5], ['KeyO', 'O', 'خ', 6],
-      ['KeyP', 'P', 'ح', 7], ['BracketLeft', '[', 'ج', 7, 1, '{'], ['BracketRight', ']', 'د', 7, 1, '}'], ['Backslash', '\\', '', -1, 1.5, '|']],
-    [['CapsLock', 'Caps Lock', '', -1, 1.75], ['KeyA', 'A', 'ش', 0], ['KeyS', 'S', 'س', 1], ['KeyD', 'D', 'ي', 2], ['KeyF', 'F', 'ب', 3],
-      ['KeyG', 'G', 'ل', 3], ['KeyH', 'H', 'ا', 4], ['KeyJ', 'J', 'ت', 4], ['KeyK', 'K', 'ن', 5], ['KeyL', 'L', 'م', 6],
+    [['Tab', 'Tab', '', -1, 1.5], ['Q', 'ض', 0], ['W', 'ص', 1], ['E', 'ث', 2], ['R', 'ق', 3],
+      ['T', 'ف', 3], ['Y', 'غ', 4], ['U', 'ع', 4], ['I', 'ه', 5], ['O', 'خ', 6],
+      ['P', 'ح', 7], ['BracketLeft', '[', 'ج', 7, 1, '{'], ['BracketRight', ']', 'د', 7, 1, '}'], ['Backslash', '\\', '', -1, 1.5, '|']],
+    [['CapsLock', 'Caps Lock', '', -1, 1.75], ['A', 'ش', 0], ['S', 'س', 1], ['D', 'ي', 2], ['F', 'ب', 3],
+      ['G', 'ل', 3], ['H', 'ا', 4], ['J', 'ت', 4], ['K', 'ن', 5], ['L', 'م', 6],
       ['Semicolon', ';', 'ك', 7, 1, ':'], ['Quote', '\'', 'ط', 7, 1, '"'], ['Enter', 'Enter', '', -1, 2.25]],
-    [['ShiftLeft', 'Shift', '', -1, 2.25], ['KeyZ', 'Z', 'ئ', 0], ['KeyX', 'X', 'ء', 1], ['KeyC', 'C', 'ؤ', 2], ['KeyV', 'V', 'ر', 3],
-      ['KeyB', 'B', 'لا', 3], ['KeyN', 'N', 'ى', 4], ['KeyM', 'M', 'ة', 4], ['Comma', ',', 'و', 5, 1, '<'], ['Period', '.', 'ز', 6, 1, '>'],
+    [['ShiftLeft', 'Shift', '', -1, 2.25], ['Z', 'ئ', 0], ['X', 'ء', 1], ['C', 'ؤ', 2], ['V', 'ر', 3],
+      ['B', 'لا', 3], ['N', 'ى', 4], ['M', 'ة', 4], ['Comma', ',', 'و', 5, 1, '<'], ['Period', '.', 'ز', 6, 1, '>'],
       ['Slash', '/', 'ظ', 7, 1, '?'], ['ShiftRight', 'Shift', '', -1, 2.75]],
     [['ControlLeft', 'Ctrl', '', -1, 1.25], ['MetaLeft', '', '', -1, 1.25], ['AltLeft', 'Alt', '', -1, 1.25], ['Space', 'Space', 'مسافة', 8, 6.25],
       ['AltRight', 'Alt', '', -1, 1.25], ['MetaRight', '', '', -1, 1.25], ['ContextMenu', '', '', -1, 1.25], ['ControlRight', 'Ctrl', '', -1, 1.25]]
-  ];
+  ].map(function (row) {
+    return row.map(function (k) {
+      var c = k[0];
+      if (/^[A-Z]$/.test(c)) return ['Key' + c, c, k[1], k[2]];
+      if (/^[0-9]$/.test(c)) return ['Digit' + c, c, k[1], k[2], k[3], k[4]];
+      return k;
+    });
+  });
   KO.ROWS = ROWS;
   KO.KEYS = [];
   KO.KEY = {};
@@ -86,42 +93,39 @@
   // on the path), seq (a fixed path instead), words { ar, en } (the path spells them, with
   // Space between them when space is set), and how many coins, gems, crumbly keys (crumble),
   // sinking keys (sink) and bumper bars (bump) the course gets.
+  function lv(coins, c, s, b, g, spec) {
+    var o = Object.assign({ coins: coins }, spec);
+    if (c) o.crumble = c; if (s) o.sink = s; if (b) o.bump = b; if (g) o.gems = g;
+    return o;
+  }
+  function lsn(keys, n, coins, c, s, b, g, fresh) {
+    var o = { keys: keys, n: n }; if (fresh) o.fresh = fresh; return lv(coins, c, s, b, g, o);
+  }
+  function wrd(ar, en, coins, c, s, b, g, sp) {
+    var o = { words: { ar: ar.split(' '), en: en.split(' ') } }; if (sp) o.space = true; return lv(coins, c, s, b, g, o);
+  }
   KO.WORLDS = [
-    { id: 'home', name: 'الصف الأوسط', levels: [
-      { fresh: 'F J', keys: 'F J', n: 8, coins: 3 },
-      { fresh: 'D K', keys: 'F J D K', n: 10, coins: 3 },
-      { fresh: 'S L', keys: 'F J D K S L', n: 12, coins: 3, crumble: 1 },
-      { fresh: 'A ;', keys: 'A S D F J K L ;', n: 14, coins: 4, crumble: 2, gems: 1 },
-      { fresh: 'G H', keys: HOME, n: 16, coins: 4, crumble: 2, gems: 1 },
-      { words: { ar: ['بيت', 'شمس', 'كتاب'], en: ['DAD', 'FLAG', 'SALAD'] }, coins: 4, crumble: 2, gems: 1 }] },
-    { id: 'top', name: 'الصف العلوي', levels: [
-      { fresh: 'R U', keys: 'F J R U', n: 10, coins: 3, sink: 1 },
-      { fresh: 'E I', keys: 'D K E I R U', n: 12, coins: 3, sink: 1 },
-      { fresh: 'W O', keys: 'S L W O E I', n: 12, coins: 3, sink: 1, crumble: 1 },
-      { fresh: 'Q P', keys: 'Q W E R U I O P A ;', n: 14, coins: 4, sink: 2, crumble: 1, gems: 1 },
-      { fresh: 'T Y [ ]', keys: TOP, n: 16, coins: 4, sink: 2, crumble: 2, gems: 1 },
-      { words: { ar: ['فيل', 'قلم', 'تفاح'], en: ['PIG', 'KITE', 'FROG'] }, coins: 4, sink: 1, crumble: 2, gems: 1 }] },
-    { id: 'bottom', name: 'الصف السفلي', levels: [
-      { fresh: 'V M', keys: 'F J V M', n: 10, coins: 3, bump: 1 },
-      { fresh: 'C ,', keys: 'D K C , V M', n: 12, coins: 3, bump: 1, crumble: 1 },
-      { fresh: 'X .', keys: 'S L X . C ,', n: 12, coins: 3, bump: 1, sink: 1 },
-      { fresh: 'Z / B N', keys: BOTTOM, n: 14, coins: 4, bump: 2, crumble: 1, gems: 1 },
-      { keys: LETTERS, n: 16, coins: 4, bump: 2, crumble: 2, sink: 1, gems: 1 },
-      { words: { ar: ['قمر', 'موز', 'وردة'], en: ['CAT', 'BOX', 'ZEBRA'] }, coins: 4, bump: 1, crumble: 2, sink: 1, gems: 1 }] },
-    { id: 'digits', name: 'الأرقام', levels: [
-      { fresh: '4 5 6 7', keys: '4 5 6 7 R U', n: 12, coins: 3, sink: 1 },
-      { fresh: '3 8', keys: '3 4 5 6 7 8', n: 12, coins: 3, crumble: 1, bump: 1 },
-      { fresh: '2 9 1 0', keys: DIGITS, n: 14, coins: 4, crumble: 1, sink: 1, gems: 1 },
-      { seq: DIGITS + ' 9 8 7 6 5 4 3 2 1', coins: 4, crumble: 3, bump: 1, gems: 1 },
-      { keys: DIGITS + ' ' + LETTERS, n: 18, coins: 4, crumble: 2, sink: 1, bump: 2, gems: 2 }] },
-    { id: 'all', name: 'كل المفاتيح', levels: [
-      { keys: DIGITS + ' ' + LETTERS + ' `', n: 16, coins: 4, crumble: 2, sink: 2, bump: 2, gems: 1 },
-      { words: { ar: ['شجرة', 'سيارة', 'حديقة'], en: ['APPLE', 'HAPPY', 'WATER'] }, coins: 4, crumble: 2, sink: 1, bump: 2, gems: 1 },
-      { words: { ar: ['بحر', 'كبير', 'جدا'], en: ['BIG', 'RED', 'BUS'] }, space: true, coins: 4, crumble: 2, sink: 1, bump: 2, gems: 1 },
-      { words: { ar: ['نحن', 'نلعب', 'معا'], en: ['WE', 'CAN', 'JUMP'] }, space: true, coins: 4, crumble: 2, sink: 2, bump: 2, gems: 1 },
-      { words: { ar: ['زرافة', 'دلفين', 'عصفور'], en: ['ZEBRA', 'TIGER', 'PANDA'] }, coins: 5, crumble: 3, sink: 2, bump: 3, gems: 2 },
-      { keys: DIGITS + ' ' + LETTERS, n: 24, coins: 5, crumble: 3, sink: 2, bump: 3, gems: 2 }] }
-  ];
+    ['home', 'الصف الأوسط', [
+      lsn('F J', 8, 3, 0, 0, 0, 0, 'F J'), lsn('F J D K', 10, 3, 0, 0, 0, 0, 'D K'),
+      lsn('F J D K S L', 12, 3, 1, 0, 0, 0, 'S L'), lsn('A S D F J K L ;', 14, 4, 2, 0, 0, 1, 'A ;'),
+      lsn(HOME, 16, 4, 2, 0, 0, 1, 'G H'), wrd('بيت شمس كتاب', 'DAD FLAG SALAD', 4, 2, 0, 0, 1)]],
+    ['top', 'الصف العلوي', [
+      lsn('F J R U', 10, 3, 0, 1, 0, 0, 'R U'), lsn('D K E I R U', 12, 3, 0, 1, 0, 0, 'E I'),
+      lsn('S L W O E I', 12, 3, 1, 1, 0, 0, 'W O'), lsn('Q W E R U I O P A ;', 14, 4, 1, 2, 0, 1, 'Q P'),
+      lsn(TOP, 16, 4, 2, 2, 0, 1, 'T Y [ ]'), wrd('فيل قلم تفاح', 'PIG KITE FROG', 4, 2, 1, 0, 1)]],
+    ['bottom', 'الصف السفلي', [
+      lsn('F J V M', 10, 3, 0, 0, 1, 0, 'V M'), lsn('D K C , V M', 12, 3, 1, 0, 1, 0, 'C ,'),
+      lsn('S L X . C ,', 12, 3, 0, 1, 1, 0, 'X .'), lsn(BOTTOM, 14, 4, 1, 0, 2, 1, 'Z / B N'),
+      lsn(LETTERS, 16, 4, 2, 1, 2, 1), wrd('قمر موز وردة', 'CAT BOX ZEBRA', 4, 2, 1, 1, 1)]],
+    ['digits', 'الأرقام', [
+      lsn('4 5 6 7 R U', 12, 3, 0, 1, 0, 0, '4 5 6 7'), lsn('3 4 5 6 7 8', 12, 3, 1, 0, 1, 0, '3 8'),
+      lsn(DIGITS, 14, 4, 1, 1, 0, 1, '2 9 1 0'), lv(4, 3, 0, 1, 1, { seq: DIGITS + ' 9 8 7 6 5 4 3 2 1' }),
+      lsn(DIGITS + ' ' + LETTERS, 18, 4, 2, 1, 2, 2)]],
+    ['all', 'كل المفاتيح', [
+      lsn(DIGITS + ' ' + LETTERS + ' `', 16, 4, 2, 2, 2, 1), wrd('شجرة سيارة حديقة', 'APPLE HAPPY WATER', 4, 2, 1, 2, 1),
+      wrd('بحر كبير جدا', 'BIG RED BUS', 4, 2, 1, 2, 1, 1), wrd('نحن نلعب معا', 'WE CAN JUMP', 4, 2, 2, 2, 1, 1),
+      wrd('زرافة دلفين عصفور', 'ZEBRA TIGER PANDA', 5, 3, 2, 3, 2), lsn(DIGITS + ' ' + LETTERS, 24, 5, 3, 2, 3, 2)]]
+  ].map(function (r) { return { id: r[0], name: r[1], levels: r[2] }; });
   KO.WORLD_COUNT = KO.WORLDS.length;
   KO.LEVEL_COUNT = KO.WORLDS.reduce(function (n, w) { return n + w.levels.length; }, 0);
   KO.MAX_STARS = KO.LEVEL_COUNT * 3;

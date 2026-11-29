@@ -171,3 +171,57 @@ test('release smoke rejects missing, changed and unknown embedded thumbnails', t
     assert.match(checked.stderr, message);
   }
 });
+
+test('release smoke verifies two-tier thumbnails: Tier-1 embedded and Tier-2 disk thumb.svg', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'school-games-twotier-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (file, content) => {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  };
+  for (const file of ['tools/build.mjs', 'tools/check-all.mjs', 'tools/lib/svg-data-uri.mjs', 'tools/lib/zip.mjs', 'tools/lib/network-rules.mjs']) {
+    write(file, fs.readFileSync(path.join(repo, file)));
+  }
+  const slugs = Array.from({ length: 12 }, (_, i) => `g${i + 1}`);
+  const catalog = slugs.map((slug, i) => ({
+    slug, title: 'لعبة ' + (i + 1), color: '#4f7cff', cats: ['arcade'], players: '1', inputStyle: 'one-button',
+    ...(i === 0 ? { starter: true } : i <= 9 ? { hot: i } : {})
+  }));
+  write('index.html', '<!doctype html><html><head><title>t</title></head><body><a id="logo"></a><nav id="chips"></nav><main id="app"></main><script src="js/catalog.js"></script><script src="js/site.js"></script></body></html>');
+  write('js/catalog.js', `window.SITE={name:'ألعاب الفسحة',tagline:''};window.CATEGORIES=[{id:'arcade',label:'أركيد',icon:'👾'}];window.GAMES=${JSON.stringify(catalog)};`);
+  write('js/site.js', 'window.ready=true;');
+  write('js/telemetry.js', 'window.SGTelemetry={};');
+  for (const slug of slugs) {
+    write(`games/${slug}/index.html`, `<!doctype html><body>${slug}</body>`);
+    write(`games/${slug}/thumb.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect fill="#4f7cff" width="400" height="400"/><title>${slug}</title></svg>`);
+  }
+  write('shared/fonts/LICENSE-Test.txt', 'Test font license');
+  write('tools/browser.mjs', 'export async function launchChromium() { return { isConnected: () => true, close: async () => {} }; }\n');
+  write('tools/test-server.mjs', 'export async function startTestServer() { return { origin: "http://127.0.0.1:0", close: async () => {} }; }\n');
+  write('tools/playtest.mjs', 'export const PLAYTEST_BROWSER_ARGS = [];\nexport async function runPlaytest() { return { ok: true, pageErrors: [], consoleErrors: [], externalRequests: [], failedRequests: [], harnessErrors: [], notes: [] }; }\n');
+
+  const built = spawnSync(process.execPath, ['tools/build.mjs', '--no-minify'], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  assert.equal(built.status, 0, built.stderr);
+  // Tier-1 (g1 starter + g2..g10 top 9 hot) are embedded in SSG HTML and NOT copied to disk;
+  // Tier-2 (g11, g12) are copied to _site/games/<slug>/thumb.svg.
+  const portal = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
+  assert.ok(portal.includes('data-ssg="home"'), 'built portal includes SSG home shell');
+  assert.equal(fs.existsSync(path.join(root, '_site/games/g2/thumb.svg')), false, 'Tier-1 thumb stays inlined');
+  assert.equal(fs.existsSync(path.join(root, '_site/games/g11/thumb.svg')), true, 'Tier-2 thumb ships on disk');
+  assert.equal(fs.existsSync(path.join(root, '_site/games/g12/thumb.svg')), true, 'Tier-2 thumb ships on disk');
+  const control = spawnSync(process.execPath, ['tools/check-all.mjs'], { cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, SG_ROOT: '_site' } });
+  assert.equal(control.status, 0, control.stderr);
+
+  // Corrupting a Tier-2 disk thumb must fail release smoke.
+  write('_site/games/g11/thumb.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"></svg>');
+  const stale = spawnSync(process.execPath, ['tools/check-all.mjs'], { cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, SG_ROOT: '_site' } });
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /g11: built Tier-2 thumb\.svg does not match its source/);
+
+  // Removing a Tier-2 disk thumb must fail release smoke.
+  fs.unlinkSync(path.join(root, '_site/games/g11/thumb.svg'));
+  const missing = spawnSync(process.execPath, ['tools/check-all.mjs'], { cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, SG_ROOT: '_site' } });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /g11: missing built Tier-2 thumb\.svg/);
+});

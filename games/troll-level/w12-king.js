@@ -646,26 +646,18 @@
     };
 
     Art.SFX.kBlah = function (A) {
-      [330, 392, 262].forEach(function (f, i) { A.tone({ freq: f, to: f * 0.8, type: 'square', dur: 0.07, vol: 0.05, delay: i * 0.08 }); });
-      A.tone({ freq: 140, to: 110, type: 'triangle', dur: 0.24, vol: 0.12 });
-    };
-    Art.SFX.kShout = function (A) {
-      A.tone({ freq: 620, to: 240, type: 'sawtooth', dur: 0.4, vol: 0.1 });
-      A.noise({ dur: 0.3, vol: 0.12, filter: 2400, to: 700 });
-    };
-    Art.SFX.kHeavy = function (A) { A.tone({ freq: 160, to: 60, type: 'square', dur: 0.5, vol: 0.1 }); };
-    Art.SFX.kPop = function (A) {
-      A.tone({ freq: 620, to: 1300, type: 'sine', dur: 0.08, vol: 0.16 });
-      A.noise({ dur: 0.06, vol: 0.08, filter: 5000, to: 2000 });
-    };
-    Art.SFX.kClang = function (A) {
-      A.tone({ freq: 880, to: 830, type: 'triangle', dur: 0.4, vol: 0.12 });
-      A.tone({ freq: 1320, type: 'sine', dur: 0.25, vol: 0.06 });
-      A.noise({ dur: 0.05, vol: 0.12, filter: 6000, to: 3000 });
+      [330, 392, 262].forEach(function (f, i) { Art.tn(A, f, f * 0.8, 'q', 0.07, 0.05, i * 0.08); });
+      Art.tn(A, 140, 110, 't', 0.24, 0.12);
     };
     Art.SFX.kFlag = function (A) {
-      [523, 659, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.12, vol: 0.12, delay: i * 0.07 }); });
+      [523, 659, 784, 1047].forEach(function (f, i) { Art.tn(A, f, 0, 't', 0.12, 0.12, i * 0.07); });
     };
+    Art.addSfx({
+      kShout: [[620, 240, 'w', 0.4, 0.1], ['n', 0.3, 0.12, 2400, 700]],
+      kHeavy: [[160, 60, 'q', 0.5, 0.1]],
+      kPop: [[620, 1300, 's', 0.08, 0.16], ['n', 0.06, 0.08, 5000, 2000]],
+      kClang: [[880, 830, 't', 0.4, 0.12], [1320, 0, 's', 0.25, 0.06], ['n', 0.05, 0.12, 6000, 3000]]
+    });
     Art.CAUSE.shout = ['الكلام جرحك!', 'لا تقف على الصراخ!'];
 
     // The sneaky King skin (all 300 stars): a crooked crown with a red gem, a

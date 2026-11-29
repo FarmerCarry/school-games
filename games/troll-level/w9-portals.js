@@ -340,15 +340,11 @@
     };
 
     // A rising then falling sine.
-    Art.SFX.zwip = function (A) {
-      A.tone({ freq: 320, to: 1500, type: 'sine', dur: 0.09, vol: 0.16 });
-      A.tone({ freq: 1500, to: 420, type: 'sine', dur: 0.13, vol: 0.13, delay: 0.09 });
-    };
-    Art.SFX.blip = function (A) { A.tone({ freq: 520, to: 980, type: 'sine', dur: 0.08, vol: 0.12 }); };
-    Art.SFX.ding = function (A) {
-      A.tone({ freq: 1568, type: 'sine', dur: 0.6, vol: 0.18 });
-      A.tone({ freq: 3136, type: 'sine', dur: 0.3, vol: 0.05 });
-    };
+    Art.addSfx({
+      zwip: [[320, 1500, 's', 0.09, 0.16], [1500, 420, 's', 0.13, 0.13, 0.09]],
+      blip: [[520, 980, 's', 0.08, 0.12]],
+      ding: [[1568, 0, 's', 0.6, 0.18], [3136, 0, 's', 0.3, 0.05]]
+    });
 
     // The wizard skin: a white beard over the mouth, a tall blue hat bent back
     // at the tip, a wide brim and two yellow sparkles.

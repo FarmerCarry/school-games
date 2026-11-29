@@ -12,7 +12,8 @@
   var canvas = document.getElementById('cv');
   var ui = document.getElementById('ui');
   // A paused game keeps its last frame: it is drawn again only after a resize, a late font or a restored canvas.
-  var bg = {}, dirty = true;
+  var bgCv = null, bgTheme = '', dirty = true;
+  function clearBg() { bgTheme = ''; if (bgCv) { bgCv.width = bgCv.height = 0; } }
   var view = Kit.fit(canvas, W, H, { maxDpr: 2, onResize: onResize });
   var ctx = view.ctx;
   var store = Kit.store('candy-rope');
@@ -29,12 +30,12 @@
   function onResize(v) {
     var r = canvas.getBoundingClientRect();
     ui.style.transform = 'translate(' + r.left + 'px,' + r.top + 'px) scale(' + v.scale + ')';
-    bg = {}; dirty = true;
+    clearBg(); dirty = true;
   }
   onResize(view);
   if (document.fonts && document.fonts.load) {
     Promise.all([document.fonts.load('700 28px Fredoka', 'ب'), document.fonts.load('700 28px Fredoka', 'A')])
-      .then(function () { bg = {}; dirty = true; }, function () { /* ignore */ });
+      .then(function () { clearBg(); dirty = true; }, function () { /* ignore */ });
   }
   canvas.addEventListener('contextrestored', function () { starSprite = null; view.resize(); });
 
@@ -81,6 +82,14 @@
       bufs.push({ c: ctx, b: b }); if (bufs.length > 3) bufs.shift();
       return b;
     }
+    function autoDisc(src, f, g) {
+      src.onended = function () {
+        src.onended = null;
+        try { src.disconnect(); } catch (e) { /* ignore */ }
+        if (f) try { f.disconnect(); } catch (e) { /* ignore */ }
+        try { g.disconnect(); } catch (e) { /* ignore */ }
+      };
+    }
     return {
       get ctx() { return K.ctx; },
       get muted() { return K.muted; },
@@ -90,13 +99,13 @@
         if (!ctx || K.muted) return;
         var t0 = ctx.currentTime + (o.delay || 0), dur = o.dur || 0.12, vol = o.vol == null ? 0.3 : o.vol;
         var type = o.type || 'triangle', f0 = o.freq || 440;
-        var osc = ctx.createOscillator(), g = ctx.createGain(), out = osc;
+        var osc = ctx.createOscillator(), g = ctx.createGain(), out = osc, f = null;
         osc.type = type;
         osc.frequency.setValueAtTime(f0, t0);
         if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.to), t0 + dur);
         if (o.detune) osc.detune.setValueAtTime(o.detune, t0);
         if (o.lp || type === 'square' || type === 'sawtooth') {
-          var f = ctx.createBiquadFilter();
+          f = ctx.createBiquadFilter();
           f.type = 'lowpass'; f.Q.value = 0.6;
           f.frequency.setValueAtTime(o.lp || Math.min(8000, Math.max(f0, o.to || 0) * 3.2 + 300), t0);
           osc.connect(f); out = f;
@@ -105,16 +114,17 @@
         g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.006));
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         out.connect(g); g.connect(K.master);
+        autoDisc(osc, f, g);
         osc.start(t0); osc.stop(t0 + dur + 0.03);
       },
       noise: function (o) {
         var ctx = K.ctx;
         if (!ctx || K.muted) return;
         var t0 = ctx.currentTime + (o.delay || 0), dur = o.dur || 0.25, vol = o.vol == null ? 0.3 : o.vol;
-        var src = ctx.createBufferSource(), g = ctx.createGain(), out = src;
+        var src = ctx.createBufferSource(), g = ctx.createGain(), out = src, f = null;
         src.buffer = noiseBuf(ctx);
         if (o.filter) {
-          var f = ctx.createBiquadFilter();
+          f = ctx.createBiquadFilter();
           f.type = o.band ? 'bandpass' : 'lowpass';
           f.Q.value = o.band || 0.7;
           f.frequency.setValueAtTime(o.filter, t0);
@@ -125,52 +135,43 @@
         g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.004));
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         out.connect(g); g.connect(K.master);
+        autoDisc(src, f, g);
         src.start(t0, Math.random() * Math.max(0, 0.9 - dur)); src.stop(t0 + dur + 0.03);
       }
     };
   }
   var A = softAudio(Kit.audio);
+  function tn(f, d, v, dl, ty, to) {
+    var o = { freq: f, type: ty || 'triangle', dur: d, vol: v };
+    if (dl) o.delay = dl; if (to) o.to = to;
+    A.tone(o);
+  }
+  function ns(d, v, flt, to, dl, band, atk) {
+    var o = { dur: d, vol: v, filter: flt };
+    if (to) o.to = to; if (dl) o.delay = dl; if (band) o.band = band; if (atk) o.attack = atk;
+    A.noise(o);
+  }
   var SFX = {
-    cut: function () {
-      // crisp "snip": a band-passed swish plus a short pluck, slightly different every time
-      var v = 0.9 + Math.random() * 0.2;
-      A.noise({ dur: 0.11, vol: 0.2, filter: 4200 * v, to: 1500, band: 1.1, attack: 0.002 });
-      A.tone({ freq: 1400 * v, to: 650 * v, type: 'triangle', dur: 0.08, vol: 0.12 });
-    },
-    star: function (n) {
-      var f = [784, 988, 1175][clamp(n - 1, 0, 2)];
-      A.tone({ freq: f, type: 'triangle', dur: 0.08, vol: 0.16 });
-      A.tone({ freq: f * 1.5, type: 'sine', dur: 0.22, vol: 0.2, delay: 0.06 });
-      A.tone({ freq: f * 2, type: 'sine', dur: 0.18, vol: 0.08, delay: 0.12 });
-    },
-    tick: function (n) { A.tone({ freq: 1200 + n * 200, type: 'sine', dur: 0.06, vol: 0.12 }); },
-    attach: function () {
-      A.tone({ freq: 260, to: 560, type: 'triangle', dur: 0.12, vol: 0.25 });
-      A.tone({ freq: 560, to: 760, type: 'sine', dur: 0.1, vol: 0.12, delay: 0.08 });
-    },
-    bubble: function () { A.tone({ freq: 180, to: 620, type: 'sine', dur: 0.25, vol: 0.28 }); A.tone({ freq: 400, to: 900, type: 'sine', dur: 0.15, vol: 0.1, delay: 0.12 }); },
-    pop: function () { A.tone({ freq: 500, to: 1400, type: 'sine', dur: 0.07, vol: 0.3 }); A.noise({ dur: 0.06, vol: 0.18, filter: 5000 }); },
-    puff: function () { A.noise({ dur: 0.32, vol: 0.32, filter: 1600, to: 250 }); A.tone({ freq: 140, to: 70, type: 'sine', dur: 0.2, vol: 0.2 }); },
-    bounce: function () { A.tone({ freq: 160, to: 540, type: 'sine', dur: 0.2, vol: 0.32 }); A.tone({ freq: 90, to: 240, type: 'triangle', dur: 0.16, vol: 0.18 }); },
-    spike: function () { A.noise({ dur: 0.3, vol: 0.3, filter: 2600, to: 200 }); A.tone({ freq: 420, to: 90, type: 'square', dur: 0.22, vol: 0.14 }); },
+    cut: function () { var v = 0.9 + Math.random() * 0.2; ns(0.11, 0.2, 4200 * v, 1500, 0, 1.1, 0.002); tn(1400 * v, 0.08, 0.12, 0, 'triangle', 650 * v); },
+    star: function (n) { var f = [784, 988, 1175][clamp(n - 1, 0, 2)]; tn(f, 0.08, 0.16); tn(f * 1.5, 0.22, 0.2, 0.06, 'sine'); tn(f * 2, 0.18, 0.08, 0.12, 'sine'); },
+    tick: function (n) { tn(1200 + n * 200, 0.06, 0.12, 0, 'sine'); },
+    attach: function () { tn(260, 0.12, 0.25, 0, 'triangle', 560); tn(560, 0.1, 0.12, 0.08, 'sine', 760); },
+    bubble: function () { tn(180, 0.25, 0.28, 0, 'sine', 620); tn(400, 0.15, 0.1, 0.12, 'sine', 900); },
+    pop: function () { tn(500, 0.07, 0.3, 0, 'sine', 1400); ns(0.06, 0.18, 5000); },
+    puff: function () { ns(0.32, 0.32, 1600, 250); tn(140, 0.2, 0.2, 0, 'sine', 70); },
+    bounce: function () { tn(160, 0.2, 0.32, 0, 'sine', 540); tn(90, 0.16, 0.18, 0, 'triangle', 240); },
+    spike: function () { ns(0.3, 0.3, 2600, 200); tn(420, 0.22, 0.14, 0, 'square', 90); },
     eat: function () {
-      for (var i = 0; i < 3; i++) {
-        A.noise({ dur: 0.07, vol: 0.26, filter: 1400, delay: i * 0.17 });
-        A.tone({ freq: 190 - i * 12, to: 110, type: 'triangle', dur: 0.08, vol: 0.2, delay: i * 0.17 });
-      }
-      [523, 659, 784, 1047].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.26, delay: 0.55 + i * 0.08 }); });
-      A.tone({ freq: 1319, type: 'sine', dur: 0.4, vol: 0.18, delay: 0.87 });
+      for (var i = 0; i < 3; i++) { ns(0.07, 0.26, 1400, 0, i * 0.17); tn(190 - i * 12, 0.08, 0.2, i * 0.17, 'triangle', 110); }
+      [523, 659, 784, 1047].forEach(function (f, i) { tn(f, 0.14, 0.26, 0.55 + i * 0.08); });
+      tn(1319, 0.4, 0.18, 0.87, 'sine');
     },
-    lose: function () {
-      A.tone({ freq: 330, to: 300, type: 'triangle', dur: 0.28, vol: 0.28 });
-      A.tone({ freq: 294, to: 262, type: 'triangle', dur: 0.28, vol: 0.28, delay: 0.3 });
-      A.tone({ freq: 247, to: 175, type: 'triangle', dur: 0.6, vol: 0.28, delay: 0.6 });
-    },
-    ooh: function () { A.tone({ freq: 330, to: 520, type: 'sine', dur: 0.22, vol: 0.12 }); },
-    click: function () { A.tone({ freq: 700, type: 'triangle', dur: 0.04, vol: 0.12 }); A.tone({ freq: 1050, type: 'sine', dur: 0.06, vol: 0.08, delay: 0.03 }); },
-    winStar: function (i) { A.tone({ freq: 660 * Math.pow(1.26, i), type: 'triangle', dur: 0.1, vol: 0.18 }); A.tone({ freq: 1320 * Math.pow(1.26, i), type: 'sine', dur: 0.3, vol: 0.16, delay: 0.05 }); },
-    unlock: function () { [784, 988, 1175, 1568].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.22, delay: i * 0.07 }); }); },
-    whoosh: function () { A.noise({ dur: 0.18, vol: 0.12, filter: 4000, to: 900 }); }
+    lose: function () { tn(330, 0.28, 0.28, 0, 'triangle', 300); tn(294, 0.28, 0.28, 0.3, 'triangle', 262); tn(247, 0.6, 0.28, 0.6, 'triangle', 175); },
+    ooh: function () { tn(330, 0.22, 0.12, 0, 'sine', 520); },
+    click: function () { tn(700, 0.04, 0.12); tn(1050, 0.06, 0.08, 0.03, 'sine'); },
+    winStar: function (i) { var k = Math.pow(1.26, i); tn(660 * k, 0.1, 0.18); tn(1320 * k, 0.3, 0.16, 0.05, 'sine'); },
+    unlock: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tn(f, 0.14, 0.22, i * 0.07); }); },
+    whoosh: function () { ns(0.18, 0.12, 4000, 900); }
   };
 
   /* ------------------------------------------------------------ particles */
@@ -308,8 +309,15 @@
     screens.forEach(function (s) { $(s).hidden = s !== id; });
     $('hud').hidden = !(G.state === 'play');
   }
-  function clearTimers() { G.timers.forEach(clearTimeout); G.timers = []; }
-  function later(fn, ms) { G.timers.push(setTimeout(fn, ms)); }
+  function clearTimers() { G.timers.forEach(clearTimeout); G.timers.length = 0; }
+  function later(fn, ms) {
+    var id = setTimeout(function () {
+      var idx = G.timers.indexOf(id);
+      if (idx >= 0) G.timers.splice(idx, 1);
+      fn();
+    }, ms);
+    G.timers.push(id);
+  }
 
   function hasHl(L, what) { return !!(L.hl && (' ' + L.hl + ' ').indexOf(' ' + what + ' ') >= 0); }
 
@@ -398,9 +406,15 @@
     buildPicks('stCandy', Art.CANDIES, 'candy');
     buildPicks('stHat', Art.HATS, 'hat');
   }
+  var pickStars = {};
   function buildPicks(id, list, field) {
-    var box = $(id); box.innerHTML = '';
-    var ts = totalStars();
+    var box = $(id), ts = totalStars();
+    if (pickStars[id] === ts && box.children.length === list.length) {
+      for (var j = 0; j < box.children.length; j++) box.children[j].classList.toggle('sel', prog[field] === j);
+      return;
+    }
+    pickStars[id] = ts;
+    box.innerHTML = '';
     list.forEach(function (it, i) {
       var el = document.createElement('button'); el.type = 'button';
       var un = it.need <= ts;
@@ -429,7 +443,7 @@
   function startLevel(i, opts) {
     opts = opts || {};
     clearTimers();
-    G.level = i; G.box = boxOf(i);
+    G.level = i; G.box = boxOf(i); G.win = null;
     G.world = Sim.create(LEVELS[i]);
     G.state = 'play'; show(null); $('hud').hidden = false;
     G.intro = 0.55; G.introT = 0; G.endT = 0; G.panel = false;
@@ -897,8 +911,11 @@
 
   /* ------------------------------------------------------------ render */
   function getBg(theme) {
-    if (!bg[theme]) bg[theme] = Art.makeBackground(theme, W, H, Math.min(2, view.scale * view.dpr));
-    return bg[theme];
+    if (bgTheme !== theme || !bgCv || !bgCv.width) {
+      bgCv = Art.makeBackground(theme, W, H, Math.min(2, view.scale * view.dpr), bgCv);
+      bgTheme = theme;
+    }
+    return bgCv;
   }
   var starSprite = null;
   function getStarSprite() {
@@ -1404,6 +1421,7 @@
     loop: loop,
     bench: function (n) { n = n || 30; var t0 = performance.now(); for (var i = 0; i < n; i++) render(); var t1 = performance.now(); for (i = 0; i < n; i++) update(1 / 60); return { renderMs: (t1 - t0) / n, updateMs: (performance.now() - t1) / n }; }
   };
+  window.addEventListener('pagehide', function () { clearTimers(); clearTimeout(toast.h); });
   Kit.lifecycle({ pause: pause, reset: up });
   Kit.ready();
 })();

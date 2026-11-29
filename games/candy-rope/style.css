@@ -90,12 +90,14 @@ html[data-sg-motion="reduce"] .hb.glow { animation: none; box-shadow: 0 4px 0 rg
 .boxcard.gift { background: linear-gradient(180deg, #ff9ccc, #ef4f9f); }
 .boxcard .art { position: absolute; top: 34px; left: 50%; width: 220px; height: 170px; transform: translateX(-50%); }
 .boxcard .art .bx { position: absolute; left: 0; right: 0; bottom: 0; height: 130px; border-radius: 12px; border: 5px solid rgba(0,0,0,0.45); }
+.boxcard .bx::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%); }
+.boxcard .lid { position: absolute; left: -10px; right: -10px; top: 20px; height: 34px; border-radius: 8px; border: 5px solid rgba(0,0,0,0.45); }
 .boxcard.cardboard .bx { background: #c7843f; }
-.boxcard.cardboard .bx::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 40px; transform: translateX(-50%); background: rgba(255,245,210,0.6); }
-.boxcard.cardboard .lid { position: absolute; left: -10px; right: -10px; top: 20px; height: 34px; background: #d8995a; border-radius: 8px; border: 5px solid rgba(0,0,0,0.45); transform: rotate(-6deg); }
+.boxcard.cardboard .bx::before { width: 40px; background: rgba(255,245,210,0.6); }
+.boxcard.cardboard .lid { background: #d8995a; transform: rotate(-6deg); }
 .boxcard.gift .bx { background: #3ec7ff; }
-.boxcard.gift .bx::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 30px; transform: translateX(-50%); background: #ffd21f; }
-.boxcard.gift .lid { position: absolute; left: -10px; right: -10px; top: 20px; height: 34px; background: #25a9e6; border-radius: 8px; border: 5px solid rgba(0,0,0,0.45); transform: rotate(5deg); }
+.boxcard.gift .bx::before { width: 30px; background: #ffd21f; }
+.boxcard.gift .lid { background: #25a9e6; transform: rotate(5deg); }
 .boxcard.gift .lid::before, .boxcard.gift .lid::after { content: ''; position: absolute; top: -40px; width: 50px; height: 40px; border: 8px solid #ffd21f; border-radius: 50% 50% 10px 50%; }
 .boxcard.gift .lid::before { left: 50px; transform: rotate(-20deg); }
 .boxcard.gift .lid::after { right: 50px; transform: scaleX(-1) rotate(-20deg); }
@@ -114,7 +116,8 @@ html[data-sg-motion="reduce"] .hb.glow { animation: none; box-shadow: 0 4px 0 rg
 }
 .lv:hover { transform: translateY(-3px) scale(1.05); }
 .lv .ss { display: flex; gap: 4px; margin-top: 8px; }
-.lv .ss i { width: 26px; height: 26px; background: rgba(90,53,0,0.25); clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.lv .ss i, .bigstars i { clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.lv .ss i { width: 26px; height: 26px; background: rgba(90,53,0,0.25); }
 .lv .ss i.on { background: #fff; }
 .lv.done { background: #7ed957; color: #134d09; box-shadow: 0 7px 0 #3e8d24; }
 .lv.done .ss i.on { background: #ffe14d; }
@@ -145,10 +148,7 @@ html[data-sg-motion="reduce"] .hb.glow { animation: none; box-shadow: 0 4px 0 rg
   border-radius: 20px; border: 5px solid #fff; box-shadow: 0 8px 0 #a3163f; text-shadow: 0 4px 0 rgba(0,0,0,0.25);
 }
 .bigstars { display: flex; justify-content: center; gap: 14px; margin: 10px 0 4px; }
-.bigstars i {
-  width: 96px; height: 96px; background: rgba(0,0,0,0.3); display: block;
-  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-}
+.bigstars i { width: 96px; height: 96px; background: rgba(0,0,0,0.3); display: block; }
 .bigstars i:nth-child(2) { transform: translateY(-16px) scale(1.12); }
 .bigstars i.on { background: linear-gradient(180deg, #fff6a0, #ffc400 60%, #ff9d00); animation: starin 0.45s cubic-bezier(.2,1.8,.4,1) both; }
 .bigstars i:nth-child(2).on { animation-name: starin2; }

@@ -1,6 +1,6 @@
 #ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; z-index: 10; }
+[hidden] { display: none !important; }
 .scr { position: absolute; inset: 0; pointer-events: auto; }
-.scr[hidden] { display: none; }
 .ink { color: #2b1d3a; }
 .outline { -webkit-text-stroke: 8px #2b1d3a; paint-order: stroke fill; }
 
@@ -49,7 +49,6 @@
 
 /* ---------- hats drawer ---------- */
 #scr-hats { background: rgba(30, 18, 60, 0.68); display: flex; align-items: center; justify-content: center; }
-#scr-hats[hidden] { display: none; }
 .hatpanel { width: 1020px; padding: 14px 22px 16px; }
 .hathead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .hathead h2 { margin: 0; font-size: 40px; color: #ffd23f; -webkit-text-stroke: 7px #2b1d3a; paint-order: stroke fill; }
@@ -75,7 +74,6 @@
 .pcard .who { display: inline-block; font-size: 26px; font-weight: 700; color: #fff; background: var(--c); border: 4px solid #2b1d3a; border-radius: 16px; padding: 0 18px; -webkit-text-stroke: 5px #2b1d3a; paint-order: stroke fill; }
 .pv { width: 220px; height: 220px; display: block; margin: 0 auto; }
 .pick { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; }
-.pick[hidden] { display: none; }
 .pick .nm { font-size: 34px; font-weight: 700; min-width: 170px; }
 .pick .hn { font-size: 22px; font-weight: 700; min-width: 170px; color: #6a2db0; }
 .arr { font: inherit; font-weight: 700; font-size: 22px; width: 46px; height: 46px; border-radius: 50%; border: 4px solid #2b1d3a; background: #ffd23f; color: #2b1d3a; cursor: pointer; box-shadow: 0 4px 0 #2b1d3a; line-height: 1; padding: 0; }
@@ -83,15 +81,12 @@
 .arr:active { transform: translateY(3px); box-shadow: 0 1px 0 #2b1d3a; }
 .pick.hat .arr { width: 38px; height: 38px; font-size: 17px; background: #d9c8ff; }
 .keys { margin-top: 8px; font-size: 16px; }
-.keys[hidden] { display: none; }
 .keys .sg-key { border: 2px solid #2b1d3a; box-shadow: 0 3px 0 #2b1d3a; }
 .vs { position: absolute; left: 0; right: 0; top: 280px; text-align: center; font-size: 96px; font-weight: 700; color: #ff5fae; -webkit-text-stroke: 12px #2b1d3a; paint-order: stroke fill; transform: rotate(-8deg); pointer-events: none; }
 .diff { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
-.diff[hidden] { display: none; }
-.diff button { font: inherit; font-weight: 700; cursor: pointer; border: 4px solid #2b1d3a; border-radius: 16px; padding: 4px 10px; min-width: 106px; background: #fff; color: #2b1d3a; box-shadow: 0 4px 0 #2b1d3a; line-height: 1.1; }
+.diff button { position: relative; font: inherit; font-weight: 700; cursor: pointer; border: 4px solid #2b1d3a; border-radius: 16px; padding: 4px 10px; min-width: 106px; background: #fff; color: #2b1d3a; box-shadow: 0 4px 0 #2b1d3a; line-height: 1.1; }
 .diff button b { display: block; font-size: 22px; }
 .diff button .dw { display: block; font-size: 13px; opacity: 0.8; }
-.diff button { position: relative; }
 .diff button .dk { position: absolute; left: 5px; top: 1px; font-size: 11px; opacity: 0.5; }
 #card1.one .pv { width: 176px; height: 176px; }
 .diff button.on { background: #5fdc7a; transform: translateY(-3px) scale(1.05); }
@@ -99,11 +94,9 @@
 .diff button.shake { animation: shake 0.3s; }
 @keyframes shake { 25% { translate: -6px 0; } 75% { translate: 6px 0; } }
 #rivalBox { margin-top: 4px; }
-#rivalBox[hidden] { display: none; }
 .rtitle { font-size: 14px; font-weight: 700; opacity: 0.75; }
 #rivals { width: 360px; height: 64px; display: block; margin: 0 auto; }
 .ddesc { margin-top: 6px; font-size: 16px; font-weight: 700; color: #6a2db0; line-height: 1.25; padding: 0 10px; }
-.ddesc[hidden] { display: none; }
 .sel-next { position: absolute; left: 0; right: 0; top: 586px; text-align: center; font-size: 19px; color: #fff; -webkit-text-stroke: 4px #2b1d3a; paint-order: stroke fill; }
 .sel-bottom { position: absolute; left: 0; right: 0; top: 622px; display: flex; justify-content: center; align-items: center; gap: 22px; }
 .fight { font: inherit; font-weight: 700; font-size: 44px; cursor: pointer; border: 5px solid #2b1d3a; border-radius: 30px; padding: 4px 50px 6px; background: #5fdc7a; color: #2b1d3a; box-shadow: 0 7px 0 #2b1d3a; animation: pulse 1.1s ease-in-out infinite; }
@@ -114,7 +107,6 @@
 
 /* ---------- pause ---------- */
 #scr-pause { background: rgba(30, 18, 60, 0.55); display: flex; align-items: center; justify-content: center; }
-#scr-pause[hidden] { display: none; }
 .ppanel { padding: 26px 44px 30px; text-align: center; min-width: 440px; }
 .ppanel h2 { margin: 0 0 6px; font-size: 64px; color: #ffd23f; -webkit-text-stroke: 9px #2b1d3a; paint-order: stroke fill; }
 .ppanel .col { display: flex; flex-direction: column; gap: 12px; align-items: center; margin-top: 12px; }
@@ -142,6 +134,5 @@
 
 /* extra round buttons next to the mute button */
 .sb-btn { right: 62px; display: flex; align-items: center; justify-content: center; }
-.sb-btn[hidden] { display: none; }
 /* the save warning waits in the free bottom-left corner, not over the Fight button */
 .sg-save-status { inset-inline: auto; left: 12px; margin-inline: 0; }

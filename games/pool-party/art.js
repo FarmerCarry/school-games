@@ -13,26 +13,51 @@
   function hexRGB(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
   Art.hexRGB = hexRGB;
 
+  var TAU = 6.2832;
+  function mkGrd(g, rad, a, stops) {
+    var gr = rad ? g.createRadialGradient(a[0], a[1], a[2], a[3], a[4], a[5]) : g.createLinearGradient(a[0], a[1], a[2], a[3]);
+    for (var i = 0; i < stops.length; i += 2) gr.addColorStop(stops[i], stops[i + 1]);
+    return gr;
+  }
+  function circ(g, x, y, r, st) { g.beginPath(); g.arc(x, y, r, 0, TAU); if (st) g.stroke(); else g.fill(); }
+  function ell(g, x, y, rx, ry, rot) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, TAU); g.fill(); }
+  function poly(g, pts) {
+    g.beginPath(); g.moveTo(pts[0], pts[1]);
+    for (var i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+    g.closePath(); g.fill();
+  }
+  function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
+
   Art.FELTS = [
-    { id: 'green', name: 'أخضر كلاسيكي', price: 0, bed: '#18a060', dark: '#0f7a47', cushion: '#138a50' },
-    { id: 'blue', name: 'أزرق المحيط', price: 80, bed: '#1f84e6', dark: '#1561b0', cushion: '#1a70c8' },
-    { id: 'purple', name: 'عنب بنفسجي', price: 120, bed: '#8a4dff', dark: '#6232c9', cushion: '#743fe0' },
-    { id: 'red', name: 'صلصة حارّة', price: 160, bed: '#e0384f', dark: '#a8233a', cushion: '#c42c44' },
-    { id: 'pink', name: 'علكة وردية', price: 200, bed: '#ff5fa8', dark: '#d63f86', cushion: '#ec4f98' },
-    { id: 'orange', name: 'غروب الشمس', price: 260, bed: '#ff8a2a', dark: '#d1631a', cushion: '#e87522' },
-    { id: 'galaxy', name: 'المجرّة', price: 0, trophy: 'stars', bed: '#2a2266', dark: '#150f3d', cushion: '#221b55', stars: true }
-  ];
+    ['green', 'أخضر كلاسيكي', 0, '#18a060', '#0f7a47', '#138a50'],
+    ['blue', 'أزرق المحيط', 80, '#1f84e6', '#1561b0', '#1a70c8'],
+    ['purple', 'عنب بنفسجي', 120, '#8a4dff', '#6232c9', '#743fe0'],
+    ['red', 'صلصة حارّة', 160, '#e0384f', '#a8233a', '#c42c44'],
+    ['pink', 'علكة وردية', 200, '#ff5fa8', '#d63f86', '#ec4f98'],
+    ['orange', 'غروب الشمس', 260, '#ff8a2a', '#d1631a', '#e87522'],
+    ['galaxy', 'المجرّة', 0, '#2a2266', '#150f3d', '#221b55', 'stars', 1]
+  ].map(function (r) {
+    var o = { id: r[0], name: r[1], price: r[2], bed: r[3], dark: r[4], cushion: r[5] };
+    if (r[6]) o.trophy = r[6];
+    if (r[7]) o.stars = true;
+    return o;
+  });
   Art.CUES = [
-    { id: 'classic', name: 'خشب البلّوط', price: 0, shaft: '#f2dcae', butt: '#7a4320', wrap: '#2b1a10', band: '#e9c46a' },
-    { id: 'candy', name: 'عصا الحلوى', price: 60, shaft: '#fff4f4', butt: '#ff3b5c', wrap: '#ffffff', band: '#ff3b5c', stripes: '#ff3b5c' },
-    { id: 'ocean', name: 'موجة المحيط', price: 120, shaft: '#e6f6ff', butt: '#1e7bff', wrap: '#0b3d91', band: '#5ee7ff' },
-    { id: 'lava', name: 'عصا الحمم', price: 180, shaft: '#ffe7c7', butt: '#2b1010', wrap: '#ff4d00', band: '#ffb300', flames: true },
-    { id: 'rainbow', name: 'قوس قزح', price: 260, shaft: '#fffdf5', butt: '#ff4d6d', wrap: '#222', band: '#fff', rainbow: true },
-    { id: 'neon', name: 'ليزر النيون', price: 340, shaft: '#eaffea', butt: '#101820', wrap: '#39ff88', band: '#39ff88', glow: '#39ff88' },
-    { id: 'gold', name: 'القرش الذهبي', price: 0, trophy: 'hard', shaft: '#fff3c4', butt: '#d4a017', wrap: '#7a5a00', band: '#fff1a8', gold: true }
-  ];
-  Art.felt = function (id) { for (var i = 0; i < Art.FELTS.length; i++) if (Art.FELTS[i].id === id) return Art.FELTS[i]; return Art.FELTS[0]; };
-  Art.cue = function (id) { for (var i = 0; i < Art.CUES.length; i++) if (Art.CUES[i].id === id) return Art.CUES[i]; return Art.CUES[0]; };
+    ['classic', 'خشب البلّوط', 0, '#f2dcae', '#7a4320', '#2b1a10', '#e9c46a'],
+    ['candy', 'عصا الحلوى', 60, '#fff4f4', '#ff3b5c', '#ffffff', '#ff3b5c', 'stripes', '#ff3b5c'],
+    ['ocean', 'موجة المحيط', 120, '#e6f6ff', '#1e7bff', '#0b3d91', '#5ee7ff'],
+    ['lava', 'عصا الحمم', 180, '#ffe7c7', '#2b1010', '#ff4d00', '#ffb300', 'flames', true],
+    ['rainbow', 'قوس قزح', 260, '#fffdf5', '#ff4d6d', '#222', '#fff', 'rainbow', true],
+    ['neon', 'ليزر النيون', 340, '#eaffea', '#101820', '#39ff88', '#39ff88', 'glow', '#39ff88'],
+    ['gold', 'القرش الذهبي', 0, '#fff3c4', '#d4a017', '#7a5a00', '#fff1a8', 'gold', true, 'hard']
+  ].map(function (r) {
+    var o = { id: r[0], name: r[1], price: r[2], shaft: r[3], butt: r[4], wrap: r[5], band: r[6] };
+    if (r[7]) o[r[7]] = r[8];
+    if (r[9]) o.trophy = r[9];
+    return o;
+  });
+  Art.felt = function (id) { return byId(Art.FELTS, id); };
+  Art.cue = function (id) { return byId(Art.CUES, id); };
 
   /* ------------------------------------------------------------- number decals */
   var NUM_SZ = 48, numSprs = {}, miniCache = {};
@@ -93,17 +118,13 @@
     if (lightCache) return lightCache;
     var c = document.createElement('canvas'); c.width = c.height = 64;
     var g = c.getContext('2d');
-    g.beginPath(); g.arc(32, 32, 30, 0, 6.2832); g.clip();
-    var sh = g.createRadialGradient(22, 19, 3, 32, 32, 31);
-    sh.addColorStop(0, 'rgba(255,255,255,0.2)'); sh.addColorStop(0.45, 'rgba(0,0,0,0)');
-    sh.addColorStop(0.84, 'rgba(0,0,0,0.44)'); sh.addColorStop(1, 'rgba(0,0,0,0.64)');
-    g.fillStyle = sh; g.fillRect(0, 0, 64, 64);
-    var sp = g.createRadialGradient(23, 19, 0, 23, 19, 10.5);
-    sp.addColorStop(0, 'rgba(255,255,255,0.96)'); sp.addColorStop(0.36, 'rgba(255,255,255,0.42)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = sp; g.fillRect(10, 6, 26, 26);
-    var rm = g.createRadialGradient(42, 45, 0, 42, 45, 16);
-    rm.addColorStop(0, 'rgba(255,255,255,0.16)'); rm.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = rm; g.fillRect(24, 28, 36, 36);
+    g.beginPath(); g.arc(32, 32, 30, 0, TAU); g.clip();
+    g.fillStyle = mkGrd(g, 1, [22, 19, 3, 32, 32, 31], [0, 'rgba(255,255,255,0.2)', 0.45, 'rgba(0,0,0,0)', 0.84, 'rgba(0,0,0,0.44)', 1, 'rgba(0,0,0,0.64)']);
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = mkGrd(g, 1, [23, 19, 0, 23, 19, 10.5], [0, 'rgba(255,255,255,0.96)', 0.36, 'rgba(255,255,255,0.42)', 1, 'rgba(255,255,255,0)']);
+    g.fillRect(10, 6, 26, 26);
+    g.fillStyle = mkGrd(g, 1, [42, 45, 0, 42, 45, 16], [0, 'rgba(255,255,255,0.16)', 1, 'rgba(255,255,255,0)']);
+    g.fillRect(24, 28, 36, 36);
     return (lightCache = c);
   }
 
@@ -158,26 +179,16 @@
     g.save(); if (alpha != null && alpha < 1) g.globalAlpha *= alpha;
     g.translate(x, y); drawBallFace(g, sp.n, sp.m, r); g.restore();
   };
-  Art.makeSprite = function (n) { return { n: n, m: Art.newOrientation(), canvas: null, ctx: null, size: 0, rpx: 0, dirty: true }; };
-  Art.renderSprite = function (sp, rpx) {
-    var size = Math.ceil(rpx * 2) + 2;
-    if (!sp.canvas) { sp.canvas = document.createElement('canvas'); sp.ctx = sp.canvas.getContext('2d'); }
-    if (sp.size !== size) { sp.size = size; sp.canvas.width = sp.canvas.height = size; }
-    sp.rpx = rpx; sp.ctx.setTransform(1, 0, 0, 1, size / 2, size / 2);
-    sp.ctx.clearRect(-size / 2, -size / 2, size, size);
-    drawBallFace(sp.ctx, sp.n, sp.m, rpx); sp.dirty = false;
-  };
+  Art.makeSprite = function (n) { return { n: n, m: Art.newOrientation(), dirty: true }; };
 
   var shadowCache = null;
   Art.shadow = function () {
     if (shadowCache) return shadowCache;
-    var s = 64, c = document.createElement('canvas'); c.width = s; c.height = s;
+    var s = 64, c = document.createElement('canvas'); c.width = c.height = s;
     var g = c.getContext('2d');
-    var grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    grd.addColorStop(0, 'rgba(0,0,0,0.5)'); grd.addColorStop(0.55, 'rgba(0,0,0,0.3)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, s, s);
-    shadowCache = c;
-    return c;
+    g.fillStyle = mkGrd(g, 1, [32, 32, 0, 32, 32, 32], [0, 'rgba(0,0,0,0.5)', 0.55, 'rgba(0,0,0,0.3)', 1, 'rgba(0,0,0,0)']);
+    g.fillRect(0, 0, s, s);
+    return (shadowCache = c);
   };
 
   /* ------------------------------------------------------------- helpers */
@@ -439,92 +450,71 @@
     g.translate(x, y);
     var s = r / 40;
     g.scale(s, s);
-    var bgc = { you: '#3ec5ff', p2: '#ff5fa8', rex: '#ffd21f', coco: '#b98cff', finn: '#3ddc84' }[id] || '#ccc';
-    g.fillStyle = bgc; g.beginPath(); g.arc(0, 0, 40, 0, 6.283); g.fill();
-    g.save(); g.beginPath(); g.arc(0, 0, 38, 0, 6.283); g.clip();
+    g.fillStyle = { you: '#3ec5ff', p2: '#ff5fa8', rex: '#ffd21f', coco: '#b98cff', finn: '#3ddc84' }[id] || '#ccc';
+    circ(g, 0, 0, 40);
+    g.save(); g.beginPath(); g.arc(0, 0, 38, 0, TAU); g.clip();
     if (id === 'rex') {
-      g.fillStyle = '#c98a4b'; g.beginPath(); g.ellipse(0, 10, 26, 28, 0, 0, 6.283); g.fill();
-      g.fillStyle = '#7a4a22';
-      g.beginPath(); g.ellipse(-24, 2, 9, 20, 0.35, 0, 6.283); g.fill();
-      g.beginPath(); g.ellipse(24, 2, 9, 20, -0.35, 0, 6.283); g.fill();
-      g.fillStyle = '#f3dcc0'; g.beginPath(); g.ellipse(0, 22, 14, 11, 0, 0, 6.283); g.fill();
-      eyes(g, -9, 5, 9, 5); g.fillStyle = '#222'; g.beginPath(); g.ellipse(0, 16, 5, 4, 0, 0, 6.283); g.fill();
+      g.fillStyle = '#c98a4b'; ell(g, 0, 10, 26, 28);
+      g.fillStyle = '#7a4a22'; ell(g, -24, 2, 9, 20, 0.35); ell(g, 24, 2, 9, 20, -0.35);
+      g.fillStyle = '#f3dcc0'; ell(g, 0, 22, 14, 11);
+      eyes(g, -9, 5, 9, 5); g.fillStyle = '#222'; ell(g, 0, 16, 5, 4);
       mouth(g, 0, 24, mood);
       g.fillStyle = '#ff3b5c'; g.fillRect(-16, 32, 32, 6);
     } else if (id === 'coco') {
       g.fillStyle = '#6b6f7e';
-      g.beginPath(); g.moveTo(-26, -6); g.lineTo(-20, -30); g.lineTo(-6, -16); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(26, -6); g.lineTo(20, -30); g.lineTo(6, -16); g.closePath(); g.fill();
-      g.beginPath(); g.ellipse(0, 8, 27, 26, 0, 0, 6.283); g.fill();
-      g.fillStyle = '#ffb3c7'; g.beginPath(); g.moveTo(-3, 12); g.lineTo(3, 12); g.lineTo(0, 16); g.closePath(); g.fill();
-      // sunglasses
-      g.fillStyle = '#111';
-      g.beginPath(); g.ellipse(-10, 3, 9, 6.5, 0, 0, 6.283); g.fill();
-      g.beginPath(); g.ellipse(10, 3, 9, 6.5, 0, 0, 6.283); g.fill();
-      g.fillRect(-3, 1, 6, 2.5);
+      poly(g, [-26, -6, -20, -30, -6, -16]); poly(g, [26, -6, 20, -30, 6, -16]); ell(g, 0, 8, 27, 26);
+      g.fillStyle = '#ffb3c7'; poly(g, [-3, 12, 3, 12, 0, 16]);
+      g.fillStyle = '#111'; ell(g, -10, 3, 9, 6.5); ell(g, 10, 3, 9, 6.5); g.fillRect(-3, 1, 6, 2.5);
       g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(-14, 0, 4, 2); g.fillRect(6, 0, 4, 2);
       g.strokeStyle = '#ddd'; g.lineWidth = 1.2;
       g.beginPath(); g.moveTo(-14, 16); g.lineTo(-30, 13); g.moveTo(-14, 19); g.lineTo(-30, 21); g.moveTo(14, 16); g.lineTo(30, 13); g.moveTo(14, 19); g.lineTo(30, 21); g.stroke();
       mouth(g, 0, 20, mood);
     } else if (id === 'finn') {
-      g.fillStyle = '#5b8fb9';
-      g.beginPath(); g.moveTo(-4, -22); g.lineTo(8, -40); g.lineTo(14, -18); g.closePath(); g.fill();
-      g.beginPath(); g.ellipse(0, 10, 30, 27, 0, 0, 6.283); g.fill();
-      g.fillStyle = '#e8f4ff'; g.beginPath(); g.ellipse(0, 20, 22, 14, 0, 0, 6.283); g.fill();
+      g.fillStyle = '#5b8fb9'; poly(g, [-4, -22, 8, -40, 14, -18]); ell(g, 0, 10, 30, 27);
+      g.fillStyle = '#e8f4ff'; ell(g, 0, 20, 22, 14);
       eyes(g, -11, 2, 11, 2);
-      // grin with friendly teeth
       g.fillStyle = '#fff'; g.strokeStyle = '#2b3a4a'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(-13, 18); g.quadraticCurveTo(0, 30, 13, 18); g.closePath(); g.fill(); g.stroke();
       g.beginPath();
       for (var t = -9; t <= 9; t += 6) { g.moveTo(t - 2, 19.5); g.lineTo(t, 23); g.lineTo(t + 2, 19.5); }
       g.stroke();
-      g.fillStyle = '#3b6f99'; g.beginPath(); g.moveTo(-30, 12); g.lineTo(-38, 4); g.lineTo(-36, 18); g.closePath(); g.fill();
+      g.fillStyle = '#3b6f99'; poly(g, [-30, 12, -38, 4, -36, 18]);
     } else {
-      // kid: you (blue cap) or p2 (pink bow)
-      g.fillStyle = id === 'p2' ? '#8d5524' : '#f1c27d';
-      g.beginPath(); g.ellipse(0, 8, 24, 26, 0, 0, 6.283); g.fill();
+      g.fillStyle = id === 'p2' ? '#8d5524' : '#f1c27d'; ell(g, 0, 8, 24, 26);
       g.fillStyle = id === 'p2' ? '#2b1608' : '#5a3212';
-      g.beginPath(); g.ellipse(0, -10, 26, 16, 0, Math.PI, 0); g.fill();
+      g.beginPath(); g.ellipse(0, -10, 26, 16, 0, PI, 0); g.fill();
       if (id === 'you') {
-        g.fillStyle = '#1e6bff'; g.beginPath(); g.ellipse(0, -12, 27, 15, 0, Math.PI, 0); g.fill();
+        g.fillStyle = '#1e6bff'; g.beginPath(); g.ellipse(0, -12, 27, 15, 0, PI, 0); g.fill();
         g.fillRect(-4, -14, 36, 6);
-        g.fillStyle = '#fff'; g.beginPath(); g.arc(0, -18, 4, 0, 6.283); g.fill();
+        g.fillStyle = '#fff'; circ(g, 0, -18, 4);
       } else {
-        g.fillStyle = '#2b1608';
-        g.beginPath(); g.arc(-22, 8, 8, 0, 6.283); g.arc(22, 8, 8, 0, 6.283); g.fill();
+        g.fillStyle = '#2b1608'; circ(g, -22, 8, 8); circ(g, 22, 8, 8);
         g.fillStyle = '#ff3b8d';
-        g.beginPath(); g.moveTo(14, -20); g.lineTo(30, -28); g.lineTo(30, -12); g.closePath(); g.fill();
-        g.beginPath(); g.moveTo(14, -20); g.lineTo(-2, -28); g.lineTo(-2, -12); g.closePath(); g.fill();
-        g.beginPath(); g.arc(14, -20, 4, 0, 6.283); g.fill();
+        poly(g, [14, -20, 30, -28, 30, -12]); poly(g, [14, -20, -2, -28, -2, -12]); circ(g, 14, -20, 4);
       }
       eyes(g, -9, 6, 9, 6);
-      g.fillStyle = 'rgba(255,120,120,0.45)';
-      g.beginPath(); g.arc(-15, 16, 4, 0, 6.283); g.arc(15, 16, 4, 0, 6.283); g.fill();
+      g.fillStyle = 'rgba(255,120,120,0.45)'; circ(g, -15, 16, 4); circ(g, 15, 16, 4);
       mouth(g, 0, 20, mood);
     }
     g.restore();
     g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3;
-    g.beginPath(); g.arc(0, 0, 39, 0, 6.283); g.stroke();
+    circ(g, 0, 0, 39, 1);
     g.restore();
   };
   function eyes(g, x1, y1, x2, y2) {
-    g.fillStyle = '#fff';
-    g.beginPath(); g.ellipse(x1, y1, 6, 7, 0, 0, 6.283); g.ellipse(x2, y2, 6, 7, 0, 0, 6.283); g.fill();
-    g.fillStyle = '#1b1b22';
-    g.beginPath(); g.arc(x1 + 1, y1 + 1, 3.5, 0, 6.283); g.arc(x2 + 1, y2 + 1, 3.5, 0, 6.283); g.fill();
-    g.fillStyle = '#fff';
-    g.beginPath(); g.arc(x1 + 2, y1 - 1, 1.3, 0, 6.283); g.arc(x2 + 2, y2 - 1, 1.3, 0, 6.283); g.fill();
+    g.fillStyle = '#fff'; ell(g, x1, y1, 6, 7); ell(g, x2, y2, 6, 7);
+    g.fillStyle = '#1b1b22'; circ(g, x1 + 1, y1 + 1, 3.5); circ(g, x2 + 1, y2 + 1, 3.5);
+    g.fillStyle = '#fff'; circ(g, x1 + 2, y1 - 1, 1.3); circ(g, x2 + 2, y2 - 1, 1.3);
   }
   function mouth(g, x, y, mood) {
     g.strokeStyle = '#3a1a10'; g.lineWidth = 2.5; g.lineCap = 'round';
     g.beginPath();
-    if (mood === 'sad') g.arc(x, y + 6, 6, 1.15 * Math.PI, 1.85 * Math.PI);
+    if (mood === 'sad') g.arc(x, y + 6, 6, 1.15 * PI, 1.85 * PI);
     else if (mood === 'wow') {
       g.fillStyle = '#3a1a10'; g.moveTo(x - 9, y - 2); g.quadraticCurveTo(x, y + 16, x + 9, y - 2); g.closePath(); g.fill();
-      g.fillStyle = '#ff6b8a'; g.beginPath(); g.ellipse(x, y + 5, 4.5, 2.5, 0, 0, 6.283); g.fill();
+      g.fillStyle = '#ff6b8a'; ell(g, x, y + 5, 4.5, 2.5);
       return;
-    }
-    else g.arc(x, y - 2, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+    } else g.arc(x, y - 2, 7, 0.15 * PI, 0.85 * PI);
     g.stroke();
   }
 

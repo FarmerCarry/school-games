@@ -10,7 +10,7 @@
 
 
   /* --------------------------------------------------------- colour utils */
-  var rgbCache = {};
+  var rgbCache = {}, shadeCache = {}, shadeCount = 0;
   function rgb(hex) {
     var c = rgbCache[hex];
     if (c) return c;
@@ -20,15 +20,16 @@
     rgbCache[hex] = c;
     return c;
   }
-  // Shades are cached (k quantised to 1/64) so drawing a car every frame builds no new strings.
-  var shadeCache = {};
+  // Shades are cached (k quantised to 1/64) and bounded so zone blends never grow unboundedly.
   function shade(hex, k) {
-    var q = M.round(k * 64), tab = shadeCache[hex] || (shadeCache[hex] = {}), hit = tab[q];
-    if (hit) return hit;
+    var q = M.round(k * 64), tab = shadeCache[hex];
+    if (tab && tab[q]) return tab[q];
+    if (shadeCount > 512) { rgbCache = {}; shadeCache = {}; shadeCount = 0; }
+    tab = shadeCache[hex] || (shadeCache[hex] = {});
     var c = rgb(hex);
     k = q / 64;
-    var r = min(255, c[0] * k) | 0, g = min(255, c[1] * k) | 0, b = min(255, c[2] * k) | 0;
-    return (tab[q] = 'rgb(' + r + ',' + g + ',' + b + ')');
+    shadeCount++;
+    return (tab[q] = 'rgb(' + (min(255, c[0] * k) | 0) + ',' + (min(255, c[1] * k) | 0) + ',' + (min(255, c[2] * k) | 0) + ')');
   }
   function mix(h1, h2, t) {
     var a = rgb(h1), b = rgb(h2);
@@ -112,9 +113,15 @@
     });
     return out;
   }
-  var TIRE = '#2d2a3e';
-  var GLASS = '#aee6ff';
-  var LIGHT = '#fff6a8';
+  var TIRE = '#2d2a3e', GLASS = '#aee6ff', LIGHT = '#fff6a8';
+  function cabCols(g) { return { side: g, front: g, back: g }; }
+  var CAB = cabCols(GLASS);
+  function symBox(parts, cx, y, cz, l, w, h, col) {
+    parts.push(box(cx, y, cz, l, w, h, col), box(cx, -y, cz, l, w, h, col));
+  }
+  function symFbox(parts, cx, y, z0, z1, l, w, l2, w2, dx, col) {
+    parts.push(fbox(cx, y, z0, z1, l, w, l2, w2, dx, col), fbox(cx, -y, z0, z1, l, w, l2, w2, dx, col));
+  }
 
   /* ---------------------------------------------------------- the cars */
   var CARS = [
@@ -122,185 +129,129 @@
       id: 'red', name: 'الحمراء الصغيرة', price: 0, color: '#ff4d5e', smoke: 'puff', pitch: 1,
       rear: [-0.46, 0.36], len: 1.45,
       build: function () {
-        var c = '#ff4d5e';
-        return [].concat(
-          wheels(0.46, -0.46, 0.37, 0.2, 0.17, TIRE),
-          [
-            fbox(0, 0, 0.12, 0.46, 1.45, 0.8, 1.4, 0.76, 0, c),
-            fbox(-0.12, 0, 0.46, 0.78, 0.78, 0.7, 0.5, 0.6, -0.08, c, { side: GLASS, front: GLASS, back: GLASS }),
-            box(0.73, 0.24, 0.32, 0.04, 0.16, 0.1, LIGHT), box(0.73, -0.24, 0.32, 0.04, 0.16, 0.1, LIGHT),
-            box(-0.73, 0, 0.36, 0.04, 0.6, 0.08, '#ffffff')
-          ]);
+        var c = '#ff4d5e', p = wheels(0.46, -0.46, 0.37, 0.2, 0.17, TIRE);
+        p.push(fbox(0, 0, 0.12, 0.46, 1.45, 0.8, 1.4, 0.76, 0, c), fbox(-0.12, 0, 0.46, 0.78, 0.78, 0.7, 0.5, 0.6, -0.08, c, CAB), box(-0.73, 0, 0.36, 0.04, 0.6, 0.08, '#ffffff'));
+        symBox(p, 0.73, 0.24, 0.32, 0.04, 0.16, 0.1, LIGHT);
+        return p;
       }
     },
     {
       id: 'taxi', name: 'التاكسي', price: 60, color: '#ffc61a', smoke: 'puff', pitch: 1.05,
       rear: [-0.5, 0.37], len: 1.55,
       build: function () {
-        var c = '#ffc61a', parts = wheels(0.5, -0.5, 0.38, 0.2, 0.17, TIRE);
-        parts.push(fbox(0, 0, 0.12, 0.46, 1.55, 0.82, 1.5, 0.78, 0, c));
-        parts.push(fbox(-0.08, 0, 0.46, 0.8, 0.86, 0.72, 0.62, 0.62, -0.04, c, { side: GLASS, front: GLASS, back: GLASS }));
-        parts.push(box(-0.06, 0, 0.88, 0.34, 0.2, 0.16, '#ffffff', { front: '#2d2a3e', back: '#2d2a3e' }));
-        for (var k = 0; k < 5; k++) {
-          var col = k % 2 ? '#2d2a3e' : '#ffffff';
-          parts.push(box(-0.5 + k * 0.25, 0.415, 0.36, 0.25, 0.02, 0.1, col));
-          parts.push(box(-0.5 + k * 0.25, -0.415, 0.36, 0.25, 0.02, 0.1, col));
-        }
-        parts.push(box(0.78, 0.25, 0.32, 0.04, 0.16, 0.1, LIGHT), box(0.78, -0.25, 0.32, 0.04, 0.16, 0.1, LIGHT));
-        return parts;
+        var c = '#ffc61a', p = wheels(0.5, -0.5, 0.38, 0.2, 0.17, TIRE);
+        p.push(fbox(0, 0, 0.12, 0.46, 1.55, 0.82, 1.5, 0.78, 0, c), fbox(-0.08, 0, 0.46, 0.8, 0.86, 0.72, 0.62, 0.62, -0.04, c, CAB), box(-0.06, 0, 0.88, 0.34, 0.2, 0.16, '#ffffff', { front: TIRE, back: TIRE }));
+        for (var k = 0; k < 5; k++) symBox(p, -0.5 + k * 0.25, 0.415, 0.36, 0.25, 0.02, 0.1, k % 2 ? TIRE : '#ffffff');
+        symBox(p, 0.78, 0.25, 0.32, 0.04, 0.16, 0.1, LIGHT);
+        return p;
       }
     },
     {
       id: 'sport', name: 'البرق الوردي', price: 150, color: '#ff5fb0', smoke: 'pink', pitch: 1.35,
       rear: [-0.52, 0.38], len: 1.7,
       build: function () {
-        var c = '#ff5fb0', parts = wheels(0.55, -0.52, 0.4, 0.2, 0.2, TIRE, '#ffe34d');
-        parts.push(fbox(0.02, 0, 0.1, 0.38, 1.7, 0.86, 1.5, 0.8, -0.08, c));
-        parts.push(fbox(0.62, 0, 0.1, 0.3, 0.45, 0.8, 0.3, 0.72, 0.05, c));
-        parts.push(fbox(-0.2, 0, 0.38, 0.62, 0.8, 0.68, 0.38, 0.5, -0.1, c, { side: '#7fd3ff', front: '#7fd3ff', back: '#7fd3ff' }));
-        parts.push(box(-0.8, 0.26, 0.5, 0.06, 0.06, 0.18, '#2d2a3e'), box(-0.8, -0.26, 0.5, 0.06, 0.06, 0.18, '#2d2a3e'));
-        parts.push(box(-0.82, 0, 0.62, 0.24, 0.9, 0.05, '#ffe34d'));
-        parts.push(box(0.1, 0, 0.385, 0.9, 0.16, 0.012, '#ffffff'));
-        return parts;
+        var c = '#ff5fb0', p = wheels(0.55, -0.52, 0.4, 0.2, 0.2, TIRE, '#ffe34d');
+        p.push(fbox(0.02, 0, 0.1, 0.38, 1.7, 0.86, 1.5, 0.8, -0.08, c), fbox(0.62, 0, 0.1, 0.3, 0.45, 0.8, 0.3, 0.72, 0.05, c), fbox(-0.2, 0, 0.38, 0.62, 0.8, 0.68, 0.38, 0.5, -0.1, c, cabCols('#7fd3ff')), box(-0.82, 0, 0.62, 0.24, 0.9, 0.05, '#ffe34d'), box(0.1, 0, 0.385, 0.9, 0.16, 0.012, '#ffffff'));
+        symBox(p, -0.8, 0.26, 0.5, 0.06, 0.06, 0.18, TIRE);
+        return p;
       }
     },
     {
       id: 'ice', name: 'عربة البوظة', price: 250, color: '#ffd1e6', smoke: 'sprinkle', pitch: 0.9,
       rear: [-0.55, 0.4], len: 1.75,
       build: function () {
-        var parts = wheels(0.55, -0.55, 0.42, 0.21, 0.17, TIRE, '#ff8fc2');
-        parts.push(fbox(-0.15, 0, 0.12, 1.02, 1.35, 0.88, 1.35, 0.88, 0, '#fff7fb', { top: '#ffd1e6' }));
-        parts.push(box(-0.15, 0, 0.42, 1.36, 0.9, 0.14, '#ff8fc2'));
-        parts.push(fbox(0.64, 0, 0.12, 0.48, 0.42, 0.84, 0.4, 0.8, 0, '#ff8fc2'));
-        parts.push(fbox(0.52, 0, 0.48, 0.86, 0.2, 0.8, 0.05, 0.74, -0.06, GLASS));
-        parts.push(box(-0.15, 0.452, 0.72, 0.6, 0.02, 0.26, '#8fe3ff'));
-        parts.push(prism(-0.25, 0, 1.24, 0.07, 0.46, 8, 'z', '#f2b161', '#f2b161', 0.26));
-        parts.push(ball(-0.25, 0, 1.56, 0.25, '#ff9ecb'));
-        parts.push(ball(-0.25, 0, 1.8, 0.2, '#9df0cf'));
-        parts.push(ball(-0.25, 0, 1.98, 0.08, '#ff3b5c'));
-        return parts;
+        var p = wheels(0.55, -0.55, 0.42, 0.21, 0.17, TIRE, '#ff8fc2');
+        p.push(fbox(-0.15, 0, 0.12, 1.02, 1.35, 0.88, 1.35, 0.88, 0, '#fff7fb', { top: '#ffd1e6' }), box(-0.15, 0, 0.42, 1.36, 0.9, 0.14, '#ff8fc2'), fbox(0.64, 0, 0.12, 0.48, 0.42, 0.84, 0.4, 0.8, 0, '#ff8fc2'), fbox(0.52, 0, 0.48, 0.86, 0.2, 0.8, 0.05, 0.74, -0.06, GLASS), box(-0.15, 0.452, 0.72, 0.6, 0.02, 0.26, '#8fe3ff'), prism(-0.25, 0, 1.24, 0.07, 0.46, 8, 'z', '#f2b161', '#f2b161', 0.26), ball(-0.25, 0, 1.56, 0.25, '#ff9ecb'), ball(-0.25, 0, 1.8, 0.2, '#9df0cf'), ball(-0.25, 0, 1.98, 0.08, '#ff3b5c'));
+        return p;
       }
     },
     {
       id: 'patrol', name: 'الدورية', price: 400, color: '#3d7bff', smoke: 'blue', pitch: 1.1,
       rear: [-0.5, 0.38], len: 1.6,
       build: function () {
-        var parts = wheels(0.5, -0.5, 0.39, 0.2, 0.17, TIRE);
-        parts.push(fbox(0, 0, 0.12, 0.46, 1.6, 0.82, 1.55, 0.8, 0, '#ffffff', { front: '#2d3a66', back: '#2d3a66' }));
-        parts.push(box(-0.05, 0.415, 0.3, 0.7, 0.02, 0.2, '#3d7bff'), box(-0.05, -0.415, 0.3, 0.7, 0.02, 0.2, '#3d7bff'));
-        parts.push(fbox(-0.08, 0, 0.46, 0.8, 0.86, 0.74, 0.6, 0.62, -0.04, '#ffffff', { side: GLASS, front: GLASS, back: GLASS }));
-        parts.push(box(-0.08, 0.13, 0.86, 0.22, 0.24, 0.12, '#4d8dff'));
-        parts.push(box(-0.08, -0.13, 0.86, 0.22, 0.24, 0.12, '#ff5a6e'));
-        parts.push(box(0.8, 0, 0.3, 0.05, 0.7, 0.12, '#2d3a66'));
-        return parts;
+        var p = wheels(0.5, -0.5, 0.39, 0.2, 0.17, TIRE);
+        p.push(fbox(0, 0, 0.12, 0.46, 1.6, 0.82, 1.55, 0.8, 0, '#ffffff', { front: '#2d3a66', back: '#2d3a66' }), fbox(-0.08, 0, 0.46, 0.8, 0.86, 0.74, 0.6, 0.62, -0.04, '#ffffff', CAB), box(-0.08, 0.13, 0.86, 0.22, 0.24, 0.12, '#4d8dff'), box(-0.08, -0.13, 0.86, 0.22, 0.24, 0.12, '#ff5a6e'), box(0.8, 0, 0.3, 0.05, 0.7, 0.12, '#2d3a66'));
+        symBox(p, -0.05, 0.415, 0.3, 0.7, 0.02, 0.2, '#3d7bff');
+        return p;
       }
     },
     {
       id: 'monster', name: 'الشاحنة الوحش', price: 550, color: '#44d468', smoke: 'dust', pitch: 0.7,
       rear: [-0.55, 0.52], len: 1.8,
       build: function () {
-        var c = '#44d468', parts = wheels(0.55, -0.55, 0.5, 0.4, 0.34, TIRE, '#ffcf3a');
-        parts.push(box(0, 0, 0.48, 1.2, 0.5, 0.12, '#6b6480'));
-        parts.push(fbox(0, 0, 0.58, 0.9, 1.7, 0.86, 1.62, 0.84, 0, c));
-        parts.push(fbox(-0.2, 0, 0.9, 1.24, 0.72, 0.76, 0.5, 0.66, -0.06, c, { side: GLASS, front: GLASS, back: GLASS }));
-        parts.push(box(0.88, 0, 0.66, 0.08, 0.9, 0.14, '#6b6480'));
-        parts.push(box(0.87, 0.26, 0.82, 0.04, 0.16, 0.1, LIGHT), box(0.87, -0.26, 0.82, 0.04, 0.16, 0.1, LIGHT));
-        parts.push(box(0.3, 0.435, 0.74, 0.6, 0.02, 0.08, '#ffcf3a'), box(0.3, -0.435, 0.74, 0.6, 0.02, 0.08, '#ffcf3a'));
-        return parts;
+        var c = '#44d468', p = wheels(0.55, -0.55, 0.5, 0.4, 0.34, TIRE, '#ffcf3a');
+        p.push(box(0, 0, 0.48, 1.2, 0.5, 0.12, '#6b6480'), fbox(0, 0, 0.58, 0.9, 1.7, 0.86, 1.62, 0.84, 0, c), fbox(-0.2, 0, 0.9, 1.24, 0.72, 0.76, 0.5, 0.66, -0.06, c, CAB), box(0.88, 0, 0.66, 0.08, 0.9, 0.14, '#6b6480'));
+        symBox(p, 0.87, 0.26, 0.82, 0.04, 0.16, 0.1, LIGHT);
+        symBox(p, 0.3, 0.435, 0.74, 0.6, 0.02, 0.08, '#ffcf3a');
+        return p;
       }
     },
     {
       id: 'hotrod', name: 'الصاروخ الناري', price: 750, color: '#8a4dff', smoke: 'fire', pitch: 0.8,
       rear: [-0.55, 0.42], len: 1.8,
       build: function () {
-        var c = '#8a4dff', parts = wheels(0.6, -0.55, 0.42, 0.18, 0.16, TIRE, '#d9dcef', 0.28);
-        parts.push(fbox(-0.05, 0, 0.18, 0.46, 1.8, 0.62, 1.7, 0.58, 0, c));
-        parts.push(fbox(-0.5, 0, 0.46, 0.78, 0.55, 0.62, 0.4, 0.56, -0.05, c, { side: GLASS, front: GLASS, back: GLASS }));
-        parts.push(box(0.32, 0, 0.54, 0.5, 0.34, 0.16, '#c9cde0'));
-        parts.push(box(0.2, 0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7'), box(0.4, 0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7'));
-        parts.push(box(0.2, -0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7'), box(0.4, -0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7'));
-        parts.push(box(0.45, 0.315, 0.3, 0.55, 0.02, 0.12, '#ff9d2e'), box(0.25, 0.315, 0.36, 0.35, 0.02, 0.08, '#ffe14d'));
-        parts.push(box(0.45, -0.315, 0.3, 0.55, 0.02, 0.12, '#ff9d2e'), box(0.25, -0.315, 0.36, 0.35, 0.02, 0.08, '#ffe14d'));
-        return parts;
+        var c = '#8a4dff', p = wheels(0.6, -0.55, 0.42, 0.18, 0.16, TIRE, '#d9dcef', 0.28);
+        p.push(fbox(-0.05, 0, 0.18, 0.46, 1.8, 0.62, 1.7, 0.58, 0, c), fbox(-0.5, 0, 0.46, 0.78, 0.55, 0.62, 0.4, 0.56, -0.05, c, CAB), box(0.32, 0, 0.54, 0.5, 0.34, 0.16, '#c9cde0'));
+        symBox(p, 0.2, 0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7'); symBox(p, 0.4, 0.2, 0.62, 0.08, 0.08, 0.3, '#e8ebf7');
+        symBox(p, 0.45, 0.315, 0.3, 0.55, 0.02, 0.12, '#ff9d2e'); symBox(p, 0.25, 0.315, 0.36, 0.35, 0.02, 0.08, '#ffe14d');
+        return p;
       }
     },
     {
       id: 'duck', name: 'البطة المسرعة', price: 1000, color: '#ffe23d', smoke: 'bubble', pitch: 1.5,
       rear: [-0.45, 0.36], len: 1.5,
       build: function () {
-        var c = '#ffe23d', parts = wheels(0.45, -0.45, 0.36, 0.17, 0.15, '#ff9a2e', '#ffffff');
-        parts.push(fbox(0, 0, 0.12, 0.62, 1.4, 0.8, 1.1, 0.7, -0.08, c));
-        parts.push(fbox(-0.72, 0, 0.5, 0.82, 0.14, 0.3, 0.06, 0.12, -0.08, c));
-        parts.push(ball(0.42, 0, 0.9, 0.3, c));
-        parts.push(fbox(0.78, 0, 0.8, 0.92, 0.2, 0.26, 0.14, 0.2, 0.04, '#ff9a2e'));
-        parts.push(ball(0.62, 0.17, 1.0, 0.06, '#2d2a3e'), ball(0.62, -0.17, 1.0, 0.06, '#2d2a3e'));
-        parts.push(fbox(-0.1, 0.4, 0.4, 0.58, 0.5, 0.06, 0.3, 0.06, -0.08, '#ffd000'));
-        parts.push(fbox(-0.1, -0.4, 0.4, 0.58, 0.5, 0.06, 0.3, 0.06, -0.08, '#ffd000'));
-        return parts;
+        var c = '#ffe23d', p = wheels(0.45, -0.45, 0.36, 0.17, 0.15, '#ff9a2e', '#ffffff');
+        p.push(fbox(0, 0, 0.12, 0.62, 1.4, 0.8, 1.1, 0.7, -0.08, c), fbox(-0.72, 0, 0.5, 0.82, 0.14, 0.3, 0.06, 0.12, -0.08, c), ball(0.42, 0, 0.9, 0.3, c), fbox(0.78, 0, 0.8, 0.92, 0.2, 0.26, 0.14, 0.2, 0.04, '#ff9a2e'), ball(0.62, 0.17, 1.0, 0.06, TIRE), ball(0.62, -0.17, 1.0, 0.06, TIRE));
+        symFbox(p, -0.1, 0.4, 0.4, 0.58, 0.5, 0.06, 0.3, 0.06, -0.08, '#ffd000');
+        return p;
       }
     },
     {
       id: 'bus', name: 'حافلة المدرسة', price: 1300, color: '#ffb21a', smoke: 'puff', pitch: 0.75,
       rear: [-0.7, 0.4], len: 2.1,
       build: function () {
-        var c = '#ffb21a', parts = wheels(0.66, -0.66, 0.4, 0.21, 0.17, TIRE);
-        parts.push(fbox(-0.08, 0, 0.12, 1.02, 1.9, 0.86, 1.9, 0.84, 0, c, { top: '#fff0c4' }));
-        parts.push(fbox(0.95, 0, 0.12, 0.5, 0.35, 0.84, 0.3, 0.82, 0, c));
-        parts.push(box(-0.08, 0.432, 0.78, 1.7, 0.02, 0.24, GLASS), box(-0.08, -0.432, 0.78, 1.7, 0.02, 0.24, GLASS));
-        parts.push(box(0.87, 0, 0.78, 0.02, 0.74, 0.26, GLASS));
-        parts.push(box(-0.08, 0.432, 0.5, 1.9, 0.02, 0.07, '#2d2a3e'), box(-0.08, -0.432, 0.5, 1.9, 0.02, 0.07, '#2d2a3e'));
-        parts.push(box(1.11, 0.26, 0.34, 0.04, 0.14, 0.1, LIGHT), box(1.11, -0.26, 0.34, 0.04, 0.14, 0.1, LIGHT));
-        return parts;
+        var c = '#ffb21a', p = wheels(0.66, -0.66, 0.4, 0.21, 0.17, TIRE);
+        p.push(fbox(-0.08, 0, 0.12, 1.02, 1.9, 0.86, 1.9, 0.84, 0, c, { top: '#fff0c4' }), fbox(0.95, 0, 0.12, 0.5, 0.35, 0.84, 0.3, 0.82, 0, c), box(0.87, 0, 0.78, 0.02, 0.74, 0.26, GLASS));
+        symBox(p, -0.08, 0.432, 0.78, 1.7, 0.02, 0.24, GLASS);
+        symBox(p, -0.08, 0.432, 0.5, 1.9, 0.02, 0.07, TIRE);
+        symBox(p, 1.11, 0.26, 0.34, 0.04, 0.14, 0.1, LIGHT);
+        return p;
       }
     },
     {
       id: 'ufo', name: 'الصحن الطائر', price: 1700, color: '#b8c4d9', smoke: 'spark', pitch: 1.6, hover: true,
       rear: [-0.3, 0.3], len: 1.6,
       build: function () {
-        var parts = [];
-        parts.push(prism(0, 0, 0.36, 0.55, 0.16, 12, 'z', '#8f9ab3', '#8f9ab3', 0.8));
-        parts.push(prism(0, 0, 0.5, 0.8, 0.12, 12, 'z', '#c9d3e6', '#dfe6f3', 0.62));
-        parts.push(ball(0, 0, 0.66, 0.4, '#9cf5c8'));
-        parts.push(ball(0.05, 0, 0.72, 0.17, '#5fdc7a'));
+        var p = [prism(0, 0, 0.36, 0.55, 0.16, 12, 'z', '#8f9ab3', '#8f9ab3', 0.8), prism(0, 0, 0.5, 0.8, 0.12, 12, 'z', '#c9d3e6', '#dfe6f3', 0.62), ball(0, 0, 0.66, 0.4, '#9cf5c8'), ball(0.05, 0, 0.72, 0.17, '#5fdc7a')];
         for (var k = 0; k < 6; k++) {
           var a = k / 6 * PI * 2;
-          parts.push(ball(cos(a) * 0.72, sin(a) * 0.72, 0.5, 0.07, k % 2 ? '#ffe34d' : '#ff6fb5'));
+          p.push(ball(cos(a) * 0.72, sin(a) * 0.72, 0.5, 0.07, k % 2 ? '#ffe34d' : '#ff6fb5'));
         }
-        return parts;
+        return p;
       }
     },
     {
       id: 'rocket', name: 'الصاروخ الفضائي', price: 2200, color: '#f4f6ff', smoke: 'fire', pitch: 1.25,
       rear: [-0.6, 0.3], len: 1.9,
       build: function () {
-        var parts = wheels(0.5, -0.55, 0.34, 0.17, 0.15, TIRE);
-        parts.push(fbox(-0.1, 0, 0.42, 0.6, 1.3, 0.56, 1.16, 0.3, 0, '#f4f6ff'));
-        parts.push(fbox(-0.1, 0, 0.16, 0.42, 1.3, 0.56, 1.3, 0.56, 0, '#f4f6ff'));
-        parts.push(fbox(0.78, 0, 0.16, 0.66, 0.46, 0.56, 0.02, 0.1, 0.18, '#ff4d5e'));
-        parts.push(fbox(0.12, 0, 0.62, 0.84, 0.5, 0.36, 0.3, 0.26, -0.04, GLASS));
-        parts.push(fbox(-0.66, 0.36, 0.2, 0.8, 0.4, 0.3, 0.14, 0.06, -0.12, '#ff4d5e'));
-        parts.push(fbox(-0.66, -0.36, 0.2, 0.8, 0.4, 0.3, 0.14, 0.06, -0.12, '#ff4d5e'));
-        parts.push(fbox(-0.66, 0, 0.6, 1.0, 0.4, 0.06, 0.14, 0.06, -0.12, '#ff4d5e'));
-        parts.push(box(-0.8, 0, 0.42, 0.1, 0.4, 0.3, '#6b6480'));
-        return parts;
+        var p = wheels(0.5, -0.55, 0.34, 0.17, 0.15, TIRE);
+        p.push(fbox(-0.1, 0, 0.42, 0.6, 1.3, 0.56, 1.16, 0.3, 0, '#f4f6ff'), fbox(-0.1, 0, 0.16, 0.42, 1.3, 0.56, 1.3, 0.56, 0, '#f4f6ff'), fbox(0.78, 0, 0.16, 0.66, 0.46, 0.56, 0.02, 0.1, 0.18, '#ff4d5e'), fbox(0.12, 0, 0.62, 0.84, 0.5, 0.36, 0.3, 0.26, -0.04, GLASS), fbox(-0.66, 0, 0.6, 1.0, 0.4, 0.06, 0.14, 0.06, -0.12, '#ff4d5e'), box(-0.8, 0, 0.42, 0.1, 0.4, 0.3, '#6b6480'));
+        symFbox(p, -0.66, 0.36, 0.2, 0.8, 0.4, 0.3, 0.14, 0.06, -0.12, '#ff4d5e');
+        return p;
       }
     },
     {
       id: 'king', name: 'سيارة الملك', price: 3000, color: '#ffc93c', smoke: 'gold', pitch: 1.15,
       rear: [-0.52, 0.38], len: 1.65,
       build: function () {
-        var c = '#ffc93c', parts = wheels(0.52, -0.52, 0.39, 0.21, 0.18, '#5a2d82', '#ffc93c');
-        parts.push(fbox(0, 0, 0.12, 0.46, 1.65, 0.82, 1.58, 0.78, 0, c));
-        parts.push(box(0, 0.412, 0.3, 1.3, 0.02, 0.07, '#b83bff'), box(0, -0.412, 0.3, 1.3, 0.02, 0.07, '#b83bff'));
-        parts.push(fbox(-0.1, 0, 0.46, 0.76, 0.84, 0.72, 0.6, 0.6, -0.04, c, { side: '#d6b3ff', front: '#d6b3ff', back: '#d6b3ff' }));
-        var cz = 0.84;
-        parts.push(box(-0.1, 0, cz, 0.44, 0.44, 0.12, '#ffdb4d'));
-        [[0.18, 0.18], [0.18, -0.18], [-0.18, 0.18], [-0.18, -0.18]].forEach(function (p) {
-          parts.push(fbox(-0.1 + p[0], p[1], cz + 0.06, cz + 0.28, 0.1, 0.1, 0.02, 0.02, 0, '#ffdb4d'));
-        });
-        parts.push(ball(-0.1, 0, cz + 0.12, 0.11, '#ff3b8b'));
-        parts.push(box(0.8, 0.25, 0.32, 0.04, 0.16, 0.1, LIGHT), box(0.8, -0.25, 0.32, 0.04, 0.16, 0.1, LIGHT));
-        return parts;
+        var c = '#ffc93c', cz = 0.84, p = wheels(0.52, -0.52, 0.39, 0.21, 0.18, '#5a2d82', '#ffc93c');
+        p.push(fbox(0, 0, 0.12, 0.46, 1.65, 0.82, 1.58, 0.78, 0, c), fbox(-0.1, 0, 0.46, 0.76, 0.84, 0.72, 0.6, 0.6, -0.04, c, cabCols('#d6b3ff')), box(-0.1, 0, cz, 0.44, 0.44, 0.12, '#ffdb4d'), ball(-0.1, 0, cz + 0.12, 0.11, '#ff3b8b'));
+        symBox(p, 0, 0.412, 0.3, 1.3, 0.02, 0.07, '#b83bff');
+        symFbox(p, 0.08, 0.18, cz + 0.06, cz + 0.28, 0.1, 0.1, 0.02, 0.02, 0, '#ffdb4d');
+        symFbox(p, -0.28, 0.18, cz + 0.06, cz + 0.28, 0.1, 0.1, 0.02, 0.02, 0, '#ffdb4d');
+        symBox(p, 0.8, 0.25, 0.32, 0.04, 0.16, 0.1, LIGHT);
+        return p;
       }
     }
   ];

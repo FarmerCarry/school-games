@@ -5,7 +5,6 @@
   font-family: var(--sg-font);
 }
 #ui .scr { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; }
-#ui .scr[hidden] { display: none; }
 #ui .scr.dim { background: rgba(20, 12, 50, 0.5); }
 
 .hudbtn {
@@ -13,7 +12,6 @@
   border: 3px solid rgba(255,255,255,0.8); background: rgba(30, 20, 70, 0.45); cursor: pointer;
   pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0;
 }
-.hudbtn[hidden] { display: none; }
 .hudbtn span { width: 7px; height: 20px; background: #fff; border-radius: 3px; }
 .hudbtn:hover { background: rgba(30, 20, 70, 0.7); }
 
@@ -39,7 +37,6 @@
 #ui .sg-btn.locked { background: #b9b3cf; color: #5d5775; }
 @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 .newdot { position: absolute; top: -10px; right: -10px; background: #ff3b6b; color: #fff; font-style: normal; font-size: 13px; padding: 2px 7px; border-radius: 10px; box-shadow: 0 2px 0 rgba(0,0,0,0.3); animation: pulse 0.8s infinite; }
-.newdot[hidden] { display: none; }
 
 .title-info { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .howto { display: flex; gap: 18px; align-items: center; font-size: 22px; color: #fff; text-shadow: 0 3px 0 rgba(40,20,90,0.6); background: rgba(40,20,90,0.35); padding: 8px 20px; border-radius: 40px; }
@@ -125,10 +122,8 @@
 .rs-stats b { color: #ffe14d; font-size: 30px; }
 .rs-stats .pb { font-size: 16px; opacity: 0.75; display: block; }
 .newbest { position: absolute; top: -26px; right: -30px; background: #ff3b6b; color: #fff; font-size: 26px; font-weight: 700; padding: 8px 18px; border-radius: 20px; border: 4px solid #fff; transform: rotate(10deg); animation: wobble 0.6s ease-in-out infinite alternate; box-shadow: 0 5px 0 rgba(0,0,0,0.3); }
-.newbest[hidden] { display: none; }
 @keyframes wobble { from { transform: rotate(6deg) scale(1); } to { transform: rotate(14deg) scale(1.12); } }
 .rs-unlock { cursor: pointer; margin: 6px auto 4px; background: linear-gradient(90deg, #ff4fa3, #ffb000); border-radius: 18px; padding: 8px 18px; font-size: 22px; font-weight: 700; display: inline-flex; align-items: center; gap: 12px; animation: popin 0.5s 0.9s both cubic-bezier(.2,1.6,.4,1); border: 3px solid #fff; }
-.rs-unlock[hidden] { display: none; }
 .rs-unlock canvas { width: 60px; height: 60px; background: rgba(255,255,255,0.25); border-radius: 12px; }
 .rs-unlock small { display: block; font-size: 15px; opacity: 0.9; }
 .big-num { font-size: 72px !important; line-height: 1; }

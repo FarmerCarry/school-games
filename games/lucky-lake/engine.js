@@ -1,8 +1,8 @@
 /* Lucky Lake pure simulation engine (zero DOM/Kit/timers/Math.random). */
 (() => {
   'use strict';
-  const LL = window.LL = window.LL || {}, M = Math, abs = M.abs, min = M.min, max = M.max, flr = M.floor, rnd = M.round;
-  Object.assign(LL, { W: 1280, H: 720, TIERS: 5, DUO_SECONDS: 120, DUO_TIER: 2, OVERTIME: 12, AIM_SPEED: 430, ZONE_V: .96, TUNE: {}, HARDER: {}, byId: {}, JUNK: {}, RODS: ['zone', 'reel', 'lure', 'bait'], ROD_MAX: 3, JUNK_IDS: ['boot', 'duck', 'teapot', 'chest'], ROD: [{ x: 330, y: 66 }, { x: 990, y: 92 }], ROD_COST: { zone: [25, 60, 120], reel: [25, 60, 120], lure: [40, 90, 160], bait: [30, 70, 130] } });
+  const LL = window.LL = window.LL || {}, O = Object.assign, M = Math, abs = M.abs, min = M.min, max = M.max, flr = M.floor, rnd = M.round, sin = M.sin, pow = M.pow, hyp = M.hypot;
+  O(LL, { W: 1280, H: 720, TIERS: 5, DUO_SECONDS: 120, DUO_TIER: 2, OVERTIME: 12, AIM_SPEED: 430, ZONE_V: .96, TUNE: {}, HARDER: {}, byId: {}, JUNK: {}, RODS: ['zone', 'reel', 'lure', 'bait'], ROD_MAX: 3, JUNK_IDS: ['boot', 'duck', 'teapot', 'chest'], ROD: [{ x: 330, y: 66 }, { x: 990, y: 92 }], ROD_COST: { zone: [25, 60, 120], reel: [25, 60, 120], lure: [40, 90, 160], bait: [30, 70, 130] } });
   'bite:-1:1.4,1.1,.85,.6,.4;nibMin:1:0,0,1,1,1;nibMax:1:1,2,2,3,3;zone:-1:.44,.37,.31,.27,.24;snap:-1:12,9,7,5.5,4.5;dart:1:.5,.7,.9,1.1,1.3;rest:-1:1.6,1.3,1.05,.85,.7;fill:-1:.5,.42,.36,.32,.3;drain:1:.1,.15,.2,.24,.28;meter0:-1:.45,.4,.35,.3,.28;reach:-1:300,270,240,210,185;eager:-1:1.6,1.25,1,.85,.7;swim:1:.8,.9,1,1.1,1.2;current:1:5,8,11,14,17'
     .split(';').forEach(s => { const [k, d, v] = s.split(':'); LL.HARDER[k] = +d; LL.TUNE[k] = v.split(',').map(Number); });
   LL.PULL = [[.07, 1.4, 2.4, .14, 0], [.22, 1, 1.8, .3, 0], [.36, .6, 1.2, .42, .12], [.5, .4, .85, .52, .25], [.56, .32, .7, .56, .3]].map(([v, a, b, jump, dash]) => ({ v, rest: [a, b], jump, dash }));
@@ -30,11 +30,11 @@
   ].map(([id, name, surface, bed, fishN, current, holes, night, jk, [n, sp, w]]) => ({ id, name, surface, bed, x0: 330, x1: 1250, aim: [380, 1215], fishN, current, holes, night: !!night, junk: jk.map(([x, y, f]) => ({ x, y, float: !!f })), goals: { n, sp, w }, species: [] }));
   LL.SPECIES.forEach(s => LL.PLACES[s.place].species.push(s.i));
 
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, knob = (w, k) => LL.TUNE[k][w.tier - 1], bet = (w, a, b) => a + w.rand() * (b - a), ev = (w, t, o) => w.ev.push(Object.assign({ t }, o));
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, knob = (w, k) => LL.TUNE[k][w.tier - 1], bet = (w, a, b) => a + w.rand() * (b - a), ev = (w, t, o) => w.ev.push(O({ t }, o));
   const spOf = f => LL.SPECIES[f.sp], byId = (w, id) => w.fish.find(f => f.id === id) || null, topM = s => s.kind === 'crab' || s.kind === 'star' || s.kind === 'jelly';
   const mouth = f => { const s = spOf(f), L = s.len * f.size; return topM(s) ? { x: f.x, y: f.y - L * .22 } : { x: f.x + f.dir * L * .46, y: f.y + L * .04 }; };
   const depthY = (w, s, d) => s.move === 'bed' ? w.P.bed - 18 - s.len * .18 : w.P.surface + 44 + (w.P.bed - w.P.surface - 92) * d;
-  Object.assign(LL, { clamp, knob, spOf, fishById: byId, mouth, weightText: v => (v / 10).toFixed(1), arcHeight: dx => 36 + abs(dx) * .08, arcPoint: (f, t, s, a, k) => ({ x: f.x + (t.x - f.x) * k, y: f.y + (s - f.y) * k - a * 4 * k * (1 - k) }), depthOf: (w, s, d) => depthY(w, s, s.d0 + (s.d1 - s.d0) * clamp(d, 0, 1)) });
+  O(LL, { clamp, knob, spOf, fishById: byId, mouth, weightText: v => (v / 10).toFixed(1), arcHeight: dx => 36 + abs(dx) * .08, arcPoint: (f, t, s, a, k) => ({ x: f.x + (t.x - f.x) * k, y: f.y + (s - f.y) * k - a * 4 * k * (1 - k) }), depthOf: (w, s, d) => depthY(w, s, s.d0 + (s.d1 - s.d0) * clamp(d, 0, 1)) });
   LL.rng = seed => { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = M.imul(a ^ a >>> 15, 1 | a); t = (t + M.imul(t ^ t >>> 7, 61 | t)) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   LL.rodMods = (r = {}) => { const lv = k => clamp((r || {})[k] | 0, 0, 3); return { zone: 1 + .12 * lv('zone'), fill: 1 + .2 * lv('reel'), drain: 1 - .12 * lv('reel'), lure: lv('lure'), bait: 1 + .18 * lv('bait') }; };
   LL.rodCost = (s, k) => { const l = s.rods[k] | 0; return l >= 3 ? 0 : LL.ROD_COST[k][l]; };
@@ -54,7 +54,7 @@
   LL.target = (w, p, x, y) => { const P = w.P; x = clamp(x, p.x0, p.x1); if (P.holes) x = P.holes.reduce((a, b) => abs(b - x) < abs(a - x) ? b : a); return { x, y: clamp(y, P.surface + 40, P.bed - 28) }; };
   LL.aimTarget = (w, p) => LL.target(w, p, p.aim.x, p.aim.y);
   LL.spawnFish = (w, sp, x, y, dir) => {
-    const s = LL.SPECIES[sp], P = w.P, w10 = rnd(s.min + (s.max - s.min) * M.pow(w.rand(), 1.7)), by = y != null ? y : depthY(w, s, bet(w, s.d0, s.d1));
+    const s = LL.SPECIES[sp], P = w.P, w10 = rnd(s.min + (s.max - s.min) * pow(w.rand(), 1.7)), by = y != null ? y : depthY(w, s, bet(w, s.d0, s.d1));
     const f = { id: w.next++, sp, x: x != null ? x : bet(w, P.x0 + 40, P.x1 - 40), y: by, by, tby: by, dir: dir || (w.rand() < .5 ? -1 : 1), v: s.speed * bet(w, .85, 1.15), ph: w.rand() * 6.283, t: 0, amp: s.move === 'swim' ? bet(w, 4, 10) : 0, state: 'swim', st: 0, nib: 0, p: -1, cool: 0, turn: bet(w, 2, 7), walk: 0, leave: w.rand() < .3, w10, size: .85 + .38 * (w10 - s.min) / max(1, s.max - s.min), wig: 0 };
     w.fish.push(f); return f;
   };
@@ -66,7 +66,7 @@
     if (!any) f.leave = false; ev(w, 'spawn', { id: f.id }); return f;
   }
   function release(w, f, flee, cool) { const p = f.p >= 0 ? w.players[f.p] : null; if (p && p.fish === f.id) p.fish = 0; f.p = -1; f.cool = cool; if (flee) { f.state = 'flee'; f.st = 1.3; if (p) f.dir = f.x < p.hook.x ? -1 : 1; f.wig = 1; } else f.state = 'swim'; }
-  function stick(f, p, dt) { const s = spOf(f), L = s.len * f.size, m = topM(s), hk = p.hook, tx = m ? hk.x : hk.x - f.dir * L * .46, ty = m ? hk.y + L * .22 : hk.y - L * .04, dx = tx - f.x, dy = ty - f.y, d = M.hypot(dx, dy), st = max(60, s.speed * 1.4) * dt; if (d <= st || d < .5) { f.x = tx; f.y = ty; return 1; } f.x += dx / d * st; f.y += dy / d * st; return 0; }
+  function stick(f, p, dt) { const s = spOf(f), L = s.len * f.size, m = topM(s), hk = p.hook, tx = m ? hk.x : hk.x - f.dir * L * .46, ty = m ? hk.y + L * .22 : hk.y - L * .04, dx = tx - f.x, dy = ty - f.y, d = hyp(dx, dy), st = max(60, s.speed * 1.4) * dt; if (d <= st || d < .5) { f.x = tx; f.y = ty; return 1; } f.x += dx / d * st; f.y += dy / d * st; return 0; }
   function updFish(w, f, dt) {
     const s = spOf(f), P = w.P; let p = f.p >= 0 ? w.players[f.p] : null;
     f.t += dt; if (f.cool > 0) f.cool -= dt; if (f.wig > 0) f.wig = max(0, f.wig - dt * .8);
@@ -75,19 +75,19 @@
     if (st === 'swim') {
       const k = knob(w, 'swim');
       if (s.move === 'bed') { if ((f.walk -= dt) <= -1.2) f.walk = bet(w, 1.2, 3.4); if (f.walk > 0) f.x += f.dir * f.v * .7 * k * dt; f.y = f.by; }
-      else { f.x += f.dir * f.v * k * dt; f.by += (f.tby - f.by) * min(1, dt * .7); f.y = f.by + M.sin(f.t * (s.move === 'drift' ? .9 : 1.6) + f.ph) * (s.move === 'drift' ? 22 : f.amp); }
+      else { f.x += f.dir * f.v * k * dt; f.by += (f.tby - f.by) * min(1, dt * .7); f.y = f.by + sin(f.t * (s.move === 'drift' ? .9 : 1.6) + f.ph) * (s.move === 'drift' ? 22 : f.amp); }
       if ((f.turn -= dt) <= 0) { f.turn = bet(w, 3, 9); if (w.rand() < .3 && f.x > P.x0 && f.x < P.x1) f.dir = -f.dir; if (s.move !== 'bed') f.tby = clamp(f.by + (w.rand() - .5) * 70, depthY(w, s, s.d0), depthY(w, s, s.d1)); }
       if ((f.x < P.x0 - 50 && f.dir < 0) || (f.x > P.x1 + 40 && f.dir > 0)) { if (f.leave) f.gone = true; else { f.dir = -f.dir; f.leave = w.rand() < .3; } }
     } else if (st === 'notice') { f.dir = p.hook.x >= f.x ? 1 : -1; if ((f.st -= dt) <= 0) { f.state = 'approach'; f.st = 6; } }
     else if (st === 'approach') { f.dir = p.hook.x >= f.x ? 1 : -1; if (stick(f, p, dt)) { f.state = 'nibble'; f.st = bet(w, .55, 1.05); f.nib = knob(w, 'nibMin') + flr(w.rand() * (knob(w, 'nibMax') - knob(w, 'nibMin') + 1)); ev(w, 'arrive', { p: p.i, id: f.id }); } else if ((f.st -= dt) <= 0) release(w, f, 0, 4); }
     else if (st === 'nibble') { stick(f, p, dt); if ((f.st -= dt) <= 0) { if (f.nib > 0) { f.nib--; f.st = bet(w, .75, 1.3); p.dip = 1; ev(w, 'nibble', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y }); } else { f.state = 'bite'; p.state = 'bite'; p.biteT = knob(w, 'bite'); p.t = 0; ev(w, 'bite', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y, junk: false }); } } }
     else if (st === 'bite') stick(f, p, dt);
-    else if (st === 'flee') { f.x += f.dir * max(90, s.speed * 2) * dt; f.y += M.sin(f.t * 18) * 30 * dt * f.wig; if ((f.st -= dt) <= 0) { f.state = 'swim'; f.leave = true; f.by = f.y; f.tby = clamp(f.y, depthY(w, s, s.d0), depthY(w, s, s.d1)); } if (f.x < -120 || f.x > 1400) f.gone = true; }
+    else if (st === 'flee') { f.x += f.dir * max(90, s.speed * 2) * dt; f.y += sin(f.t * 18) * 30 * dt * f.wig; if ((f.st -= dt) <= 0) { f.state = 'swim'; f.leave = true; f.by = f.y; f.tby = clamp(f.y, depthY(w, s, s.d0), depthY(w, s, s.d1)); } if (f.x < -120 || f.x > 1400) f.gone = true; }
   }
   const fillJunk = (w, j) => { if (j.float && w.P.holes) { j.kind = ''; return; } const o = j.float ? ['duck'] : w.P.night ? ['boot', 'teapot', 'chest', 'chest'] : ['boot', 'teapot', 'boot', 'teapot', 'chest']; j.kind = o[flr(w.rand() * o.length)]; j.t = w.rand() * 6; };
-  const cast = (w, p) => { const to = LL.aimTarget(w, p), dx = to.x - p.rod.x; Object.assign(p, { state: 'cast', t: 0, recast: false, from: { ...p.rod }, to, dur: .36 + M.hypot(dx, w.P.surface - p.rod.y) / 2100, arc: LL.arcHeight(dx), snag: 0, fish: 0, junk: null }); p.casts++; ev(w, 'cast', { p: p.i, x: to.x, y: to.y }); };
-  const reelBack = (w, p, rc) => { Object.assign(p, { state: 'back', t: 0, recast: !!rc, from: { ...p.hook } }); const f = p.fish && byId(w, p.fish); if (f) release(w, f, 0, 3); p.fish = 0; p.junk = null; ev(w, 'back', { p: p.i }); };
-  const lose = (w, p) => { const f = p.fish ? byId(w, p.fish) : null; if (f) { f.state = 'swim'; release(w, f, 1, 8); } else if (p.junk) p.junk.taken = false; p.streak = 0; ev(w, 'escape', { p: p.i, junk: !f, sp: f ? f.sp : -1, x: f ? f.x : p.hook.x, y: f ? f.y : p.hook.y, peak: p.reel.peak }); Object.assign(p, { state: 'lost', t: 0, fish: 0, junk: null }); };
+  const cast = (w, p) => { const to = LL.aimTarget(w, p), dx = to.x - p.rod.x; O(p, { state: 'cast', t: 0, recast: false, from: { ...p.rod }, to, dur: .36 + hyp(dx, w.P.surface - p.rod.y) / 2100, arc: LL.arcHeight(dx), snag: 0, fish: 0, junk: null }); p.casts++; ev(w, 'cast', { p: p.i, x: to.x, y: to.y }); };
+  const reelBack = (w, p, rc) => { O(p, { state: 'back', t: 0, recast: !!rc, from: { ...p.hook } }); const f = p.fish && byId(w, p.fish); if (f) release(w, f, 0, 3); p.fish = 0; p.junk = null; ev(w, 'back', { p: p.i }); };
+  const lose = (w, p) => { const f = p.fish ? byId(w, p.fish) : null; if (f) { f.state = 'swim'; release(w, f, 1, 8); } else if (p.junk) p.junk.taken = false; p.streak = 0; ev(w, 'escape', { p: p.i, junk: !f, sp: f ? f.sp : -1, x: f ? f.x : p.hook.x, y: f ? f.y : p.hook.y, peak: p.reel.peak }); O(p, { state: 'lost', t: 0, fish: 0, junk: null }); };
   function updPlayer(w, p, dt, inp) {
     inp = inp || {}; const P = w.P, hk = p.hook, bb = p.bob, am = p.aim;
     if (inp.ax != null && inp.ay != null) { am.x = clamp(inp.ax, p.x0, p.x1); am.y = clamp(inp.ay, P.surface + 40, P.bed - 28); }
@@ -109,10 +109,10 @@
     else if (st === 'sink') { if ((hk.y += 470 * dt) >= p.to.y) { hk.y = p.to.y; p.state = 'wait'; p.t = 0; ev(w, 'sunk', { p: p.i, x: hk.x, y: hk.y }); } }
     else if (st === 'wait' || st === 'bite') {
       if (P.current) bb.x = hk.x = min(P.x1 - 20, hk.x + knob(w, 'current') * dt);
-      if (st === 'bite') { if ((p.biteT -= dt) <= 0) { const f = p.fish ? byId(w, p.fish) : null; if (f) release(w, f, 1, 6); Object.assign(p, { junk: null, state: 'wait', t: 0, calm: .8, snag: 0, fish: 0 }); ev(w, 'late', { p: p.i, id: f ? f.id : 0, junk: !f, x: f ? f.x : hk.x, y: f ? f.y : hk.y }); } }
+      if (st === 'bite') { if ((p.biteT -= dt) <= 0) { const f = p.fish ? byId(w, p.fish) : null; if (f) release(w, f, 1, 6); O(p, { junk: null, state: 'wait', t: 0, calm: .8, snag: 0, fish: 0 }); ev(w, 'late', { p: p.i, id: f ? f.id : 0, junk: !f, x: f ? f.x : hk.x, y: f ? f.y : hk.y }); } }
       else if (!p.fish && p.calm <= 0 && !(w.duo && w.left <= 0)) {
         const j = w.junk.find(u => u.kind && !u.taken && abs(u.x - hk.x) < 74 && abs(u.y - hk.y) < (u.float ? 110 : 74));
-        if (j) { if ((p.snag += dt) > 1.5) { Object.assign(p, { snag: 0, junk: j, state: 'bite', biteT: knob(w, 'bite') + .6, t: 0 }); ev(w, 'bite', { p: p.i, id: 0, x: bb.x, y: bb.y, junk: true, kind: j.kind }); } }
+        if (j) { if ((p.snag += dt) > 1.5) { O(p, { snag: 0, junk: j, state: 'bite', biteT: knob(w, 'bite') + .6, t: 0 }); ev(w, 'bite', { p: p.i, id: 0, x: bb.x, y: bb.y, junk: true, kind: j.kind }); } }
         else {
           p.snag = 0; const R = knob(w, 'reach') * w.mods.bait; let best = null, near = 1e9;
           w.fish.forEach(f => { if (f.state !== 'swim' || f.cool > 0 || f.gone || f.x < P.x0 - 10 || f.x > 1260) return; const m = mouth(f), dx = abs(m.x - hk.x), dy = abs(m.y - hk.y); if (dx <= R && dy <= R * .5 && dx + dy * 1.5 < near) { near = dx + dy * 1.5; best = f; } });
@@ -136,13 +136,13 @@
       if (r.meter >= 1) {
         const f = p.fish ? byId(w, p.fish) : null; let c;
         if (f) { const s = spOf(f); c = { junk: false, sp: f.sp, id: s.id, w10: f.w10, coins: [0, 3, 8, 20][s.rarity] + (s.legend ? 60 : 0) + flr(f.w10 / 10), place: w.place }; f.gone = true; }
-        else { const J = LL.JUNK[p.junk.kind]; c = { junk: true, sp: -1, id: J.id, w10: rnd(bet(w, J.min, J.max)), coins: J.coins[0] + flr(w.rand() * (J.coins[1] - J.coins[0] + 1)), place: w.place }; Object.assign(p.junk, { kind: '', taken: false, wait: bet(w, 22, 40) }); }
-        p.catches.push(c); if (!c.junk) p.total += c.w10; Object.assign(p, { last: c, state: 'land', t: 0, fish: 0, junk: null }); p.streak++; w.landed++; ev(w, 'landed', { p: p.i, c, peak: r.peak });
+        else { const J = LL.JUNK[p.junk.kind]; c = { junk: true, sp: -1, id: J.id, w10: rnd(bet(w, J.min, J.max)), coins: J.coins[0] + flr(w.rand() * (J.coins[1] - J.coins[0] + 1)), place: w.place }; O(p.junk, { kind: '', taken: false, wait: bet(w, 22, 40) }); }
+        p.catches.push(c); if (!c.junk) p.total += c.w10; O(p, { last: c, state: 'land', t: 0, fish: 0, junk: null }); p.streak++; w.landed++; ev(w, 'landed', { p: p.i, c, peak: r.peak });
       } else if (r.meter <= 0) lose(w, p);
       else {
         const ff = p.fish ? byId(w, p.fish) : null, m = r.meter, hx = ff ? ff.hx : hk.x, hy = ff ? ff.hy : hk.y;
-        const gx = P.holes ? hx : hx + (p.rod.x + p.side * 150 - hx) * M.pow(m, 1.25), gy = hy + (P.surface + 30 - hy) * M.pow(m, 1.1);
-        if (ff) { ff.x = gx + M.sin(w.t * 9) * 10.8 * (1 - m * .6); ff.y = gy + M.cos(w.t * 7) * 8; ff.dir = p.side * (M.sin(w.t * 2.3) > -.3 ? -1 : 1); }
+        const gx = P.holes ? hx : hx + (p.rod.x + p.side * 150 - hx) * pow(m, 1.25), gy = hy + (P.surface + 30 - hy) * pow(m, 1.1);
+        if (ff) { ff.x = gx + sin(w.t * 9) * 10.8 * (1 - m * .6); ff.y = gy + M.cos(w.t * 7) * 8; ff.dir = p.side * (sin(w.t * 2.3) > -.3 ? -1 : 1); }
         hk.x = ff ? mouth(ff).x : gx; hk.y = ff ? mouth(ff).y : gy; bb.x = hk.x; bb.y = P.surface;
       }
     } else if (st === 'land') { if (p.t >= .9) { p.state = 'ready'; p.t = 0; p.reel = null; } }
@@ -168,14 +168,15 @@
   LL.outcome = (k, pk) => k === 'landed' ? 1 : k === 'escape' ? rnd((.15 + .25 * clamp(pk || 0, 0, 1)) * 1e3) / 1e3 : 0;
   LL.freshSave = () => ({ v: 2, coins: 0, caught: 0, book: {}, junk: {}, places: [0, 1, 2, 3, 4].map(() => ({ n: 0, g: [0, 0, 0] })), rods: { zone: 0, reel: 0, lure: 0, bait: 0 }, coach: false });
   const isInt = (v, lo, hi) => typeof v === 'number' && flr(v) === v && v >= lo && v <= hi, isObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  const intOf = (v, hi, lo = 0) => isInt(v, lo, hi) ? v : 0;
   LL.loadSave = raw => {
     const s = LL.freshSave(), r = isObj(raw); if (!r || r.v !== 2) return s;
-    s.coins = isInt(r.coins, 0, 9999999) ? r.coins : 0; s.caught = isInt(r.caught, 0, 9999999) ? r.caught : 0;
+    s.coins = intOf(r.coins, 9999999); s.caught = intOf(r.caught, 9999999);
     const bk = isObj(r.book) || {}, jk = isObj(r.junk) || {}, pls = Array.isArray(r.places) ? r.places : [], rds = isObj(r.rods) || {};
-    LL.SPECIES.forEach(sp => { if (isInt(bk[sp.id], 1, 99999)) s.book[sp.id] = bk[sp.id]; });
-    LL.JUNK_IDS.forEach(id => { if (isInt(jk[id], 1, 99999)) s.junk[id] = jk[id]; });
-    for (let i = 0; i < 5; i++) { const pl = isObj(pls[i]); if (!pl) continue; s.places[i].n = isInt(pl.n, 0, 99999) ? pl.n : 0; if (Array.isArray(pl.g)) for (let k = 0; k < 3; k++) s.places[i].g[k] = pl.g[k] === 1 ? 1 : 0; }
-    LL.RODS.forEach(k => { s.rods[k] = isInt(rds[k], 0, 3) ? rds[k] : 0; }); s.coach = r.coach === true; return s;
+    LL.SPECIES.forEach(sp => { const v = intOf(bk[sp.id], 99999, 1); if (v) s.book[sp.id] = v; });
+    LL.JUNK_IDS.forEach(id => { const v = intOf(jk[id], 99999, 1); if (v) s.junk[id] = v; });
+    for (let i = 0; i < 5; i++) { const pl = isObj(pls[i]); if (!pl) continue; s.places[i].n = intOf(pl.n, 99999); if (Array.isArray(pl.g)) for (let k = 0; k < 3; k++) s.places[i].g[k] = pl.g[k] === 1 ? 1 : 0; }
+    LL.RODS.forEach(k => { s.rods[k] = intOf(rds[k], 3); }); s.coach = r.coach === true; return s;
   };
   LL.stars = (s, p) => s.places[p].g[0] + s.places[p].g[1] + s.places[p].g[2];
   LL.totalStars = s => [0, 1, 2, 3, 4].reduce((a, i) => a + LL.stars(s, i), 0);

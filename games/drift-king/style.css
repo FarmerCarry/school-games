@@ -11,12 +11,9 @@ body { background: #2a2350; }
   font-family: var(--sg-font); color: #fff;
 }
 #ui button { font-family: var(--sg-font); pointer-events: auto; }
-/* author display rules (flex, inline-flex) must never beat the hidden attribute */
 #ui [hidden] { display: none !important; }
 .screen { position: absolute; inset: 0; pointer-events: auto; }
-.screen[hidden] { display: none; }
 .screen.dim { background: rgba(30, 18, 70, 0.45); display: flex; align-items: center; justify-content: center; }
-.screen.dim[hidden] { display: none; }
 #title { pointer-events: none; }
 #title > * { pointer-events: auto; }
 
@@ -198,7 +195,6 @@ i.coin.sm { width: 20px; height: 20px; }
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; pointer-events: auto;
 }
 .hudbtn, .sg-mute { border: 3px solid rgba(255, 255, 255, .85); background: rgba(36, 18, 74, .74); }
-.hudbtn[hidden] { display: none; }
 .hudbtn b { display: block; width: 7px; height: 20px; background: #fff; border-radius: 3px; }
 .hudbtn:hover, .sg-mute:hover { background: rgba(36, 18, 74, .9); }
 

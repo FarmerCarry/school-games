@@ -249,6 +249,21 @@ test('showNoGL reveals an existing #nogl or creates an Arabic fallback panel and
   const shown = h2.webgl.showNoGL();
   assert.equal(shown, existing);
   assert.equal(existing.hidden, false);
+
+  const h3 = harness();
+  const posted = [];
+  h3.window.parent = { postMessage(msg) { posted.push(msg); } };
+  h3.webgl.showNoGL({ callFail: true });
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].type, 'sg:error');
+  assert.equal(posted[0].sub, 'webgl', 'noGL tags Kit.fail with normalized webgl sub');
+
+  const h4 = harness();
+  const posted4 = [];
+  h4.window.parent = { postMessage(msg) { posted4.push(msg); } };
+  assert.equal(h4.webgl.createRenderer(h4.makeEl('canvas'), { noGL: { callFail: true } }), null);
+  assert.equal(posted4.length, 1);
+  assert.equal(posted4[0].sub, 'webgl', 'createRenderer noGL failure tags sg:error with webgl');
 });
 
 test('boot runs once via rAF + setTimeout(0) or fallback timer when rAF is blocked', () => {

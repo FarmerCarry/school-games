@@ -423,22 +423,15 @@
       ui.sfx('icePuff');
     };
 
-    Art.SFX.iceKick = function (A) {
-      A.tone({ freq: 190, to: 90, type: 'square', dur: 0.07, vol: 0.12 });
-      A.noise({ dur: 0.35, vol: 0.14, filter: 5000, to: 700 });
-    };
-    Art.SFX.iceBump = function (A) {
-      A.tone({ freq: 240, to: 120, type: 'triangle', dur: 0.1, vol: 0.2 });
-      A.noise({ dur: 0.1, vol: 0.12, filter: 2200, to: 300 });
-    };
-    Art.SFX.iceSkid = function (A) { A.noise({ dur: 0.4, vol: 0.1, filter: 7000, to: 1500 }); };
+    Art.addSfx({
+      iceKick: [[190, 90, 'q', 0.07, 0.12], ['n', 0.35, 0.14, 5000, 700]],
+      iceBump: [[240, 120, 't', 0.1, 0.2], ['n', 0.1, 0.12, 2200, 300]],
+      iceSkid: [['n', 0.4, 0.1, 7000, 1500]],
+      icePuff: [[500, 1100, 's', 0.14, 0.14], ['n', 0.2, 0.1, 4000, 800]]
+    });
     Art.SFX.iceFreeze = function (A) {
-      [2093, 1760, 2349, 1976, 2637, 3136].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.12, vol: 0.08, delay: i * 0.06 }); });
-      A.noise({ dur: 0.5, vol: 0.08, filter: 9000, to: 4000 });
-    };
-    Art.SFX.icePuff = function (A) {
-      A.tone({ freq: 500, to: 1100, type: 'sine', dur: 0.14, vol: 0.14 });
-      A.noise({ dur: 0.2, vol: 0.1, filter: 4000, to: 800 });
+      [2093, 1760, 2349, 1976, 2637, 3136].forEach(function (f, i) { Art.tn(A, f, 0, 't', 0.12, 0.08, i * 0.06); });
+      Art.ns(A, 0.5, 0.08, 9000, 4000);
     };
     Art.CAUSE.snow = ['صرت رجل ثلج!', 'كرة الثلج أكلتك!', 'برررد!'];
 

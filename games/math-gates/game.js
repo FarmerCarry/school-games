@@ -40,14 +40,15 @@
 
   /* ----------------------------------------------- Baked Cartoon Sprites */
   function rOut(c, x, y, w, h, r, fill, lw) { A.round(c, x, y, w, h, r); A.outlined(c, fill, lw); }
+  function rSym(c, bw, x, y, w, h, r, fill, lw) { rOut(c, x, y, w, h, r, fill, lw); rOut(c, bw - x - w, y, w, h, r, fill, lw); }
 
   function bakeMech(idx) {
     var sk = MG.SKINS[idx] || MG.SKINS[0];
     return A.sprite('mech_' + idx, 84, 96, function (c, w) {
       var cx = w / 2, d1 = A.shade(sk.primary, -0.35), d2 = A.shade(sk.primary, -0.2);
-      rOut(c, 12, 34, 14, 28, 6, d1, 3); rOut(c, w - 26, 34, 14, 28, 6, d1, 3);
-      rOut(c, 24, 66, 14, 22, 6, d2, 3.2); rOut(c, 46, 66, 14, 22, 6, d2, 3.2);
-      rOut(c, 6, 38, 16, 22, 7, sk.secondary, 3); rOut(c, w - 22, 38, 16, 22, 7, sk.secondary, 3);
+      rSym(c, w, 12, 34, 14, 28, 6, d1, 3);
+      rSym(c, w, 24, 66, 14, 22, 6, d2, 3.2);
+      rSym(c, w, 6, 38, 16, 22, 7, sk.secondary, 3);
       c.fillStyle = '#0e1028';
       c.beginPath(); c.arc(14, 55, 4, 0, 6.283); c.arc(w - 14, 55, 4, 0, 6.283); c.fill();
       rOut(c, 20, 38, 44, 34, 12, sk.primary, 3.5);
@@ -68,11 +69,11 @@
     var w = MG.WORLDS[worldIdx % MG.WORLDS.length];
     return A.sprite('boss_' + (worldIdx % 4), 210, 210, function (c, bw) {
       var cx = bw / 2;
-      rOut(c, 18, 34, 38, 52, 10, '#334155', 4); rOut(c, bw - 56, 34, 38, 52, 10, '#334155', 4);
+      rSym(c, bw, 18, 34, 38, 52, 10, '#334155', 4);
       c.fillStyle = '#ef4444';
       for (var m = 0; m < 2; m++) { c.beginPath(); c.arc(30 + m * 14, 48, 4.5, 0, 6.283); c.arc(bw - 44 + m * 14, 48, 4.5, 0, 6.283); c.fill(); }
-      rOut(c, 58, 148, 32, 50, 10, '#1e293b', 4); rOut(c, bw - 90, 148, 32, 50, 10, '#1e293b', 4);
-      rOut(c, 10, 78, 34, 62, 12, w.edge, 4); rOut(c, bw - 44, 78, 34, 62, 12, w.edge, 4);
+      rSym(c, bw, 58, 148, 32, 50, 10, '#1e293b', 4);
+      rSym(c, bw, 10, 78, 34, 62, 12, w.edge, 4);
       rOut(c, 40, 66, 130, 92, 22, '#1e293b', 4.5); rOut(c, 56, 82, 98, 60, 16, A.shade(w.edge, -0.45), 3.5);
       c.beginPath(); c.arc(cx, 112, 20, 0, 6.283); A.outlined(c, w.edge, 3.5);
       c.fillStyle = '#fff'; dot(c, cx - 5, 107, 6);
@@ -103,8 +104,8 @@
       c.fillStyle = mkGrad(c, c.createLinearGradient(0, 26, 0, h - 8), [0, p[1], 0.55, p[2], 1, p[1]]); c.fill();
       c.fillStyle = mkGrad(c, c.createRadialGradient(w / 2, h * 0.48, 8, w / 2, h * 0.48, 72), [0, 'rgba(255,255,255,.28)', 1, 'rgba(255,255,255,0)']); c.fill();
       c.strokeStyle = p[3]; c.lineWidth = 4; c.stroke();
-      rOut(c, 5, 16, 18, h - 22, 7, '#162044', 3.5); rOut(c, w - 23, 16, 18, h - 22, 7, '#162044', 3.5);
-      rOut(c, 2, h - 22, 24, 16, 5, '#1e293b', 3); rOut(c, w - 26, h - 22, 24, 16, 5, '#1e293b', 3);
+      rSym(c, w, 5, 16, 18, h - 22, 7, '#162044', 3.5);
+      rSym(c, w, 2, h - 22, 24, 16, 5, '#1e293b', 3);
       c.fillStyle = p[0]; c.fillRect(10, 34, 8, h - 62); c.fillRect(w - 18, 34, 8, h - 62);
       c.fillStyle = p[4]; c.fillRect(12, 38, 3, h - 70); c.fillRect(w - 16, 38, 3, h - 70);
       rOut(c, 10, 8, w - 20, 24, 11, p[0], 3.5); A.gloss(c, 16, 10, w - 32, 9);
@@ -218,11 +219,12 @@
     }
   }
 
+  function setTxt(id, v) { $(id).textContent = String(v); }
   function syncTopChips() {
-    var st = String(MG.totalStars(save)), co = String(save.coins);
-    $('title-stars').textContent = st; $('map-stars').textContent = st;
-    $('title-coins').textContent = co; $('bank').textContent = co;
-    $('endless-best').textContent = String(save.bestWave || 0);
+    var st = MG.totalStars(save), co = save.coins;
+    setTxt('title-stars', st); setTxt('map-stars', st);
+    setTxt('title-coins', co); setTxt('bank', co);
+    setTxt('endless-best', save.bestWave || 0);
     $('btnHangar').classList.toggle('ring', MG.canAffordAnySkin(save));
     syncDiffPills();
   }
@@ -335,9 +337,9 @@
     $('popup').hidden = true;
     resetInputState();
 
-    $('hud-world').textContent = stObj.endless ? 'طور الفضاء' : MG.WORLDS[stObj.world].name;
-    $('hud-level').textContent = stObj.tag;
-    $('hud-coins').textContent = '0';
+    setTxt('hud-world', stObj.endless ? 'طور الفضاء' : MG.WORLDS[stObj.world].name);
+    setTxt('hud-level', stObj.tag);
+    setTxt('hud-coins', 0);
     resetHudCache();
     updateHudProgress();
 
@@ -362,14 +364,14 @@
     Kit.stats.end(res.won ? 'win' : 'lose', res.score);
 
     resultInfo = { res: res, newBest: out.newBest }; resultTimer = 0;
-    $('res-title').textContent = !res.won ? 'حاول مرة أخرى!' : res.stars >= 3 ? 'انتصار أسطوري!' : 'دمّرت الزعيم!';
+    setTxt('res-title', !res.won ? 'حاول مرة أخرى!' : res.stars >= 3 ? 'انتصار أسطوري!' : 'دمّرت الزعيم!');
     var starsEls = $('res-stars').querySelectorAll('.star'), capsEls = $('res-stars').querySelectorAll('.cap');
     var goals = [res.won, res.won && res.stars >= 2, res.won && res.stars >= 3];
     for (var i = 0; i < 3; i++) { starsEls[i].classList.remove('on'); capsEls[i].classList.toggle('got', goals[i]); }
-    $('res-count').textContent = String(res.count);
-    $('res-boss').textContent = String(res.bossMax);
-    $('res-cmp').textContent = res.count >= res.bossMax ? '>' : '<';
-    $('res-coins').textContent = '+' + res.coins;
+    setTxt('res-count', res.count);
+    setTxt('res-boss', res.bossMax);
+    setTxt('res-cmp', res.count >= res.bossMax ? '>' : '<');
+    setTxt('res-coins', '+' + res.coins);
     $('res-best').hidden = !out.newBest;
     $('res-next').hidden = !(res.won && !res.endless && curStage < MG.STAGES_N - 1);
     $('res-hangar').hidden = !MG.canAffordAnySkin(save);
@@ -501,23 +503,26 @@
     });
   }
 
-  onBtn($('btnPlay'), function () { J.select(); startStage(curStage); });
-  onBtn($('btnMap'), toMap);
-  onBtn($('btnHangar'), function () { openHangar('title'); });
-  onBtn($('btnEndless'), function () { J.select(); startStage(MG.ENDLESS_INDEX); });
-  onBtn($('map-home'), function () { J.back(); toTitle(); });
-  onBtn($('map-hangar'), function () { openHangar('map'); });
-  onBtn($('btnEndlessMap'), function () { J.select(); startStage(MG.ENDLESS_INDEX); });
-  onBtn($('hangar-back'), closeHangar);
-  onBtn($('btnPause'), function () { pauseGame(true); });
-  onBtn($('btnJump'), function () { if (mode === 'play') ptr.clickJump = true; });
-  onBtn($('btnResume'), resumeGame);
-  onBtn($('btnRestart'), function () { if (mode === 'paused') restartStage(); });
-  onBtn($('btnQuit'), function () { if (mode === 'paused') quitToMap(); });
-  onBtn($('res-next'), function () { if (mode === 'result') nextOrReplay(); });
-  onBtn($('res-again'), function () { if (mode === 'result') restartStage(); });
-  onBtn($('res-map'), function () { if (mode === 'result') { J.back(); toMap(); } });
-  onBtn($('res-hangar'), function () { if (mode === 'result') openHangar('map'); });
+  function onMode(m, fn) { return function () { if (mode === m) fn(); }; }
+  [
+    ['btnPlay', function () { J.select(); startStage(curStage); }],
+    ['btnMap', toMap],
+    ['btnHangar', function () { openHangar('title'); }],
+    ['btnEndless', function () { J.select(); startStage(MG.ENDLESS_INDEX); }],
+    ['map-home', function () { J.back(); toTitle(); }],
+    ['map-hangar', function () { openHangar('map'); }],
+    ['btnEndlessMap', function () { J.select(); startStage(MG.ENDLESS_INDEX); }],
+    ['hangar-back', closeHangar],
+    ['btnPause', function () { pauseGame(true); }],
+    ['btnJump', onMode('play', function () { ptr.clickJump = true; })],
+    ['btnResume', resumeGame],
+    ['btnRestart', onMode('paused', restartStage)],
+    ['btnQuit', onMode('paused', quitToMap)],
+    ['res-next', onMode('result', nextOrReplay)],
+    ['res-again', onMode('result', restartStage)],
+    ['res-map', onMode('result', function () { J.back(); toMap(); })],
+    ['res-hangar', onMode('result', function () { openHangar('map'); })]
+  ].forEach(function (b) { onBtn($(b[0]), b[1]); });
 
   var diffBtns = document.querySelectorAll('.diff-pill');
   for (var di = 0; di < diffBtns.length; di++) {

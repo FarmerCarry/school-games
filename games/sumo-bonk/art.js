@@ -53,41 +53,35 @@
 
   /* ------------------------------------------------------------ roster */
   var SUMOS = [
-    { name: 'مومو', body: '#ff8fb1', belt: '#d61f5a', band: '#ffffff', face: 'blush' },
-    { name: 'بقبوق', body: '#5fc4ff', belt: '#1c47a8', band: '#ffd23f', face: 'teeth' },
-    { name: 'فستق', body: '#8be066', belt: '#17703a', band: '#ff5a5f', face: 'stache' },
-    { name: 'مشمش', body: '#ffa047', belt: '#6a2db0', band: '#ffffff', face: 'grin' },
-    { name: 'برقوق', body: '#b98aff', belt: '#ffc400', band: '#ff5fae', face: 'sleepy' },
-    { name: 'زبدة', body: '#ffdf5e', belt: '#2a62d6', band: '#ff5a5f', face: 'freckles' },
-    { name: 'نعناع', body: '#52dcc2', belt: '#ff4f9a', band: '#ffffff', face: 'lashes' },
-    { name: 'فلفول', body: '#ff5b4f', belt: '#35244a', band: '#ffd23f', face: 'brows' }
-  ];
-  SUMOS.forEach(function (s) {
-    s.light = shade(s.body, 0.5); s.mid = shade(s.body, 0.22); s.dark = shade(s.body, -0.22);
-    s.beltDark = shade(s.belt, -0.35); s.beltLight = shade(s.belt, 0.3); s.bandDark = shade(s.band, -0.25);
-    s.crease = shade(s.body, -0.35); s.chest = shade(s.body, -0.2);
+    ['مومو', '#ff8fb1', '#d61f5a', '#ffffff', 'blush'],
+    ['بقبوق', '#5fc4ff', '#1c47a8', '#ffd23f', 'teeth'],
+    ['فستق', '#8be066', '#17703a', '#ff5a5f', 'stache'],
+    ['مشمش', '#ffa047', '#6a2db0', '#ffffff', 'grin'],
+    ['برقوق', '#b98aff', '#ffc400', '#ff5fae', 'sleepy'],
+    ['زبدة', '#ffdf5e', '#2a62d6', '#ff5a5f', 'freckles'],
+    ['نعناع', '#52dcc2', '#ff4f9a', '#ffffff', 'lashes'],
+    ['فلفول', '#ff5b4f', '#35244a', '#ffd23f', 'brows']
+  ].map(function (r) {
+    return {
+      name: r[0], body: r[1], belt: r[2], band: r[3], face: r[4],
+      light: shade(r[1], 0.5), mid: shade(r[1], 0.22), dark: shade(r[1], -0.22),
+      beltDark: shade(r[2], -0.35), beltLight: shade(r[2], 0.3), bandDark: shade(r[3], -0.25),
+      crease: shade(r[1], -0.35), chest: shade(r[1], -0.2)
+    };
   });
 
   // stars: needed star count. special: unlocked by an achievement instead.
   var HATS = [
-    { id: 'none', name: 'بلا قبعة', stars: 0 },
-    { id: 'party', name: 'قبعة الحفلة', stars: 0 },
-    { id: 'propeller', name: 'قبعة المروحة', stars: 5 },
-    { id: 'tophat', name: 'القبعة الطويلة', stars: 12 },
-    { id: 'chef', name: 'قبعة الطاهي', stars: 20 },
-    { id: 'flower', name: 'الوردة', stars: 28 },
-    { id: 'cowboy', name: 'قبعة راعي البقر', stars: 38 },
-    { id: 'viking', name: 'خوذة القرون', stars: 48 },
-    { id: 'cone', name: 'مخروط المرور', stars: 60 },
-    { id: 'bunny', name: 'أذنا الأرنب', stars: 72 },
-    { id: 'wizard', name: 'قبعة الساحر', stars: 86 },
-    { id: 'pineapple', name: 'الأناناس', stars: 100 },
-    { id: 'cake', name: 'كعكة الميلاد', stars: 116 },
-    { id: 'duck', name: 'البطة المطاطية', stars: 132 },
-    { id: 'pirate', name: 'قبعة القرصان', stars: 150 },
-    { id: 'crown', name: 'التاج الذهبي', special: 'crown', short: 'الصعب', how: 'اهزم الكمبيوتر الصعب' },
-    { id: 'halo', name: 'الهالة', special: 'halo', short: '5-0', how: 'افز بمباراة بنتيجة 5 - 0' }
-  ];
+    ['none', 'بلا قبعة', 0], ['party', 'قبعة الحفلة', 0], ['propeller', 'قبعة المروحة', 5],
+    ['tophat', 'القبعة الطويلة', 12], ['chef', 'قبعة الطاهي', 20], ['flower', 'الوردة', 28],
+    ['cowboy', 'قبعة راعي البقر', 38], ['viking', 'خوذة القرون', 48], ['cone', 'مخروط المرور', 60],
+    ['bunny', 'أذنا الأرنب', 72], ['wizard', 'قبعة الساحر', 86], ['pineapple', 'الأناناس', 100],
+    ['cake', 'كعكة الميلاد', 116], ['duck', 'البطة المطاطية', 132], ['pirate', 'قبعة القرصان', 150],
+    ['crown', 'التاج الذهبي', 'crown', 'الصعب', 'اهزم الكمبيوتر الصعب'],
+    ['halo', 'الهالة', 'halo', '5-0', 'افز بمباراة بنتيجة 5 - 0']
+  ].map(function (r) {
+    return typeof r[2] === 'number' ? { id: r[0], name: r[1], stars: r[2] } : { id: r[0], name: r[1], special: r[2], short: r[3], how: r[4] };
+  });
   var KEEP_BUN = { none: 1, flower: 1, bunny: 1, halo: 1 };
 
   /* -------------------------------------------------------------- hats */
@@ -521,17 +515,20 @@
   }
 
   /* ------------------------------------------------------------ themes */
-  var THEMES = {
-    day: { sky: ['#3fb0ff', '#9fdcff', '#e3f7ff'], sun: '#fff6b0', far: '#a7d8f2', near: '#70c98a', water: ['#34b4f0', '#1667bd'], foam: '#e8fbff' },
-    sunset: { sky: ['#ff6d82', '#ffa06a', '#ffe0a2'], sun: '#fff0b8', far: '#f3a08f', near: '#b95d7f', water: ['#e0708e', '#6e3590'], foam: '#ffe6ee' },
-    snow: { sky: ['#72bff8', '#c0e6ff', '#f3fbff'], sun: '#ffffff', far: '#e2f3ff', near: '#b5d9f2', water: ['#3e97d8', '#154a8f'], foam: '#ffffff' },
-    pink: { sky: ['#ff86c6', '#ffc0e0', '#fff0f7'], sun: '#fff7d6', far: '#f5b2dd', near: '#c77ad8', water: ['#8a7cff', '#4636bb'], foam: '#f2eaff' },
-    dusk: { sky: ['#4a44d6', '#9a6cf0', '#ffb0d8'], sun: '#fff3d0', far: '#8e6fe2', near: '#5b41b0', water: ['#5d62ec', '#261f70'], foam: '#e2e0ff' },
-    candy: { sky: ['#57d2ff', '#b6efff', '#fff3c0'], sun: '#fffbd0', far: '#ffd2ec', near: '#ff97c8', water: ['#2fc6e8', '#1570b6'], foam: '#ffffff' },
-    windy: { sky: ['#3aa2ee', '#8cd0ff', '#ddf3ff'], sun: '#fff8c0', far: '#9fcbe8', near: '#57a86d', water: ['#2e9ed8', '#15579c'], foam: '#e8fbff' },
-    lagoon: { sky: ['#27c2bf', '#8cefdc', '#eafff8'], sun: '#fffbd0', far: '#8fe0c9', near: '#3cad89', water: ['#1db3b7', '#0b6789'], foam: '#e0fffb' },
-    party: { sky: ['#6b4cf0', '#b77cff', '#ffc2e6'], sun: '#fff3c0', far: '#a88bf3', near: '#7b5bd8', water: ['#6d7bff', '#2a2a8a'], foam: '#eee8ff' }
-  };
+  var THEMES = {};
+  [
+    ['day', '#3fb0ff', '#9fdcff', '#e3f7ff', '#fff6b0', '#a7d8f2', '#70c98a', '#34b4f0', '#1667bd', '#e8fbff'],
+    ['sunset', '#ff6d82', '#ffa06a', '#ffe0a2', '#fff0b8', '#f3a08f', '#b95d7f', '#e0708e', '#6e3590', '#ffe6ee'],
+    ['snow', '#72bff8', '#c0e6ff', '#f3fbff', '#ffffff', '#e2f3ff', '#b5d9f2', '#3e97d8', '#154a8f', '#ffffff'],
+    ['pink', '#ff86c6', '#ffc0e0', '#fff0f7', '#fff7d6', '#f5b2dd', '#c77ad8', '#8a7cff', '#4636bb', '#f2eaff'],
+    ['dusk', '#4a44d6', '#9a6cf0', '#ffb0d8', '#fff3d0', '#8e6fe2', '#5b41b0', '#5d62ec', '#261f70', '#e2e0ff'],
+    ['candy', '#57d2ff', '#b6efff', '#fff3c0', '#fffbd0', '#ffd2ec', '#ff97c8', '#2fc6e8', '#1570b6', '#ffffff'],
+    ['windy', '#3aa2ee', '#8cd0ff', '#ddf3ff', '#fff8c0', '#9fcbe8', '#57a86d', '#2e9ed8', '#15579c', '#e8fbff'],
+    ['lagoon', '#27c2bf', '#8cefdc', '#eafff8', '#fffbd0', '#8fe0c9', '#3cad89', '#1db3b7', '#0b6789', '#e0fffb'],
+    ['party', '#6b4cf0', '#b77cff', '#ffc2e6', '#fff3c0', '#a88bf3', '#7b5bd8', '#6d7bff', '#2a2a8a', '#eee8ff']
+  ].forEach(function (r) {
+    THEMES[r[0]] = { sky: [r[1], r[2], r[3]], sun: r[4], far: r[5], near: r[6], water: [r[7], r[8]], foam: r[9] };
+  });
 
   function rng(seed) { var s = seed; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 

@@ -315,49 +315,55 @@
   };
 
   /* ------------------------------------------------ skin list
-     unlock: {t:'free'} | {t:'mass', v} (best mass in any arena) | {t:'stat', k, v, txt}  */
+     [id, name, color, face(0='eyes'), tex(1=id), roll, unlock(0=free | mass | [k,v,txt])] */
   BB.SKINS = [
-    { id: 'mint', name: 'نعناع', color: '#2ed3b7', face: 'eyes', unlock: { t: 'free' } },
-    { id: 'berry', name: 'توتة', color: '#ff5ca8', face: 'eyes', unlock: { t: 'free' } },
-    { id: 'sunny', name: 'مبتسم', color: '#ffd23f', face: 'smile', unlock: { t: 'free' } },
-    { id: 'sky', name: 'سماء', color: '#3aa0ff', face: 'eyes', unlock: { t: 'free' } },
-    { id: 'orange', name: 'برتقالة', color: '#ff9a1a', face: 'eyes', tex: 'orange', unlock: { t: 'mass', v: 60 } },
-    { id: 'soccer', name: 'كرة القدم', color: '#e9ecf2', face: 'eyes', tex: 'soccer', roll: 1, unlock: { t: 'mass', v: 100 } },
-    { id: 'cool', name: 'نظارة شمسية', color: '#ffc21a', face: 'cool', unlock: { t: 'mass', v: 150 } },
-    { id: 'earth', name: 'الأرض', color: '#2a86ea', face: 'eyes', tex: 'earth', roll: 1, unlock: { t: 'mass', v: 200 } },
-    { id: 'watermelon', name: 'بطيخة', color: '#43b73a', face: 'eyes', tex: 'watermelon', unlock: { t: 'mass', v: 250 } },
-    { id: 'basket', name: 'كرة السلة', color: '#f07a1c', face: 'eyes', tex: 'basket', roll: 1, unlock: { t: 'mass', v: 300 } },
-    { id: 'polka', name: 'منقّط', color: '#ff6fb5', face: 'eyes', tex: 'polka', unlock: { t: 'mass', v: 350 } },
-    { id: 'tongue', name: 'مشاغب', color: '#ffc21a', face: 'tongue', unlock: { t: 'mass', v: 400 } },
-    { id: 'saturn', name: 'زحل', color: '#e7b45a', face: 'eyes', tex: 'saturn', unlock: { t: 'mass', v: 500 } },
-    { id: 'kiwi', name: 'كيوي', color: '#7a5230', face: 'none', tex: 'kiwi', roll: 1, unlock: { t: 'mass', v: 600 } },
-    { id: 'tennis', name: 'كرة التنس', color: '#c9e82a', face: 'eyes', tex: 'tennis', roll: 1, unlock: { t: 'mass', v: 750 } },
-    { id: 'starry', name: 'عيون النجوم', color: '#ffc21a', face: 'star', unlock: { t: 'mass', v: 900 } },
-    { id: 'moon', name: 'القمر', color: '#c8ccd8', face: 'sleepy', tex: 'moon', roll: 1, unlock: { t: 'mass', v: 1000 } },
-    { id: 'donut', name: 'دونات', color: '#e8a55a', face: 'none', tex: 'donut', roll: 1, unlock: { t: 'mass', v: 1250 } },
-    { id: 'beach', name: 'كرة الشاطئ', color: '#ff4d5e', face: 'none', tex: 'beach', roll: 1, unlock: { t: 'mass', v: 1500 } },
-    { id: 'robot', name: 'روبوت', color: '#b9c3d0', face: 'robot', tex: 'metal', unlock: { t: 'mass', v: 1750 } },
-    { id: 'jupiter', name: 'المشتري', color: '#e0a472', face: 'eyes', tex: 'jupiter', roll: 1, unlock: { t: 'mass', v: 2000 } },
-    { id: 'galaxy', name: 'مجرّة', color: '#6a35d8', face: 'star', tex: 'galaxy', roll: 1, unlock: { t: 'mass', v: 2500 } },
-    { id: 'sun', name: 'الشمس', color: '#ffb21a', face: 'cool', tex: 'sun', unlock: { t: 'mass', v: 3000 } },
-    { id: 'rainbow', name: 'قوس قزح', color: '#ff9f1c', face: 'smile2', tex: 'rainbow', unlock: { t: 'mass', v: 4000 } },
-    { id: 'golden', name: 'الذهبي', color: '#f2b705', face: 'cool', tex: 'golden', unlock: { t: 'mass', v: 5000 } },
-    { id: 'lemon', name: 'ليمونة', color: '#ffd21a', face: 'eyes', tex: 'lemon', unlock: { t: 'stat', k: 'rounds', v: 3, txt: 'العب 3 جولات' } },
-    { id: 'cat', name: 'قطقوط', color: '#f28a1e', face: 'cat', tex: 'tabby', unlock: { t: 'stat', k: 'roundEaten', v: 5, txt: 'التهم 5 كرات في جولة واحدة' } },
-    { id: 'cactus', name: 'صبّار', color: '#3fae45', face: 'eyes', tex: 'cactus', unlock: { t: 'stat', k: 'virusPops', v: 1, txt: 'انفجر على شجيرة شائكة' } },
-    { id: 'volley', name: 'الكرة الطائرة', color: '#f2f2f2', face: 'eyes', tex: 'volley', roll: 1, unlock: { t: 'stat', k: 'splitEats', v: 1, txt: 'التهم كرة بالانقسام (مسافة)' } },
-    { id: 'strawberry', name: 'فراولة', color: '#e8283f', face: 'eyes', tex: 'strawberry', unlock: { t: 'stat', k: 'rounds', v: 10, txt: 'العب 10 جولات' } },
-    { id: 'baseball', name: 'البيسبول', color: '#eeeae0', face: 'eyes', tex: 'baseball', roll: 1, unlock: { t: 'stat', k: 'maxTime', v: 180, txt: 'ابقَ حيًّا 3 دقائق' } },
-    { id: 'mars', name: 'المريخ', color: '#e2582a', face: 'eyes', tex: 'mars', roll: 1, unlock: { t: 'stat', k: 'kings', v: 1, txt: 'كن الأول في الترتيب' } },
-    { id: 'monster', name: 'وحش لطيف', color: '#9b5cf0', face: 'monster', tex: 'fuzzy', unlock: { t: 'stat', k: 'eatenTotal', v: 50, txt: 'التهم 50 كرة (المجموع)' } },
-    { id: 'alien', name: 'فضائي', color: '#5ad65a', face: 'alien', tex: 'alien', unlock: { t: 'stat', k: 'virusShots', v: 1, txt: 'أطعم شجيرة حتى تنقسم (W)' } },
-    { id: 'cookie', name: 'كعكة', color: '#d9953f', face: 'eyes', tex: 'cookie', unlock: { t: 'stat', k: 'pellets', v: 3000, txt: 'كُل 3000 حبّة (المجموع)' } },
-    { id: 'ice', name: 'كوكب الجليد', color: '#58b8ea', face: 'eyes', tex: 'ice', roll: 1, unlock: { t: 'stat', k: 'arena2', v: 1, txt: 'افتح ساحة المحيط' } },
-    { id: 'checker', name: 'شطرنج', color: '#2fb5ff', face: 'eyes', tex: 'checker', roll: 1, unlock: { t: 'stat', k: 'maxTime', v: 420, txt: 'ابقَ حيًّا 7 دقائق' } },
-    { id: 'lava', name: 'حِمَم', color: '#8a2414', face: 'eyes', tex: 'lava', unlock: { t: 'stat', k: 'arena3', v: 1, txt: 'افتح ساحة البركان' } },
-    { id: 'candy', name: 'مصّاصة', color: '#ff3b5c', face: 'eyes', tex: 'candy', roll: 1, unlock: { t: 'stat', k: 'kingTime', v: 60, txt: 'ابقَ الأول لمدة دقيقة' } },
-    { id: 'panda', name: 'باندا', color: '#e8ecf2', face: 'panda', tex: 'panda', unlock: { t: 'stat', k: 'bestA3', v: 1000, txt: 'اكبَر حتى الحجم 1000 في ساحة البركان' } }
-  ];
+    ['mint', 'نعناع', '#2ed3b7', 0, 0, 0, 0],
+    ['berry', 'توتة', '#ff5ca8', 0, 0, 0, 0],
+    ['sunny', 'مبتسم', '#ffd23f', 'smile', 0, 0, 0],
+    ['sky', 'سماء', '#3aa0ff', 0, 0, 0, 0],
+    ['orange', 'برتقالة', '#ff9a1a', 0, 1, 0, 60],
+    ['soccer', 'كرة القدم', '#e9ecf2', 0, 1, 1, 100],
+    ['cool', 'نظارة شمسية', '#ffc21a', 'cool', 0, 0, 150],
+    ['earth', 'الأرض', '#2a86ea', 0, 1, 1, 200],
+    ['watermelon', 'بطيخة', '#43b73a', 0, 1, 0, 250],
+    ['basket', 'كرة السلة', '#f07a1c', 0, 1, 1, 300],
+    ['polka', 'منقّط', '#ff6fb5', 0, 1, 0, 350],
+    ['tongue', 'مشاغب', '#ffc21a', 'tongue', 0, 0, 400],
+    ['saturn', 'زحل', '#e7b45a', 0, 1, 0, 500],
+    ['kiwi', 'كيوي', '#7a5230', 'none', 1, 1, 600],
+    ['tennis', 'كرة التنس', '#c9e82a', 0, 1, 1, 750],
+    ['starry', 'عيون النجوم', '#ffc21a', 'star', 0, 0, 900],
+    ['moon', 'القمر', '#c8ccd8', 'sleepy', 1, 1, 1000],
+    ['donut', 'دونات', '#e8a55a', 'none', 1, 1, 1250],
+    ['beach', 'كرة الشاطئ', '#ff4d5e', 'none', 1, 1, 1500],
+    ['robot', 'روبوت', '#b9c3d0', 'robot', 'metal', 0, 1750],
+    ['jupiter', 'المشتري', '#e0a472', 0, 1, 1, 2000],
+    ['galaxy', 'مجرّة', '#6a35d8', 'star', 1, 1, 2500],
+    ['sun', 'الشمس', '#ffb21a', 'cool', 1, 0, 3000],
+    ['rainbow', 'قوس قزح', '#ff9f1c', 'smile2', 1, 0, 4000],
+    ['golden', 'الذهبي', '#f2b705', 'cool', 1, 0, 5000],
+    ['lemon', 'ليمونة', '#ffd21a', 0, 1, 0, ['rounds', 3, 'العب 3 جولات']],
+    ['cat', 'قطقوط', '#f28a1e', 'cat', 'tabby', 0, ['roundEaten', 5, 'التهم 5 كرات في جولة واحدة']],
+    ['cactus', 'صبّار', '#3fae45', 0, 1, 0, ['virusPops', 1, 'انفجر على شجيرة شائكة']],
+    ['volley', 'الكرة الطائرة', '#f2f2f2', 0, 1, 1, ['splitEats', 1, 'التهم كرة بالانقسام (مسافة)']],
+    ['strawberry', 'فراولة', '#e8283f', 0, 1, 0, ['rounds', 10, 'العب 10 جولات']],
+    ['baseball', 'البيسبول', '#eeeae0', 0, 1, 1, ['maxTime', 180, 'ابقَ حيًّا 3 دقائق']],
+    ['mars', 'المريخ', '#e2582a', 0, 1, 1, ['kings', 1, 'كن الأول في الترتيب']],
+    ['monster', 'وحش لطيف', '#9b5cf0', 'monster', 'fuzzy', 0, ['eatenTotal', 50, 'التهم 50 كرة (المجموع)']],
+    ['alien', 'فضائي', '#5ad65a', 'alien', 1, 0, ['virusShots', 1, 'أطعم شجيرة حتى تنقسم (W)']],
+    ['cookie', 'كعكة', '#d9953f', 0, 1, 0, ['pellets', 3000, 'كُل 3000 حبّة (المجموع)']],
+    ['ice', 'كوكب الجليد', '#58b8ea', 0, 1, 1, ['arena2', 1, 'افتح ساحة المحيط']],
+    ['checker', 'شطرنج', '#2fb5ff', 0, 1, 1, ['maxTime', 420, 'ابقَ حيًّا 7 دقائق']],
+    ['lava', 'حِمَم', '#8a2414', 0, 1, 0, ['arena3', 1, 'افتح ساحة البركان']],
+    ['candy', 'مصّاصة', '#ff3b5c', 0, 1, 1, ['kingTime', 60, 'ابقَ الأول لمدة دقيقة']],
+    ['panda', 'باندا', '#e8ecf2', 'panda', 1, 0, ['bestA3', 1000, 'اكبَر حتى الحجم 1000 في ساحة البركان']]
+  ].map(function (r) {
+    var u = r[6], o = { id: r[0], name: r[1], color: r[2], face: r[3] || 'eyes' };
+    if (r[4]) o.tex = r[4] === 1 ? r[0] : r[4];
+    if (r[5]) o.roll = 1;
+    o.unlock = !u ? { t: 'free' } : Array.isArray(u) ? { t: 'stat', k: u[0], v: u[1], txt: u[2] } : { t: 'mass', v: u };
+    return o;
+  });
   BB.SKIN_BY_ID = {};
   BB.SKINS.forEach(function (s, i) { s.index = i; BB.SKIN_BY_ID[s.id] = s; });
 

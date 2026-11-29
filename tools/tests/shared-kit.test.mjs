@@ -59,7 +59,31 @@ test('loading Kit alone never signals game readiness; failure prevents a later f
   failed.window.emit('unhandledrejection', {reason: 'also'});
   failed.Kit.ready();
   failed.window.emit('message', {source: failed.window.parent, data: {type: 'sg:request-ready'}});
-  assert.deepEqual(failed.sent, [{type: 'sg:error', version: 1, message: 'Game script failed to load'}]);
+  assert.deepEqual(failed.sent, [{type: 'sg:error', version: 1, message: 'Game script failed to load', sub: 'script'}]);
+});
+
+test('Kit.fail classifies normalized error subcategories (webgl, script, reject, boot, other) safely', () => {
+  const cases = [
+    ['window error', h => h.window.emit('error', {message: 'ReferenceError: x'}), 'script'],
+    ['unhandledrejection', h => h.window.emit('unhandledrejection', {reason: new Error('secret reject')}), 'reject'],
+    ['explicit Kit.fail("webgl")', h => h.Kit.fail('webgl'), 'webgl'],
+    ['explicit Kit.fail(msg, "webgl")', h => h.Kit.fail('WebGL context lost', 'webgl'), 'webgl'],
+    ['WebGL/three.js Error inference', h => h.Kit.fail(new Error('three.js is unavailable')), 'webgl'],
+    ['explicit Kit.fail() default', h => h.Kit.fail(), 'boot'],
+    ['explicit Kit.fail(secret Error)', h => h.Kit.fail(new Error('secret raw text')), 'boot'],
+    ['explicit Kit.fail("other")', h => h.Kit.fail('other'), 'other'],
+    ['explicit Kit.fail(msg, "other")', h => h.Kit.fail('misc', 'other'), 'other'],
+    ['invalid/prototype sub falls back to boot', h => h.Kit.fail('secret', 'constructor'), 'boot'],
+    ['symbol sub never throws', h => h.Kit.fail('secret', Symbol('bad')), 'boot']
+  ];
+  for (const [label, trigger, expectedSub] of cases) {
+    const h = harness();
+    assert.doesNotThrow(() => trigger(h), label);
+    const err = h.sent.find(m => m && m.type === 'sg:error');
+    assert.ok(err, label + ': emitted sg:error');
+    assert.equal(err.sub, expectedSub, label);
+    assert.equal(typeof err.message, 'string', label + ': preserves local diagnostic message');
+  }
 });
 
 test('after ready a stray error warns at most once per 10 s and a burst pauses before it fails', () => {

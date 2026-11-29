@@ -489,15 +489,14 @@
     Art.EV.thunder = function (d, ui) { ui.shake.add(3); ui.sfx('thunder'); };
 
     Art.SFX.boo = function (A) {
-      [0, 1, 2, 3, 4].forEach(function (i) { A.tone({ freq: i % 2 ? 190 : 240, to: i % 2 ? 240 : 190, type: 'sine', dur: 0.13, vol: 0.2, delay: i * 0.11 }); });
-      A.tone({ freq: 150, to: 95, type: 'triangle', dur: 0.6, vol: 0.12 });
+      [0, 1, 2, 3, 4].forEach(function (i) { Art.tn(A, i % 2 ? 190 : 240, i % 2 ? 240 : 190, 's', 0.13, 0.2, i * 0.11); });
+      Art.tn(A, 150, 95, 't', 0.6, 0.12);
     };
-    Art.SFX.thunder = function (A) {
-      A.noise({ dur: 0.18, vol: 0.25, filter: 4000, to: 900 });
-      A.noise({ dur: 1.1, vol: 0.32, filter: 700, to: 60, delay: 0.08 });
-    };
-    Art.SFX.hauntFade = function (A) { A.tone({ freq: 700, to: 300, type: 'sine', dur: 0.2, vol: 0.07 }); };
-    Art.SFX.hauntBack = function (A) { A.tone({ freq: 300, to: 650, type: 'sine', dur: 0.16, vol: 0.06 }); };
+    Art.addSfx({
+      thunder: [['n', 0.18, 0.25, 4000, 900], ['n', 1.1, 0.32, 700, 60, 0.08]],
+      hauntFade: [[700, 300, 's', 0.2, 0.07]],
+      hauntBack: [[300, 650, 's', 0.16, 0.06]]
+    });
     Art.CAUSE.boo = ['بوو! أخافك الشبح!', 'الأشباح لا تحب العناق!'];
 
     // The ghost skin: a pale sheet with a wavy white hem over the feet and a

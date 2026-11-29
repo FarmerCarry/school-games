@@ -36,11 +36,12 @@
     return c;
   }
 
+  var WAVE = { s: 'sine', t: 'triangle', q: 'square', w: 'sawtooth', b: 'bandpass', l: 'lowpass' };
   function tone(freq, to, type, dur, vol, delay, bus, attack) {
     var c = ctx(); if (!c || A.muted) return;
     var t0 = c.currentTime + (delay || 0);
     var o = c.createOscillator(), g = c.createGain();
-    o.type = type || 'square';
+    o.type = WAVE[type] || type || 'square';
     o.frequency.setValueAtTime(freq, t0);
     if (to) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
     // silent before t0 as well (a gain's default is 1): stops the first-sample click
@@ -55,7 +56,7 @@
     var c = ctx(); if (!c || A.muted) return;
     var t0 = c.currentTime + (delay || 0);
     var s = c.createBufferSource(); s.buffer = NA.noiseBuf;
-    var f = c.createBiquadFilter(); f.type = type || 'lowpass';
+    var f = c.createBiquadFilter(); f.type = WAVE[type] || type || 'lowpass';
     f.frequency.setValueAtTime(freq || 2000, t0);
     if (q) f.Q.value = q;
     if (to) f.frequency.exponentialRampToValueAtTime(Math.max(30, to), t0 + dur);
@@ -84,39 +85,39 @@
   // Soft bell ("ding"): sine body + two quick upper partials. Used for gems and rewards
   // instead of raw square beeps, which get shrill when heard hundreds of times a run.
   function bell(f, dur, vol, delay) {
-    tone(f, 0, 'sine', dur, vol, delay, null, 0.003);
-    tone(f * 2, 0, 'sine', dur * 0.5, vol * 0.3, delay, null, 0.002);
-    tone(f * 3.01, 0, 'sine', dur * 0.22, vol * 0.12, delay, null, 0.002);
+    tone(f, 0, 's', dur, vol, delay, null, 0.003);
+    tone(f * 2, 0, 's', dur * 0.5, vol * 0.3, delay, null, 0.002);
+    tone(f * 3.01, 0, 's', dur * 0.22, vol * 0.12, delay, null, 0.002);
   }
   NA.sfx = {
-    click: function () { tone(880, 1250, 'triangle', 0.06, 0.13); },
+    click: function () { tone(880, 1250, 't', 0.06, 0.13); },
     gem: function (combo) {
       var f = 880 * Math.pow(1.06, Math.min(combo, 10));
       bell(f, 0.1, 0.16); bell(f * 1.5, 0.2, 0.15, 0.05);
     },
-    bigGem: function () { [784, 988, 1175, 1568].forEach(function (f, i) { bell(f, 0.2, 0.13, i * 0.05); }); tone(392, 784, 'triangle', 0.25, 0.1); },
-    jump: function () { tone(220, 880, 'triangle', 0.3, 0.2); tone(440, 1760, 'sine', 0.22, 0.05, 0.03); noise(0.3, 0.12, 'bandpass', 700, 3000, 0, null, 1.2); },
-    land: function (p) { tone(140, 50, 'sine', 0.18, 0.28 * p + 0.1); noise(0.14, 0.13 * p + 0.05, 'lowpass', 1100, 200); },
-    drop: function () { tone(500, 200, 'triangle', 0.25, 0.08); },
+    bigGem: function () { [784, 988, 1175, 1568].forEach(function (f, i) { bell(f, 0.2, 0.13, i * 0.05); }); tone(392, 784, 't', 0.25, 0.1); },
+    jump: function () { tone(220, 880, 't', 0.3, 0.2); tone(440, 1760, 's', 0.22, 0.05, 0.03); noise(0.3, 0.12, 'b', 700, 3000, 0, null, 1.2); },
+    land: function (p) { tone(140, 50, 's', 0.18, 0.28 * p + 0.1); noise(0.14, 0.13 * p + 0.05, 'l', 1100, 200); },
+    drop: function () { tone(500, 200, 't', 0.25, 0.08); },
     crash: function () {
-      noise(0.7, 0.45, 'lowpass', 2600, 80); tone(200, 40, 'triangle', 0.5, 0.3); tone(200, 40, 'sawtooth', 0.35, 0.08);
+      noise(0.7, 0.45, 'l', 2600, 80); tone(200, 40, 't', 0.5, 0.3); tone(200, 40, 'w', 0.35, 0.08);
       // glassy shatter
-      for (var i = 0; i < 7; i++) tone(1300 + Math.random() * 1800, 0, 'sine', 0.14, 0.06, 0.04 + i * 0.05);
+      for (var i = 0; i < 7; i++) tone(1300 + Math.random() * 1800, 0, 's', 0.14, 0.06, 0.04 + i * 0.05);
     },
-    fall: function () { tone(900, 120, 'triangle', 0.8, 0.18); },
-    whoosh: function () { noise(0.3, 0.16, 'bandpass', 600, 2400, 0, null, 1.5); },
-    near: function () { noise(0.22, 0.2, 'bandpass', 1800, 600, 0, null, 1.6); tone(1200, 1600, 'sine', 0.1, 0.07); },
-    zone: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, 0, 'triangle', 0.18, 0.12, i * 0.07); tone(f / 2, 0, 'triangle', 0.2, 0.08, i * 0.07); }); bell(2093, 0.5, 0.06, 0.36); },
-    best: function () { [659, 784, 988, 1319, 988, 1319, 1568].forEach(function (f, i) { tone(f, 0, 'triangle', 0.16, 0.13, i * 0.08); bell(f * 2, 0.12, 0.03, i * 0.08); }); },
-    shield: function () { tone(400, 1600, 'sine', 0.35, 0.18); tone(600, 2400, 'triangle', 0.35, 0.08, 0.05); },
-    shieldPop: function () { noise(0.3, 0.26, 'bandpass', 2600, 700, 0, null, 0.7); tone(1400, 300, 'triangle', 0.25, 0.14); bell(1568, 0.3, 0.06, 0.05); },
-    magnet: function () { [300, 450, 600, 900].forEach(function (f, i) { tone(f, f * 1.2, 'triangle', 0.12, 0.1, i * 0.05); }); },
-    buy: function () { [523, 784, 1047, 1568].forEach(function (f, i) { bell(f, 0.22, 0.13, i * 0.06); }); noise(0.4, 0.05, 'bandpass', 6000, 0, 0.2, null, 0.7); },
-    nope: function () { tone(220, 160, 'triangle', 0.18, 0.16); tone(180, 120, 'triangle', 0.2, 0.14, 0.1); },
-    unlock: function () { [392, 523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, 0, 'triangle', 0.2, 0.18, i * 0.07); }); bell(2637, 0.5, 0.05, 0.42); },
-    over: function () { [523, 440, 349, 262].forEach(function (f, i) { tone(f, f * 0.98, 'triangle', 0.25, 0.18, 0.25 + i * 0.13); }); },
-    start: function () { tone(300, 1200, 'triangle', 0.35, 0.14); noise(0.4, 0.12, 'bandpass', 500, 3000, 0, null, 1); },
-    steer: function () { noise(0.12, 0.05, 'bandpass', 1400, 800, 0, null, 1.5); }
+    fall: function () { tone(900, 120, 't', 0.8, 0.18); },
+    whoosh: function () { noise(0.3, 0.16, 'b', 600, 2400, 0, null, 1.5); },
+    near: function () { noise(0.22, 0.2, 'b', 1800, 600, 0, null, 1.6); tone(1200, 1600, 's', 0.1, 0.07); },
+    zone: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, 0, 't', 0.18, 0.12, i * 0.07); tone(f / 2, 0, 't', 0.2, 0.08, i * 0.07); }); bell(2093, 0.5, 0.06, 0.36); },
+    best: function () { [659, 784, 988, 1319, 988, 1319, 1568].forEach(function (f, i) { tone(f, 0, 't', 0.16, 0.13, i * 0.08); bell(f * 2, 0.12, 0.03, i * 0.08); }); },
+    shield: function () { tone(400, 1600, 's', 0.35, 0.18); tone(600, 2400, 't', 0.35, 0.08, 0.05); },
+    shieldPop: function () { noise(0.3, 0.26, 'b', 2600, 700, 0, null, 0.7); tone(1400, 300, 't', 0.25, 0.14); bell(1568, 0.3, 0.06, 0.05); },
+    magnet: function () { [300, 450, 600, 900].forEach(function (f, i) { tone(f, f * 1.2, 't', 0.12, 0.1, i * 0.05); }); },
+    buy: function () { [523, 784, 1047, 1568].forEach(function (f, i) { bell(f, 0.22, 0.13, i * 0.06); }); noise(0.4, 0.05, 'b', 6000, 0, 0.2, null, 0.7); },
+    nope: function () { tone(220, 160, 't', 0.18, 0.16); tone(180, 120, 't', 0.2, 0.14, 0.1); },
+    unlock: function () { [392, 523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, 0, 't', 0.2, 0.18, i * 0.07); }); bell(2637, 0.5, 0.05, 0.42); },
+    over: function () { [523, 440, 349, 262].forEach(function (f, i) { tone(f, f * 0.98, 't', 0.25, 0.18, 0.25 + i * 0.13); }); },
+    start: function () { tone(300, 1200, 't', 0.35, 0.14); noise(0.4, 0.12, 'b', 500, 3000, 0, null, 1); },
+    steer: function () { noise(0.12, 0.05, 'b', 1400, 800, 0, null, 1.5); }
   };
 
   window.NS_AUDIO = NA;

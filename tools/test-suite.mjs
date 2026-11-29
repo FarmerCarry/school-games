@@ -86,6 +86,7 @@ export const SHARD_WEIGHTS = new Map([
   ['shared-lifecycle.test.mjs', 4],
   ['portal-cleanup.test.mjs', 3],
   ['portal-regression.test.mjs', 3],
+  ['restart-heap.test.mjs', 2],
   ['runtime-warn.test.mjs', 3],
   // 3D WebGL games (heavier under software rendering)
   ['air-hockey.test.mjs', 2],

@@ -15,7 +15,7 @@ body { background: #1c1226; }
   font-family: var(--sg-font); color: var(--ink);
 }
 .scr { position: absolute; inset: 0; pointer-events: none; }
-.scr[hidden] { display: none; }
+[hidden] { display: none !important; }
 .scr > * { pointer-events: auto; }
 .scr.dim { background: rgba(22, 12, 34, 0.78); pointer-events: auto; }
 button { font-family: var(--sg-font); }
@@ -169,7 +169,6 @@ button { font-family: var(--sg-font); }
   display: inline-block; background: #ff4d6d; color: #ffffff; font-weight: 700; font-size: 22px; padding: 4px 16px 6px;
   border-radius: 14px; border: 3px solid var(--ink); animation: pulse .8s ease-in-out infinite; margin-bottom: 8px;
 }
-.newbest[hidden], .unlock[hidden] { display: none; }
 .unlock { font-size: 19px; font-weight: 700; color: #1f7a4d; margin-bottom: 8px; }
 
 /* ----------------------------------------------------------- HUD pause button */
@@ -178,35 +177,19 @@ button { font-family: var(--sg-font); }
   border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0;
 }
-.hudbtn[hidden] { display: none; }
 .hudbtn span { display: block; width: 5px; height: 16px; background: #ffffff; border-radius: 2px; }
 .hudbtn:hover { background: rgba(0, 0, 0, 0.55); }
-html[data-sg-art] .bigbtn,
-html[data-sg-art] .midbtn,
-html[data-sg-art] .backbtn {
+html[data-sg-art] :is(.bigbtn, .midbtn, .backbtn) {
   background-image: linear-gradient(#fff6, #0000 46%);
   box-shadow: inset 0 3px 0 #fff8, 0 6px 0 var(--ink);
 }
-html[data-sg-art] .card,
-html[data-sg-art] .panel {
+html[data-sg-art] :is(.card, .panel) {
   background-image: linear-gradient(#fff8, #fffaf0 42%);
   box-shadow: inset 0 4px 0 #fff8, 0 8px 0 #000;
 }
-html[data-sg-art] .bigbtn:active,
-html[data-sg-art] .midbtn:active,
-html[data-sg-art] .backbtn:active { transform: translateY(4px); box-shadow: inset 0 2px 0 #fff6, 0 2px 0 var(--ink); }
-html[data-sg-art="0"] .bigbtn,
-html[data-sg-art="0"] .midbtn,
-html[data-sg-art="0"] .backbtn,
-html[data-sg-art="0"] .card,
-html[data-sg-art="0"] .panel { box-shadow: 0 4px 0 var(--ink); background-image: none; }
-html[data-sg-motion="reduce"] .logo .w1,
-html[data-sg-motion="reduce"] .logo .w2,
-html[data-sg-motion="reduce"] .bigbtn,
-html[data-sg-motion="reduce"] .panel.win h2,
-html[data-sg-motion="reduce"] .stars3 .st.on,
-html[data-sg-motion="reduce"] .lv .new,
-html[data-sg-motion="reduce"] .newbest { animation: none; }
+html[data-sg-art] :is(.bigbtn, .midbtn, .backbtn):active { transform: translateY(4px); box-shadow: inset 0 2px 0 #fff6, 0 2px 0 var(--ink); }
+html[data-sg-art="0"] :is(.bigbtn, .midbtn, .backbtn, .card, .panel) { box-shadow: 0 4px 0 var(--ink); background-image: none; }
+html[data-sg-motion="reduce"] :is(.logo .w1, .logo .w2, .bigbtn, .panel.win h2, .stars3 .st.on, .lv .new, .newbest) { animation: none; }
 /* Save warning (Kit.saveStatus). While a level is played (the pause button shows)
    it sits on the ceiling at the top left of the 1280x720 game area, under the pause
    button, instead of over the hint bar and the skip tip at the bottom. A little
@@ -220,7 +203,6 @@ html[data-sg-motion="reduce"] .newbest { animation: none; }
 }
 #btn-pause:not([hidden]) ~ .sg-save-status:not([data-compact="true"]) { padding: 5px 12px; font-size: 16px; line-height: 1.2; }
 .midbtn.skip { margin-top: 12px; background: #ffe14d; font-size: 19px; }
-.midbtn.skip[hidden] { display: none; }
 #scr-end.dim { background: rgba(22, 12, 34, 0.35); } /* let the final confetti shine through */
 #scr-end .panel { width: 640px; }
 #scr-end .panel.win h2 { font-size: 50px; }

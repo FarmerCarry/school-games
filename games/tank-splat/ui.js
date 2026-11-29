@@ -8,22 +8,27 @@
 
   /* ------------------------------------------------------------ data */
   var BOTS = [
-    { name: 'كعكة', hat: 1 }, { name: 'فلفول', hat: 2 }, { name: 'زلزول', hat: 6 }, { name: 'سكّر', hat: 3 },
-    { name: 'دبدوب', hat: 7 }, { name: 'برقوق', hat: 5 }, { name: 'شمشم', hat: 8 }, { name: 'نمنم', hat: 9 }, { name: 'فستق', hat: 4 }
-  ];
+    ['كعكة', 1], ['فلفول', 2], ['زلزول', 6], ['سكّر', 3],
+    ['دبدوب', 7], ['برقوق', 5], ['شمشم', 8], ['نمنم', 9], ['فستق', 4]
+  ].map(function (r) { return { name: r[0], hat: r[1] }; });
   var DIFF_NAME = { beginner: 'مبتدئ', easy: 'سهل', medium: 'متوسط', hard: 'صعب' };
+  var D_CODE = { b: 'beginner', e: 'easy', m: 'medium', h: 'hard' };
   var STAGES = [
     // guide: a faint aim line that shows how a ball bounces back (first two stages only)
     // the first stage is the tutorial: a beginner tank and first to 2 splats
-    { name: 'أول لطخة', bots: [['beginner', 0]], target: 2, guide: true },
-    { name: 'صديقان مشاغبان', bots: [['easy', 1], ['easy', 2]], target: 3, guide: true },
-    { name: 'الخصم الذكي', bots: [['medium', 3]], target: 3 },
-    { name: 'معركة الحلوى', bots: [['easy', 8], ['medium', 4]], target: 3 },
-    { name: 'ثلاثي الألوان', bots: [['medium', 5], ['medium', 1]], target: 3 },
-    { name: 'القنّاص', bots: [['hard', 6]], target: 3 },
-    { name: 'العاصفة', bots: [['medium', 2], ['hard', 7]], target: 3 },
-    { name: 'نهائي البطولة', bots: [['medium', 4], ['medium', 6], ['hard', 7]], target: 5 }
-  ];
+    ['أول لطخة', [['b', 0]], 2, 1],
+    ['صديقان مشاغبان', [['e', 1], ['e', 2]], 3, 1],
+    ['الخصم الذكي', [['m', 3]], 3],
+    ['معركة الحلوى', [['e', 8], ['m', 4]], 3],
+    ['ثلاثي الألوان', [['m', 5], ['m', 1]], 3],
+    ['القنّاص', [['h', 6]], 3],
+    ['العاصفة', [['m', 2], ['h', 7]], 3],
+    ['نهائي البطولة', [['m', 4], ['m', 6], ['h', 7]], 5]
+  ].map(function (r) {
+    var o = { name: r[0], bots: r[1].map(function (b) { return [D_CODE[b[0]], b[1]]; }), target: r[2] };
+    if (r[3]) o.guide = true;
+    return o;
+  });
   var CROWN = 10, CROWN_STARS = 24;
 
   /* ------------------------------------------------------------ save */
@@ -57,23 +62,24 @@
   Kit.art.init({ canvas: cv, mode: '2d', theme: 'day' });
   var app = { screen: 'title', game: null, demo: null, match: null, lock: 0, campSel: 0, shopSlot: 0, shopKind: 'hat', resT: 0 };
   var frameDirty = true; // the paused scene is drawn once, then again only when this is set
+  function activeGame() { var s = app.screen; return (s === 'game' || s === 'pause' || s === 'result') ? app.game : app.demo; }
   var view = Kit.fit(cv, W, H, {
     onResize: function (v) {
       ui.style.left = cv.style.left; ui.style.top = cv.style.top;
       ui.style.transform = 'scale(' + v.scale + ')';
-      TG.setQuality(v.scale * v.dpr, app.screen === 'game' || app.screen === 'pause' || app.screen === 'result' ? app.game : app.demo);
+      TG.setQuality(v.scale * v.dpr, activeGame());
       frameDirty = true;
     }
   });
   var ctx = view.ctx;
   // After a GPU reset the canvases come back blank: rebuild the cached layers and redraw.
   cv.addEventListener('contextrestored', function () {
-    var g = app.screen === 'game' || app.screen === 'pause' || app.screen === 'result' ? app.game : app.demo;
+    var g = activeGame();
     view.resize();
     if (g) g.rebuildLayers();
   });
   Kit.art.quality.on(function () {
-    var g = (app.screen === 'game' || app.screen === 'pause' || app.screen === 'result') ? app.game : app.demo;
+    var g = activeGame();
     if (g && g.rebuildLayers) g.rebuildLayers();
     frameDirty = true;
   });
@@ -124,7 +130,7 @@
     if (name === 'camp') buildStages();
     if (name === 'free') buildFree();
     if (name === 'shop') buildShop();
-    var g = (name === 'game' || name === 'pause' || name === 'result') ? app.game : app.demo;
+    var g = activeGame();
     if (g) TG.setQuality(view.scale * view.dpr, g);
   }
 
@@ -502,7 +508,7 @@
     // Nothing moves while paused: keep the last frame until a resize, a restored canvas or the font load.
     if (sc === 'pause' && !frameDirty) return;
     frameDirty = false;
-    var g = (sc === 'game' || sc === 'pause' || sc === 'result') ? app.game : app.demo;
+    var g = activeGame();
     if (!g) return;
     g.render(ctx);
     if (sc === 'result') drawTrophyScene(g);

@@ -13,7 +13,7 @@ function events() {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(callback);
     },
-    emit(type) { for (const callback of listeners.get(type) || []) callback(); }
+    emit(type, arg) { for (const callback of listeners.get(type) || []) callback(arg); }
   };
 }
 
@@ -29,7 +29,7 @@ function worker(state = 'installing') {
       }
       this.requests.push(message);
       const reply = () => ports[0].postMessage({ type: 'sg:offline-status', id: message.id,
-        ready: this.ready, count: this.ready ? 3 : 1, total: 3, version: this.version });
+        ready: this.ready, count: this.ready ? 3 : 1, total: 3, version: this.version, ...(this.syncing ? { syncing: true } : {}) });
       if (this.hold) this.pending.push(reply); else reply();
     }
   };
@@ -615,4 +615,28 @@ test('cold uncontrolled visits defer registration via requestIdleCallback and sk
   await flush();
   assert.equal(directPlay.calls, 1, 'registers cleanly on return to home');
   assert.equal(directPlay.status['data-state'], 'ready');
+});
+
+test('two-phase background trickle paints preparing progress and re-checks on sg:offline-synced even mid-check', async () => {
+  const active = worker('activated');
+  active.ready = false;
+  active.syncing = true;
+  const page = controller([registration({ active })]);
+  await flush();
+  assert.equal(page.status['data-state'], 'preparing');
+  assert.match(page.status.textContent, /\(1\/3\)/);
+  assert.equal(page.retry.hidden, true, 'no retry prompt while Phase-2 trickle is actively syncing');
+
+  // If sg:offline-synced arrives while an inspect() call is already in flight,
+  // it must queue a follow-up check so the UI never gets stuck on preparing.
+  active.hold = true;
+  page.window.emit('focus');
+  await flush();
+  active.ready = true;
+  active.syncing = false;
+  page.serviceWorker.emit('message', { data: { type: 'sg:offline-synced', version: 'page-v1' } });
+  active.hold = false;
+  active.pending.shift()();
+  await flush(); await flush();
+  assert.equal(page.status['data-state'], 'ready');
 });

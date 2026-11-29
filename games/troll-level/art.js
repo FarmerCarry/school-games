@@ -10,17 +10,11 @@
   Art.FONT = FONT;
 
   Art.SKINS = [
-    { id: 'blob', name: 'بلوب', stars: 0, body: '#ffffff' },
-    { id: 'party', name: 'المحتفل', stars: 5, body: '#ffffff' },
-    { id: 'shades', name: 'الرائع', stars: 12, body: '#ffffff' },
-    { id: 'cat', name: 'القطّ', stars: 20, body: '#ffe7c2' },
-    { id: 'ninja', name: 'النينجا', stars: 30, body: '#3b3b4f' },
-    { id: 'crown', name: 'الملك', stars: 40, body: '#ffffff' },
-    { id: 'alien', name: 'الفضائي', stars: 50, body: '#8dff8a' },
-    { id: 'gold', name: 'الذهبي', stars: 60, body: '#ffd23f' },
-    { id: 'rainbow', name: 'قوس قزح', stars: 72, body: '#ff6b6b' },
-    { id: 'astro', name: 'رائد الفضاء', stars: 90, body: '#ffffff' }
-  ];
+    ['blob', 'بلوب', 0], ['party', 'المحتفل', 5], ['shades', 'الرائع', 12],
+    ['cat', 'القطّ', 20, '#ffe7c2'], ['ninja', 'النينجا', 30, '#3b3b4f'], ['crown', 'الملك', 40],
+    ['alien', 'الفضائي', 50, '#8dff8a'], ['gold', 'الذهبي', 60, '#ffd23f'],
+    ['rainbow', 'قوس قزح', 72, '#ff6b6b'], ['astro', 'رائد الفضاء', 90]
+  ].map(function (s) { return { id: s[0], name: s[1], stars: s[2], body: s[3] || '#ffffff' }; });
   // Plug-ins from world files (w6-ice.js ...), all optional:
   //   Art.ACC[skinId](ctx, face, t, ink, top): a new skin's accessory (push the skin on Art.SKINS);
   //   Art.GROUND[theme]: a world's ground look. The sky plate is baked per theme in Art.backdrop;
@@ -33,12 +27,38 @@
   //     hud with the HUD (ui = { txt, bubble, rr }).
   Art.ACC = {}; Art.SFX = {}; Art.EV = {}; Art.CAUSE = {}; Art.MODS = [];
   Art.mod = function (m) { Art.MODS.push(m); return m; };
+  var WAVE = { s: 'sine', t: 'triangle', q: 'square', w: 'sawtooth' };
+  Art.tn = function (A, f, to, ty, d, v, dl) {
+    var o = { freq: f, type: WAVE[ty] || ty, dur: d, vol: v };
+    if (to) o.to = to;
+    if (dl) o.delay = dl;
+    A.tone(o);
+  };
+  Art.ns = function (A, d, v, fl, to, dl) {
+    var o = { dur: d, vol: v, filter: fl, to: to };
+    if (dl) o.delay = dl;
+    A.noise(o);
+  };
+  Art.addSfx = function (defs) {
+    Object.keys(defs).forEach(function (k) {
+      var list = defs[k];
+      Art.SFX[k] = function (A) {
+        for (var i = 0; i < list.length; i++) {
+          var s = list[i];
+          if (s[0] === 'n') Art.ns(A, s[1], s[2], s[3], s[4], s[5]);
+          else Art.tn(A, s[0], s[1], s[2], s[3], s[4], s[5]);
+        }
+      };
+    });
+  };
   Art.skinById = function (id) {
     for (var i = 0; i < Art.SKINS.length; i++) if (Art.SKINS[i].id === id) return Art.SKINS[i];
     return Art.SKINS[0];
   };
 
   function rr(ctx, x, y, w, h, r) { window.Kit.art.round(ctx, x, y, w, h, r); }
+  function ell(g, x, y, rx, ry, st) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); st ? g.stroke() : g.fill(); }
+  function circ(g, x, y, r, st) { g.beginPath(); g.arc(x, y, r, 0, TAU); st ? g.stroke() : g.fill(); }
   Art.rr = rr;
 
   Art.star = function (ctx, x, y, r, fill, stroke, lw) {
@@ -70,11 +90,10 @@
     var ph = o.run ? Math.sin(t * 22) : 0;
     ctx.fillStyle = ink;
     if (o.air) {
-      ctx.beginPath(); ctx.ellipse(-7, -1, 5, 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(7, -3, 5, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ell(ctx, -7, -1, 5, 4); ell(ctx, 7, -3, 5, 4);
     } else {
-      ctx.beginPath(); ctx.ellipse(-7 + ph * 3, -2 - Math.max(0, ph) * 3, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(7 - ph * 3, -2 - Math.max(0, -ph) * 3, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ell(ctx, -7 + ph * 3, -2 - Math.max(0, ph) * 3, 6, 4);
+      ell(ctx, 7 - ph * 3, -2 - Math.max(0, -ph) * 3, 6, 4);
     }
     // ninja scarf tails (behind)
     if (skin.id === 'ninja') {
@@ -99,8 +118,7 @@
     }
     // cheeks
     ctx.fillStyle = 'rgba(255,105,140,0.55)';
-    ctx.beginPath(); ctx.ellipse(face * 3 - 9, -13, 4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(face * 3 + 9, -13, 4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ell(ctx, face * 3 - 9, -13, 4, 2.6); ell(ctx, face * 3 + 9, -13, 4, 2.6);
     // eyes
     var ex = face * 4, ey = -22 + (o.look || 0) * 2;
     var eyeInk = skin.id === 'ninja' ? '#ffffff' : ink;
@@ -118,8 +136,7 @@
     } else {
       var bl = o.blink ? 0.15 : 1;
       ctx.fillStyle = eyeInk;
-      ctx.beginPath(); ctx.ellipse(ex - 6, ey, 3.4, 5 * bl, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(ex + 6, ey, 3.4, 5 * bl, 0, 0, Math.PI * 2); ctx.fill();
+      ell(ctx, ex - 6, ey, 3.4, 5 * bl); ell(ctx, ex + 6, ey, 3.4, 5 * bl);
       if (bl === 1) {
         ctx.fillStyle = skin.id === 'ninja' ? ink : '#ffffff';
         ctx.fillRect(ex - 6 + face, ey - 3, 1.8, 1.8); ctx.fillRect(ex + 6 + face, ey - 3, 1.8, 1.8);
@@ -127,9 +144,8 @@
     }
     // mouth
     ctx.strokeStyle = eyeInk; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (o.air || o.dizzy) { ctx.ellipse(ex, -11, 2.5, 3, 0, 0, Math.PI * 2); ctx.stroke(); }
-    else { ctx.arc(ex, -13, 4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
+    if (o.air || o.dizzy) ell(ctx, ex, -11, 2.5, 3, 1);
+    else { ctx.beginPath(); ctx.arc(ex, -13, 4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
     // accessories
     drawAccessory(ctx, skin.id, face, t, ink, h);
     ctx.restore();
