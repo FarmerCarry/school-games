@@ -115,15 +115,18 @@
   var renderer = wgl.renderer;
   function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx }); }
   var DPR = wgl.ratio;
+  var lite = wgl.software || gfx.light;
   function applyGfx() {
+    lite = wgl.software || gfx.light;
     DPR = glRatio();
-    dres.ratio = DPR; dres.min = DPR * 0.6; dres.n = 0; dres.bad = 0;
+    dres.ratio = DPR; dres.min = Math.max(0.5, Math.min(DPR * 0.6, 0.65)); dres.n = 0; dres.bad = 0;
     renderer.setPixelRatio(DPR);
-    stars.visible = !gfx.light;
+    stars.visible = !gfx.light && !wgl.software;
+    decMesh.visible = !gfx.light && !wgl.software;
     resize();
   }
   renderer.setClearColor(0x07021a, 1);
-  var maxAniso = (wgl.software || gfx.light) ? 1 : Math.min(2, renderer.capabilities.getMaxAnisotropy());
+  var maxAniso = lite ? 1 : Math.min(2, renderer.capabilities.getMaxAnisotropy());
 
   var scene = new T.Scene();
   var FOG_COL = 0x1c0638;
@@ -210,7 +213,7 @@
   var stars = new T.Points(starGeo, new T.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, depthWrite: false, depthTest: false, transparent: true, opacity: 0.9 }));
   stars.renderOrder = -9; stars.frustumCulled = false;
   scene.add(stars);
-  stars.visible = !gfx.light;
+  stars.visible = !gfx.light && !wgl.software;
 
   var sunTex = canvasTex(256, 256, function (g) {
     var gr = g.createLinearGradient(0, 0, 0, 256);
@@ -280,6 +283,7 @@
   var DEC_N = 28, decs = [];
   var decMesh = dynInst(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ wireframe: true, transparent: true, opacity: 0.6 }), DEC_N);
   decMesh.count = DEC_N;
+  decMesh.visible = !gfx.light && !wgl.software;
   for (var di = 0; di < DEC_N; di++) { decs.push({ x: 0, y: 0, d: -999, s: 1, ph: 0, sp: 1 }); decMesh.setColorAt(di, new T.Color(0xffffff)); }
   var obs = [];
   for (var oi = 0; oi < OBS_N; oi++) obs.push({ active: false });
@@ -381,8 +385,8 @@
 
   /* ------------------------------------------------------------ ball */
   var ballRoot = new T.Group(), ballSquash = new T.Group();
-  var ballMat = new T.MeshPhongMaterial({ emissive: 0x777777, shininess: 80, specular: 0x555555 });
-  var ballMesh = new T.Mesh(new T.SphereGeometry(R, 32, 20), ballMat);
+  var ballMat = lite ? new T.MeshLambertMaterial({ emissive: 0x777777 }) : new T.MeshPhongMaterial({ emissive: 0x777777, shininess: 80, specular: 0x555555 });
+  var ballMesh = new T.Mesh(new T.SphereGeometry(R, lite ? 18 : 28, lite ? 12 : 18), ballMat);
   ballSquash.add(ballMesh); ballRoot.add(ballSquash); course.add(ballRoot);
   var underGlow = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), addMat({ map: glowTex, opacity: 0.8 }));
   underGlow.rotation.x = -Math.PI / 2; underGlow.renderOrder = 2;
@@ -425,14 +429,14 @@
   function makeShieldPickup() {
     var g = new T.Group();
     g.add(new T.Mesh(new T.IcosahedronGeometry(0.55, 1), new T.MeshBasicMaterial({ color: 0x3ff0ff, wireframe: true })));
-    g.add(new T.Mesh(new T.IcosahedronGeometry(0.3, 0), new T.MeshPhongMaterial({ color: 0x9ff8ff, emissive: 0x137a88, flatShading: true })));
+    g.add(new T.Mesh(new T.IcosahedronGeometry(0.3, 0), new T.MeshLambertMaterial({ color: 0x9ff8ff, emissive: 0x137a88, flatShading: true })));
     return g;
   }
   function makeMagnetPickup() {
     var g = new T.Group();
-    var u = new T.Mesh(new T.TorusGeometry(0.38, 0.14, 8, 18, Math.PI), new T.MeshPhongMaterial({ color: 0xb46bff, emissive: 0x4a1a88 }));
+    var u = new T.Mesh(new T.TorusGeometry(0.38, 0.14, 8, 18, Math.PI), new T.MeshLambertMaterial({ color: 0xb46bff, emissive: 0x4a1a88 }));
     u.rotation.z = Math.PI; g.add(u);
-    var tipM = new T.MeshPhongMaterial({ color: 0xffffff, emissive: 0x666666 });
+    var tipM = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x666666 });
     var t1 = new T.Mesh(new T.BoxGeometry(0.3, 0.22, 0.3), tipM); t1.position.set(-0.38, 0.08, 0); g.add(t1);
     var t2 = t1.clone(); t2.position.x = 0.38; g.add(t2);
     return g;
@@ -1180,6 +1184,7 @@
     decMesh.setColorAt(k, _dc); decMesh.instanceColor.needsUpdate = true;
   }
   function updateDecs() {
+    if (!decMesh.visible) return;
     var n = (wgl.software || gfx.light) ? 12 : DEC_N;
     for (var k = 0; k < n; k++) {
       var o = decs[k];
@@ -1862,23 +1867,25 @@
   resize();
 
 
-  // Safety net for weak integrated graphics: if play runs clearly below ~40 fps for a few
-  // seconds (median frame > 24 ms in two 2-second windows in a row), render fewer pixels.
-  // It only ever steps down (at most to 60 percent of the start), so a PC that holds 60 fps
+  // Safety net for weak integrated graphics: if play runs clearly below ~45 fps for a few
+  // seconds (median frame > 22 ms in two 60-frame windows in a row), render fewer pixels
+  // and hide background decorations. It only ever steps down, so a PC that holds 60 fps
   // never changes. Disabled under automated testing.
-  var dres = { ratio: DPR, min: DPR * 0.6, buf: new Float32Array(120), n: 0, last: 0, bad: 0 };
+  var dres = { ratio: DPR, min: Math.max(0.5, Math.min(DPR * 0.6, 0.65)), buf: new Float32Array(60), n: 0, last: 0, bad: 0 };
   function dynRes(now, playing) {
     if (!playing || navigator.webdriver || dres.ratio <= dres.min + 0.01) { dres.last = 0; dres.n = 0; return; }
     if (dres.last) { var d = now - dres.last; if (d > 0 && d < 250) dres.buf[dres.n++] = d; }
     dres.last = now;
-    if (dres.n < 120) return;
+    if (dres.n < 60) return;
     dres.n = 0;
-    var med = Array.prototype.slice.call(dres.buf).sort(function (a, b) { return a - b; })[60];
-    dres.bad = med > 24 ? dres.bad + 1 : 0;
+    var med = Array.prototype.slice.call(dres.buf).sort(function (a, b) { return a - b; })[30];
+    dres.bad = med > 22 ? dres.bad + 1 : 0;
     if (dres.bad >= 2) {
       dres.bad = 0;
       dres.ratio = Math.max(dres.min, dres.ratio * 0.8);
       renderer.setPixelRatio(dres.ratio);
+      stars.visible = false;
+      decMesh.visible = false;
       resize();
     }
   }

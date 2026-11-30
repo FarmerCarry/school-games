@@ -73,7 +73,7 @@
 
   var sess, game = 0, cur = 0, gone = [], closing = [], pend = [], mine = Object.create(null);
   var hand = Object.create(null), tag = 0, timer = 0, timerAt = 0, busy = 0, busyAt = 0, fly = 0, fails = 0, retryAt = 0, mq = [], temp = false, every = 60;
-  var pw = { lcp: -1, inp: -1, cls: 0, clsOk: 0, fcp: -1, n: 0, last: '', obs: [] };
+  var pw = { lcp: -1, inp: -1, cls: 0, clsOk: 0, fcp: -1, hid: doc.visibilityState === 'hidden' ? 0 : 1 / 0, n: 0, last: '', obs: [] };
 
   function now() { return Date.now(); }
   function safe(fn) {
@@ -108,9 +108,9 @@
     for (var i = 0; i < list.length; i++) {
       var e = list[i], v;
       if (type === 'largest-contentful-paint') {
-        if ((v = count(e.startTime, 6e4)) !== undefined) pw.lcp = v;
+        if (pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.lcp = v;
       } else if (type === 'paint') {
-        if (e.name === 'first-contentful-paint' && (v = count(e.startTime, 6e4)) !== undefined) pw.fcp = v;
+        if (e.name === 'first-contentful-paint' && pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.fcp = v;
       } else if (type === 'layout-shift') {
         if (!e.hadRecentInput && typeof e.value == 'number' && e.value >= 0 && e.value < 1 / 0) pw.cls += e.value;
       } else if ((type === 'first-input' || e.interactionId > 0) && (v = count(e.duration, 6e4)) !== undefined) {
@@ -548,6 +548,7 @@
   }), true);
   doc.addEventListener('visibilitychange', safe(function () {
     if (!doc.hidden) return;
+    if (pw.hid === 1 / 0) pw.hid = perf.now();
     if (cur && !cur.r) cur.vis = 0;
     pull(0);
     beacon();

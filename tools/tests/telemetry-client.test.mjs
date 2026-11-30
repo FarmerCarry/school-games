@@ -1144,10 +1144,13 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
 
   // 2) Controlled PerformanceObserver: never emits all-(-1), clamps bounds, ignores recent-input CLS
   //    and interactionId=0 events, suppresses unchanged hides, emits a 2nd pw when INP/CLS grow, and caps strictly at 2.
-  await t.test('synthetic PerformanceObserver clamping, dedupe, growth, and 2-per-session cap', async t => {
-    const synth = await setup(t), sp = synth.page;
-    await synth.context.addInitScript(() => {
+  async function installFakePO(context, { startHidden = false } = {}) {
+    await context.addInitScript(startHidden => {
       if (window.top !== window) return;
+      if (startHidden) {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      }
       window.__poObs = Object.create(null);
       performance.getEntriesByType = () => [];
       class FakePO {
@@ -1161,16 +1164,25 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
       window.__poEmit = (type, entries) => {
         for (const po of window.__poObs[type] || []) po.cb({ getEntries: () => entries });
       };
-    });
-    await sp.goto(origin + '/');
-    // Nothing observed yet and light=0: hiding emits ss ONLY (no all-(-1) pw!).
-    await setHidden(sp, true);
-    await until(() => synth.posts.length === 1, 'initial ss without pw');
-    await sp.waitForFunction(() => window.fetched === 1);
-    assert.deepEqual(allEvents(synth).filter(ev => ev[0] === 'pw'), [], 'never emits an all-(-1) pw before observation');
+    }, startHidden);
+  }
 
-    // Observe FCP, clamped LCP (>60s), CLS (ignoring hadRecentInput), and INP (ignoring interactionId=0).
-    await setHidden(sp, false);
+  await t.test('never emits an all-(-1) pw before observation', async t => {
+    const empty = await setup(t), ep = empty.page;
+    await installFakePO(empty.context);
+    await ep.goto(origin + '/');
+    await setHidden(ep, true);
+    await until(() => empty.posts.length === 1, 'initial ss without pw');
+    await ep.waitForFunction(() => window.fetched === 1);
+    assert.deepEqual(allEvents(empty).filter(ev => ev[0] === 'pw'), [], 'never emits an all-(-1) pw before observation');
+  });
+
+  await t.test('synthetic PerformanceObserver clamping, dedupe, growth, and 2-per-session cap', async t => {
+    const synth = await setup(t), sp = synth.page;
+    await installFakePO(synth.context);
+    await sp.goto(origin + '/');
+
+    // Observe FCP, clamped LCP (>60s), CLS (ignoring hadRecentInput), and INP (ignoring interactionId=0) while visible.
     await sp.evaluate(() => {
       window.__poEmit('paint', [{ name: 'first-paint', startTime: 50 }, { name: 'first-contentful-paint', startTime: 120.4 }]);
       window.__poEmit('largest-contentful-paint', [{ startTime: 85000 }]);
@@ -1179,7 +1191,7 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
     });
     await setHidden(sp, true);
     await until(() => allEvents(synth).filter(ev => ev[0] === 'pw').length === 1, 'first observed pw');
-    await sp.waitForFunction(() => window.fetched === 2);
+    await sp.waitForFunction(() => window.fetched === 1);
     like(allEvents(synth).filter(ev => ev[0] === 'pw')[0], ['pw', int, 60000, 64, 42, 120, 0]);
 
     // Hiding again with NO changes emits no duplicate pw and sends no extra request.
@@ -1187,7 +1199,7 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
     await setHidden(sp, true);
     await sp.waitForTimeout(100);
     assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 1, 'no duplicate pw when unchanged');
-    assert.equal(synth.posts.length, 2, 'no extra network request when unchanged');
+    assert.equal(synth.posts.length, 1, 'no extra network request when unchanged');
 
     // Grow INP & CLS -> 2nd (final) pw emitted on next hide.
     await setHidden(sp, false);
@@ -1197,7 +1209,7 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
     });
     await setHidden(sp, true);
     await until(() => allEvents(synth).filter(ev => ev[0] === 'pw').length === 2, 'second updated pw');
-    await sp.waitForFunction(() => window.fetched === 3);
+    await sp.waitForFunction(() => window.fetched === 2);
     like(allEvents(synth).filter(ev => ev[0] === 'pw')[1], ['pw', int, 60000, 180, 142, 120, 0]);
 
     // Further growth + hide + unload never emits a 3rd pw.
@@ -1208,6 +1220,63 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
     await until(() => allEvents(synth).some(ev => ev[0] === 'se'), 'session end');
     assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 2, 'strictly capped at 2 pw per session');
     await checkBatches(sp, batches(synth));
+  });
+
+  // 2b) Backgrounded-tab guard: hidden-before-paint tabs emit -1 for FCP/LCP while keeping light/INP/CLS;
+  //     visible tabs still emit valid FCP/LCP.
+  await t.test('backgrounded-tab guard rejects hidden-before-paint FCP/LCP while preserving light, INP, and CLS', async t => {
+    await t.test('tab opened hidden ignores paint entries while keeping light, INP, and CLS', async t => {
+      const openedHidden = await setup(t), ohp = openedHidden.page;
+      await installFakePO(openedHidden.context, { startHidden: true });
+      await ohp.goto(origin + '/seed.html');
+      await ohp.evaluate(() => localStorage.setItem('sg:site:gfx-light', '1'));
+      await ohp.goto(origin + '/');
+      await setHidden(ohp, false);
+      await ohp.evaluate(() => {
+        window.__poEmit('paint', [{ name: 'first-contentful-paint', startTime: 80 }]);
+        window.__poEmit('largest-contentful-paint', [{ startTime: 240 }]);
+        window.__poEmit('layout-shift', [{ hadRecentInput: false, value: 0.05 }]);
+        window.__poEmit('event', [{ interactionId: 1, duration: 72 }]);
+      });
+      await setHidden(ohp, true);
+      await until(() => allEvents(openedHidden).some(ev => ev[0] === 'pw'), 'opened-hidden pw emitted');
+      like(allEvents(openedHidden).filter(ev => ev[0] === 'pw')[0], ['pw', int, -1, 72, 50, -1, 1]);
+      await checkBatches(ohp, batches(openedHidden));
+    });
+
+    await t.test('tab hidden before paint rejects later paint entries while keeping INP and CLS', async t => {
+      const hidEarly = await setup(t), hep = hidEarly.page;
+      await installFakePO(hidEarly.context);
+      await hep.goto(origin + '/');
+      await setHidden(hep, true);
+      await until(() => hidEarly.posts.length === 1, 'initial ss before paint');
+      await setHidden(hep, false);
+      await hep.evaluate(() => {
+        const afterHide = performance.now() + 500;
+        window.__poEmit('paint', [{ name: 'first-contentful-paint', startTime: afterHide }]);
+        window.__poEmit('largest-contentful-paint', [{ startTime: afterHide + 700 }]);
+        window.__poEmit('layout-shift', [{ hadRecentInput: false, value: 0.03 }]);
+        window.__poEmit('event', [{ interactionId: 1, duration: 88 }]);
+      });
+      await setHidden(hep, true);
+      await until(() => allEvents(hidEarly).some(ev => ev[0] === 'pw'), 'hid-before-paint pw emitted');
+      like(allEvents(hidEarly).filter(ev => ev[0] === 'pw')[0], ['pw', int, -1, 88, 30, -1, 0]);
+      await checkBatches(hep, batches(hidEarly));
+    });
+
+    await t.test('visible tab emits valid FCP and LCP before hiding', async t => {
+      const vis = await setup(t), vp = vis.page;
+      await installFakePO(vis.context);
+      await vp.goto(origin + '/');
+      await vp.evaluate(() => {
+        window.__poEmit('paint', [{ name: 'first-contentful-paint', startTime: 140.2 }]);
+        window.__poEmit('largest-contentful-paint', [{ startTime: 320.6 }]);
+      });
+      await setHidden(vp, true);
+      await until(() => allEvents(vis).some(ev => ev[0] === 'pw'), 'visible pw emitted');
+      like(allEvents(vis).filter(ev => ev[0] === 'pw')[0], ['pw', int, 321, -1, 0, 140, 0]);
+      await checkBatches(vp, batches(vis));
+    });
   });
 
   // 3) Disabled / GPC: zero PerformanceObservers created and zero pw emitted.
