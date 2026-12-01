@@ -8,11 +8,11 @@
   var AHData = {
     // Matches are first to `goals`. Power-ups join from the second opponent on.
     LADDER: [
-      { id: 'bubble', name: 'فُقاعة', color: '#ff7eb6', dark: '#c2407e', acc: 'bow', lo: 0.0, hi: 0.22, goals: 5, power: false },
-      { id: 'kitty', name: 'بسبوس', color: '#ffa53a', dark: '#c46a0e', acc: 'ears', lo: 0.14, hi: 0.4, goals: 5, power: true },
-      { id: 'robo', name: 'روبو', color: '#5fd4ff', dark: '#1c86b8', acc: 'antenna', lo: 0.32, hi: 0.6, goals: 7, power: true },
-      { id: 'ninja', name: 'نينجا', color: '#8b6cff', dark: '#4a2fc0', acc: 'band', lo: 0.5, hi: 0.8, goals: 7, power: true },
-      { id: 'king', name: 'الملك', color: '#ff4f5e', dark: '#b31f2e', acc: 'crown', lo: 0.68, hi: 1.0, goals: 7, power: true }
+      { id: 'bubble', name: 'فُقاعة', color: '#ff7eb6', dark: '#c2407e', acc: 'bow', lo: 0.0, hi: 0.12, goals: 4, power: false },
+      { id: 'kitty', name: 'بسبوس', color: '#ffa53a', dark: '#c46a0e', acc: 'ears', lo: 0.08, hi: 0.28, goals: 5, power: true },
+      { id: 'robo', name: 'روبو', color: '#5fd4ff', dark: '#1c86b8', acc: 'antenna', lo: 0.24, hi: 0.50, goals: 5, power: true },
+      { id: 'ninja', name: 'نينجا', color: '#8b6cff', dark: '#4a2fc0', acc: 'band', lo: 0.44, hi: 0.74, goals: 6, power: true },
+      { id: 'king', name: 'الملك', color: '#ff4f5e', dark: '#b31f2e', acc: 'crown', lo: 0.64, hi: 0.96, goals: 7, power: true }
     ],
     DUO_GOALS: 5,
     // Skins unlock by the stars collected (never spent). `need` is the star count.

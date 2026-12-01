@@ -46,8 +46,8 @@
 
   // 5-Opponent CPU Ladder (distinct 3D heads, outfits, arena themes & skill curves)
   var OPPONENTS = [
-    ['rami', 'رامي السريع', 'ملعب الحديقة', 'classic', 0xe63946, 0xffe066, 0xffcda3, 0x56c8ff, 0x8de0ff, 0xe3a857, 0x2589ff, 0xff5a5f, 0.22, 0.90, 0.94, 0.92],
-    ['tamer', 'تامر الكاب', 'ملعب الشاطئ', 'cap', 0x10b981, 0xfef08a, 0xf0b286, 0xff9a5a, 0xffc78a, 0xe8b468, 0x0ea5e9, 0xf97316, 0.38, 0.96, 0.98, 0.96],
+    ['rami', 'رامي السريع', 'ملعب الحديقة', 'classic', 0xe63946, 0xffe066, 0xffcda3, 0x56c8ff, 0x8de0ff, 0xe3a857, 0x2589ff, 0xff5a5f, 0.14, 0.74, 0.76, 0.68],
+    ['tamer', 'تامر الكاب', 'ملعب الشاطئ', 'cap', 0x10b981, 0xfef08a, 0xf0b286, 0xff9a5a, 0xffc78a, 0xe8b468, 0x0ea5e9, 0xf97316, 0.28, 0.86, 0.88, 0.82],
     ['dino', 'دينو القافز', 'صالة الأبطال', 'dino', 0x8b5cf6, 0x6ee7b7, 0x4ade80, 0x4fd1c5, 0x99f6e4, 0xdca04c, 0x3b82f6, 0x8b5cf6, 0.54, 1.00, 1.06, 0.98],
     ['robo', 'روبوت 3000', 'ملعب النيون', 'robo', 0xec4899, 0x22d3ee, 0xb8d4f0, 0x3b3d8f, 0x625bb8, 0xc98f4a, 0x06b6d4, 0xec4899, 0.70, 1.04, 1.03, 1.05],
     ['king', 'الملك الذهبي', 'استاد الكأس', 'crown', 0xf59e0b, 0xfff3b0, 0xf6be90, 0x38bdf8, 0x7dd3fc, 0xe7ad52, 0x2563eb, 0xd97706, 0.84, 1.07, 1.07, 1.08]
@@ -288,8 +288,8 @@
     // Combine ladder opponent base skill with optional DDA skill parameter (0..1)
     var ddaVal = typeof opts.dda === 'number' && isFinite(opts.dda) ? clamp(opts.dda, 0, 1) : 0.35;
     var aiSkill = typeof opts.aiSkill === 'number'
-      ? clamp(opts.aiSkill, 0.1, 0.98)
-      : clamp(opp.baseSkill + (ddaVal - 0.35) * 0.28, 0.14, 0.94);
+      ? clamp(opts.aiSkill, 0.08, 0.98)
+      : clamp(opp.baseSkill + (ddaVal - 0.35) * 0.28, 0.08, 0.94);
 
     var p1Ctrl = mode === 'demo' ? 'ai' : 'human';
     var p2Ctrl = mode === 'duo' ? 'human' : 'ai';
@@ -333,6 +333,7 @@
     var match = {
       mode: mode,
       stage: stage,
+      dda: ddaVal,
       arena: opp,
       ballSkin: ballSkin,
       target: opts.target > 0 ? opts.target | 0 : 0,
@@ -398,6 +399,14 @@
     };
   }
 
+  function sweetRange(match, p) {
+    if (p && p.ctrl === 'human' && match && match.mode === 'cpu' && match.dda < 0.55) {
+      var help = clamp((0.55 - match.dda) / 0.55, 0, 1);
+      return { min: SWEET_MIN - 0.11 * help, max: SWEET_MAX + 0.08 * help, help: help };
+    }
+    return { min: SWEET_MIN, max: SWEET_MAX, help: 0 };
+  }
+
   function computeShotVelocity(match, p, charge, isQuickTap) {
     var hoop = targetHoopOf(match, p);
     var rel = releasePointOf(p);
@@ -405,23 +414,30 @@
     var sy = rel.y;
     var distX = Math.abs(hoop.x - sx);
 
-    var inSweet = !isQuickTap && charge >= SWEET_MIN && charge <= SWEET_MAX;
+    var sr = sweetRange(match, p);
+    var inSweet = !isQuickTap && charge >= sr.min && charge <= sr.max;
     var aimOffsetX = 0;
 
     if (inSweet) {
       // Pure dead-center swish trajectory!
-      aimOffsetX = (charge - SWEET_MID) * 10;
+      aimOffsetX = (charge - SWEET_MID) * (10 * (1 - 0.35 * sr.help));
+      // Gentler early-stage AI has slightly looser aim instead of 100% laser swishes
+      if (p.ctrl === 'ai' && p.shootMul < 0.9) {
+        aimOffsetX += (match.rng() - 0.5) * (1 - p.shootMul) * 95;
+      }
     } else if (isQuickTap) {
       // Generous quick-tap swish magnetism toward hoop center!
       aimOffsetX = (match.rng() - 0.5) * 14;
-    } else if (charge < SWEET_MIN) {
+    } else if (charge < sr.min) {
       // Gentle front-rim arc (no harsh forced-miss airball!)
-      var under = (SWEET_MIN - charge) / SWEET_MIN;
-      aimOffsetX = -p.dir * (under * 26);
+      var under = (sr.min - charge) / Math.max(0.01, sr.min);
+      var underScale = p.ctrl === 'ai' && p.shootMul < 0.9 ? (1 + (1 - p.shootMul) * 0.9) : (1 - 0.45 * sr.help);
+      aimOffsetX = -p.dir * (under * 26 * underScale);
     } else {
       // High arc kissing the glass backboard (banks in!)
-      var over = (charge - SWEET_MAX) / (1 - SWEET_MAX);
-      aimOffsetX = p.dir * (over * 34);
+      var over = (charge - sr.max) / Math.max(0.01, 1 - sr.max);
+      var overScale = p.ctrl === 'ai' && p.shootMul < 0.9 ? (1 + (1 - p.shootMul) * 0.9) : (1 - 0.45 * sr.help);
+      aimOffsetX = p.dir * (over * 34 * overScale);
     }
 
     var tx = hoop.x + aimOffsetX;
@@ -662,8 +678,8 @@
         return;
       }
 
-      // Close enough to dunk -> slam it!
-      if (canDunk(match, p) && (distToHoop < 195 || (skill > 0.45 && distToHoop < 220))) {
+      // Close enough to dunk -> slam it! (gentler threshold for Stage 1)
+      if (canDunk(match, p) && (distToHoop < (skill < 0.25 ? 145 : 195) || (skill > 0.45 && distToHoop < 220))) {
         inp.s = true;
         inp.sPressed = true;
         return;
@@ -680,26 +696,30 @@
         return;
       }
 
-      // Advance toward target hoop
-      var desiredDist = lerp(330, 175, skill);
-      var goalX = hoop.x - p.dir * desiredDist;
-      if (p.x < goalX - 24) inp.r = true;
-      else if (p.x > goalX + 24) inp.l = true;
+      // Advance toward target hoop (refresh target on reaction interval)
+      var desiredDist = lerp(360, 175, skill);
+      if (st.thinkT <= 0) {
+        st.wantX = hoop.x - p.dir * desiredDist;
+        st.thinkT = lerp(0.32, 0.05, skill);
+      }
+      if (p.x < st.wantX - 24) inp.r = true;
+      else if (p.x > st.wantX + 24) inp.l = true;
 
       // Occasional hop over defender
-      if (st.jumpCd <= 0 && p.onGround && Math.abs(opp.x - p.x) < 110 && match.rng() < 0.04 + skill * 0.05) {
+      if (st.jumpCd <= 0 && p.onGround && Math.abs(opp.x - p.x) < 110 && match.rng() < (skill < 0.25 ? 0.01 : 0.04 + skill * 0.05)) {
         inp.j = true;
         inp.jPressed = true;
-        st.jumpCd = 1.1;
+        st.jumpCd = lerp(1.7, 0.9, skill);
       }
 
       st.shootDelay -= dt;
       // Decide to pull up and shoot when in good range
       if (st.shootDelay <= 0 && distToHoop < 510 && distToHoop > 155) {
-        // Skill controls how tight AI's charge target is around SWEET_MID (0.65)
-        var errSpan = lerp(0.36, 0.07, skill);
-        st.wantCharge = clamp(SWEET_MID + (match.rng() - 0.5) * errSpan, 0.25, 0.94);
-        st.shootDelay = lerp(1.35, 0.52, skill);
+        // Skill + shootMul control how tight AI's charge target is around SWEET_MID (0.65)
+        var acc = clamp(skill * p.shootMul, 0.05, 1);
+        var errSpan = lerp(0.68, 0.09, acc);
+        st.wantCharge = clamp(SWEET_MID + (match.rng() - 0.5) * errSpan, 0.20, 0.96);
+        st.shootDelay = lerp(1.75, 0.50, skill);
         inp.s = true;
         inp.sPressed = true;
       }
@@ -710,45 +730,59 @@
     if (b.state === 'shot') {
       // Try to block if shot is approaching our hoop and within reach
       var nearOwn = Math.abs(b.x - ownHoop.x) < 340;
-      var targetX = nearOwn ? clamp(b.x, WALL_L + 60, WALL_R - 60) : (b.x + ownHoop.x) * 0.5;
-      if (p.x < targetX - 20) inp.r = true;
-      else if (p.x > targetX + 20) inp.l = true;
+      if (st.thinkT <= 0) {
+        st.wantX = nearOwn ? clamp(b.x, WALL_L + 60, WALL_R - 60) : (b.x + ownHoop.x) * 0.5;
+        st.thinkT = lerp(0.32, 0.05, skill);
+      }
+      if (p.x < st.wantX - 20) inp.r = true;
+      else if (p.x > st.wantX + 20) inp.l = true;
 
-      if (st.jumpCd <= 0 && p.onGround && Math.abs(b.x - p.x) < 88 && b.y < p.y - 40 && b.y > p.y - 230 && match.rng() < 0.05 + skill * 0.14) {
+      var blkChance = skill < 0.25 ? 0.006 : (0.04 + skill * 0.14);
+      if (st.jumpCd <= 0 && p.onGround && Math.abs(b.x - p.x) < 88 && b.y < p.y - 40 && b.y > p.y - 230 && match.rng() < blkChance) {
         inp.j = true;
         inp.jPressed = true;
-        st.jumpCd = lerp(1.4, 0.55, skill);
+        st.jumpCd = lerp(2.1, 0.55, skill);
       }
       return;
     }
 
     if (b.state === 'loose') {
-      if (p.x < b.x - 16) inp.r = true;
-      else if (p.x > b.x + 16) inp.l = true;
-      if (st.jumpCd <= 0 && p.onGround && Math.abs(b.x - p.x) < 75 && b.y < p.y - 95) {
+      if (st.thinkT <= 0) {
+        st.wantX = b.x;
+        st.thinkT = lerp(0.30, 0.04, skill);
+      }
+      if (p.x < st.wantX - 16) inp.r = true;
+      else if (p.x > st.wantX + 16) inp.l = true;
+      if (st.jumpCd <= 0 && p.onGround && Math.abs(b.x - p.x) < 75 && b.y < p.y - 95 && (skill >= 0.25 || match.rng() < 0.25)) {
         inp.j = true;
         inp.jPressed = true;
-        st.jumpCd = 0.7;
+        st.jumpCd = lerp(1.3, 0.65, skill);
       }
       return;
     }
 
     // Opponent has ball: guard between opponent and own hoop
     if (b.holder === opp) {
-      var guardX = clamp(opp.x - p.dir * lerp(95, 58, skill), WALL_L + 70, WALL_R - 70);
-      if (p.x < guardX - 18) inp.r = true;
-      else if (p.x > guardX + 18) inp.l = true;
+      if (st.thinkT <= 0) {
+        st.wantX = clamp(opp.x - p.dir * lerp(145, 58, skill), WALL_L + 70, WALL_R - 70);
+        st.thinkT = lerp(0.32, 0.05, skill);
+      }
+      if (p.x < st.wantX - 18) inp.r = true;
+      else if (p.x > st.wantX + 18) inp.l = true;
 
-      // Attempt steal when close (gentler on easy skill)
-      if (p.stealCd <= 0 && opp.protect <= 0 && Math.abs(opp.x - p.x) < 100 && match.rng() < lerp(0.008, 0.06, skill)) {
+      // Attempt steal when close (minimal aggression in Stage 1!)
+      var stealChance = skill < 0.25 ? 0.0015 : lerp(0.006, 0.055, skill);
+      var stealRange = skill < 0.25 ? 82 : 100;
+      if (p.stealCd <= 0 && opp.protect <= 0 && Math.abs(opp.x - p.x) < stealRange && match.rng() < stealChance) {
         inp.s = true;
         inp.sPressed = true;
       }
-      // Jump to contest if opponent is charging a shot
-      if (st.jumpCd <= 0 && p.onGround && opp.charging && Math.abs(opp.x - p.x) < 150 && match.rng() < 0.02 + skill * 0.08) {
+      // Jump to contest if opponent is charging a shot (minimal in Stage 1!)
+      var contestChance = skill < 0.25 ? 0.004 : (0.02 + skill * 0.08);
+      if (st.jumpCd <= 0 && p.onGround && opp.charging && Math.abs(opp.x - p.x) < 150 && match.rng() < contestChance) {
         inp.j = true;
         inp.jPressed = true;
-        st.jumpCd = 1.0;
+        st.jumpCd = lerp(1.9, 0.9, skill);
       }
     }
   }
@@ -997,17 +1031,19 @@
     b.prevY = b.y;
     b.vy += BALL_G * dt;
 
-    // Generous descending swish magnetism + Ball Magnet power-up homing!
+    // Generous descending swish magnetism + Ball Magnet power-up homing + gentle low-DDA rim-in assist!
     if (b.state === 'shot' && b.scoredT <= 0 && b.shooter && b.vy > 40) {
       var th = match.hoops[b.targetSide];
       if (th && th.frozenT <= 0) {
         var mdx = th.x - b.x;
         var mdy = th.y - b.y;
         var hasMag = b.shooter.magnetT > 0;
-        var radX = hasMag ? 210 : (th.rimR * 1.45);
-        var radY = hasMag ? 230 : 125;
+        var help = (b.shooter.ctrl === 'human' && match.mode === 'cpu' && match.dda < 0.55)
+          ? clamp((0.55 - match.dda) / 0.55, 0, 1) : 0;
+        var radX = hasMag ? 210 : (th.rimR * (1.45 + 0.35 * help));
+        var radY = hasMag ? 230 : (125 + 25 * help);
         if (Math.abs(mdx) < radX && mdy > -15 && mdy < radY) {
-          var pull = hasMag ? 780 : (b.swishAim ? 260 : 130);
+          var pull = hasMag ? 780 : ((b.swishAim ? 260 : 130) + 95 * help);
           b.vx += clamp(mdx * 4.5, -pull, pull) * dt;
         }
       }
@@ -1548,6 +1584,7 @@
     computeRewards: computeRewards,
     applyMatchResult: applyMatchResult,
     createMatch: createMatch,
+    sweetRange: sweetRange,
     computeShotVelocity: computeShotVelocity,
     computeShotPreview: computeShotPreview,
     canDunk: canDunk,

@@ -60,7 +60,7 @@
   var ctx = view.ctx;
   // A GPU reset (e.g. after sleep) can blank this canvas and the baked level
   // canvas (see ensureStatic): rebake and redraw when either comes back.
-  function restored() { staticDirty = true; sceneDirty = true; }
+  function restored() { Art.invalidate(); staticDirty = true; sceneDirty = true; }
   cv.addEventListener('contextrestored', restored);
   var artFx = K.art.fx(420), fxBusy = 0, shT = 0, popBusy = 0;
   var squish = K.art.spring(220, 13);
@@ -968,11 +968,11 @@
   /* ============================================================== boot */
   goTitle();
   K.art.loop(update, render);
+  Kit.lifecycle({ pause: pause });
+  Kit.ready();
   try {
     document.fonts.addEventListener('loadingdone', function () { sceneDirty = true; });
     document.fonts.load('700 40px Fredoka', 'ب').catch(function () { /* Use fallback fonts. */ });
   } catch (e) { /* ignore */ }
-  Kit.lifecycle({ pause: pause });
-  Kit.ready();
 })();
 

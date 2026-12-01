@@ -23,13 +23,16 @@
 <symbol id="i-lock" viewBox="0 0 64 64"><path d="M20 28V20A12 12 0 0 1 44 20V28" fill="none" stroke="currentColor" stroke-width="7"/><rect x="12" y="28" width="40" height="30" rx="7"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 64 64"><path d="M8 32L32 8V22H56V42H32V56Z" stroke="#1c2250" stroke-width="3.5" stroke-linejoin="round"/></symbol>
 <symbol id="i-crown" viewBox="0 0 64 64"><path d="M8 20L20 34L32 12L44 34L56 20L52 50H12Z" stroke-linejoin="round"/><circle cx="32" cy="38" r="4" fill="#ff5d6c"/></symbol>
+<defs><g id="i-hp"><rect x="22" y="5" width="17" height="54" rx="8.5"/><rect x="37" y="36" width="15" height="30" rx="7.5"/><rect x="50" y="40" width="14" height="28" rx="7"/><rect x="3" y="52" width="27" height="14" rx="7" transform="rotate(38 16 59)"/><rect x="14" y="46" width="52" height="48" rx="19"/></g></defs>
+<symbol id="i-hand" viewBox="0 0 80 100"><use href="#i-hp" fill="#1c2250" stroke="#1c2250" stroke-width="9" stroke-linejoin="round"/><use href="#i-hp" fill="#fff"/><path d="M41 48V60M54 52V62" stroke="#1c2250" stroke-width="3" stroke-linecap="round" opacity=".45"/></symbol>
 </svg>
 <canvas id="game" tabindex="0" aria-label="فقاعات بوب"></canvas>
 <div id="ui">
 <div id="hud" hidden><button type="button" id="btnPause" class="bb-btn bb-round" aria-label="استراحة" title="استراحة (P)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button></div>
 <section id="scrTitle" class="screen" aria-label="فقاعات بوب">
 <h1 class="logo"><span class="l1">فقاعات</span><span class="l2">بوب</span></h1>
-<button type="button" id="btnPlay" class="bb-btn bb-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+<button type="button" id="btnPlay" class="bb-btn bb-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg><span>العب!</span></button>
+<div id="titleCue" class="title-cue" aria-hidden="true" hidden><svg width="76" height="95"><use href="#i-hand"/></svg></div>
 <button type="button" id="btnParty" class="bb-btn bb-party" aria-label="حفلة الفقاعات 60 ثانية">حفلة الفقاعات ⚡</button>
 <div class="chip" id="titleStars" aria-label="النجوم"><svg aria-hidden="true"><use href="#i-star"/></svg><b>0</b></div>
 <button type="button" id="btnCloset" class="bb-btn bb-side" aria-label="خزانة بوب"><svg aria-hidden="true"><use href="#i-hat"/></svg><span class="lbl">قبعات</span></button>
@@ -68,7 +71,7 @@
 <div class="chip" id="closetStars" aria-label="النجوم"><svg aria-hidden="true"><use href="#i-star"/></svg><b>0</b></div>
 <div class="closet-panel"><div class="shelf" id="colors" role="group" aria-label="الألوان"></div><div class="shelf" id="hats" role="group" aria-label="القبعات"></div></div>
 </section>
-<div id="ghost" aria-hidden="true" hidden><svg viewBox="0 0 80 100" width="84" height="105"><g fill="#1c2250" stroke="#1c2250" stroke-width="9" stroke-linejoin="round"><rect x="22" y="5" width="17" height="54" rx="8.5"/><rect x="37" y="36" width="15" height="30" rx="7.5"/><rect x="50" y="40" width="14" height="28" rx="7"/><rect x="3" y="52" width="27" height="14" rx="7" transform="rotate(38 16 59)"/><rect x="14" y="46" width="52" height="48" rx="19"/></g><g fill="#fff"><rect x="22" y="5" width="17" height="54" rx="8.5"/><rect x="37" y="36" width="15" height="30" rx="7.5"/><rect x="50" y="40" width="14" height="28" rx="7"/><rect x="3" y="52" width="27" height="14" rx="7" transform="rotate(38 16 59)"/><rect x="14" y="46" width="52" height="48" rx="19"/></g><path d="M41 48V60M54 52V62" stroke="#1c2250" stroke-width="3" stroke-linecap="round" opacity=".45"/></svg></div>
+<div id="ghost" aria-hidden="true" hidden><svg width="84" height="105"><use href="#i-hand"/></svg></div>
 </div>
 <div id="live" class="sr" aria-live="polite"></div>
 

@@ -627,7 +627,8 @@
       var pct = Math.round(charger.charge * 100);
       $('gaugeFill').style.height = pct + '%';
       $('gaugePin').style.bottom = pct + '%';
-      var inSweet = charger.charge >= E.SWEET_MIN && charger.charge <= E.SWEET_MAX;
+      var sr = E.sweetRange ? E.sweetRange(match, charger) : { min: E.SWEET_MIN, max: E.SWEET_MAX };
+      var inSweet = charger.charge >= sr.min && charger.charge <= sr.max;
       gauge.classList.toggle('sweet', inSweet);
       $('gaugeLbl').textContent = inSweet ? '✨ مثالية!' : 'أطلق!';
       if (view && view.project) {
@@ -939,9 +940,7 @@
     view.render();
     drawCount++;
     dirty = false;
-    view.whenDrawn(function () {
-      loop = Kit.loop(update, render);
-      Kit.ready();
-    }, 5000);
+    loop = Kit.loop(update, render);
+    Kit.ready();
   }, { fallbackMs: 50, onError: failBoot });
 })();

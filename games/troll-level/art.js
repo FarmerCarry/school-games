@@ -322,25 +322,49 @@
     g.restore();
   }
   function paintPlate(g, w, h, theme, tier) {
-    var L = LOOK[theme] || LOOK.sun, sky = window.Kit.art.sky(theme, w, h, [L[0], L[1]]), i;
-    if (sky.canvas) g.drawImage(sky.canvas, 0, 0, w, h);
-    else { g.fillStyle = L[1]; g.fillRect(0, 0, w, h); }
+    var L = LOOK[theme] || LOOK.sun, i;
+    var skyGrad = g.createLinearGradient(0, 0, 0, h);
+    skyGrad.addColorStop(0, L[0]);
+    skyGrad.addColorStop(1, L[1]);
+    g.fillStyle = skyGrad;
+    g.fillRect(0, 0, w, h);
     sil(g, w, h, L[3], 0, L[2]);
     sil(g, w, h, L[3], 1, L[2]);
-    if (tier) window.Kit.art.vignette(g, w, h, 0.2);
-    else {
+    if (tier) {
+      if (tier > 1) {
+        var vig = g.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, w * 0.72);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(10,8,30,0.2)');
+        g.fillStyle = vig;
+        g.fillRect(0, 0, w, h);
+      }
+    } else {
       g.fillStyle = 'rgba(255,255,255,0.88)';
       for (i = 0; i < 3; i++) {
         g.beginPath(); g.arc(70 + i * 190, 42 + (i % 2) * 18, 14, 0, TAU); g.arc(88 + i * 190, 38 + (i % 2) * 18, 10, 0, TAU); g.fill();
       }
     }
   }
+  var BD_CV = null, BD_CTX = null;
   Art.invalidate = function () { BD = null; BD_KEY = ''; };
   Art.backdrop = function (theme, tier) {
-    var key = (theme || 'sun') + ':' + (tier > 0 ? 1 : 0);
+    var tKey = tier > 1 ? 2 : tier > 0 ? 1 : 0;
+    var key = (theme || 'sun') + ':' + tKey;
     if (BD && BD_KEY === key && BD.canvas) return BD;
-    BD = null; BD_KEY = key;
-    BD = window.Kit.art.bake('tlbd:' + key, 640, 360, function (g, w, h) { paintPlate(g, w, h, theme || 'sun', tier > 0 ? 1 : 0); });
+    if (!BD_CV) {
+      BD_CV = document.createElement('canvas');
+      BD_CV.width = 640;
+      BD_CV.height = 360;
+      BD_CTX = BD_CV.getContext('2d', { alpha: false });
+      BD_CV.addEventListener('contextrestored', Art.invalidate);
+    }
+    if (BD_CTX) {
+      BD_CTX.setTransform(1, 0, 0, 1, 0, 0);
+      BD_CTX.lineJoin = BD_CTX.lineCap = 'round';
+      paintPlate(BD_CTX, 640, 360, theme || 'sun', tKey);
+    }
+    BD_KEY = key;
+    BD = { canvas: BD_CV, w: 640, h: 360 };
     return BD;
   };
   var CLOUD = null;

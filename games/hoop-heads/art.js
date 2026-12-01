@@ -17,6 +17,23 @@
 
     var wgl = Kit.webgl.createRenderer(canvas, { srgb: true });
     var software = wgl.software, renderer = wgl.renderer;
+    var isLight = software || wgl.light || !!(Kit.fit && Kit.fit.isLight && Kit.fit.isLight()) ||
+      !!(document.documentElement && document.documentElement.classList.contains('sg-gfx-light'));
+
+    function makeSurfaceMat(opts) {
+      if (!isLight) return new T.MeshPhongMaterial(opts);
+      var lo = {};
+      for (var k in opts) if (k !== 'specular' && k !== 'shininess') lo[k] = opts[k];
+      return new T.MeshLambertMaterial(lo);
+    }
+    function lam(c, s) { return new T.MeshLambertMaterial(s ? { color: c, side: s } : { color: c }); }
+    function mkBox(w, h, d) { return new T.BoxGeometry(w, h, d); }
+    function addM(p, geo, mat, x, y, z) {
+      var m = new T.Mesh(geo, mat);
+      if (x || y || z) m.position.set(x || 0, y || 0, z || 0);
+      p.add(m);
+      return m;
+    }
 
     var scene = new T.Scene();
     var skyColor = new T.Color(0x56c8ff);
@@ -220,8 +237,8 @@
       return courtTextures[key];
     }
 
-    // Glossy court surface
-    var courtMat = new T.MeshPhongMaterial({
+    // Glossy court surface (Lambert under software/light graphics!)
+    var courtMat = makeSurfaceMat({
       map: getCourtTexture(E.OPPONENTS[0]),
       specular: 0xffe8c2,
       shininess: 38
@@ -329,9 +346,17 @@
       crowdHeads.setColorAt(crI, C);
       C.setHex(shirtPalette[(crI * 3) % shirtPalette.length]);
       crowdBodies.setColorAt(crI, C);
+      M4.makeTranslation(cx, cy, cz);
+      crowdBodies.setMatrixAt(crI, M4);
+      M4.makeTranslation(cx, cy + 0.56, cz);
+      crowdHeads.setMatrixAt(crI, M4);
     }
     crowdHeads.instanceColor.needsUpdate = true;
     crowdBodies.instanceColor.needsUpdate = true;
+    crowdHeads.instanceMatrix.needsUpdate = true;
+    crowdBodies.instanceMatrix.needsUpdate = true;
+    var crowdFrame = 0;
+    var crowdRested = true;
     scene.add(crowdBodies, crowdHeads);
 
     /* ---------------------------------------------------- 3D Hoops, Glass Backboards & Swaying Nets */
@@ -343,36 +368,17 @@
       var boardX = wx(spec.boardX);
       var rimR = spec.rimR * SCALE;
 
-      // Padded Stanchion Post behind baseline
+      // Padded Stanchion Post, base pad & horizontal gooseneck arm
       var postX = boardX + sideSign * 1.15;
-      var post = new T.Mesh(
-        new T.BoxGeometry(0.48, rimY + 0.9, 0.56),
-        new T.MeshLambertMaterial({ color: spec.side === 0 ? 0x1d4ed8 : 0xdc2626 })
-      );
-      post.position.set(postX, (rimY + 0.9) * 0.5, 0);
-      g.add(post);
-
-      // Post base pad
-      var basePad = new T.Mesh(
-        new T.BoxGeometry(1.15, 0.55, 1.15),
-        new T.MeshLambertMaterial({ color: 0x0f172a })
-      );
-      basePad.position.set(postX + sideSign * 0.15, 0.28, 0);
-      g.add(basePad);
-
-      // Horizontal gooseneck arm to backboard
-      var arm = new T.Mesh(
-        new T.BoxGeometry(1.25, 0.34, 0.34),
-        new T.MeshLambertMaterial({ color: 0x334155 })
-      );
-      arm.position.set((postX + boardX) * 0.5, rimY + 0.55, 0);
-      g.add(arm);
+      addM(g, mkBox(0.48, rimY + 0.9, 0.56), lam(spec.side === 0 ? 0x1d4ed8 : 0xdc2626), postX, (rimY + 0.9) * 0.5, 0);
+      addM(g, mkBox(1.15, 0.55, 1.15), lam(0x0f172a), postX + sideSign * 0.15, 0.28, 0);
+      addM(g, mkBox(1.25, 0.34, 0.34), lam(0x334155), (postX + boardX) * 0.5, rimY + 0.55, 0);
 
       // Transparent Glowing Plexiglass Backboard
       var boardH = (spec.boardBot - spec.boardTop) * SCALE;
       var boardCY = (wy(spec.boardTop) + wy(spec.boardBot)) * 0.5;
       var boardD = 2.6;
-      var glassMat = new T.MeshPhongMaterial({
+      var glassMat = makeSurfaceMat({
         color: 0xdff6ff,
         emissive: spec.side === 0 ? 0x1e64ff : 0xff4757,
         emissiveIntensity: 0.18,
@@ -381,58 +387,36 @@
         shininess: 110,
         side: T.DoubleSide
       });
-      var glass = new T.Mesh(new T.BoxGeometry(0.14, boardH, boardD), glassMat);
-      glass.position.set(boardX, boardCY, 0);
-      g.add(glass);
+      addM(g, mkBox(0.14, boardH, boardD), glassMat, boardX, boardCY, 0);
 
       // Bright Backboard Perimeter Frame & Shooter's Square (glows brightly on score!)
       var frameMat = new T.MeshBasicMaterial({ color: 0xffffff });
-      var fTop = new T.Mesh(new T.BoxGeometry(0.18, 0.12, boardD + 0.06), frameMat);
-      fTop.position.set(boardX, boardCY + boardH * 0.5, 0);
-      var fBot = new T.Mesh(new T.BoxGeometry(0.18, 0.12, boardD + 0.06), frameMat);
-      fBot.position.set(boardX, boardCY - boardH * 0.5, 0);
-      var fFr = new T.Mesh(new T.BoxGeometry(0.18, boardH, 0.12), frameMat);
-      fFr.position.set(boardX, boardCY, boardD * 0.5);
-      var fBk = new T.Mesh(new T.BoxGeometry(0.18, boardH, 0.12), frameMat);
-      fBk.position.set(boardX, boardCY, -boardD * 0.5);
-      // Inner shooter square right above rim
-      var sqMat = new T.MeshBasicMaterial({ color: spec.side === 0 ? 0x38bdf8 : 0xff8b6b });
-      var sqBox = new T.Mesh(new T.BoxGeometry(0.19, 0.85, 1.1), sqMat);
-      sqBox.position.set(boardX - sideSign * 0.02, rimY + 0.55, 0);
-      g.add(fTop, fBot, fFr, fBk, sqBox);
+      var hBar = mkBox(0.18, 0.12, boardD + 0.06), vBar = mkBox(0.18, boardH, 0.12);
+      addM(g, hBar, frameMat, boardX, boardCY + boardH * 0.5, 0);
+      addM(g, hBar, frameMat, boardX, boardCY - boardH * 0.5, 0);
+      addM(g, vBar, frameMat, boardX, boardCY, boardD * 0.5);
+      addM(g, vBar, frameMat, boardX, boardCY, -boardD * 0.5);
+      addM(g, mkBox(0.19, 0.85, 1.1), new T.MeshBasicMaterial({ color: spec.side === 0 ? 0x38bdf8 : 0xff8b6b }), boardX - sideSign * 0.02, rimY + 0.55, 0);
 
       // Flexing Orange 3D Rim Group (pivots from backboard attachment!)
       var rimPivot = new T.Group();
       rimPivot.position.set(boardX - sideSign * 0.1, rimY, 0);
       var offsetX = rimX - (boardX - sideSign * 0.1);
+      addM(rimPivot, mkBox(Math.abs(offsetX) - rimR + 0.16, 0.14, 0.28), lam(0xe85d04), offsetX * 0.32, 0, 0);
 
-      var neck = new T.Mesh(
-        new T.BoxGeometry(Math.abs(offsetX) - rimR + 0.16, 0.14, 0.28),
-        new T.MeshLambertMaterial({ color: 0xe85d04 })
-      );
-      neck.position.set(offsetX * 0.32, 0, 0);
-      rimPivot.add(neck);
-
-      var rimMat = new T.MeshPhongMaterial({ color: 0xff5a00, specular: 0xffd199, shininess: 85 });
-      var rimMesh = new T.Mesh(new T.TorusGeometry(rimR, 0.085, 10, 24), rimMat);
+      var rimMat = makeSurfaceMat({ color: 0xff5a00, specular: 0xffd199, shininess: 85 });
+      var rimMesh = addM(rimPivot, new T.TorusGeometry(rimR, 0.085, 10, 24), rimMat, offsetX, 0, 0);
       rimMesh.rotation.x = Math.PI * 0.5;
-      rimMesh.position.set(offsetX, 0, 0);
-      rimPivot.add(rimMesh);
 
       // Animated 3D Swaying Net (tapered wireframe lattice cylinder with deformable rings!)
       var netGeo = new T.CylinderGeometry(rimR * 0.94, rimR * 0.56, 1.15, 12, 4, true);
       var netBasePos = new Float32Array(netGeo.attributes.position.array);
-      var netMat = new T.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.88 });
-      var netMesh = new T.Mesh(netGeo, netMat);
-      netMesh.position.set(offsetX, -0.60, 0);
-      rimPivot.add(netMesh);
+      var netMesh = addM(rimPivot, netGeo, new T.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.88 }), offsetX, -0.60, 0);
 
       // Frozen Hoop crystalline ice lid!
-      var iceMat = new T.MeshPhongMaterial({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.5, transparent: true, opacity: 0.78, shininess: 120 });
-      var iceCap = new T.Mesh(new T.CylinderGeometry(rimR * 1.12, rimR * 1.05, 0.24, 16), iceMat);
-      iceCap.position.set(offsetX, 0.14, 0);
+      var iceMat = makeSurfaceMat({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.5, transparent: true, opacity: 0.78, shininess: 120 });
+      var iceCap = addM(rimPivot, new T.CylinderGeometry(rimR * 1.12, rimR * 1.05, 0.24, 16), iceMat, offsetX, 0.14, 0);
       iceCap.visible = false;
-      rimPivot.add(iceCap);
 
       g.add(rimPivot);
       scene.add(g);
@@ -446,6 +430,7 @@
         netMesh: netMesh,
         netGeo: netGeo,
         netBasePos: netBasePos,
+        netDirty: false,
         iceCap: iceCap,
         glassMat: glassMat,
         frameMat: frameMat,
@@ -523,7 +508,7 @@
       return ballTextures[key];
     }
 
-    var ballMat = new T.MeshPhongMaterial({
+    var ballMat = makeSurfaceMat({
       map: getBallTexture('classic'),
       specular: 0xffe4c4,
       shininess: 55
@@ -539,7 +524,7 @@
 
     // Mid-Court 3D Power-Up Orb (spinning glowing octahedron + beacon rings)
     var powerGroup = new T.Group();
-    var powerCoreMat = new T.MeshPhongMaterial({ color: 0xff7b00, emissive: 0xff7b00, emissiveIntensity: 0.55, shininess: 100 });
+    var powerCoreMat = makeSurfaceMat({ color: 0xff7b00, emissive: 0xff7b00, emissiveIntensity: 0.55, shininess: 100 });
     var powerCore = new T.Mesh(new T.OctahedronGeometry(0.56, 0), powerCoreMat);
     var powerRingMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: T.DoubleSide });
     var powerRing = new T.Mesh(new T.TorusGeometry(0.84, 0.08, 8, 22), powerRingMat);
@@ -560,106 +545,47 @@
     var sharedArmGeo = new T.CylinderGeometry(0.11, 0.10, 0.56, 8);
     var sharedHandGeo = new T.SphereGeometry(0.13, 8, 6);
 
-    var MAT_WHITE = new T.MeshLambertMaterial({ color: 0xffffff });
-    var MAT_BLACK = new T.MeshLambertMaterial({ color: 0x111827 });
-    var MAT_CHEEK = new T.MeshLambertMaterial({ color: 0xff8fa3 });
-    var MAT_GOLD = new T.MeshPhongMaterial({ color: 0xffcf26, specular: 0xffffff, shininess: 90 });
+    var MAT_WHITE = lam(0xffffff);
+    var MAT_BLACK = lam(0x111827);
+    var MAT_CHEEK = lam(0xff8fa3);
+    var MAT_GOLD = makeSurfaceMat({ color: 0xffcf26, specular: 0xffffff, shininess: 90 });
 
     function buildHeadAccessories(parent) {
       var map = {};
+      function grp(id) { var g = new T.Group(); parent.add(g); map[id] = g; return g; }
 
-      // 1. Classic Stripe Headband
-      var classic = new T.Group();
-      var band = new T.Mesh(
-        new T.CylinderGeometry(0.70, 0.70, 0.20, 18, 1, true),
-        new T.MeshLambertMaterial({ color: 0xffcf26, side: T.DoubleSide })
-      );
-      band.position.y = 0.24;
-      var stripe = new T.Mesh(
-        new T.CylinderGeometry(0.71, 0.71, 0.07, 18, 1, true),
-        new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide })
-      );
-      stripe.position.y = 0.24;
-      var knot = new T.Mesh(new T.BoxGeometry(0.26, 0.14, 0.12), new T.MeshLambertMaterial({ color: 0xffcf26 }));
-      knot.position.set(0, 0.22, -0.72);
-      classic.add(band, stripe, knot);
-      parent.add(classic);
-      map.classic = classic;
+      var classic = grp('classic');
+      addM(classic, new T.CylinderGeometry(0.70, 0.70, 0.20, 18, 1, true), lam(0xffcf26, T.DoubleSide), 0, 0.24, 0);
+      addM(classic, new T.CylinderGeometry(0.71, 0.71, 0.07, 18, 1, true), lam(0xffffff, T.DoubleSide), 0, 0.24, 0);
+      addM(classic, mkBox(0.26, 0.14, 0.12), lam(0xffcf26), 0, 0.22, -0.72);
 
-      // 2. Backwards Street Cap
-      var cap = new T.Group();
-      var dome = new T.Mesh(
-        new T.SphereGeometry(0.72, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        new T.MeshLambertMaterial({ color: 0x0ea5e9 })
-      );
-      dome.position.y = 0.06;
-      var brim = new T.Mesh(
-        new T.BoxGeometry(0.72, 0.08, 0.58),
-        new T.MeshLambertMaterial({ color: 0xfef08a })
-      );
-      brim.position.set(0, 0.22, -0.64);
-      brim.rotation.x = 0.16;
-      cap.add(dome, brim);
-      parent.add(cap);
-      map.cap = cap;
+      var cap = grp('cap');
+      addM(cap, new T.SphereGeometry(0.72, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), lam(0x0ea5e9), 0, 0.06, 0);
+      addM(cap, mkBox(0.72, 0.08, 0.58), lam(0xfef08a), 0, 0.22, -0.64).rotation.x = 0.16;
 
-      // 3. Spiky Dino Crest
-      var dino = new T.Group();
-      var spikeMat = new T.MeshLambertMaterial({ color: 0xff9f1c });
+      var dino = grp('dino'), spikeMat = lam(0xff9f1c), spikeGeo = new T.ConeGeometry(0.17, 0.38, 6);
       for (var si = 0; si < 4; si++) {
-        var sp = new T.Mesh(new T.ConeGeometry(0.17, 0.38, 6), spikeMat);
         var a = -0.35 + si * 0.44;
-        sp.position.set(0, Math.cos(a) * 0.74, -Math.sin(a) * 0.74);
-        sp.rotation.x = -a;
-        dino.add(sp);
+        addM(dino, spikeGeo, spikeMat, 0, Math.cos(a) * 0.74, -Math.sin(a) * 0.74).rotation.x = -a;
       }
-      parent.add(dino);
-      map.dino = dino;
 
-      // 4. Sci-Fi Robo Visor + Antenna
-      var robo = new T.Group();
-      var visor = new T.Mesh(
-        new T.BoxGeometry(0.95, 0.28, 0.36),
-        new T.MeshPhongMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.45, shininess: 100 })
-      );
-      visor.position.set(0, 0.14, 0.56);
-      var stem = new T.Mesh(new T.CylinderGeometry(0.04, 0.04, 0.42, 6), new T.MeshLambertMaterial({ color: 0x64748b }));
-      stem.position.set(0, 0.85, 0);
-      var bulb = new T.Mesh(new T.SphereGeometry(0.12, 8, 6), new T.MeshBasicMaterial({ color: 0x22d3ee }));
-      bulb.position.set(0, 1.08, 0);
-      robo.add(visor, stem, bulb);
-      parent.add(robo);
-      map.robo = robo;
+      var robo = grp('robo');
+      addM(robo, mkBox(0.95, 0.28, 0.36), makeSurfaceMat({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.45, shininess: 100 }), 0, 0.14, 0.56);
+      addM(robo, new T.CylinderGeometry(0.04, 0.04, 0.42, 6), lam(0x64748b), 0, 0.85, 0);
+      addM(robo, new T.SphereGeometry(0.12, 8, 6), new T.MeshBasicMaterial({ color: 0x22d3ee }), 0, 1.08, 0);
 
-      // 5. Starry Wizard Hat
-      var wizard = new T.Group();
-      var wBrim = new T.Mesh(new T.CylinderGeometry(0.92, 0.96, 0.10, 16), new T.MeshLambertMaterial({ color: 0x6d28d9 }));
-      wBrim.position.y = 0.52;
-      var wCone = new T.Mesh(new T.ConeGeometry(0.58, 1.15, 12), new T.MeshLambertMaterial({ color: 0x7c3aed }));
-      wCone.position.set(0, 1.08, -0.05);
-      wCone.rotation.x = -0.14;
-      var wBand = new T.Mesh(new T.CylinderGeometry(0.56, 0.60, 0.14, 12), MAT_GOLD);
-      wBand.position.y = 0.62;
-      wizard.add(wBrim, wCone, wBand);
-      parent.add(wizard);
-      map.wizard = wizard;
+      var wizard = grp('wizard');
+      addM(wizard, new T.CylinderGeometry(0.92, 0.96, 0.10, 16), lam(0x6d28d9), 0, 0.52, 0);
+      addM(wizard, new T.ConeGeometry(0.58, 1.15, 12), lam(0x7c3aed), 0, 1.08, -0.05).rotation.x = -0.14;
+      addM(wizard, new T.CylinderGeometry(0.56, 0.60, 0.14, 12), MAT_GOLD, 0, 0.62, 0);
 
-      // 6. Golden Champ Crown
-      var crown = new T.Group();
-      var cBase = new T.Mesh(new T.CylinderGeometry(0.50, 0.44, 0.30, 12), MAT_GOLD);
-      cBase.position.y = 0.72;
-      crown.add(cBase);
+      var crown = grp('crown'), ptGeo = new T.ConeGeometry(0.13, 0.28, 5);
+      addM(crown, new T.CylinderGeometry(0.50, 0.44, 0.30, 12), MAT_GOLD, 0, 0.72, 0);
       for (var ci2 = 0; ci2 < 5; ci2++) {
         var ang = (ci2 / 5) * Math.PI * 2;
-        var pt = new T.Mesh(new T.ConeGeometry(0.13, 0.28, 5), MAT_GOLD);
-        pt.position.set(Math.cos(ang) * 0.40, 0.96, Math.sin(ang) * 0.40);
-        crown.add(pt);
+        addM(crown, ptGeo, MAT_GOLD, Math.cos(ang) * 0.40, 0.96, Math.sin(ang) * 0.40);
       }
-      var gem = new T.Mesh(new T.SphereGeometry(0.11, 8, 6), new T.MeshBasicMaterial({ color: 0xff4757 }));
-      gem.position.set(0, 0.74, 0.48);
-      crown.add(gem);
-      parent.add(crown);
-      map.crown = crown;
+      addM(crown, new T.SphereGeometry(0.11, 8, 6), new T.MeshBasicMaterial({ color: 0xff4757 }), 0, 0.74, 0.48);
 
       return map;
     }
@@ -889,8 +815,10 @@
     partMesh.instanceMatrix.needsUpdate = true;
     scene.add(partMesh);
     var partCursor = 0;
+    var partsActive = false;
 
     function burst(px, py, count, colors, speed, lift) {
+      partsActive = true;
       var x0 = wx(px), y0 = wy(py);
       for (var i = 0; i < count; i++) {
         var pt = parts[partCursor];
@@ -964,33 +892,51 @@
         h3.glassMat.emissiveIntensity = hp.frozenT > 0 ? 0.55 : (0.16 + hp.glowT * 0.65);
         h3.frameMat.color.setHex(hp.frozenT > 0 ? 0x7dd3fc : (hp.glowT > 0.1 ? 0xffe066 : 0xffffff));
 
-        var posAttr = h3.netGeo.attributes.position;
-        var base = h3.netBasePos;
-        var arr = posAttr.array;
         var sway = hp.netSway;
-        for (var vi = 0; vi < arr.length; vi += 3) {
-          var by0 = base[vi + 1]; // +0.575 at rim top -> -0.575 at bottom
-          var depth = Math.max(0, (0.575 - by0) / 1.15); // 0 at top, 1 at bottom
-          var billow = 1 + Math.abs(sway) * 0.28 * Math.sin(depth * Math.PI);
-          arr[vi] = base[vi] * billow + sway * depth * depth * 0.42;
-          arr[vi + 1] = by0 + Math.abs(sway) * 0.12 * depth;
-          arr[vi + 2] = base[vi + 2] * billow;
+        var movingNet = Math.abs(sway) > 0.002 || Math.abs(hp.netVel) > 0.002;
+        if (movingNet || h3.netDirty) {
+          var posAttr = h3.netGeo.attributes.position;
+          var base = h3.netBasePos;
+          var arr = posAttr.array;
+          if (!movingNet) sway = 0;
+          for (var vi = 0; vi < arr.length; vi += 3) {
+            var by0 = base[vi + 1]; // +0.575 at rim top -> -0.575 at bottom
+            var depth = Math.max(0, (0.575 - by0) / 1.15); // 0 at top, 1 at bottom
+            var billow = 1 + Math.abs(sway) * 0.28 * Math.sin(depth * Math.PI);
+            arr[vi] = base[vi] * billow + sway * depth * depth * 0.42;
+            arr[vi + 1] = by0 + Math.abs(sway) * 0.12 * depth;
+            arr[vi + 2] = base[vi + 2] * billow;
+          }
+          posAttr.needsUpdate = true;
+          h3.netDirty = movingNet;
         }
-        posAttr.needsUpdate = true;
       }
 
-      // 2. Animated Spectators in Bleachers
+      // 2. Animated Spectators in Bleachers (throttled; idle bobbing skipped on software/light!)
+      crowdFrame++;
       var excite = match.crowdExcite;
-      for (var ci = 0; ci < CROWD_COUNT; ci++) {
-        var cd = crowdData[ci];
-        var hop = view.calm ? 0 : Math.abs(Math.sin(t * (cd.speed + excite * 6) + cd.phase)) * (0.08 + excite * 0.48);
-        M4.makeTranslation(cd.x, cd.y + hop, cd.z);
-        crowdBodies.setMatrixAt(ci, M4);
-        M4.makeTranslation(cd.x, cd.y + 0.56 + hop, cd.z);
-        crowdHeads.setMatrixAt(ci, M4);
+      var settleCrowd = false;
+      var animateCrowd = false;
+      if (view.calm || (isLight && excite <= 0.01)) {
+        if (!crowdRested) settleCrowd = true;
+      } else if (isLight) {
+        if (crowdFrame % 3 === 0) animateCrowd = true;
+      } else if (crowdFrame % 2 === 0) {
+        animateCrowd = true;
       }
-      crowdBodies.instanceMatrix.needsUpdate = true;
-      crowdHeads.instanceMatrix.needsUpdate = true;
+      if (animateCrowd || settleCrowd) {
+        for (var ci = 0; ci < CROWD_COUNT; ci++) {
+          var cd = crowdData[ci];
+          var hop = settleCrowd ? 0 : Math.abs(Math.sin(t * (cd.speed + excite * 6) + cd.phase)) * (0.08 + excite * 0.48);
+          M4.makeTranslation(cd.x, cd.y + hop, cd.z);
+          crowdBodies.setMatrixAt(ci, M4);
+          M4.makeTranslation(cd.x, cd.y + 0.56 + hop, cd.z);
+          crowdHeads.setMatrixAt(ci, M4);
+        }
+        crowdBodies.instanceMatrix.needsUpdate = true;
+        crowdHeads.instanceMatrix.needsUpdate = true;
+        crowdRested = settleCrowd;
+      }
 
       // 4. Expressive Big-Head Players
       var bxW = wx(b.x);
@@ -1170,35 +1116,40 @@
         arcMesh.visible = false;
       }
 
-      // 8. Pooled 3D Particles Update
-      for (var k = 0; k < MAX_PARTS; k++) {
-        var pt = parts[k];
-        if (pt.life > 0) {
-          pt.life -= dt;
-          if (pt.life <= 0) {
-            M4.makeScale(0, 0, 0);
-            partMesh.setMatrixAt(k, M4);
-          } else {
-            pt.vy -= pt.g * dt;
-            pt.x += pt.vx * dt;
-            pt.y += pt.vy * dt;
-            pt.z += pt.vz * dt;
-            if (pt.y < 0.08) { pt.y = 0.08; pt.vy = Math.abs(pt.vy) * 0.45; }
-            pt.rot += pt.vrot * dt;
-            var sc = pt.s * E.clamp(pt.life / pt.max, 0, 1);
-            V1.set(pt.x, pt.y, pt.z);
-            EU.set(pt.rot, pt.rot * 0.7, pt.rot * 0.5);
-            Q.setFromEuler(EU);
-            S1.set(sc, sc, sc);
-            M4.compose(V1, Q, S1);
-            partMesh.setMatrixAt(k, M4);
-            C.setHex(pt.col);
-            partMesh.setColorAt(k, C);
+      // 8. Pooled 3D Particles Update (skip GPU upload when idle!)
+      if (partsActive) {
+        var anyAlive = false;
+        for (var k = 0; k < MAX_PARTS; k++) {
+          var pt = parts[k];
+          if (pt.life > 0) {
+            pt.life -= dt;
+            if (pt.life <= 0) {
+              M4.makeScale(0, 0, 0);
+              partMesh.setMatrixAt(k, M4);
+            } else {
+              anyAlive = true;
+              pt.vy -= pt.g * dt;
+              pt.x += pt.vx * dt;
+              pt.y += pt.vy * dt;
+              pt.z += pt.vz * dt;
+              if (pt.y < 0.08) { pt.y = 0.08; pt.vy = Math.abs(pt.vy) * 0.45; }
+              pt.rot += pt.vrot * dt;
+              var sc = pt.s * E.clamp(pt.life / pt.max, 0, 1);
+              V1.set(pt.x, pt.y, pt.z);
+              EU.set(pt.rot, pt.rot * 0.7, pt.rot * 0.5);
+              Q.setFromEuler(EU);
+              S1.set(sc, sc, sc);
+              M4.compose(V1, Q, S1);
+              partMesh.setMatrixAt(k, M4);
+              C.setHex(pt.col);
+              partMesh.setColorAt(k, C);
+            }
           }
         }
+        partMesh.instanceMatrix.needsUpdate = true;
+        if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
+        partsActive = anyAlive;
       }
-      partMesh.instanceMatrix.needsUpdate = true;
-      if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
 
       // 9. Closer Dynamic Side-View Camera (z ≈ 15.5–16.8) with Kit.shake
       var dunking = !!(match.players[0].dunk || match.players[1].dunk);

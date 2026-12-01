@@ -43,9 +43,9 @@
 
   // 12 punchy 45-60s stages across 3 factory wings
   var LEVELS = [
-    { idx: 0,  id: 'L1',  wing: 0, duration: 45, stars: [150, 280, 440],  beltSpeed: 135, clawSweep: 340, bootRate: 0.08, specialRate: 0.24 },
-    { idx: 1,  id: 'L2',  wing: 0, duration: 45, stars: [210, 360, 540],  beltSpeed: 150, clawSweep: 360, bootRate: 0.11, specialRate: 0.26 },
-    { idx: 2,  id: 'L3',  wing: 0, duration: 45, stars: [280, 450, 660],  beltSpeed: 165, clawSweep: 380, bootRate: 0.13, specialRate: 0.28 },
+    { idx: 0,  id: 'L1',  wing: 0, duration: 45, stars: [110, 240, 400],  beltSpeed: 135, clawSweep: 340, bootRate: 0.04, specialRate: 0.30 },
+    { idx: 1,  id: 'L2',  wing: 0, duration: 45, stars: [175, 320, 500],  beltSpeed: 150, clawSweep: 360, bootRate: 0.08, specialRate: 0.26 },
+    { idx: 2,  id: 'L3',  wing: 0, duration: 45, stars: [240, 410, 620],  beltSpeed: 165, clawSweep: 380, bootRate: 0.11, specialRate: 0.28 },
     { idx: 3,  id: 'L4',  wing: 0, duration: 45, stars: [350, 560, 800],  beltSpeed: 180, clawSweep: 400, bootRate: 0.15, specialRate: 0.30 },
     { idx: 4,  id: 'L5',  wing: 1, duration: 50, stars: [430, 680, 960],  beltSpeed: 195, clawSweep: 420, bootRate: 0.16, specialRate: 0.33 },
     { idx: 5,  id: 'L6',  wing: 1, duration: 50, stars: [520, 800, 1120], beltSpeed: 210, clawSweep: 440, bootRate: 0.18, specialRate: 0.35 },
@@ -500,7 +500,9 @@
       cl.sway = 0;
 
       // Forgiving grab check! Good toys ALWAYS take priority over rubber boots!
-      var gripReach = 46 * (1 + w.upg.grip * 0.13);
+      var noviceBoost = w.dda < 0.45 ? 1.15 : 1;
+      var gripReach = 46 * (1 + w.upg.grip * 0.13) * noviceBoost;
+      var gripY = 34 * noviceBoost;
       var bestGood = null, bestGoodD = 1e9;
       var bestBoot = null, bestBootD = 1e9;
       for (var i = 0; i < w.toys.length; i++) {
@@ -510,7 +512,7 @@
         var dy = Math.abs(t.y - (cl.y + 22));
         var def = TOYS[t.kind];
         if (!def.junk || w.fever > 0) {
-          if (dx <= gripReach + t.r * 0.65 && dy <= 34) {
+          if (dx <= gripReach + t.r * 0.65 && dy <= gripY) {
             if (dx < bestGoodD) { bestGoodD = dx; bestGood = t; }
           }
         } else {
@@ -581,7 +583,7 @@
     }
 
     if (cl.state === 'reel') {
-      var emptyMul = cl.caught.length ? 1 : 1.35;
+      var emptyMul = cl.caught.length ? 1 : 1.85;
       var reelSp = 960 * speedMul * emptyMul;
       cl.y -= reelSp * dt;
       for (var ri = 0; ri < cl.caught.length; ri++) {

@@ -8,7 +8,7 @@
   var _M=Math,_sn=_M.sin,_cs=_M.cos,_mn=_M.min,_mx=_M.max,_ab=_M.abs,_fl=_M.floor,_rd=_M.round,_sq=_M.sqrt,_PI=_M.PI;
   const BB = window.BB, A = BB.art, J = Kit.juice, W = BB.W, H = BB.H, KEYS = BB.KEYS;
   const $ = id => document.getElementById(id);
-  const canvas = $('game'), ui = $('ui'), ghostEl = $('ghost');
+  const canvas = $('game'), ui = $('ui'), ghostEl = $('ghost'), titleCueEl = $('titleCue');
   const calm = () => Kit.motion.reduced();
   let dirty = true;
   const view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: v => {
@@ -31,7 +31,7 @@
 
   /* --------------------------------------------------------------- state */
   let screen = 'title', world = null, cur = { w: 0, l: 0, minTier: 0 }, time = 0, ending = null, result = null, resultT = 0, resultLock = 0;
-  let closetFrom = 'title', gripCard = 0, gripThen = '', gripAt = 0, menuIdle = 0, menuNext = 4, busyT = 0, lastMissT = -9, unlockFx = null;
+  let closetFrom = 'title', gripCard = 0, gripThen = '', gripAt = 0, menuIdle = 0, menuNext = 4, titleCueT = 0, titleCueOn = false, busyT = 0, lastMissT = -9, unlockFx = null;
   let fastPops = 0, fastTracked = false, partyPbBeat = false, prevMult = 1;
   const ptr = { x: W / 2, y: H / 2, known: false, travel: 0, movedAt: -9 };
   const menuBop = { x: 640, y: 364, vx: 0, vy: 0 };
@@ -62,7 +62,8 @@
     $('hud').hidden = name !== 'play';
     if (name !== 'play' && grabCursor) { grabCursor = false; canvas.classList.remove('grab'); }
     stopDemo();
-    menuIdle = 0; menuNext = 4;
+    menuIdle = 0; menuNext = 4; titleCueT = 0; titleCueOn = false;
+    if (titleCueEl) titleCueEl.hidden = true;
     dirty = true;
     if (name === 'play') focusGame();
   }
@@ -444,6 +445,7 @@
     if (ptr.known) ptr.travel += _mn(400, Math.hypot(p.x - ptr.x, p.y - ptr.y));
     ptr.x = p.x; ptr.y = p.y; ptr.known = true; ptr.movedAt = time;
     menuIdle = 0;
+    if (screen === 'title' && !titleCueOn && ptr.travel > 12) { titleCueOn = true; if (titleCueEl) titleCueEl.hidden = false; }
     if (screen === 'play' && world && (world.mode === 'touch' || world.mode === 'tap' || btnDown)) { coach.input = 0; flash.move = 1; }
     // A button let go where the page could not see it (outside the frame) ends the drag here.
     if ((btnDown || steerClick) && e.buttons === 0) release(e, false);
@@ -780,6 +782,7 @@
   function onPop(e) {
     const col = popColor(e), k = e.kind, r = k === 'wand' ? e.br : e.r;
     Kit.track.hit();
+    if (world && world.mode === 'touch') Kit.stats.busy();
     if (k === 'bubble') Kit.track.react(_rd(e.age * 1000));
     if (e.pinata) {
       Kit.hitstop(0.06); shake.add(10); J.levelUp(); J.coin(5);
@@ -1000,12 +1003,18 @@
       const home = screen === 'closet' ? { x: 960, y: 400 } : { x: 640, y: 364 };
       const tx = (screen === 'title' || screen === 'map') && ptr.known ? ptr.x : home.x, ty = (screen === 'title' || screen === 'map') && ptr.known ? ptr.y : home.y;
       if (screen !== 'pause' && screen !== 'grip') BB.follow(menuBop, BB.clamp(tx, 40, W - 40), BB.clamp(ty, 40, H - 40), dt);
-      if (screen === 'title') decoStep(dt);
+      if (screen === 'title') {
+        decoStep(dt);
+        if (!titleCueOn) {
+          titleCueT += dt;
+          if (titleCueT >= 1.8) { titleCueOn = true; if (titleCueEl) titleCueEl.hidden = false; }
+        }
+      }
       if (screen === 'result') resultStep(dt);
       if (resultLock > 0) resultLock -= dt;
       if (unlockFx) { unlockFx.t += dt; if (unlockFx.t > 1.4) unlockFx = null; }
-      // Menus get the hand too after 4 idle seconds, then every 6 s.
-      if (screen !== 'pause' && screen !== 'closet') {
+      // Menus get the hand too after 4 idle seconds, then every 6 s (title uses #titleCue).
+      if (screen !== 'pause' && screen !== 'closet' && screen !== 'title') {
         menuIdle += dt;
         if (!ghost.on && menuIdle >= menuNext) { menuNext = menuIdle + 6; menuDemo(); }
       }

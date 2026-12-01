@@ -11,6 +11,7 @@
 
   /* =============================================================== save */
   var store = Kit.store('pool-party');
+  var dda = Kit.dda('pool-party', { id: 'cpu', start: 0.35, tiers: 5 });
   function obj(v, d) { return v && typeof v === 'object' && !Array.isArray(v) ? v : d; }
   var save = {
     coins: +store.get('coins', 0) || 0,
@@ -300,6 +301,8 @@
     G.aim = 0;
     startTurn(true);
     if (kind !== 'demo') {
+      // Read DDA before round start so telemetry carries the active difficulty tier.
+      if (kind === 'cpu') G.ddaLevel = dda.value(0.08, 0.95);
       // Play stats: a real match is a round (never the attract demo).
       Kit.stats.round(kind === 'cpu' ? 'vs-' + G.opp.id : 'pvp');
       coach();
@@ -695,8 +698,19 @@
         c.planner.step(3);
         planMs += performance.now() - t0;
       }
-      if (c.planner.done && c.t > c.planner.thinkTime) {
-        c.res = c.planner.result;
+      var thinkWait = G.kind === 'cpu' ? Math.min(c.planner.thinkTime, G.opp && G.opp.id === 'easy' ? 0.16 : 0.22) : Math.min(c.planner.thinkTime, 0.25);
+      if (c.planner.done && c.t > thinkWait) {
+        var raw = c.planner.result;
+        var ang = raw.angle, spd = raw.speed;
+        if (G.kind === 'cpu' && !G.isBreak) {
+          var dl = G.ddaLevel != null ? G.ddaLevel : 0.35;
+          var oppId = G.opp ? G.opp.id : 'easy';
+          var extraNoise = oppId === 'easy' ? (1 - dl) * 0.095 : oppId === 'medium' ? (1 - dl) * 0.032 : (dl < 0.5 ? (0.5 - dl) * 0.012 : 0);
+          var extraSpeed = oppId === 'easy' ? (1 - dl) * 0.14 : oppId === 'medium' ? (1 - dl) * 0.05 : 0;
+          if (extraNoise > 0) ang += ((Math.random() + Math.random()) - 1) * extraNoise;
+          if (extraSpeed > 0) spd = clamp(spd * (1 + (Math.random() - 0.5) * extraSpeed), 150, P.MAX_SPEED);
+        }
+        c.res = { angle: ang, speed: spd, spinX: raw.spinX, spinY: raw.spinY, place: raw.place };
         if (c.res.place) {
           c.stage = 'place'; c.t = 0;
           c.from = cue.on ? { x: cue.x, y: cue.y } : { x: c.res.place.x, y: c.res.place.y - 80 };
@@ -704,19 +718,19 @@
         } else { c.stage = 'aim'; c.t = 0; c.a0 = G.aim; }
       }
     } else if (c.stage === 'place') {
-      var k = Math.min(1, c.t / 0.25), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      var k = Math.min(1, c.t / 0.18), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       cue.x = c.from.x + (c.res.place.x - c.from.x) * e; cue.y = c.from.y + (c.res.place.y - c.from.y) * e;
       if (k >= 1) { SFX.place(); ring(cue.x, cue.y, '#fff', R, R * 2.5, 0.3); c.stage = 'aim'; c.t = 0; c.a0 = G.aim; }
     } else if (c.stage === 'aim') {
-      var k2 = Math.min(1, c.t / 0.35), e2 = 1 - Math.pow(1 - k2, 3);
+      var k2 = Math.min(1, c.t / 0.22), e2 = 1 - Math.pow(1 - k2, 3);
       var da = Math.atan2(Math.sin(c.res.angle - c.a0), Math.cos(c.res.angle - c.a0));
       G.aim = c.a0 + da * e2;
       G.spinX = c.res.spinX; G.spinY = c.res.spinY;
-      if (k2 >= 1 && c.t > 0.45) { c.stage = 'pull'; c.t = 0; }
+      if (k2 >= 1 && c.t > 0.26) { c.stage = 'pull'; c.t = 0; }
     } else if (c.stage === 'pull') {
       var target = powerFromSpeed(c.res.speed);
-      G.power = target * Math.min(1, c.t / 0.22);
-      if (c.t > 0.3) {
+      G.power = target * Math.min(1, c.t / 0.16);
+      if (c.t > 0.2) {
         G.aim = c.res.angle; strike(c.res.angle, c.res.speed, c.res.spinX, c.res.spinY);
         if (G.kind === 'cpu') Kit.stats.busy(); // the child watches the CPU shot
       }
@@ -746,8 +760,21 @@
       else if (res.keepTurn && !human) { if (Math.random() < 0.5) say('pot'); }
       else if (!res.keepTurn && !human && Math.random() < 0.5) say('miss');
     }
-    if (res.win) { finishMatch(shooter, ''); return; }
-    if (res.lose) { finishMatch(1 - shooter, res.reason); return; }
+    if (res.win) {
+      G.stats.pots[shooter]++;
+      if (G.kind !== 'demo' && human) Kit.track.hit();
+      finishMatch(shooter, '');
+      return;
+    }
+    if (res.lose) {
+      if (G.kind !== 'demo' && human) Kit.track.miss();
+      finishMatch(1 - shooter, res.reason);
+      return;
+    }
+    if (G.kind !== 'demo' && human) {
+      if (!res.foul && res.keepTurn) Kit.track.hit();
+      else Kit.track.miss();
+    }
     if (res.assign) {
       G.groups[shooter] = res.assign; G.groups[1 - shooter] = Rules.other(res.assign);
     }
@@ -820,8 +847,9 @@
     G.phase = 'over'; G.overT = 0; G.winner = winner; G.loseReason = reason;
     if (G.kind === 'demo') return;
     var humanWon = G.kind === 'pvp' || !G.players[winner].cpu;
-    // Two players on one PC: no winner is reported.
-    Kit.stats.end(G.kind === 'pvp' ? 'end' : humanWon ? 'win' : 'lose');
+    if (G.kind === 'cpu') dda.result(humanWon ? 1 : 0);
+    // Two players on one PC: no winner and no score; VS CPU reports human pocketed balls.
+    Kit.stats.end(G.kind === 'pvp' ? 'end' : humanWon ? 'win' : 'lose', G.kind === 'cpu' ? G.stats.pots[0] : undefined);
     if (humanWon) { SFX.cheer(); confettiBurst(160); shake.add(6); }
     else SFX.lose();
     banner(G.kind === 'cpu' && !G.players[winner].cpu ? 'فزت!' : winTxt(G.players[winner]), reason || '', humanWon ? '#ffe45c' : '#9fdcff', 2);
@@ -857,6 +885,7 @@
       var stars = G.attempts === 1 ? 3 : G.attempts <= 3 ? 2 : 1;
       var prev = save.stars[G.level] || 0, totalBefore = starTotal();
       G.newStars = stars; G.prevStars = prev;
+      Kit.track.hit();
       Kit.stats.end('win', stars);
       G.coinsEarned = Math.max(0, stars - prev) * 15;
       if (stars > prev) save.stars[G.level] = stars;
@@ -870,7 +899,7 @@
       return;
     }
     if (r.status === 'fail') {
-      G.phase = 'fail'; G.failT = 0; Kit.stats.end('lose');
+      G.phase = 'fail'; G.failT = 0; Kit.track.miss(); Kit.stats.end('lose');
       SFX.foul();
       banner('لم تنجح!', r.reason, '#ff8a8a', 1.6);
       soClose(G.lv.targets);
@@ -878,7 +907,8 @@
     }
     // keep going
     var cue = P.ball(G.st, 0);
-    if (!cue.on) { G.phase = 'fail'; G.failT = 0; Kit.stats.end('lose'); return; }
+    if (!cue.on) { G.phase = 'fail'; G.failT = 0; Kit.track.miss(); Kit.stats.end('lose'); return; }
+    if (shot.pots.length) Kit.track.hit(); else Kit.track.miss();
     var left = G.lv.shots - G.prog.shotsUsed;
     if (shot.pots.length) float('رائع! ' + shotsLeftTxt(left), P.CX, P.CY + 60, '#fff', 30);
     else float(shotsLeftTxt(left), P.CX, P.CY + 60, '#ffd0e6', 30);

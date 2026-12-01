@@ -114,7 +114,7 @@
       } else if (type === 'layout-shift') {
         if (!e.hadRecentInput && typeof e.value == 'number' && e.value >= 0 && e.value < 1 / 0) pw.cls += e.value;
       } else if ((type === 'first-input' || e.interactionId > 0) && (v = count(e.duration, 6e4)) !== undefined) {
-        if (v > pw.inp) pw.inp = v;
+        if (doc.visibilityState !== 'hidden' && !(pw.hid >= 0 && (e.startTime >= pw.hid || e.startTime + e.duration >= pw.hid)) && v > pw.inp) pw.inp = v;
       }
     }
   }

@@ -1277,6 +1277,44 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
       like(allEvents(vis).filter(ev => ev[0] === 'pw')[0], ['pw', int, 321, -1, 0, 140, 0]);
       await checkBatches(vp, batches(vis));
     });
+
+    await t.test('hidden-tab INP guard records foreground stalls while ignoring hidden or pw.hid-spanning interactions', async t => {
+      const inpState = await setup(t), ip = inpState.page;
+      await installFakePO(inpState.context);
+      await ip.goto(origin + '/');
+      await ip.waitForFunction(() => performance.now() > 500);
+
+      // Real foreground stall while visible (pw.hid === Infinity) is recorded normally.
+      await ip.evaluate(() => {
+        window.__poEmit('first-input', [{ startTime: 80, duration: 150 }]);
+        window.__poEmit('event', [{ interactionId: 1, startTime: 120, duration: 320 }]);
+      });
+      const beforeHide = await ip.evaluate(() => performance.now());
+      await setHidden(ip, true);
+      await until(() => allEvents(inpState).filter(ev => ev[0] === 'pw').length === 1, 'initial foreground INP pw');
+      await ip.waitForFunction(() => window.fetched === 1);
+      like(allEvents(inpState).filter(ev => ev[0] === 'pw')[0], ['pw', int, -1, 320, 0, -1, 0]);
+
+      // Entries emitted while document.visibilityState === 'hidden' are ignored.
+      await ip.evaluate(() => {
+        window.__poEmit('event', [{ interactionId: 2, startTime: 10, duration: 19000 }]);
+        window.__poEmit('first-input', [{ startTime: 10, duration: 22000 }]);
+      });
+
+      // Returning to visible: entries spanning pw.hid or starting at/after pw.hid are ignored,
+      // while a foreground interaction that completed strictly before pw.hid is still recorded.
+      await setHidden(ip, false);
+      await ip.evaluate(hidApprox => {
+        window.__poEmit('event', [{ interactionId: 3, startTime: Math.max(0, hidApprox - 30), duration: 41000 }]);
+        window.__poEmit('first-input', [{ startTime: hidApprox + 50, duration: 15000 }]);
+        window.__poEmit('event', [{ interactionId: 4, startTime: 20, duration: 410 }]);
+      }, beforeHide);
+      await setHidden(ip, true);
+      await until(() => allEvents(inpState).filter(ev => ev[0] === 'pw').length === 2, 'updated foreground INP pw');
+      await ip.waitForFunction(() => window.fetched === 2);
+      like(allEvents(inpState).filter(ev => ev[0] === 'pw')[1], ['pw', int, -1, 410, 0, -1, 0]);
+      await checkBatches(ip, batches(inpState));
+    });
   });
 
   // 3) Disabled / GPC: zero PerformanceObservers created and zero pw emitted.

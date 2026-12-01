@@ -10,6 +10,7 @@
   var T = window.THREE, SS = window.SS, G = SS.G, sfx = SS.sfx, WEAPONS = SS.WEAPONS;
   var $ = function (id) { return document.getElementById(id); };
   var store = Kit.store('splat-strike');
+  var dda = Kit.dda('splat-strike', { start: 0.4, tiers: 5 });
   var clamp = Kit.clamp;
   function ltr(t) { return '⁦' + t + '⁩'; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -342,7 +343,8 @@
     moveConfetti(G.scene);
     G.start({ mode: save.mode, map: save.map, diff: save.diff, me: { color: myColor(), hat: save.hat, skin: mySkin(), wpn: save.wpn } });
     // play stats: every real match start (play, again, restart) opens a round, e.g. 'ffa:factory:d1' (the title demo never does);
-    // the controls hint shows in the first 3 matches
+    // read DDA before opening the round so telemetry carries the active difficulty tier; the controls hint shows in the first 3 matches
+    Kit.track.tier(dda.tier);
     Kit.stats.round(G.mode + ':' + SS.MAPS[G.mapIdx].id + ':d' + G.diff);
     if (save.matches < 3) Kit.stats.tutorial('start');
     hudEl.hidden = false; $('pauseBtn').hidden = false;
@@ -807,11 +809,13 @@
     },
     wallHit: function (x, y, z, src) {
       if (G.demo) return;
+      if (src && src.isPlayer && !src.autopilot) Kit.track.miss();
       var s = spatial(x, y, z, 14);
       if (s.vol > 0.1 && (src && src.isPlayer || s.vol > 0.35)) sfx.wallSplat(s.vol * 0.8, s.pan);
     },
     shieldHit: function (v, src) { if (src && src.isPlayer) { sfx.shieldHit(); H$.hit.className = 'shield'; play(H$.hit, 'hm', [{ opacity: 1, transform: 'scale(1.2)' }, { opacity: 0, transform: 'scale(1)' }], { duration: 220 }); } },
     hitMarker: function (v, amt, head, kill, w) {
+      if (!G.demo && !(G.player && G.player.autopilot)) Kit.track.hit();
       H$.hit.className = kill ? 'kill' : head ? 'head' : '';
       play(H$.hit, 'hm', [{ opacity: 1, transform: 'scale(' + (head || kill ? 1.5 : 1.2) + ')' }, { opacity: 1, transform: 'scale(1)', offset: 0.35 }, { opacity: 0, transform: 'scale(1)' }], { duration: head || kill ? 360 : 240 });
       sfx.hitTick(head);
@@ -867,7 +871,13 @@
       var R = G.results();
       // play stats: once per real match end (demo matches never end, headless simulations skip ui hooks, the autopilot is a test bot):
       // the player's team or first place wins, a tie (for first) is a draw; score = the player's splats
-      if (!G.player.autopilot) Kit.stats.end(R.win === 1 ? 'win' : (R.team ? !R.win : R.place === 1) ? 'draw' : 'lose', G.player.kills);
+      if (!G.player.autopilot) {
+        var won = R.win === 1;
+        var draw = !won && (R.team ? !R.win : R.place === 1);
+        Kit.track.tier(dda.tier);
+        Kit.stats.end(won ? 'win' : draw ? 'draw' : 'lose', G.player.kills);
+        dda.result(won ? 1 : draw ? 0.5 : 0);
+      }
       bigmsg('انتهت المباراة!', 1600, '#ffd23f');
       $('pauseBtn').hidden = true;
       sfx.roundEnd(R.win === 1);

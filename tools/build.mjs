@@ -647,9 +647,17 @@ async function fetchVerified(p) {
   return new Response(body, { status: 200, headers: headers });
 }
 
+// Track in-flight foreground cache misses so Phase-2 background precache yields
+// network/disk bandwidth whenever the portal or an active game is fetching a file.
+var activeMisses = 0, missWaiters = [];
+function waitForForegroundIdle() {
+  return activeMisses > 0 ? new Promise(function (r) { missWaiters.push(r); }) : Promise.resolve();
+}
+
 // Phase-2 background trickle after a fresh Phase-1 CORE install: cache Tier-2
-// thumbnails first, then remaining games (concurrency 2), verifying SHA-256 on
-// every entry, and notify open portal clients when complete.
+// thumbnails first (concurrency 2), then remaining games sequentially (concurrency 1),
+// yielding whenever a foreground cache miss is in flight, verifying SHA-256 on
+// every entry, and notifying open portal clients when complete.
 var bgSyncing = null;
 function syncRemaining() {
   if (bgSyncing) return bgSyncing;
@@ -658,18 +666,29 @@ function syncRemaining() {
     if (/\\/thumb\\.svg$/.test(all[i])) thumbs.push(all[i]);
     else rest.push(all[i]);
   }
-  var paths = thumbs.concat(rest), next = 0;
   bgSyncing = (async function () {
     try {
       var cache = await caches.open(CACHE);
-      async function worker() {
-        while (next < paths.length) {
-          var p = paths[next++], url = new URL(p, SCOPE).href;
-          if (!(await cache.match(url))) await cache.put(url, await fetchVerified(p));
+      var hadRejection = false;
+      async function runBatch(list, concurrency) {
+        var next = 0;
+        async function worker() {
+          while (next < list.length) {
+            var p = list[next++], url = new URL(p, SCOPE).href;
+            if (await cache.match(url)) continue;
+            while (activeMisses > 0) await waitForForegroundIdle();
+            if (await cache.match(url)) continue;
+            await cache.put(url, await fetchVerified(p));
+          }
         }
+        var workers = [];
+        for (var j = 0; j < concurrency; j++) workers.push(worker());
+        var results = await Promise.allSettled(workers);
+        if (results.some(function (result) { return result.status === 'rejected'; })) hadRejection = true;
       }
-      var results = await Promise.allSettled([worker(), worker()]);
-      if (results.some(function (result) { return result.status === 'rejected'; })) {
+      await runBatch(thumbs, 2);
+      await runBatch(rest, 1);
+      if (hadRejection) {
         await self.registration.update().catch(function () {});
       }
     } catch (e) { /* keep verified entries cached so far */ }
@@ -867,7 +886,18 @@ self.addEventListener('fetch', function (event) {
       catch (e) { /* unreadable: fetch a verified copy below */ }
     }
     // Never put newer or stale network bytes into the active version's cache.
-    var res = await fetchVerified(rel);
+    activeMisses++;
+    var res;
+    try {
+      res = await fetchVerified(rel);
+    } finally {
+      activeMisses--;
+      if (activeMisses === 0 && missWaiters.length) {
+        var waiters = missWaiters;
+        missWaiters = [];
+        for (var w = 0; w < waiters.length; w++) waiters[w]();
+      }
+    }
     repairTarget = cache;
     try { await repairTarget.put(url, res.clone()); } catch (e) { /* storage may be full */ }
     return res;
