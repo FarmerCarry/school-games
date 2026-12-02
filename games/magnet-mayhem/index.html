@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فوضى المغناطيس</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="ساحة فوضى المغناطيس"></canvas>
+
+<!-- Live Gameplay HUD -->
+<header id="hud" class="mm-hud" hidden>
+  <div id="hudSoloBar" class="mm-bar">
+    <div class="mm-stat score"><span class="mm-lbl">النقاط</span><b id="hudScore" dir="ltr">0</b></div>
+    <div id="hudTimer" class="mm-timer" dir="ltr">60</div>
+    <div class="mm-stat wave"><span class="mm-lbl">الموجة</span><b id="hudWave" dir="ltr">1/5</b></div>
+    <div class="mm-stat orbit"><span class="mm-lbl">الدرع</span><b id="hudOrbit" dir="ltr">0</b></div>
+  </div>
+  <div id="hudDuoBar" class="mm-bar duo" dir="ltr" hidden>
+    <div class="mm-team p1"><span dir="rtl">اللاعب 1</span><b id="duoKo1">0</b></div>
+    <div id="hudDuoTimer" class="mm-timer">60</div>
+    <div class="mm-team p2"><b id="duoKo2">0</b><span dir="rtl">اللاعب 2</span></div>
+  </div>
+  <div id="hudCombo" class="mm-combo" hidden>سلسلة ×<b id="hudComboVal" dir="ltr">2</b> 🔥</div>
+  <div id="hudTip" class="mm-tip" hidden role="status">اضغط باستمرار على مسافة لجذب البراغي ثم أفلِتها لدفع خارق! 🧲</div>
+</header>
+<button id="btnPause" class="mm-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
+
+<!-- Title Screen over Live Animated Invention Lab -->
+<section id="scrTitle" class="mm-title">
+  <div class="title-top">
+    <div class="title-pills">
+      <span class="sg-pill">🪙 <b id="titleCoins" dir="ltr">0</b></span>
+      <span class="sg-pill">🏆 <b id="titleBest" dir="ltr">0</b></span>
+    </div>
+    <h1 class="mm-logo">فوضى المغناطيس</h1>
+    <p class="mm-tag">اجذب البراغي والتروس الذهبية واطرد خصومك بدفع خارق! 🧲⚡</p>
+  </div>
+
+  <div class="title-bottom">
+    <div class="cta-row">
+      <div class="mm-play-wrap">
+        <div id="titleCue" class="mm-title-cue" hidden aria-hidden="true">اضغط العب للبدء! 👇</div>
+        <button id="btnPlay" class="sg-btn good mm-play" type="button">العب! ▶</button>
+      </div>
+      <button id="btnDuo" class="sg-btn mm-duo" type="button">👥 لاعبان</button>
+      <button id="btnShop" class="sg-btn secondary mm-shop-btn" type="button"><span id="titleSkinIco">⚡</span> مرآب المغناطيس</button>
+    </div>
+    <div class="keys-hint">
+      <span dir="ltr"><span class="sg-key">W</span><span class="sg-key">A</span><span class="sg-key">S</span><span class="sg-key">D</span> / <span class="sg-key">←↑↓→</span> / <span class="sg-key">الفأرة</span></span>
+      <span>حركة · </span>
+      <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">E</span> / <span class="sg-key">انقر</span></span>
+      <span>جذب ودفع خارق · لاعب 2: <span dir="ltr"><span class="sg-key">Enter</span> / <span class="sg-key">/</span></span></span>
+    </div>
+  </div>
+</section>
+
+<!-- Pause Overlay -->
+<section id="scrPause" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
+  <div class="sg-panel mm-panel">
+    <h2 class="sg-title">استراحة المختبر ⚡</h2>
+    <div class="mm-actions">
+      <button id="btnResume" class="sg-btn good" type="button">تابع اللعب ▶</button>
+      <button id="btnRestart" class="sg-btn" type="button">جولة جديدة</button>
+      <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
+    </div>
+  </div>
+</section>
+
+<!-- Result Card -->
+<section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة الجولة">
+  <div class="sg-panel mm-panel">
+    <h2 id="resTitle" class="sg-title">فوز مغناطيسي! 🏆</h2>
+    <p id="resSub" class="sg-sub">أنت بطل مختبر الاختراعات!</p>
+    <div id="resSoloBox" class="res-stats">
+      <div class="res-big"><b id="resScore" dir="ltr">0</b><span>نقطة</span></div>
+      <div class="res-mini">
+        <span>💥 إقصاءات: <b id="resKos" dir="ltr">0</b></span>
+        <span>🌊 الموجة: <b id="resWave" dir="ltr">1</b></span>
+        <span>🏆 الأفضل: <b id="resBest" dir="ltr">0</b></span>
+      </div>
+    </div>
+    <div id="resDuoBox" class="res-duo" dir="ltr" hidden>
+      <span class="rs p1" id="resDuo1">0</span>
+      <span class="rs-sep">-</span>
+      <span class="rs p2" id="resDuo2">0</span>
+    </div>
+    <div class="res-wallet">
+      <span>🪙 <b id="resCoins" dir="ltr">+20</b></span>
+      <span>· رصيدك: <b id="resWallet" dir="ltr">20</b></span>
+    </div>
+    <div id="resNextWrap" class="next-unlock" hidden>
+      <div id="resNextLabel" class="next-unlock-lbl"></div>
+      <div class="next-unlock-bar"><div id="resNextFill" class="next-unlock-fill"></div></div>
+    </div>
+    <div class="mm-actions">
+      <button id="btnAgain" class="sg-btn good" type="button">العب مجددًا ▶</button>
+      <button id="btnResShop" class="sg-btn" type="button">🧲 مرآب المغناطيس</button>
+      <button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
+    </div>
+  </div>
+</section>
+
+<!-- Magnet Garage Shop -->
+<section id="scrShop" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="مرآب المغناطيس">
+  <div class="sg-panel mm-panel shop-panel">
+    <h2 class="sg-title">مرآب المغناطيس 🧲</h2>
+    <p class="sg-sub">🪙 رصيدك: <b id="shopCoins" dir="ltr">0</b></p>
+    <div id="shopGrid" class="shop-grid"></div>
+    <button id="btnShopBack" class="sg-btn secondary" type="button">رجوع</button>
+  </div>
+</section>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

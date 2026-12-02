@@ -13,9 +13,11 @@
     "bubble-bop": 175000,
     "cake-guards": 92000,
     "candy-rope": 111500,
+    "cannon-buckets": 85500,
     "chaos-island": 107000,
     "cloud-hop": 112000,
     "connect-four": 89500,
+    "crab-volley": 85500,
     "critter-mart": 161500,
     "desk-karts": 111000,
     "dino-3d": 131500,
@@ -29,12 +31,15 @@
     "keyboard-obby": 121500,
     "lucky-lake": 91000,
     "magic-crayon": 112000,
+    "magnet-mayhem": 89500,
     "math-gates": 94500,
     "maze-dash": 116000,
     "merge-2048": 80500,
     "moto-madness": 134500,
     "neon-slope": 124500,
     "paint-grab": 110000,
+    "pancake-flip": 86500,
+    "paper-glider": 83500,
     "pizza-clicker": 123000,
     "pool-party": 132000,
     "rail-rush": 144500,
@@ -71,5 +76,5 @@
     "fredoka-latin-500-normal.woff2": 18500,
     "fredoka-latin-700-normal.woff2": 18000
   },
-  "precacheBytes": 8120000
+  "precacheBytes": 8500000
 }

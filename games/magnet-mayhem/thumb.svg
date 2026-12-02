@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#2b52b8"/>
+    <stop offset=".55" stop-color="#1d357d"/>
+    <stop offset="1" stop-color="#162454"/>
+  </linearGradient>
+  <radialGradient id="arena" cx="48%" cy="48%" r="54%">
+    <stop offset="0" stop-color="#effaff"/>
+    <stop offset=".68" stop-color="#c4ecff"/>
+    <stop offset="1" stop-color="#87d2fa"/>
+  </radialGradient>
+  <radialGradient id="glow" cx="45%" cy="54%" r="42%">
+    <stop offset="0" stop-color="#fff8b0" stop-opacity=".75"/>
+    <stop offset=".6" stop-color="#4be0ff" stop-opacity=".28"/>
+    <stop offset="1" stop-color="#4be0ff" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect width="400" height="400" fill="url(#bg)"/>
+<!-- Raised hover-arena tile floor -->
+<rect x="20" y="20" width="360" height="360" rx="44" fill="#ffd23f" stroke="#1c2250" stroke-width="8"/>
+<rect x="34" y="34" width="332" height="332" rx="34" fill="url(#arena)" stroke="#1c2250" stroke-width="7"/>
+<!-- Lab floor grid lines -->
+<g stroke="#2a6cb2" stroke-opacity=".18" stroke-width="3">
+  <path d="M116 38V362M200 38V362M284 38V362M38 116H362M38 200H362M38 284H362"/>
+</g>
+<rect x="34" y="34" width="332" height="332" rx="34" fill="url(#glow)"/>
+<!-- Corner knockout vortex pit (top-right) -->
+<g transform="translate(318 82)">
+  <circle r="38" fill="#ff5263" stroke="#1c2250" stroke-width="6"/>
+  <circle r="29" fill="#141738"/>
+  <path d="M-18 -8 A20 20 0 0 1 12 -16 M18 8 A20 20 0 0 1 -12 16" fill="none" stroke="#ff7b89" stroke-width="5" stroke-linecap="round"/>
+  <circle r="9" fill="#090b22"/>
+</g>
+<!-- Shock-bumper (bottom-right) -->
+<g transform="translate(308 296)" stroke="#1c2250" stroke-width="5">
+  <circle r="28" fill="#ff9f1c"/>
+  <circle r="17" fill="#38d2ff"/>
+  <path d="M2 -9L-6 1H0L-3 9L7 -1H1Z" fill="#fff" stroke="none"/>
+</g>
+<!-- Swirling magnetic orbital ring & repel shockwave -->
+<circle cx="164" cy="218" r="118" fill="none" stroke="#259dff" stroke-width="7" stroke-dasharray="22 14" opacity=".82"/>
+<circle cx="164" cy="218" r="88" fill="none" stroke="#ffd23f" stroke-width="5" stroke-dasharray="14 14" opacity=".9"/>
+<!-- Repel blast motion swoosh toward rival -->
+<path d="M210 176 Q256 142 292 114" fill="none" stroke="#ffd23f" stroke-width="11" stroke-linecap="round" opacity=".85"/>
+<path d="M218 190 Q262 158 296 130" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+<!-- Startled orange rival mini-bot getting bonked toward pit! -->
+<g transform="translate(278 134) rotate(24)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+  <circle r="32" fill="#ff7849"/>
+  <ellipse cx="0" cy="4" rx="22" ry="16" fill="#fff9f0"/>
+  <path d="M-12 -2L-4 6M-4 -2L-12 6M4 -2L12 6M12 -2L4 6" stroke="#1c2250" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M-6 13 Q0 8 6 13" fill="none" stroke="#1c2250" stroke-width="3.5" stroke-linecap="round"/>
+</g>
+<!-- Hero U-Magnet Hover-Bot! -->
+<g transform="translate(158 220) rotate(-26)" stroke="#1c2250" stroke-width="6.5" stroke-linejoin="round">
+  <!-- Horseshoe U-magnet arms -->
+  <path d="M-12 -52 H66 A12 12 0 0 1 78 -40 V-22 A12 12 0 0 1 66 -10 H-12 Z" fill="#259dff"/>
+  <path d="M-12 10 H66 A12 12 0 0 1 78 22 V40 A12 12 0 0 1 66 52 H-12 Z" fill="#259dff"/>
+  <!-- Red & Gold Polarity Tips -->
+  <rect x="46" y="-52" width="32" height="42" rx="9" fill="#ff4757"/>
+  <rect x="46" y="10" width="32" height="42" rx="9" fill="#ffd23f"/>
+  <!-- Crackling electric arc between poles -->
+  <path d="M68 -14 L82 -4 L70 4 L84 14" fill="none" stroke="#fff7a8" stroke-width="6" stroke-linecap="round"/>
+  <!-- Main round hover-bot dome -->
+  <circle cx="0" cy="0" r="56" fill="#259dff"/>
+  <!-- Lightning bolt crest -->
+  <path d="M-2 -46 L-12 -24 H-3 L-7 -10 L10 -30 H1 Z" fill="#ffd23f" stroke-width="3.5"/>
+  <!-- Glossy cartoon faceplate -->
+  <ellipse cx="-2" cy="8" rx="38" ry="27" fill="#fff9f0"/>
+  <!-- Expressive eyes -->
+  <circle cx="-15" cy="4" r="11" fill="#fff"/>
+  <circle cx="13" cy="4" r="11" fill="#fff"/>
+  <circle cx="-11" cy="3" r="5.2" fill="#1c2250" stroke="none"/>
+  <circle cx="17" cy="3" r="5.2" fill="#1c2250" stroke="none"/>
+  <circle cx="-13" cy="1" r="2.2" fill="#fff" stroke="none"/>
+  <circle cx="15" cy="1" r="2.2" fill="#fff" stroke="none"/>
+  <!-- Big excited smile -->
+  <path d="M-8 18 A10 9 0 0 0 10 18 Z" fill="#ff5263"/>
+</g>
+<!-- Orbiting Golden Gear (top-left) -->
+<g transform="translate(86 122) rotate(12)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+  <path d="M0 -30 L8 -22 L20 -25 L22 -12 L31 -5 L24 6 L27 18 L14 21 L7 31 L-5 24 L-17 28 L-20 15 L-30 8 L-23 -4 L-26 -16 L-13 -19 Z" fill="#ffd23f"/>
+  <circle r="11" fill="#fff7bd"/>
+</g>
+<!-- Orbiting Chunky Steel Bolt (bottom-left) -->
+<g transform="translate(86 306) rotate(-32)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+  <rect x="-24" y="-11" width="32" height="22" rx="6" fill="#b4cce6"/>
+  <rect x="4" y="-19" width="18" height="38" rx="6" fill="#6d8cb0"/>
+  <rect x="-18" y="-6" width="16" height="5" rx="2" fill="#fff" stroke="none"/>
+</g>
+<!-- Golden Anvil (top-center) -->
+<g transform="translate(200 78) rotate(-10)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+  <path d="M-30 -12 H24 L30 -2 L15 5 L21 19 H-21 L-14 4 L-22 -2 Z" fill="#ffbe0b"/>
+  <rect x="-18" y="-9" width="32" height="5" rx="2" fill="#fff7bd" stroke="none"/>
+</g>
+<!-- Crisp cartoon sparkles -->
+<g fill="#fff">
+  <path d="M236 254l3.5 10 10 3.5-10 3.5-3.5 10-3.5-10-10-3.5 10-3.5z"/>
+  <path d="M138 78l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
+  <path d="M250 184l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+</g>
+</svg>

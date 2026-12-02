@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#48beff"/>
+<stop offset=".55" stop-color="#9be3ff"/>
+<stop offset="1" stop-color="#ffe7a8"/>
+</linearGradient>
+<linearGradient id="flr" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffae42"/>
+<stop offset="1" stop-color="#d66520"/>
+</linearGradient>
+</defs>
+<rect width="400" height="400" fill="url(#sky)"/>
+<g fill="#fff" opacity=".18">
+<polygon points="200,52 120,400 165,400"/>
+<polygon points="200,52 235,400 280,400"/>
+<polygon points="200,52 0,250 0,315"/>
+<polygon points="200,52 400,250 400,315"/>
+</g>
+<rect y="336" width="400" height="64" fill="url(#flr)"/>
+<rect y="334" width="400" height="10" fill="#ffe082" stroke="#1c2250" stroke-width="4"/>
+<!-- Dotted trajectory arc -->
+<g fill="#fff8d6" stroke="#1c2250" stroke-width="2.5">
+<circle cx="172" cy="112" r="5"/>
+<circle cx="144" cy="138" r="5.5"/>
+<circle cx="122" cy="168" r="5"/>
+<circle cx="136" cy="204" r="4.5" fill="#4cf0ff"/>
+<circle cx="164" cy="236" r="4.5" fill="#4cf0ff"/>
+<circle cx="190" cy="264" r="4" fill="#4cf0ff"/>
+</g>
+<!-- Spinning candy windmill blade hint on right -->
+<g transform="translate(306 184) rotate(26)" stroke="#1c2250" stroke-width="4.5" stroke-linejoin="round">
+<rect x="-52" y="-11" width="104" height="22" rx="11" fill="#33b5ff"/>
+<rect x="-11" y="-52" width="22" height="104" rx="11" fill="#ff5c7a"/>
+<circle r="15" fill="#ffd23f"/>
+</g>
+<!-- Musical drum pegs -->
+<g stroke="#1c2250" stroke-width="5">
+<circle cx="104" cy="196" r="24" fill="#ff6b9d"/>
+<circle cx="104" cy="196" r="13" fill="#ffacc7" stroke="none"/>
+<circle cx="294" cy="272" r="21" fill="#3ddc84"/>
+<circle cx="294" cy="272" r="11" fill="#9cf5c3" stroke="none"/>
+<circle cx="90" cy="278" r="18" fill="#ffb830"/>
+<circle cx="90" cy="278" r="9" fill="#ffe19c" stroke="none"/>
+</g>
+<!-- Golden bonus star -->
+<polygon points="262,102 270,118 288,120 275,132 278,150 262,141 246,150 249,132 236,120 254,118" fill="#ffd23f" stroke="#1c2250" stroke-width="4.5" stroke-linejoin="round"/>
+<!-- Chunky confetti cannon at top -->
+<g transform="translate(200 44)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+<path d="M-54 -44 A54 44 0 0 0 54 -44 Z" fill="#ffd23f"/>
+<g transform="rotate(28)">
+<rect x="-26" y="-8" width="52" height="62" rx="14" fill="#ff5c7a"/>
+<rect x="-26" y="16" width="52" height="15" fill="#ffd23f"/>
+<rect x="-32" y="44" width="64" height="16" rx="7" fill="#ffb81c"/>
+</g>
+<circle cx="0" cy="0" r="24" fill="#4d7cff"/>
+<polygon points="0,-12 4,-4 12,-3 6,3 8,11 0,7 -8,11 -6,3 -12,-3 -4,-4" fill="#fff9d6" stroke-width="2.5"/>
+</g>
+<!-- Bouncy gummy balls flying in! -->
+<g stroke="#1c2250" stroke-width="4.5">
+<circle cx="164" cy="144" r="16" fill="#4d7cff"/>
+<ellipse cx="159" cy="138" rx="5" ry="3.2" fill="#a8c7ff" stroke="none" transform="rotate(-30 159 138)"/>
+<circle cx="196" cy="222" r="17" fill="#ff4d79"/>
+<ellipse cx="191" cy="216" rx="5" ry="3.2" fill="#ffa8bf" stroke="none" transform="rotate(-30 191 216)"/>
+<circle cx="222" cy="256" r="15" fill="#4cd964"/>
+<ellipse cx="218" cy="251" rx="4.5" ry="3" fill="#a8f5b5" stroke="none" transform="rotate(-30 218 251)"/>
+</g>
+<!-- Cheering Hungry Monster Bucket at bottom -->
+<g transform="translate(200 318)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+<polygon points="-76,-34 -94,-56 -56,-44" fill="#b82545"/>
+<polygon points="76,-34 94,-56 56,-44" fill="#b82545"/>
+<ellipse cx="0" cy="-38" rx="78" ry="17" fill="#2d1033"/>
+<ellipse cx="0" cy="-33" rx="42" ry="8" fill="#ff6b9d" stroke="none"/>
+<path d="M-78 -38 L-64 40 Q-62 50 -48 50 L48 50 Q62 50 64 40 L78 -38 Q0 -18 -78 -38 Z" fill="#ff5c7a"/>
+<polygon points="-44,-28 -34,-12 -24,-28" fill="#fff" stroke-width="3.5"/>
+<polygon points="-10,-26 0,-10 10,-26" fill="#fff" stroke-width="3.5"/>
+<polygon points="24,-28 34,-12 44,-28" fill="#fff" stroke-width="3.5"/>
+<circle cx="-26" cy="6" r="15" fill="#fff"/>
+<circle cx="26" cy="6" r="15" fill="#fff"/>
+<circle cx="-24" cy="2" r="6.5" fill="#1c2250" stroke="none"/>
+<circle cx="28" cy="2" r="6.5" fill="#1c2250" stroke="none"/>
+<circle cx="-26" cy="0" r="2.5" fill="#fff" stroke="none"/>
+<circle cx="26" cy="0" r="2.5" fill="#fff" stroke="none"/>
+<rect x="-34" y="24" width="68" height="20" rx="10" fill="#1c2250" stroke="#fff" stroke-width="3"/>
+<circle cx="-16" cy="34" r="4" fill="#ffd23f" stroke="none"/>
+<circle cx="0" cy="34" r="4" fill="#ffd23f" stroke="none"/>
+<circle cx="16" cy="34" r="4" fill="#ffd23f" stroke="none"/>
+</g>
+<!-- Crisp sparkles -->
+<g fill="#fff">
+<path d="M58 110l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+<path d="M342 96l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+</g>
+</svg>

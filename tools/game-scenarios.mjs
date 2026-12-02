@@ -301,7 +301,12 @@ export const scenarios = {
   'robo-swarm': defaults(['#btnPlay'], `${g}.state === 'play' && !${g}.paused`, `[${g}.px,${g}.t]`, hold('ArrowRight'), '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.t < 0.5`),
   // Balloon Blast: critters walk only when the child holds a direction. The splash at the
   // start of a round is a freeze, so the scenario waits until the round is actually moving.
-  'balloon-blast': defaults(['#play1'], `${g}.screen === 'play' && !${g}.paused`, `${g}.info().t + ',' + ${g}.info().px + ',' + ${g}.info().py`, hold('ArrowRight'), '#pauseBtn', `${g}.paused`, '#bRestart', `${g}.world.freeze > 0 && ${g}.world.round === 1 && ${g}.scores[0] === 0`, { ready: `${g}.world && ${g}.world.phase === 'play' && ${g}.world.freeze <= 0` })
+  'balloon-blast': defaults(['#play1'], `${g}.screen === 'play' && !${g}.paused`, `${g}.info().t + ',' + ${g}.info().px + ',' + ${g}.info().py`, hold('ArrowRight'), '#pauseBtn', `${g}.paused`, '#bRestart', `${g}.world.freeze > 0 && ${g}.world.round === 1 && ${g}.scores[0] === 0`, { ready: `${g}.world && ${g}.world.phase === 'play' && ${g}.world.freeze <= 0` }),
+  'cannon-buckets': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 180), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
+  'crab-volley': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
+  'magnet-mayhem': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
+  'pancake-flip': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
+  'paper-glider': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowUp', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` })
 };
 for (const slug of ['connect-four','tic-tac-toe']) scenarios[slug] = {
   start: [click('#localButton')], active: `document.getElementById('boardApp').dataset.mode === 'local' && document.getElementById('gameBoard').dataset.winner === '0' && document.getElementById('gameBoard').dataset.draw !== 'true'`,
@@ -427,7 +432,8 @@ const heldKeys = {
   'splat-catapult': 'ArrowUp', 'recess-kitchen': 'Space', 'shortcut-factory': 'Space', 'desk-karts': 'ArrowUp',
   'toy-castle': 'Digit1', 'magic-crayon': 'Space', 'juicy-drop': 'Space',
   'robo-swarm': 'ArrowRight', 'balloon-blast': 'ArrowRight', 'zoom-plus-one': 'ArrowUp',
-  'sandwich-tower': 'Space', 'bonk-garden': 'KeyS', 'cloud-hop': 'ArrowRight', 'ball-storm': 'ArrowRight', 'frog-pinball': 'ArrowLeft'
+  'sandwich-tower': 'Space', 'bonk-garden': 'KeyS', 'cloud-hop': 'ArrowRight', 'ball-storm': 'ArrowRight', 'frog-pinball': 'ArrowLeft',
+  'cannon-buckets': 'Space', 'crab-volley': 'ArrowRight', 'magnet-mayhem': 'ArrowRight', 'pancake-flip': 'Space', 'paper-glider': 'ArrowUp'
 };
 for (const [slug, key] of Object.entries(heldKeys)) scenarios[slug].heldKey = key;
 

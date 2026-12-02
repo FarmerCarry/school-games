@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#29b6f6"/>
+<stop offset=".6" stop-color="#7ee8fa"/>
+<stop offset="1" stop-color="#fff3c4"/>
+</linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#00a8e8"/>
+<stop offset="1" stop-color="#48e5e6"/>
+</linearGradient>
+<linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffe28a"/>
+<stop offset="1" stop-color="#f4a438"/>
+</linearGradient>
+</defs>
+<rect width="400" height="400" fill="url(#sky)"/>
+<!-- Warm cartoon sun -->
+<circle cx="76" cy="74" r="54" fill="#fff59d" opacity=".4"/>
+<circle cx="76" cy="74" r="34" fill="#ffe14d" stroke="#1c2250" stroke-width="4.5"/>
+<!-- Fluffy cloud -->
+<g fill="#fff">
+<circle cx="290" cy="64" r="20"/><circle cx="316" cy="56" r="26"/><circle cx="344" cy="66" r="20"/>
+</g>
+<!-- Turquoise ocean & shoreline waves -->
+<rect y="220" width="400" height="82" fill="url(#sea)"/>
+<path d="M0 246Q50 238 100 246T200 246T300 246T400 246" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+<!-- Golden tropical beach sand -->
+<path d="M0 286Q100 272 200 284T400 278V400H0Z" fill="url(#sand)"/>
+<path d="M0 286Q100 272 200 284T400 278" fill="none" stroke="#fff9eb" stroke-width="5"/>
+<!-- Framing tropical palm fronds -->
+<g stroke="#1c2250" stroke-width="4" stroke-linejoin="round" fill="#2dc653">
+<path d="M-12 18Q42 4 86 38Q42 36 -12 42Z"/>
+<path d="M-10 42Q30 56 64 92Q26 74 -10 68Z"/>
+<path d="M412 18Q356 6 318 42Q360 36 412 44Z"/>
+</g>
+<!-- Bamboo volleyball net -->
+<g stroke="#1c2250" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+<line x1="286" y1="352" x2="286" y2="188" stroke="#1c2250" stroke-width="18"/>
+<line x1="286" y1="352" x2="286" y2="188" stroke="#d9a441" stroke-width="11"/>
+<line x1="274" y1="226" x2="298" y2="226" stroke="#fff" stroke-width="3.5"/>
+<line x1="274" y1="258" x2="298" y2="258" stroke="#fff" stroke-width="3.5"/>
+<line x1="274" y1="290" x2="298" y2="290" stroke="#fff" stroke-width="3.5"/>
+<rect x="275" y="176" width="22" height="22" rx="7" fill="#fff"/>
+<rect x="278" y="184" width="16" height="6" fill="#ff5964" stroke="none"/>
+</g>
+<!-- Electric aqua claw-spike swoosh -->
+<path d="M168 188 A84 84 0 0 1 258 118" fill="none" stroke="#45d4ff" stroke-width="13" stroke-linecap="round" opacity=".88"/>
+<path d="M178 202 A78 78 0 0 1 246 138" fill="none" stroke="#ffe14d" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+<!-- Sand shadow under crab -->
+<ellipse cx="146" cy="348" rx="68" ry="13" fill="#1c2250" opacity=".2"/>
+<!-- Hilarious wide-eyed leaping cartoon beach crab -->
+<g transform="translate(142 268) rotate(-11)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<!-- Little skittering legs -->
+<path d="M-46 28Q-74 36 -78 58M-38 36Q-62 50 -64 70M46 28Q74 36 78 58M38 36Q62 50 64 70" fill="none"/>
+<!-- Raised snappy claws -->
+<path d="M-56 0L-84 -32M56 0L88 -42" stroke="#1c2250" stroke-width="12"/>
+<path d="M-56 0L-84 -32M56 0L88 -42" stroke="#ff4757" stroke-width="6"/>
+<!-- Left claw -->
+<g transform="translate(-88 -36) rotate(-25)">
+<path d="M0 0A22 22 0 1 1 -18 -24Q-4 -10 0 0Z" fill="#ff4757"/>
+<path d="M0 0A15 15 0 1 0 -22 8Q-8 2 0 0Z" fill="#ff4757"/>
+</g>
+<!-- Right big spiking claw -->
+<g transform="translate(92 -48) rotate(18) scale(1.18)">
+<path d="M0 0A24 24 0 1 0 18 -26Q4 -10 0 0Z" fill="#ff4757"/>
+<path d="M0 0A16 16 0 1 1 22 8Q8 2 0 0Z" fill="#ff4757"/>
+<circle cx="14" cy="-16" r="5" fill="#ff94a0" stroke="none"/>
+</g>
+<!-- Plump coral-red carapace -->
+<ellipse cx="0" cy="8" rx="66" ry="48" fill="#ff4757"/>
+<ellipse cx="0" cy="24" rx="42" ry="22" fill="#ffd2a6" stroke="none"/>
+<ellipse cx="-24" cy="-14" rx="18" ry="8" transform="rotate(-20 -24 -14)" fill="#ff94a0" stroke="none"/>
+<!-- Eyestalks & giant expressive eyes -->
+<path d="M-22 -30L-26 -62M22 -30L26 -62" stroke="#1c2250" stroke-width="11"/>
+<path d="M-22 -30L-26 -62M22 -30L26 -62" stroke="#ff4757" stroke-width="5.5"/>
+<circle cx="-26" cy="-68" r="18" fill="#fff"/>
+<circle cx="26" cy="-68" r="18" fill="#fff"/>
+<circle cx="-19" cy="-71" r="8" fill="#1c2250" stroke="none"/>
+<circle cx="33" cy="-71" r="8" fill="#1c2250" stroke="none"/>
+<circle cx="-22" cy="-74" r="3" fill="#fff" stroke="none"/>
+<circle cx="30" cy="-74" r="3" fill="#fff" stroke="none"/>
+<!-- Happy wide mouth -->
+<circle cx="2" cy="8" r="11" fill="#ff2e55"/>
+<ellipse cx="-30" cy="6" rx="7" ry="4.5" fill="#ff94a0" stroke="none"/>
+<ellipse cx="32" cy="6" rx="7" ry="4.5" fill="#ff94a0" stroke="none"/>
+</g>
+<!-- Giant vibrant striped tropical beach ball -->
+<g transform="translate(274 114) rotate(18)" stroke="#1c2250" stroke-width="5" stroke-linejoin="round">
+<circle r="56" fill="#fff"/>
+<path d="M0 0L0 -56A56 56 0 0 1 48.5 -28Z" fill="#ff5964"/>
+<path d="M0 0L48.5 28A56 56 0 0 1 0 56Z" fill="#ffd23f"/>
+<path d="M0 0L-48.5 28A56 56 0 0 1 -48.5 -28Z" fill="#00b4d8"/>
+<circle r="56" fill="none"/>
+<circle r="13" fill="#fff9e6"/>
+<ellipse cx="-18" cy="-22" rx="14" ry="7" transform="rotate(-32 -18 -22)" fill="#fff" opacity=".6" stroke="none"/>
+</g>
+<!-- Sparkles -->
+<g fill="#fff">
+<path d="M200 72l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+<path d="M352 164l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+<path d="M62 198l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+</g>
+</svg>
