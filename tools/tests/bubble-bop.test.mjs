@@ -196,13 +196,24 @@ test('world 1 pops by hovering only, and a near miss within the margin still pop
   assert.equal((await state(page)).hits, 0);
   const s = await state(page), b = s.targets[0];
   const margin = await page.evaluate(tier => BB.TUNE.touch.margin[tier - 1], s.tier);
-  const near = await page.evaluate(([x, y]) => __game.point(x, y), [b.x + b.r + margin * 0.7, b.y]);
+  const rad = b.r + margin * 0.7;
+  let best = [b.x + rad, b.y], bestScore = -Infinity;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, px = b.x + Math.cos(a) * rad, py = b.y + Math.sin(a) * rad;
+    if (px < 80 || px > 1200 || py < 80 || py > 640) continue;
+    const others = s.targets.filter(o => o.id !== b.id);
+    const minClear = others.length ? Math.min(...others.map(o => Math.hypot(px - o.x, py - o.y) - (o.r + margin))) : Infinity;
+    const score = (minClear > 20 ? 1e6 : 0) + minClear;
+    if (score > bestScore) { bestScore = score; best = [px, py]; }
+  }
+  const near = await page.evaluate(([x, y]) => __game.point(x, y), best);
   let clicks = 0;
   await page.exposeFunction('countClick', () => { clicks++; });
   await page.evaluate(() => window.addEventListener('pointerdown', () => window.countClick(), true));
   await page.mouse.move(near.x, near.y);
   await step(page);
-  assert.equal((await state(page)).hits, 1, 'a pointer beside the bubble, outside its art but inside the margin, pops it');
+  const after = await state(page);
+  assert.ok(after.hits >= 1 && !after.targets.some(t => t.id === b.id), 'a pointer beside the bubble, outside its art but inside the margin, pops it');
   // Hovering onto the next bubble pops it too: Bop floats there after the mouse.
   assert.ok(await chase(page), 'the whole level is played by moving the mouse');
   assert.equal(clicks, 0, 'no click was needed');
