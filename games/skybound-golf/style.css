@@ -127,6 +127,11 @@
   border: 3px solid rgba(255, 212, 38, 0.85);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
+.dist-box.pb-live {
+  border-color: #fff380;
+  background: rgba(58, 36, 4, 0.86);
+  box-shadow: 0 0 22px rgba(255, 212, 38, 0.72), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
 .dist-box b {
   font-size: clamp(28px, 3.8vw, 42px);
   font-weight: 700;
@@ -245,6 +250,46 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
+}
+
+.medal-strip, .res-medals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.res-medals { margin-bottom: 5px; }
+.medal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(14, 22, 54, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  font-weight: 700;
+}
+.medal-chip.earned {
+  background: linear-gradient(180deg, rgba(255, 212, 38, 0.28), rgba(255, 148, 36, 0.24));
+  border-color: #ffd426;
+  color: #fff8cc;
+  box-shadow: 0 2px 10px rgba(255, 212, 38, 0.25);
+}
+.medal-chip.fresh {
+  background: linear-gradient(90deg, #ff9924, #ffd426);
+  color: #2d1800;
+  border-color: #fff8cc;
+}
+.medal-next {
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(14, 22, 54, 0.76);
+  border: 1.5px solid rgba(255, 212, 38, 0.55);
+  color: #ffe87a;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .logo {
@@ -421,7 +466,7 @@
   background: linear-gradient(180deg, rgba(24, 34, 82, 0.96) 0%, rgba(15, 21, 56, 0.97) 100%);
   border: 3px solid rgba(255, 255, 255, 0.25);
   border-radius: 26px;
-  padding: 16px 22px 18px;
+  padding: 13px 20px 14px;
   text-align: center;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.52);
 }
@@ -474,9 +519,9 @@
 .record-banner[hidden] { display: none; }
 
 .res-stars {
-  font-size: 32px;
-  line-height: 1.05;
-  margin-bottom: 6px;
+  font-size: 28px;
+  line-height: 1;
+  margin-bottom: 4px;
   letter-spacing: 0;
 }
 .res-stars .star-off { opacity: 0.25; filter: grayscale(1); }
@@ -485,7 +530,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .res-stat {
   background: rgba(255, 255, 255, 0.08);

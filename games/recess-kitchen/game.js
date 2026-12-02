@@ -26,6 +26,8 @@
   var world = RK.create({ demo: true, hat: save.hat, seed: 2026 });
   var popups = [];
   var idleSec = 0;
+  var titleIdle = 0;
+  var kickoffT = 0;
   var resultLock = 0;
   var roundOpen = false;
   var pointerQueue = [false, false];
@@ -48,6 +50,10 @@
     $('scrPause').hidden = next !== 'pause';
     $('scrResult').hidden = next !== 'result';
     $('scrHats').hidden = next !== 'hats';
+    if (next !== 'play') $('kickoffTip').hidden = true;
+    titleIdle = 0;
+    $('titleCue').hidden = true;
+    $('btnPlay').classList.remove('nudge');
     if (next === 'title') syncTitle();
     if (next === 'hats') renderHats();
   }
@@ -68,7 +74,7 @@
     modEl.textContent = world.suddenDeath ? 'الهدف الذهبي! ⚡' : m.name;
     modEl.style.borderColor = m.color;
     // Normal kickoff label fades out cleanly after 2.2s as a round-start toast; chaos modifiers stay visible
-    modEl.classList.toggle('out', !world.suddenDeath && !m.chaos && world.time > 2.2);
+    modEl.classList.toggle('out', !world.suddenDeath && !m.chaos && (world.time > 2.2 || kickoffT > 0));
     $('p1Tag').textContent = world.duo ? 'اللاعب 1' : 'أنت';
     $('p2Tag').textContent = world.duo ? 'اللاعب 2' : 'الشيف الآلي';
   }
@@ -83,6 +89,7 @@
     pointerQueue[0] = pointerQueue[1] = false;
     keyQueue[0] = keyQueue[1] = false;
     idleSec = 0;
+    kickoffT = duo ? 0 : 2.5;
     world = RK.create({
       duo: duo,
       demo: false,
@@ -96,6 +103,7 @@
     Kit.stats.round(duo ? 'duo' : 'solo');
     roundOpen = true;
     setScreen('play');
+    $('kickoffTip').hidden = kickoffT <= 0;
     syncHud();
     if (J) J.select();
   }
@@ -127,6 +135,7 @@
     pointerQueue[0] = pointerQueue[1] = false;
     keyQueue[0] = keyQueue[1] = false;
     setScreen('play');
+    $('kickoffTip').hidden = kickoffT <= 0;
   }
 
   function showResult(res) {
@@ -384,8 +393,18 @@
     }
 
     var inp = { p1: false, p2: false, p1Press: false, p2Press: false };
-    if (screen === 'play') {
+    if (screen === 'title') {
+      titleIdle += dt;
+      if (titleIdle >= 1.8 && $('titleCue').hidden) {
+        $('titleCue').hidden = false;
+        $('btnPlay').classList.add('nudge');
+      }
+    } else if (screen === 'play') {
       idleSec += dt;
+      if (kickoffT > 0) {
+        kickoffT = Math.max(0, kickoffT - dt);
+        if (kickoffT <= 0) $('kickoffTip').hidden = true;
+      }
       inp.p1Press = keyQueue[0] || pointerQueue[0];
       inp.p2Press = keyQueue[1] || pointerQueue[1];
       inp.p1 = inp.p1Press || Kit.keys.down('KeyW') || Kit.keys.down('Space');

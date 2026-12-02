@@ -13,6 +13,7 @@
   var ctx = view.ctx;
   var ptr = Kit.pointer(view);
   var store = Kit.store('paint-grab');
+  var dda = Kit.dda('paint-grab', { id: 'main', start: 0.25 });
   var muteBtn = Kit.muteButton();
   muteBtn.setAttribute('aria-label', 'تشغيل/كتم الصوت');
   muteBtn.title = 'الصوت (M)';
@@ -448,7 +449,7 @@
     return namePool[nameIdx++];
   }
 
-  function newWorld(withPlayer) {
+  function newWorld(withPlayer, ddaMul, hasShield) {
     var P = arena.bot;
     world = new PG.World(N, P);
     skins = [null]; agentFx = [null];
@@ -457,12 +458,13 @@
     namePool = Kit.shuffle(PG.BOT_NAMES.slice()); nameIdx = 0;
     var nb = 8;
     if (withPlayer) {
-      player = world.addAgent({ isPlayer: true, name: 'أنت', turn: PG.PLAYER_TURN });
+      player = world.addAgent({ isPlayer: true, name: 'أنت', turn: PG.PLAYER_TURN, shield: !!hasShield });
       skins.push(playerSkin()); agentFx.push(newFx());
     } else { player = null; nb = 9; }
+    var botSpeed = P.speed * (withPlayer && ddaMul ? ddaMul : 1);
     for (var i = 0; i < nb; i++) {
       var pers = i < P.hunters ? 'hunter' : (Math.random() < 0.5 ? 'greedy' : 'cautious');
-      var a = world.addAgent({ name: nextName(), personality: pers, speedMul: P.speed, turn: P.turn });
+      var a = world.addAgent({ name: nextName(), personality: pers, speedMul: botSpeed, turn: P.turn });
       skins.push(null); agentFx.push(newFx());
       skins[a.id] = botSkin(a);
     }
@@ -517,12 +519,15 @@
   function startMatch() {
     if (!arenaUnlocked(arenaIdx)) return;
     bankRound();
+    // Read DDA before round() so telemetry rs carries the active tier; 1-time Trail Shield on Arena 1-2 or dda < 0.5.
+    var ddaMul = dda.value(0.82, 1.05);
+    var hasShield = arenaIdx <= 1 || dda.level < 0.5;
     // play stats: every start (play, again, restart, next arena) opens a round; the coach line shows in the first 3 rounds
     Kit.stats.round('arena' + (arenaIdx + 1));
     if (save.rounds < 3) Kit.stats.tutorial('start');
     save.arena = arenaIdx; persist();
     setArena(arenaIdx);
-    newWorld(true);
+    newWorld(true, ddaMul, hasShield);
     state = 'play';
     timeLeft = PG.MATCH_TIME; matchT = 0; lastTick = -1;
     milestones = {}; killStreak = 0; killStreakT = 0;
@@ -564,15 +569,21 @@
         agentFx[e.id].sqv = 7; agentFx[e.id].spawnT = 0.5;
         if (onScreen(e.x, e.y)) burst(e.x * CS, e.y * CS, 14, [sk.c.base, sk.c.light, '#fff'], 220, { g: 0, drag: 3, life: 0.6 });
       } else if (e.type === 'leave') {
-        if (a === player) { S.leave(); agentFx[e.id].sqv -= 3; }
+        if (a === player) { S.leave(); agentFx[e.id].sqv -= 3; if (inputMode === 'mouse') Kit.stats.act(); }
       } else if (e.type === 'capture') {
         addWave(e.cells, e.x, e.y, true, a === player ? 0.6 : 0.45);
         var fx = agentFx[e.id];
         fx.sqv += Math.min(9, 3 + e.cells.length / 60);
-        if (a === player) onPlayerCapture(e);
+        if (a === player) { if (inputMode === 'mouse') Kit.stats.act(); onPlayerCapture(e); }
         else if (onScreen(e.x, e.y, 200) && e.cells.length > 10) {
           burst(e.x * CS, e.y * CS, 8, [sk.c.base, '#fff'], 180, { g: 0, drag: 3, kind: 2, life: 0.5, size: 7 });
         }
+      } else if (e.type === 'shield' && a === player) {
+        S.milestone(); shake.add(7); threat = null; warnT = 0;
+        if (!calm) { flashA = 0.35; flashColor = '#45c1ff'; }
+        banner('🛡️ أنقذك الدرع!', '#45c1ff', 64, 1.8, 'عدت بأمان إلى أرضك!', true);
+        burst(e.x * CS, e.y * CS, 26, ['#45c1ff', '#ffcf33', '#ffffff'], 280, { g: 120, life: 0.8, kind: 2, size: 8 });
+        agentFx[e.id].sqv = 8; agentFx[e.id].spawnT = 0.35;
       } else if (e.type === 'die') {
         addWave(e.cells, e.x, e.y, false, 0.5);
         onDeath(e, a, sk);
@@ -689,6 +700,7 @@
     // play stats: the coach line stops after 3 rounds (sent with the result); finishing Top-3
     // or earning 2+ stars counts as a win (even if eliminated late); score = peak territory %
     if (save.rounds == 3) Kit.stats.tutorial('done');
+    dda.result(won ? 1 : Math.min(0.45, peak / 25));
     Kit.stats.end(won ? 'win' : 'lose', peak | 0);
     var afterKeys = unlockedKeys(), newUnl = afterKeys.filter(function (k) { return beforeKeys.indexOf(k) < 0; });
     var arenaUnl = !beforeArenaNext && arenaIdx + 1 < PG.ARENAS.length && arenaUnlocked(arenaIdx + 1);
@@ -974,8 +986,8 @@
     ctx.save();
     ctx.translate(x, y);
     if (a === player) {
-      // ring under the player for readability
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 4;
+      // ring under the player for readability (cyan glow while 1-time Trail Shield is active)
+      ctx.strokeStyle = a.shield ? 'rgba(69,193,255,0.95)' : 'rgba(255,255,255,0.9)'; ctx.lineWidth = a.shield ? 5 : 4;
       ctx.beginPath(); ctx.ellipse(0, r * 0.9, r * 1.15, r * 0.38, 0, 0, TAU); ctx.stroke();
     }
     ctx.scale(sp, sp);
@@ -1453,7 +1465,7 @@
       world.resolve();
       return world.pct(player);
     },
-    die: function () { if (player && player.alive) { world.pending.push({ v: player.id, k: 0, r: 'self' }); world.resolve(); } },
+    die: function () { if (player && player.alive) { player.shield = false; world.pending.push({ v: player.id, k: 0, r: 'self' }); world.resolve(); } },
     unlockArenas: function () { save.stars.forEach(function (s) { s[0] = s[1] = 1; }); persist(); },
     reset: function () { store.remove('save'); location.reload(); },
     sfx: S,

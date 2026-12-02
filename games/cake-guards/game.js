@@ -67,6 +67,7 @@
   let screen = 'title', world = null, levelIdx = 0, endless = false, endlessBest = 0, speed = 1;
   let activeType = 'pop', hoverPad = -1, mouse = { x: -100, y: -100, over: false }, firing = false;
   let time = 0, ending = null, result = null, resultLock = 0, busyT = 0, idleT = 0, acted = false;
+  let titleCueT = 0, titleCueOn = false, titlePtr = null, titleTravel = 0;
   let floats = [], rings = [], magCoins = [], hud = {}, shownCoins = 0, demoT = 0;
   const PRAISE = ['رائع!', 'مطر كريمة!', 'فوق الممتاز!'];
 
@@ -79,7 +80,14 @@
     $('hud').hidden = !inLevel;
     bar.hidden = !(name === 'play' || name === 'pause');
     if (name !== 'play') { firing = false; hideHint(); }
+    titleCueT = 0; titleCueOn = false; titlePtr = null; titleTravel = 0;
+    const cue = $('titleCue'); if (cue) cue.hidden = true;
     frameDirty = true;
+  }
+  function showTitleCue() {
+    if (titleCueOn || screen !== 'title') return;
+    titleCueOn = true;
+    const cue = $('titleCue'); if (cue) cue.hidden = false;
   }
   function focusGame() { try { canvas.focus({ preventScroll: true }); } catch (e) {} }
 
@@ -344,6 +352,12 @@
     world.pads.forEach((p, i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < dist) { dist = d; best = i; } });
     return best;
   }
+  window.addEventListener('pointermove', e => {
+    if (screen !== 'title' || titleCueOn) return;
+    if (titlePtr) titleTravel += Math.min(200, Math.hypot(e.clientX - titlePtr.x, e.clientY - titlePtr.y));
+    titlePtr = { x: e.clientX, y: e.clientY };
+    if (titleTravel > 12) showTitleCue();
+  });
   canvas.addEventListener('pointermove', e => {
     const p = view.toLogical(e.clientX, e.clientY);
     mouse.x = p.x; mouse.y = p.y; mouse.over = true; hoverPad = padAt(p.x, p.y);
@@ -460,7 +474,8 @@
   function update(dt) {
     handleKeys();
     if (screen === 'title' && world) {
-      time += dt; demoT += dt;
+      time += dt; demoT += dt; titleCueT += dt;
+      if (!titleCueOn && titleCueT >= 1.8) showTitleCue();
       if (demoT > 0.7 && world.enemies.length) { demoT = 0; CG.blast(world); }
       CG.step(world, dt); handleEvents(true);
       if (world.phase === 'won' || world.phase === 'lost') begin(CG.LEVELS[nextLevel()], true);

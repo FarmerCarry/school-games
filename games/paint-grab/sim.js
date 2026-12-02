@@ -36,7 +36,8 @@
       x: 0, y: 0, lx: 0, ly: 0, ang: 0, target: 0, speed: this.baseSpeed * (def.speedMul || 1), turn: def.turn || 8,
       alive: false, home: true, trail: [], pts: [], cx: 0, cy: 0, cells: 0, sumX: 0, sumY: 0,
       kills: 0, respawnT: 0, trailStart: 0, personality: def.personality || 'greedy',
-      brain: null, maxCells: 0, deaths: 0, spawnTime: 0, brake: 0
+      brain: null, maxCells: 0, deaths: 0, spawnTime: 0, brake: 0,
+      shield: !!def.shield, shieldSave: -1
     };
     this.agents.push(a);
     return a;
@@ -264,9 +265,23 @@
   };
 
   World.prototype.kill = function (a, killer, reason) {
+    if (a.shieldSave === this.time) return;
+    var trail = this.trail, owner = this.owner, i, c;
+    if (a.shield && a.cells > 0 && a.trail.length && (reason === 'cut' || reason === 'self')) {
+      a.shield = false; a.shieldSave = this.time;
+      for (i = 0; i < a.trail.length; i++) if (trail[c = a.trail[i]] === a.id) trail[c] = 0;
+      a.trail.length = a.pts.length = 0;
+      var hc = nearestOwn(this, a, 80);
+      if (hc < 0) for (c = 0; c < this.NN; c++) if (owner[c] === a.id) { hc = c; if (!trail[c]) break; }
+      if (hc >= 0) { a.lx = a.x = (a.cx = hc % this.N) + 0.5; a.ly = a.y = (a.cy = (hc / this.N) | 0) + 0.5; }
+      a.home = true; a.brake = 0;
+      var dx = a.sumX / a.cells + 0.5 - a.x, dy = a.sumY / a.cells + 0.5 - a.y;
+      if (dx * dx + dy * dy > 0.25) a.ang = a.target = Math.atan2(dy, dx);
+      this.events.push({ type: 'shield', id: a.id, x: a.x, y: a.y });
+      return;
+    }
     a.alive = false;
     a.deaths++;
-    var trail = this.trail, owner = this.owner, i, c;
     for (i = 0; i < a.trail.length; i++) { c = a.trail[i]; if (trail[c] === a.id) trail[c] = 0; }
     var cells = [];
     for (c = 0; c < this.NN; c++) if (owner[c] === a.id) { this.setOwner(c, 0); cells.push(c); }

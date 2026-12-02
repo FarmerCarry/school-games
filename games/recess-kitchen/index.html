@@ -19,6 +19,7 @@
     <div class="team p2"><b id="scRight">0</b><span id="p2Tag" dir="rtl">الشيف الآلي</span></div>
   </div>
   <div id="hudMod" class="mod-pill">وجبة طازجة!</div>
+  <div id="kickoffTip" class="rk-kickoff" hidden role="status">اضغط مسافة أو انقر لقلب الوجبة في صندوق خصمك! 🍔</div>
 </header>
 <button id="btnPause" class="rk-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
 
@@ -35,7 +36,10 @@
 
   <div class="title-bottom">
     <div class="cta-row">
-      <button id="btnPlay" class="sg-btn good rk-play" type="button">العب! ▶</button>
+      <div class="rk-play-wrap">
+        <div id="titleCue" class="rk-title-cue" hidden aria-hidden="true">اضغط العب للبدء! 👇</div>
+        <button id="btnPlay" class="sg-btn good rk-play" type="button">العب! ▶</button>
+      </div>
       <button id="btnDuo" class="sg-btn rk-duo" type="button">👥 لاعبان</button>
       <button id="btnHats" class="sg-btn secondary rk-hats-btn" type="button"><span id="titleHatIco">👨‍🍳</span> القبعات</button>
     </div>

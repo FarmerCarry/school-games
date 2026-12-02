@@ -23,7 +23,7 @@
   var view = Kit.fit(canvas, 1280, 720, { maxDpr: 1.5, onResize: function (v) { syncUi(v); dirty = true; } });
   syncUi(view);
 
-  var fx = A.fx(280), badgeSpring = A.spring(260, 13), heroBlink = {};
+  var fx = A.fx(280), badgeSpring = A.spring(260, 13);
 
   /* --------------------------------------------------- Save & Difficulty */
   var store = Kit.store('math-gates');
@@ -41,6 +41,12 @@
   /* ----------------------------------------------- Baked Cartoon Sprites */
   function rOut(c, x, y, w, h, r, fill, lw) { A.round(c, x, y, w, h, r); A.outlined(c, fill, lw); }
   function rSym(c, bw, x, y, w, h, r, fill, lw) { rOut(c, x, y, w, h, r, fill, lw); rOut(c, bw - x - w, y, w, h, r, fill, lw); }
+  function lg(c, x0, y0, x1, y1, st) { return mkGrad(c, c.createLinearGradient(x0, y0, x1, y1), st); }
+  function rg(c, x0, y0, r0, x1, y1, r1, st) { return mkGrad(c, c.createRadialGradient(x0, y0, r0, x1, y1, r1), st); }
+  function blitS(c, s, x, y, k, o) {
+    var p = o || {}; p.sx = p.sy = k; A.blit(c, s, x, y, p);
+  }
+  function ln(c, x1, y1, x2, y2) { c.beginPath(); seg(c, x1, y1, x2, y2); c.stroke(); }
 
   function bakeMech(idx) {
     var sk = MG.SKINS[idx] || MG.SKINS[0];
@@ -50,7 +56,7 @@
       rSym(c, w, 24, 66, 14, 22, 6, d2, 3.2);
       rSym(c, w, 6, 38, 16, 22, 7, sk.secondary, 3);
       c.fillStyle = '#0e1028';
-      c.beginPath(); c.arc(14, 55, 4, 0, 6.283); c.arc(w - 14, 55, 4, 0, 6.283); c.fill();
+      dot(c, 14, 55, 4); dot(c, w - 14, 55, 4);
       rOut(c, 20, 38, 44, 34, 12, sk.primary, 3.5);
       c.beginPath(); c.arc(cx, 55, 7.5, 0, 6.283); A.outlined(c, sk.secondary, 2.5);
       c.beginPath();
@@ -61,7 +67,7 @@
       rOut(c, 18, 12, 48, 32, 14, sk.primary, 3.5); A.gloss(c, 22, 14, 40, 14);
       rOut(c, 23, 20, 38, 16, 7, '#0b1026', 2.5);
       c.fillStyle = sk.visor;
-      c.beginPath(); c.arc(cx - 9, 28, 4.2, 0, 6.283); c.arc(cx + 9, 28, 4.2, 0, 6.283); c.fill();
+      dot(c, cx - 9, 28, 4.2); dot(c, cx + 9, 28, 4.2);
     }, { pad: 6 });
   }
 
@@ -71,7 +77,7 @@
       var cx = bw / 2;
       rSym(c, bw, 18, 34, 38, 52, 10, '#334155', 4);
       c.fillStyle = '#ef4444';
-      for (var m = 0; m < 2; m++) { c.beginPath(); c.arc(30 + m * 14, 48, 4.5, 0, 6.283); c.arc(bw - 44 + m * 14, 48, 4.5, 0, 6.283); c.fill(); }
+      for (var m = 0; m < 2; m++) { dot(c, 30 + m * 14, 48, 4.5); dot(c, bw - 44 + m * 14, 48, 4.5); }
       rSym(c, bw, 58, 148, 32, 50, 10, '#1e293b', 4);
       rSym(c, bw, 10, 78, 34, 62, 12, w.edge, 4);
       rOut(c, 40, 66, 130, 92, 22, '#1e293b', 4.5); rOut(c, 56, 82, 98, 60, 16, A.shade(w.edge, -0.45), 3.5);
@@ -98,11 +104,11 @@
   function bakeGate(tone) {
     var p = GATE_TONES[tone] || GATE_TONES.good;
     return A.sprite('gate_v2_' + tone, 216, 172, function (c, w, h) {
-      c.fillStyle = mkGrad(c, c.createRadialGradient(w / 2, h * 0.52, 16, w / 2, h * 0.52, w * 0.5), [0, p[5], 1, 'rgba(0,0,0,0)']);
+      c.fillStyle = rg(c, w / 2, h * 0.52, 16, w / 2, h * 0.52, w * 0.5, [0, p[5], 1, 'rgba(0,0,0,0)']);
       c.fillRect(0, 6, w, h - 6);
       A.round(c, 20, 26, w - 40, h - 34, 14);
-      c.fillStyle = mkGrad(c, c.createLinearGradient(0, 26, 0, h - 8), [0, p[1], 0.55, p[2], 1, p[1]]); c.fill();
-      c.fillStyle = mkGrad(c, c.createRadialGradient(w / 2, h * 0.48, 8, w / 2, h * 0.48, 72), [0, 'rgba(255,255,255,.28)', 1, 'rgba(255,255,255,0)']); c.fill();
+      c.fillStyle = lg(c, 0, 26, 0, h - 8, [0, p[1], 0.55, p[2], 1, p[1]]); c.fill();
+      c.fillStyle = rg(c, w / 2, h * 0.48, 8, w / 2, h * 0.48, 72, [0, 'rgba(255,255,255,.28)', 1, 'rgba(255,255,255,0)']); c.fill();
       c.strokeStyle = p[3]; c.lineWidth = 4; c.stroke();
       rSym(c, w, 5, 16, 18, h - 22, 7, '#162044', 3.5);
       rSym(c, w, 2, h - 22, 24, 16, 5, '#1e293b', 3);
@@ -120,14 +126,14 @@
       var cx = w / 2, cy = h / 2;
       A.blob(c, cx, cy, 42, 0.1, kind === 'coin' ? 1.2 : 0.4); A.outlined(c, '#1e293b', 4);
       A.blob(c, cx, cy, 32, 0.08, 2.1); A.outlined(c, col, 3);
-      c.fillStyle = core; c.beginPath(); c.arc(cx - 10, cy - 12, 7, 0, 6.283); c.fill();
+      c.fillStyle = core; dot(c, cx - 10, cy - 12, 7);
     }, { pad: 6 });
   }
 
   function getCoinSprite() {
     return A.sprite('star_coin', 46, 46, function (c, w, h) {
       c.beginPath(); c.arc(w / 2, h / 2, 18, 0, 6.283); A.outlined(c, '#ffd23f', 3.5);
-      c.beginPath(); c.arc(w / 2, h / 2, 10, 0, 6.283); c.fillStyle = '#fef08a'; c.fill();
+      c.fillStyle = '#fef08a'; dot(c, w / 2, h / 2, 10);
     }, { pad: 4 });
   }
 
@@ -141,7 +147,7 @@
 
   function getTurboSprite() {
     return A.sprite('turbo_pad', 130, 52, function (c, w, h) {
-      A.round(c, 6, 6, w - 12, h - 12, 14); A.outlined(c, '#0d9488', 3.5);
+      rOut(c, 6, 6, w - 12, h - 12, 14, '#0d9488', 3.5);
       c.strokeStyle = '#5eead4'; c.lineWidth = 5;
       for (var k = 0; k < 2; k++) {
         var y = 34 - k * 12;
@@ -155,8 +161,7 @@
       c.beginPath();
       c.moveTo(12, 34); c.lineTo(52, 16); c.lineTo(132, 20); c.lineTo(152, 32); c.lineTo(126, 40); c.lineTo(26, 42);
       c.closePath(); A.outlined(c, '#1e293b', 3);
-      c.fillStyle = '#38bdf8'; c.fillRect(60, 24, 38, 5);
-      c.beginPath(); c.arc(18, 34, 6, 0, 6.283); c.fill();
+      c.fillStyle = '#38bdf8'; c.fillRect(60, 24, 38, 5); dot(c, 18, 34, 6);
     }, { pad: 4 });
   }
 
@@ -345,8 +350,6 @@
 
     Kit.stats.round(stObj.roundKey);
 
-    $('banner').hidden = true;
-
     setMode('play');
     say(stObj.name);
     J.whoosh(0.45);
@@ -401,7 +404,7 @@
         var jp = project(e.lane - 1, 0.2, 0);
         burstFx(jp.x, jp.y, 14, 180, 0.45, 7, 'spark', '#38bdf8');
       } else if (e.t === 'coin') {
-        J.coin(1 + (e.total % 5)); $('hud-coins').textContent = String(run.runCoins);
+        J.coin(1 + (e.total % 5)); setTxt('hud-coins', run.runCoins);
       } else if (e.t === 'boltHit') {
         if (animT - lastBoltSfx > 0.16) { lastBoltSfx = animT; J.pop(0.2); }
         var hpPt = project(e.lane - 1, 0.8, e.d - run.d);
@@ -412,8 +415,11 @@
         var mCol = e.kind === 'laser' ? '#c084fc' : e.kind === 'coin' ? '#ffd23f' : '#2eff9b';
         burstFx(mp.x, mp.y, 22, 240, 0.65, 9, 'star', mCol);
         if (e.kind === 'mech') { A.pop('+' + e.val, mp.x, mp.y - 20, { color: '#2eff9b', size: 32 }); badgeSpring.kick(4.5); }
-        else if (e.kind === 'coin') { $('hud-coins').textContent = String(run.runCoins); A.pop('+' + e.val, mp.x, mp.y - 20, { color: '#ffd23f', size: 30 }); }
-        else { $('hud-coins').textContent = String(run.runCoins); showPopup('مدفع الليزر المزدوج!', 'boost', 1.3); }
+        else {
+          setTxt('hud-coins', run.runCoins);
+          if (e.kind === 'coin') A.pop('+' + e.val, mp.x, mp.y - 20, { color: '#ffd23f', size: 30 });
+          else showPopup('مدفع الليزر المزدوج!', 'boost', 1.3);
+        }
       } else if (e.t === 'shieldBreak') {
         J.chime(2);
         var sp = project(e.lane - 1, 1.2, run.rows[e.row].d - run.d);
@@ -421,7 +427,7 @@
       } else if (e.t === 'turbo') {
         J.streak(4); badgeSpring.kick(4); showPopup('اندفاع تيربو! +2', 'praise', 1.0);
       } else if (e.t === 'leap') {
-        J.coin(3); $('hud-coins').textContent = String(run.runCoins); A.pop('+2', 640, 480, { color: '#38bdf8', size: 30 });
+        J.coin(3); setTxt('hud-coins', run.runCoins); A.pop('+2', 640, 480, { color: '#38bdf8', size: 30 });
       } else if (e.t === 'hit') {
         Kit.track.miss(); streak = 0; J.impact(0.75); A.shake.add(0.42); A.flash('#ff3b5c', 120);
         A.pop(MG.MINUS + e.lost, 640, 520, { color: '#ff6b81', size: 34 });
@@ -444,9 +450,9 @@
         }
       } else if (e.t === 'waveClear') {
         J.levelUp(); A.flash('#00e5ff', 150);
-        $('hud-world').textContent = 'موجة ' + (e.wave + 1);
-        $('hud-boss').textContent = String(run.bossMax);
-        $('hud-coins').textContent = String(run.runCoins);
+        setTxt('hud-world', 'موجة ' + (e.wave + 1));
+        setTxt('hud-boss', run.bossMax);
+        setTxt('hud-coins', run.runCoins);
         showPopup('تدمير الحارس! موجة <span dir="ltr">' + (e.wave + 1) + '</span>', 'praise', 1.5);
       } else if (e.t === 'bossStart') {
         J.whoosh(0.85); showPopup('معركة الزعيم!', 'boost', 1.1);
@@ -650,11 +656,11 @@
   function bakeBackdrop(idx) {
     var w = MG.WORLDS[idx], f = WORLD_FX[idx], H = HORIZON_Y, Z = rgba('0,0,0,0');
     return A.sprite('bd2_' + idx, 1280, 720, function (c) {
-      c.fillStyle = mkGrad(c, c.createLinearGradient(0, 0, 0, H + 24), [0, f[0], 0.58, f[1], 1, f[2]]);
+      c.fillStyle = lg(c, 0, 0, 0, H + 24, [0, f[0], 0.58, f[1], 1, f[2]]);
       c.fillRect(0, 0, 1280, H + 24);
-      c.fillStyle = mkGrad(c, c.createRadialGradient(250, 120, 20, 250, 120, 340), [0, rgba(f[3]), 1, Z]);
+      c.fillStyle = rg(c, 250, 120, 20, 250, 120, 340, [0, rgba(f[3]), 1, Z]);
       c.fillRect(0, 0, 720, H + 30);
-      c.fillStyle = mkGrad(c, c.createRadialGradient(1010, 118, 20, 1010, 118, 360), [0, rgba(f[4]), 1, Z]);
+      c.fillStyle = rg(c, 1010, 118, 20, 1010, 118, 360, [0, rgba(f[4]), 1, Z]);
       c.fillRect(560, 0, 720, H + 30);
       for (var a = 0; a < 2; a++) {
         c.beginPath(); c.moveTo(0, 118 + a * 30);
@@ -666,12 +672,12 @@
         c.closePath(); c.fillStyle = rgba(f[5 + a]); c.fill();
       }
       // Crescent moon (left) + Ringed hero planet (right)
-      c.fillStyle = mkGrad(c, c.createRadialGradient(220, 106, 4, 228, 114, 36), [0, '#fff', 0.55, f[12], 1, Z]);
+      c.fillStyle = rg(c, 220, 106, 4, 228, 114, 36, [0, '#fff', 0.55, f[12], 1, Z]);
       dot(c, 228, 114, 36); c.fillStyle = f[12]; dot(c, 228, 114, 24); c.fillStyle = f[1]; dot(c, 238, 110, 21);
       c.save();
       c.strokeStyle = rgba('125,211,252,.25'); c.lineWidth = 14;
       c.beginPath(); c.ellipse(1005, 112, 106, 26, -0.22, Math.PI, 6.283); c.stroke();
-      c.fillStyle = mkGrad(c, c.createRadialGradient(985, 92, 6, 1005, 112, 56), [0, '#fff', 0.28, w.accent, 0.82, w.sky[1], 1, f[0]]);
+      c.fillStyle = rg(c, 985, 92, 6, 1005, 112, 56, [0, '#fff', 0.28, w.accent, 0.82, w.sky[1], 1, f[0]]);
       dot(c, 1005, 112, 54);
       c.strokeStyle = w.edge; c.globalAlpha = 0.55; c.lineWidth = 5;
       c.beginPath(); c.ellipse(1005, 112, 98, 22, -0.22, 0, Math.PI); c.stroke();
@@ -679,7 +685,7 @@
       c.beginPath(); c.ellipse(1005, 112, 114, 28, -0.22, 0, Math.PI); c.stroke();
       c.restore();
       // Horizon bloom + symmetric far skyline + anchored star-city spires & domes
-      c.fillStyle = mkGrad(c, c.createLinearGradient(0, H - 68, 0, H + 12), [0, Z, 0.75, rgba(f[4]), 1, w.edge]);
+      c.fillStyle = lg(c, 0, H - 68, 0, H + 12, [0, Z, 0.75, rgba(f[4]), 1, w.edge]);
       c.fillRect(0, H - 68, 1280, 74);
       var rPts = [0,156, 75,134, 145,152, 220,122, 295,158, 370,148, 448,184, 525,216];
       c.fillStyle = f[7]; c.beginPath(); c.moveTo(0, H + 4);
@@ -700,7 +706,7 @@
             c.beginPath(); c.moveTo(sx, H + 4); c.lineTo(sx + 5, sy + 10); c.lineTo(sx + sw / 2, sy);
             c.lineTo(sx + sw - 5, sy + 10); c.lineTo(sx + sw, H + 4); c.closePath(); c.fill();
             if (s[4]) {
-              c.strokeStyle = w.edge; c.lineWidth = 2; c.beginPath(); seg(c, sx + sw / 2, sy, sx + sw / 2, sy - 24); c.stroke();
+              c.strokeStyle = w.edge; c.lineWidth = 2; ln(c, sx + sw / 2, sy, sx + sw / 2, sy - 24);
               c.fillStyle = '#fde047'; dot(c, sx + sw / 2, sy - 25, 3);
             }
             c.fillStyle = w.edge; c.globalAlpha = 0.72;
@@ -710,13 +716,13 @@
           c.globalAlpha = 1;
         }
       }
-      c.fillStyle = mkGrad(c, c.createLinearGradient(0, H, 0, 720), [0, f[9], 0.45, w.sky[1], 1, f[10]]);
+      c.fillStyle = lg(c, 0, H, 0, 720, [0, f[9], 0.45, w.sky[1], 1, f[10]]);
       c.fillRect(0, H, 1280, 720 - H);
       c.fillStyle = w.edge; c.globalAlpha = 0.75; c.fillRect(0, H - 2, 1280, 4); c.globalAlpha = 1;
       c.strokeStyle = rgba(f[11]); c.lineWidth = 1.6; c.beginPath();
       for (var gx = -7; gx <= 7; gx++) if (Math.abs(gx) > 1) seg(c, 640 + gx * 36, H, 640 + gx * 285, 720);
       c.stroke();
-      c.fillStyle = mkGrad(c, c.createLinearGradient(0, H, 0, H + 95), [0, rgba(f[4]), 1, Z]);
+      c.fillStyle = lg(c, 0, H, 0, H + 95, [0, rgba(f[4]), 1, Z]);
       c.fillRect(0, H, 1280, 95);
     }, { pad: 0 });
   }
@@ -748,8 +754,8 @@
     ctx.globalAlpha = 1;
 
     var cruiser = getCruiserSprite(), cDrift = reduced ? 0 : ((t * 22) % 1480);
-    A.blit(ctx, cruiser, 1360 - cDrift, 86, { sx: 0.72, sy: 0.72, alpha: 0.9 });
-    A.blit(ctx, cruiser, 280 + (reduced ? 0 : Math.sin(t * 0.8) * 18), 146, { sx: 0.52, sy: 0.52, alpha: 0.72 });
+    blitS(ctx, cruiser, 1360 - cDrift, 86, 0.72, { alpha: 0.9 });
+    blitS(ctx, cruiser, 280 + (reduced ? 0 : Math.sin(t * 0.8) * 18), 146, 0.52, { alpha: 0.72 });
 
     ctx.save();
     for (var rd = Math.floor(dVal / 22) * 22 + 22; rd < dVal + 78; rd += 22) {
@@ -763,15 +769,16 @@
 
     var topL = project(-1.5, 0, 76), topR = project(1.5, 0, 76), botL = project(-1.5, 0, -3), botR = project(1.5, 0, -3);
     var midTL = project(-0.5, 0, 76), midTR = project(0.5, 0, 76), midBL = project(-0.5, 0, -3), midBR = project(0.5, 0, -3);
-    ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topR.x, topR.y); ctx.lineTo(botR.x, botR.y); ctx.lineTo(botL.x, botL.y); ctx.closePath(); ctx.fillStyle = w.track; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(midTL.x, midTL.y); ctx.lineTo(midTR.x, midTR.y); ctx.lineTo(midBR.x, midBR.y); ctx.lineTo(midBL.x, midBL.y); ctx.closePath(); ctx.fillStyle = w.laneAlt; ctx.fill();
+    function quad(a, b, c2, d, fill) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
+    quad(topL, topR, botR, botL, w.track);
+    quad(midTL, midTR, midBR, midBL, w.laneAlt);
 
     ctx.strokeStyle = rgba('148,163,184,.22'); ctx.lineWidth = 2;
     for (var gd = firstGrid; gd < dVal + 74; gd += 6) {
       var gz = gd - dVal;
       if (gz < -2) continue;
       var gl = project(-1.48, 0, gz), gr = project(1.48, 0, gz);
-      ctx.beginPath(); seg(ctx, gl.x, gl.y, gr.x, gr.y); ctx.stroke();
+      ln(ctx, gl.x, gl.y, gr.x, gr.y);
       if (Math.round(gd / 6) % 2 === 0 && gz > 2 && gz < 52) {
         ctx.save(); ctx.strokeStyle = w.edge; ctx.globalAlpha = clampVal((1 - gz / 52) * 0.32, 0.05, 0.3); ctx.lineWidth = Math.max(1.5, 3.5 * gl.s);
         ctx.beginPath();
@@ -796,8 +803,8 @@
       if (pz < -0.5 || pz > 68) continue;
       for (var sideP = -1; sideP <= 1; sideP += 2) {
         var pb = project(sideP * 1.66, 0, pz), pt = project(sideP * 1.92, 1.45, pz);
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = Math.max(3, 12 * pb.s) + 4; ctx.beginPath(); seg(ctx, pb.x, pb.y, pt.x, pt.y); ctx.stroke();
-        ctx.strokeStyle = w.edge; ctx.lineWidth = Math.max(2, 5 * pb.s); ctx.beginPath(); seg(ctx, pb.x, pb.y, pt.x, pt.y); ctx.stroke();
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = Math.max(3, 12 * pb.s) + 4; ln(ctx, pb.x, pb.y, pt.x, pt.y);
+        ctx.strokeStyle = w.edge; ctx.lineWidth = Math.max(2, 5 * pb.s); ln(ctx, pb.x, pb.y, pt.x, pt.y);
         ctx.fillStyle = '#fde047'; dot(ctx, pt.x, pt.y, Math.max(2.5, 6.5 * pb.s));
       }
     }
@@ -835,8 +842,7 @@
     for (var di = 0; di < drawables.length; di++) {
       var it = drawables[di], z = it[0], k = it[1], o = it[2];
       if (k === 0) drawBoss(ctx, r, z, t);
-      else if (k === 1) drawGateRow(ctx, r, o, z, t);
-      else if (k === 2) drawDemoRow(ctx, o, z, t);
+      else if (k === 1 || k === 2) drawGateRow(ctx, r, o, z, t, k === 2);
       else if (k === 3) drawMeteor(ctx, o, z, t);
       else if (k === 4) drawHazard(ctx, o, z);
       else if (k === 5) drawPad(ctx, o, z);
@@ -874,43 +880,30 @@
     ctx.restore();
   }
 
-  function drawGateRow(ctx, r, row, zRel, t) {
+  function drawGateRow(ctx, r, row, zRel, t, isDemoRow) {
     for (var l = 0; l < 3; l++) {
-      var g = row.gates[l], p = project((l - 1) + (row.moveOffset || 0), 0, zRel);
-      var isMystery = g.mystery && !g.revealed, tone = isMystery ? 'mystery' : g.tone;
+      var g = isDemoRow ? null : row.gates[l], p = project((l - 1) + (row.moveOffset || 0), 0, zRel);
+      var isMystery = !isDemoRow && g.mystery && !g.revealed, tone = isDemoRow ? row.tones[l] : (isMystery ? 'mystery' : g.tone);
       var gw = 196 * p.s, gh = 158 * p.s;
-      drawGateSweep(ctx, p.x, p.y, gw, gh, tone, t, l);
-      A.blit(ctx, bakeGate(tone), p.x, p.y - gh * 0.48, { sx: p.s * 0.92, sy: p.s * 0.92 });
-
-      if (row.hintBest && l === row.best) {
-        ctx.save();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = Math.max(2, 5 * p.s);
+      drawGateSweep(ctx, p.x, p.y, gw, gh, tone, t || 0, l);
+      blitS(ctx, bakeGate(tone), p.x, p.y - gh * 0.48, p.s * 0.92);
+      if (!isDemoRow && row.hintBest && l === row.best) {
+        ctx.save(); ctx.strokeStyle = '#fde047'; ctx.lineWidth = Math.max(2, 5 * p.s);
         ctx.globalAlpha = 0.65 + 0.3 * Math.sin(t * 6);
         A.round(ctx, p.x - gw * 0.46, p.y - gh * 0.93, gw * 0.92, gh * 0.88, 14 * p.s);
         ctx.stroke(); ctx.restore();
       }
-
-      var label = isMystery ? '؟' : g.label, fontSize = (label.length > 5 ? 38 : 50) * p.s;
-      if (fontSize >= 10) drawOutlinedText(ctx, label, p.x, p.y - gh * 0.50, fontSize, '#ffffff', isMystery ? 'rtl' : 'ltr');
-      if (r.diff === 'easy' && row.pips && !isMystery && p.s > 0.25) drawPipsBar(ctx, p.x, p.y - gh * 0.17, p.s, row.pips[l], l === row.best);
-    }
-  }
-
-  function drawDemoRow(ctx, dRow, zRel, t) {
-    for (var l = 0; l < 3; l++) {
-      var p = project(l - 1, 0, zRel), gw = 196 * p.s, gh = 158 * p.s;
-      drawGateSweep(ctx, p.x, p.y, gw, gh, dRow.tones[l], t || 0, l);
-      A.blit(ctx, bakeGate(dRow.tones[l]), p.x, p.y - gh * 0.48, { sx: p.s * 0.92, sy: p.s * 0.92 });
-      drawOutlinedText(ctx, dRow.labels[l], p.x, p.y - gh * 0.50, 48 * p.s, '#ffffff', 'ltr');
-      drawPipsBar(ctx, p.x, p.y - gh * 0.17, p.s, dRow.pips[l], l === 1);
+      var label = isDemoRow ? row.labels[l] : (isMystery ? '؟' : g.label), fontSize = (isDemoRow ? 48 : (label.length > 5 ? 38 : 50)) * p.s;
+      if (isDemoRow || fontSize >= 10) drawOutlinedText(ctx, label, p.x, p.y - gh * 0.50, fontSize, '#fff', isMystery ? 'rtl' : 'ltr');
+      if ((isDemoRow || (r.diff === 'easy' && row.pips && !isMystery && p.s > 0.25))) drawPipsBar(ctx, p.x, p.y - gh * 0.17, p.s, row.pips[l], l === (isDemoRow ? 1 : row.best));
     }
   }
 
   function drawMeteor(ctx, met, zRel, t) {
     var p = project(met.lane - 1, 0, zRel), rY = p.y - 46 * p.s;
     A.shadow(ctx, p.x - 36 * p.s, p.y - 16 * p.s, 72 * p.s, 22 * p.s, 0.5);
-    A.blit(ctx, bakeMeteor(met.kind), p.x, rY, { sx: p.s, sy: p.s, rot: Kit.motion.reduced() ? 0 : t * 1.8 + met.lane });
-    if (p.s > 0.22) drawOutlinedText(ctx, String(met.hp), p.x, rY, 34 * p.s, '#ffffff', 'ltr');
+    blitS(ctx, bakeMeteor(met.kind), p.x, rY, p.s, { rot: Kit.motion.reduced() ? 0 : t * 1.8 + met.lane });
+    if (p.s > 0.22) drawOutlinedText(ctx, String(met.hp), p.x, rY, 34 * p.s, '#fff', 'ltr');
   }
 
   function drawHazard(ctx, haz, zRel) {
@@ -918,36 +911,26 @@
       var l = haz.lanes[i], pL = project((l - 1) - 0.44, 0, zRel), pR = project((l - 1) + 0.44, 0, zRel);
       var beamY = pL.y - 16 * pL.s, pw = 10 * pL.s, ph = 26 * pL.s;
       ctx.save();
-      ctx.strokeStyle = '#ff2a55'; ctx.lineWidth = Math.max(3, 11 * pL.s);
-      ctx.beginPath(); ctx.moveTo(pL.x, beamY); ctx.lineTo(pR.x, beamY); ctx.stroke();
-      ctx.strokeStyle = '#ffe4e6'; ctx.lineWidth = Math.max(1.5, 4 * pL.s);
-      ctx.beginPath(); ctx.moveTo(pL.x, beamY); ctx.lineTo(pR.x, beamY); ctx.stroke();
+      ctx.strokeStyle = '#ff2a55'; ctx.lineWidth = Math.max(3, 11 * pL.s); ln(ctx, pL.x, beamY, pR.x, beamY);
+      ctx.strokeStyle = '#ffe4e6'; ctx.lineWidth = Math.max(1.5, 4 * pL.s); ln(ctx, pL.x, beamY, pR.x, beamY);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(pL.x - pw / 2, pL.y - ph, pw, ph); ctx.fillRect(pR.x - pw / 2, pR.y - ph, pw, ph);
       ctx.restore();
     }
   }
 
-  function drawPad(ctx, pad, zRel) {
-    var p = project(pad.lane - 1, 0, zRel);
-    A.blit(ctx, getTurboSprite(), p.x, p.y - 6 * p.s, { sx: p.s, sy: p.s });
-  }
-
+  function drawPad(ctx, pad, zRel) { var p = project(pad.lane - 1, 0, zRel); blitS(ctx, getTurboSprite(), p.x, p.y - 6 * p.s, p.s); }
   function drawCoin(ctx, coin, zRel, t) {
     var p = project(coin.lane - 1, 0.35 + (Kit.motion.reduced() ? 0 : Math.sin(t * 5 + coin.d) * 0.12), zRel);
-    A.blit(ctx, getCoinSprite(), p.x, p.y, { sx: p.s, sy: p.s });
+    blitS(ctx, getCoinSprite(), p.x, p.y, p.s);
   }
-
-  function drawBolt(ctx, bolt, zRel, boosted) {
-    var p = project(bolt.x / MG.LANE_W, 0.55, zRel);
-    A.blit(ctx, getBoltSprite(boosted), p.x, p.y, { sx: p.s, sy: p.s });
-  }
+  function drawBolt(ctx, bolt, zRel, boosted) { var p = project(bolt.x / MG.LANE_W, 0.55, zRel); blitS(ctx, getBoltSprite(boosted), p.x, p.y, p.s); }
 
   function drawBoss(ctx, r, zRel, t) {
     var p = project(0, 0, Math.max(5.5, zRel));
     var by = p.y - 96 * p.s + (Kit.motion.reduced() ? 0 : Math.sin(t * 3.5) * 6 * p.s);
     A.shadow(ctx, p.x - 85 * p.s, p.y - 24 * p.s, 170 * p.s, 36 * p.s, 0.6);
-    A.blit(ctx, bakeBoss(r.world), p.x, by, { sx: p.s * 1.18, sy: p.s * 1.18 });
+    blitS(ctx, bakeBoss(r.world), p.x, by, p.s * 1.18);
     if (p.s > 0.22) drawOutlinedText(ctx, String(r.phase === 'clash' ? r.bossHp : r.bossMax), p.x, by - 102 * p.s, 42 * p.s, '#ff6b81', 'ltr');
   }
 
@@ -955,10 +938,8 @@
     var bossP = project(0, 1.1, 5.5), squadP = project(r.x / MG.LANE_W, 0.8, 0);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 28 + Math.sin(t * 30) * 6;
-    ctx.beginPath(); ctx.moveTo(squadP.x, squadP.y); ctx.lineTo(bossP.x, bossP.y); ctx.stroke();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10;
-    ctx.beginPath(); ctx.moveTo(squadP.x, squadP.y); ctx.lineTo(bossP.x, bossP.y); ctx.stroke();
+    ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 28 + Math.sin(t * 30) * 6; ln(ctx, squadP.x, squadP.y, bossP.x, bossP.y);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 10; ln(ctx, squadP.x, squadP.y, bossP.x, bossP.y);
     ctx.restore();
   }
 
@@ -1034,7 +1015,7 @@
   function update(dt) {
     if (mode !== 'paused') {
       animT += dt;
-      badgeSpring.update(dt); fx.update(dt); A.pop.update(dt); A.shake.update(dt); A.flash.update(dt); A.blink(heroBlink);
+      badgeSpring.update(dt); fx.update(dt); A.pop.update(dt); A.shake.update(dt); A.flash.update(dt);
       for (var ti = timers.length - 1; ti >= 0; ti--) {
         timers[ti].t -= dt;
         if (timers[ti].t <= 0) { var cb = timers[ti].fn; timers.splice(ti, 1); cb(); }
@@ -1087,16 +1068,16 @@
     };
   }
 
+  function r3(v) { return Math.round(v * 1000) / 1000; }
   function snapshot() {
     var r = run;
     return {
       screen: mode, paused: mode === 'paused', stage: curStage, level: curStage, attempt: attempt,
       world: r ? r.world : 0, diff: save.diff, endless: r ? r.endless : false, wave: r ? r.wave : 1,
-      lane: r ? r.lane : 1, x: r ? Math.round(r.x * 1000) / 1000 : 0,
-      d: r ? Math.round(r.d * 1000) / 1000 : 0, t: r ? Math.round(r.t * 1000) / 1000 : 0,
+      lane: r ? r.lane : 1, x: r ? r3(r.x) : 0, d: r ? r3(r.d) : 0, t: r ? r3(r.t) : 0,
       count: r ? r.count : 0, par: r ? r.par : 0, rival: r ? r.bossMax : 0,
       bossMax: r ? r.bossMax : 0, bossHp: r ? r.bossHp : 0, bossD: r ? r.bossD : 0,
-      phase: r ? r.phase : '', jumpT: r ? Math.round(r.jumpT * 1000) / 1000 : 0,
+      phase: r ? r.phase : '', jumpT: r ? r3(r.jumpT) : 0,
       runCoins: r ? r.runCoins : 0, coins: save.coins, skin: save.skin,
       passed: r ? r.next : 0, rows: r ? r.R : 0, next: r ? rowSnapshot(r.rows[r.next]) : null,
       meteors: r ? r.meteors.map(function (m) {

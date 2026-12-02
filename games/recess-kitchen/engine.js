@@ -310,27 +310,40 @@
     var snack = nearestSnack(w, chef);
     if (!snack) { w.botThink[side] = 0.25; return false; }
 
+    var soloBot = !w.duo && !w.demo && side === 1;
     var skill = w.demo ? 0.58 : w.dda;
-    // Rubber-band mercy for solo players: if player trails by 2+, bot relaxes
-    if (!w.demo && side === 1) {
-      var lead = w.goals[1] - w.goals[0];
-      if (lead >= 2) skill = Math.max(0.08, skill - 0.22);
-      else if (lead <= -2) skill = Math.min(0.82, skill + 0.14);
+    var lead = soloBot ? (w.goals[1] - w.goals[0]) : 0;
+    var soft = (soloBot && w.dda < 0.45) ? clamp((0.45 - w.dda) / 0.45, 0, 1) : 0;
+    var mercy = (soloBot && lead > 0 && w.dda < 0.65) ? clamp((0.65 - w.dda) / 0.45, 0.25, 1) : 0;
+
+    // Rubber-band mercy for solo players: soften whenever CPU leads at beginner/mid DDA; keep high DDA (>0.7) crisp
+    if (soloBot) {
+      if (lead >= 2) skill = Math.max(0.05, skill - (w.dda < 0.45 ? 0.26 : 0.18));
+      else if (lead > 0 && w.dda < 0.65) skill = Math.max(0.06, skill - 0.12 * mercy);
+      else if (lead <= -2 && w.dda >= 0.45) skill = Math.min(0.84, skill + 0.14);
     }
 
-    var baseCadence = lerp(0.56, 0.18, skill);
+    var baseCadence = lerp(0.56, 0.18, skill) + soft * 0.42;
+    if (mercy > 0) baseCadence += Math.min(lead, 3) * 0.14 * mercy;
+
     var dx = Math.abs(snack.x - chef.x);
     var dy = chef.y - snack.y;
     var onMySide = side === 0 ? snack.x < W * 0.62 : snack.x > W * 0.38;
     var headingMyWay = side === 0 ? snack.vx < -30 : snack.vx > 30;
     var closeThreat = side === 0 ? snack.x < 330 : snack.x > W - 330;
 
+    var strikeDx = lerp(200, 150, soft);
+    var airScale = chef.grounded ? 1 : (lerp(1, 0.16, soft) * (mercy > 0 ? 0.6 : 1));
+    var mercyPenalty = mercy * 0.12;
+
     var want = false;
-    if (dx < 200 && dy > -35 && dy < 210) {
-      want = nextRng(w) < lerp(0.58, 0.94, skill);
+    if (dx < strikeDx && dy > -35 && dy < 210) {
+      var pStrike = Math.max(0.12, (lerp(0.58, 0.94, skill) - soft * 0.24 - mercyPenalty) * airScale);
+      want = nextRng(w) < pStrike;
     } else if (closeThreat && chef.grounded) {
-      want = nextRng(w) < lerp(0.55, 0.95, skill);
-    } else if ((onMySide || headingMyWay) && chef.grounded && nextRng(w) < lerp(0.28, 0.58, skill)) {
+      var pDef = Math.max(0.14, lerp(0.55, 0.95, skill) - soft * 0.24 - mercyPenalty);
+      want = nextRng(w) < pDef;
+    } else if ((onMySide || headingMyWay) && chef.grounded && nextRng(w) < Math.max(0.08, lerp(0.28, 0.58, skill) - soft * 0.14 - mercyPenalty * 0.5)) {
       want = true;
     } else if (chef.grounded && nextRng(w) < 0.08) {
       // Occasional goofy hop
@@ -365,6 +378,10 @@
       var target = nearestSnack(w, chef);
       var desiredX = target ? clamp(target.x + (chef.side === 0 ? -95 : 95), GOAL_W + chef.r + 24, W - GOAL_W - chef.r - 24) : homeX;
       var drift = clamp((desiredX - chef.x) * 0.85, -105, 105);
+      if (!w.duo && !w.demo && chef.side === 1 && w.dda < 0.45) {
+        var cSoft = clamp((0.45 - w.dda) / 0.45, 0, 1);
+        drift *= lerp(1, 0.65, cSoft) * (w.goals[1] > w.goals[0] ? 0.78 : 1);
+      }
       chef.vx = chef.vx * Math.pow(p.floorFric, dt * 60) + drift * dt * (p.butter ? 0.65 : 2.2);
     } else {
       chef.coyote = Math.max(0, chef.coyote - dt);
@@ -539,6 +556,10 @@
           var dirY = clamp(uy * 0.48 + relY * 0.30 - 0.36, -0.82, -0.18);
           var dl = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
           var power = (780 + Math.min(220, Math.abs(c.vy) * 0.3)) * sp;
+          if (!w.duo && !w.demo && c.side === 1 && w.dda < 0.45) {
+            var wSoft = clamp((0.45 - w.dda) / 0.45, 0, 1);
+            power *= lerp(1, 0.84, wSoft) * (w.goals[1] > w.goals[0] ? 0.90 : 1);
+          }
           s.vx = (dirX / dl) * power;
           s.vy = (dirY / dl) * power;
           s.vrot = (c.side === 0 ? 1 : -1) * (10 + nextRng(w) * 7);

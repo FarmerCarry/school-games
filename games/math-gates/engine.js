@@ -37,7 +37,7 @@
 
   var DIFFS = {};
   [
-    ['easy', 'سهل', '5–7', 22, 33, 28, 5, 0.54, 2, [4, 7], 0, 0, 0.25, 0.22, true],
+    ['easy', 'سهل', '5–7', 20, 33, 28, 5, 0.54, 2, [4, 7], 0, 0, 0.25, 0.22, true],
     ['normal', 'متوسط', '7–9', 25, 37.5, 30, 5, 0.67, 2, [6, 12], 0.36, 0, 0.48, 0.42, false],
     ['pro', 'بطل', '10–11', 28, 42, 32, 6, 0.75, 1, [9, 18], 0.46, 0.34, 0.62, 0.58, false]
   ].forEach(function (r) {
@@ -148,13 +148,14 @@
     return ties === 1 ? idx : -1;
   }
 
-  function generateRowGates(r, cfg, world, rowIdx, c, prevBest1, prevBest2, hintAllowed) {
+  function generateRowGates(r, cfg, world, rowIdx, c, prevBest1, prevBest2, hintAllowed, introEasy) {
     var diffId = cfg.id;
     var candidates = [0, 1, 2].filter(function (l) { return !(prevBest1 === l && prevBest2 === l); });
     var targetBest = pick(r, candidates);
     var softCap = diffId === 'easy' ? 75 : diffId === 'normal' ? 140 : 220;
     var canMultiply = c <= Math.floor(softCap * 0.44) && (rowIdx % 2 === 1 || r() < 0.45);
-    var duelRow = r() < cfg.exprChance * 0.55;
+    var exprC = introEasy ? 0 : cfg.exprChance;
+    var duelRow = r() < exprC * 0.55;
     var bestGate;
 
     if (duelRow) {
@@ -162,7 +163,7 @@
     } else if (canMultiply && (diffId !== 'easy' || (c <= 18 && r() < 0.55))) {
       var mulN = diffId === 'easy' ? 2 : (c <= 17 && r() < 0.46 ? 3 : 2);
       bestGate = (diffId === 'pro' && r() < 0.4 && c <= 30) ? makeOpGate('×', 2, '+', rint(r, 2, 6)) : makeOpGate('×', mulN);
-    } else if (r() < cfg.exprChance) {
+    } else if (r() < exprC) {
       bestGate = buildExprForValue(r, diffId, world, diffId === 'easy' ? rint(r, 4, 9) : diffId === 'normal' ? rint(r, 7, 15) : rint(r, 10, 24), true);
     } else {
       bestGate = makeOpGate('+', diffId === 'easy' ? rint(r, 4, 9) : diffId === 'normal' ? rint(r, 6, 14) : rint(r, 9, 20));
@@ -178,7 +179,7 @@
       decoy1 = buildExprForValue(r, diffId, world, d1Val, false);
     } else if (bestGate.op === '×' && maxAllowed - c >= 3) {
       var temptAdd = clamp(rint(r, 3, Math.min(14, maxAllowed - c)), 1, maxAllowed - c);
-      decoy1 = r() < cfg.exprChance ? buildExprForValue(r, diffId, world, temptAdd, true) : makeOpGate('+', temptAdd);
+      decoy1 = r() < exprC ? buildExprForValue(r, diffId, world, temptAdd, true) : makeOpGate('+', temptAdd);
     } else if (maxAllowed > c + 1) {
       decoy1 = makeOpGate('+', rint(r, 1, Math.max(1, maxAllowed - c)));
     } else {
@@ -188,7 +189,11 @@
       decoy1 = maxAllowed > c ? makeOpGate('+', Math.max(1, maxAllowed - c)) : makeOpGate(MINUS, 1);
     }
 
-    if (duelRow) {
+    if (introEasy) {
+      var d1Add = decoy1.op === '+' ? decoy1.n : 0;
+      var d2Add = d1Add > 1 ? rint(r, 1, d1Add - 1) : (d1Add + 1);
+      decoy2 = makeOpGate('+', d2Add);
+    } else if (duelRow) {
       var usedVal = decoy1.val || 2;
       var d2Val = clamp(usedVal - rint(r, 1, 3), 1, Math.max(1, maxAllowed - c));
       if (d2Val === usedVal) d2Val = Math.max(1, d2Val - 1);
@@ -247,12 +252,16 @@
     }
   }
 
+  function isIntroEasy(run, rowIdx) {
+    return run.diff === 'easy' && !run.endless && run.stage <= 1 && rowIdx < 3;
+  }
+
   function populateRow(run, rowIdx, forCount) {
     var row = run.rows[rowIdx];
     if (!row || row.shown) return;
     var p1 = rowIdx >= 1 ? run.rows[rowIdx - 1].best : -1;
     var p2 = rowIdx >= 2 ? run.rows[rowIdx - 2].best : -1;
-    var built = generateRowGates(row._rng, DIFFS[run.diff], run.world, rowIdx, forCount, p1, p2, run.diff === 'easy' && (run.ddaHint || run.misses > 0));
+    var built = generateRowGates(row._rng, DIFFS[run.diff], run.world, rowIdx, forCount, p1, p2, run.diff === 'easy' && (run.ddaHint || run.misses > 0), isIntroEasy(run, rowIdx));
     row.gates = built.gates; row.best = built.best; row.results = built.results; row.pips = built.pips;
     row.hintBest = built.hintBest; row.madeFor = forCount; row.shown = true;
     run.ev.push({ t: 'reveal', row: rowIdx });
@@ -281,7 +290,7 @@
   function estimateWavePar(run, fromRow, toRow, startCount) {
     var cfg = DIFFS[run.diff], c = startCount, p1 = -1, p2 = -1;
     for (var i = fromRow; i < toRow; i++) {
-      var built = generateRowGates(rng(((run.seed ^ ((i + 1) * 0x9e3779b9)) >>> 0) || 1), cfg, run.world, i, c, p1, p2, false);
+      var built = generateRowGates(rng(((run.seed ^ ((i + 1) * 0x9e3779b9)) >>> 0) || 1), cfg, run.world, i, c, p1, p2, false, isIntroEasy(run, i));
       c = built.results[built.best]; p2 = p1; p1 = built.best;
     }
     return c;

@@ -12,11 +12,11 @@
 
   // Arenas: a real difficulty curve. Stars: [goal1 %, goal2 %, finish #1].
   PG.ARENAS = [
-    { name: 'حديقة الحلوى', short: 'الحلوى', goals: [5, 12],
-      bot: { speed: 0.80, turn: 5.2, smart: 0.30, opp: 0.10, hunters: 0, huntPlayer: 0.0, notice: 2.2, greed: 0.75, polite: 0.9 },
+    { name: 'حديقة الحلوى', short: 'الحلوى', goals: [4, 9],
+      bot: { speed: 0.72, turn: 5.2, smart: 0.30, opp: 0.10, hunters: 0, huntPlayer: 0.0, notice: 2.2, greed: 0.62, polite: 0.98 },
       theme: { bg: '#fdf9ee', grid: '#f3ecd8', out: '#7bdab2', out2: '#66cc9f', rim: '#3ea87b', deco: '#ffffff', accent: '#ff73b6', accent2: '#4cc3ff', card: 'linear-gradient(160deg,#c4f7de,#72dba9)' } },
-    { name: 'شاطئ المثلجات', short: 'الشاطئ', goals: [7, 15],
-      bot: { speed: 0.86, turn: 5.8, smart: 0.50, opp: 0.25, hunters: 1, huntPlayer: 0.25, notice: 1.6, greed: 0.9, polite: 0.6 },
+    { name: 'شاطئ المثلجات', short: 'الشاطئ', goals: [6, 13],
+      bot: { speed: 0.86, turn: 5.8, smart: 0.50, opp: 0.25, hunters: 1, huntPlayer: 0.25, notice: 1.6, greed: 0.9, polite: 0.72 },
       theme: { bg: '#fff8ea', grid: '#f8e9cc', out: '#6fd0f5', out2: '#5cc2ea', rim: '#f2b35c', deco: '#ffffff', accent: '#f59a45', accent2: '#ff7a7a', card: 'linear-gradient(160deg,#ffe9b8,#6fd0f5)' } },
     { name: 'غابة الفطر', short: 'الغابة', goals: [9, 18],
       bot: { speed: 0.92, turn: 6.4, smart: 0.66, opp: 0.40, hunters: 2, huntPlayer: 0.4, notice: 1.2, greed: 1.0, polite: 0.35 },

@@ -763,14 +763,16 @@
     var gap = k.progress - refProg; // positive = bot ahead of human
 
     var throttle = k.aiBase;
+    var softAhead = !w.demo && !w.duo && w.aiSkill < 0.45 && k.progress > w.karts[0].progress;
     if (!w.demo) {
-      if (gap > 10) {
-        // Ease off when ahead so kids always feel in contention
+      if (softAhead) {
+        var s = (0.45 - w.aiSkill) / 0.45;
+        throttle -= (0.07 + clamp(gap / 24, 0, 1) * 0.24) * (0.45 + 0.55 * s);
+      } else if (gap > 10) {
         var ease = lerp(0.28, 0.08, w.aiSkill);
         throttle -= clamp((gap - 10) / 42, 0, 1) * ease;
       } else if (gap < -18) {
-        // Gentle catch-up when far behind
-        var push = lerp(0.06, 0.16, w.aiSkill);
+        var push = lerp(0.04, 0.16, w.aiSkill);
         throttle += clamp((-gap - 18) / 48, 0, 1) * push;
       }
     }
@@ -790,7 +792,7 @@
       gas: throttle,
       brake: 0,
       steer: clamp(diff / 0.55, -1, 1),
-      drift: Math.abs(diff) > 0.62 && k.speed > 17 && !k.airborne,
+      drift: !softAhead && Math.abs(diff) > 0.62 && k.speed > 17 && !k.airborne,
       item: useItem
     };
   }
@@ -1106,7 +1108,7 @@
 
       // Forward speed & boost
       var topSpeed = k.boostT > 0 ? BOOST_SPEED : MAX_SPEED;
-      if (!k.human) topSpeed *= clamp(gas, 0.60, 1.05);
+      if (!k.human) topSpeed *= clamp(gas, 0.54, 1.05);
       else {
         if (gas > 1.0) topSpeed += 1.4;
         if (k.coins > 0) topSpeed += Math.min(k.coins, 12) * 0.14;

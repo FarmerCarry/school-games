@@ -69,6 +69,9 @@
   var shotCommitted = false;
   var lastReward = null;
   var isNewBest = false;
+  var prevBestAtStart = 0;
+  var pbPassed = false;
+  var newMedalsThisShot = [];
   var reticle = null;
   var roundOpen = false;
   var shotsThisSession = 0;
@@ -168,11 +171,36 @@
     return P.MILESTONES[P.MILESTONES.length - 1];
   }
 
+  function nextMedalInfo() {
+    for (var i = 0; i < P.MEDALS.length; i++) {
+      if (save.medals.indexOf(P.MEDALS[i].id) === -1) return P.MEDALS[i];
+    }
+    return null;
+  }
+
+  function renderMedals(el, freshList) {
+    var fresh = {};
+    if (freshList) for (var f = 0; f < freshList.length; f++) fresh[freshList[f].id] = true;
+    var html = '';
+    for (var i = 0; i < P.MEDALS.length; i++) {
+      var md = P.MEDALS[i];
+      var got = save.medals.indexOf(md.id) !== -1;
+      var cls = 'medal-chip' + (got ? ' earned' : '') + (fresh[md.id] ? ' fresh' : '');
+      html += '<span class="' + cls + '" title="' + md.name + ' (' + Kit.fmt(md.dist) + 'م)">' + md.icon + ' ' + md.name + '</span>';
+    }
+    el.innerHTML = html;
+  }
+
   function refreshTitleUI() {
     $('title-coins').textContent = Kit.fmt(save.coins);
     $('best-meters').textContent = Kit.fmt(save.bestDist);
     var ms = nextMilestoneInfo();
     $('title-milestone').textContent = ms.icon + ' ' + Kit.fmt(ms.dist) + 'م';
+    renderMedals($('title-medals'));
+    var nm = nextMedalInfo();
+    $('title-medal-next').textContent = nm
+      ? 'باقي ' + Kit.fmt(M.max(1, nm.dist - save.bestDist)) + ' م للميدالية التالية! (' + nm.icon + ' ' + nm.name + ')'
+      : '💎 بطل الفضاء! جمعت كل الميداليات!';
   }
 
   function setModal(kind) {
@@ -319,6 +347,10 @@
     shotCommitted = false;
     lastReward = null;
     isNewBest = false;
+    prevBestAtStart = save.bestDist;
+    pbPassed = false;
+    newMedalsThisShot = [];
+    $('meters').parentNode.classList.remove('pb-live');
     paused = false;
     phase = 'aim';
     phaseT = 0;
@@ -391,6 +423,14 @@
         save.milestones.push(rew.newMilestones[i].id);
       }
     }
+    newMedalsThisShot = [];
+    for (i = 0; i < P.MEDALS.length; i++) {
+      var md = P.MEDALS[i];
+      if (save.bestDist >= md.dist && save.medals.indexOf(md.id) === -1) {
+        save.medals.push(md.id);
+        newMedalsThisShot.push(md);
+      }
+    }
     if (save.tips < 2) save.tips++;
     persist();
     refreshTitleUI();
@@ -427,15 +467,21 @@
     $('result-coins').textContent = '+' + Kit.fmt(rew.total);
     $('res-wallet-val').textContent = Kit.fmt(save.coins);
 
-    if (rew.newMilestones.length > 0) {
+    renderMedals($('res-medals'), newMedalsThisShot);
+    if (newMedalsThisShot.length > 0) {
+      var gotM = newMedalsThisShot[newMedalsThisShot.length - 1];
+      $('res-milestone').textContent = '🏆 ميدالية جديدة: ' + gotM.icon + ' ' + gotM.name + '!';
+    } else if (rew.newMilestones.length > 0) {
       var nm = rew.newMilestones[rew.newMilestones.length - 1];
       $('res-milestone').textContent = '🏆 فتحت ' + nm.icon + ' ' + nm.name + ' (+' + nm.bonus + ' عملة!)';
     } else {
-      var nxt = nextMilestoneInfo();
-      var rem = M.max(0, nxt.dist - save.bestDist);
-      $('res-milestone').textContent = rem > 0
-        ? 'الهدف القادم: ' + nxt.icon + ' ' + nxt.name + ' (بقي ' + Kit.fmt(rem) + ' م)'
-        : '🪐 بطل الفضاء! وصلت إلى المريخ!';
+      var nxtM = nextMedalInfo();
+      if (nxtM) {
+        var remM = M.max(1, nxtM.dist - save.bestDist);
+        $('res-milestone').textContent = 'باقي ' + Kit.fmt(remM) + ' م للميدالية التالية! (' + nxtM.icon + ' ' + nxtM.name + ')';
+      } else {
+        $('res-milestone').textContent = '💎 بطل الفضاء! جمعت كل الميداليات!';
+      }
     }
 
     renderUpgrades($('upgrades'));
@@ -809,6 +855,14 @@
       if (reticle && !prevRet) Kit.track.cue();
 
       handlePhysicsEvents(ev);
+      if (prevBestAtStart >= 20 && !pbPassed && ball && !ball.done && ball.maxX > prevBestAtStart) {
+        pbPassed = true;
+        J.levelUp();
+        showToast('🚀 رقم قياسي جديد!', 2.4);
+        spawnPopup('🚀 رقم قياسي جديد!', ball.x, ball.y + 3.0, 'big');
+        if (view) view.burst(ball.x, ball.y, 0, { count: 22, colors: [0xffe44d, 0x5ceeff, 0xffffff], speed: 15, life: 0.7, size: 1.15, g: 3 });
+        $('meters').parentNode.classList.add('pb-live');
+      }
       updateHUD(false);
       return;
     }

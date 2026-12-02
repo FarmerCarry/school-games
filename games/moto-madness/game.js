@@ -66,6 +66,7 @@
     return true;
   }
   function totalStars() { var s = 0; for (var i = 0; i < NL; i++) s += save.stars[i] | 0; return s; }
+  function goldCount() { var c = 0; for (var i = 0; i < NL; i++) if ((save.stars[i] | 0) >= 3) c++; return c; }
   function unlocked(i) { return i === 0 || (save.stars[i - 1] | 0) > 0; }
   function nextLevelToPlay() { for (var i = 0; i < NL; i++) if (!(save.stars[i] > 0)) return i; return NL - 1; }
   function skin() {
@@ -252,12 +253,13 @@
   function goTitle() {
     state = 'title';
     if (!demo) startDemo();
-    $('titleStat').textContent = '★ ' + totalStars() + ' من ' + NL * 3 + '   ·   المراحل المنجزة: ' + save.stars.filter(function (s) { return s > 0; }).length + ' من ' + NL + (save.flips ? '   ·   الشقلبات: ' + save.flips : '');
+    $('titleStat').textContent = '★ ' + totalStars() + ' من ' + NL * 3 + ' · 🏆 ' + goldCount() + '/' + NL + ' · المراحل: ' + save.stars.filter(function (s) { return s > 0; }).length + '/' + NL + (save.flips ? ' · الشقلبات: ' + save.flips : '');
     showOverlay('title');
     MMA.silence();
   }
 
   var sel = 0;
+  function fmtS(t) { return (M.round(t * 10) / 10).toFixed(1) + ' ث'; }
   function fmt(t) {
     if (t == null) return '--';
     // round to tenths first, so 9.96 s reads 0:10.0 (not 0:010.0) and 59.97 s reads 1:00.0
@@ -284,13 +286,13 @@
         for (var k = 0; k < 3; k++) stars += '<span class="' + (k < st ? 'on' : 'off') + '">★</span>';
         html += '<button type="button" class="mm-tile' + (lk ? ' locked' : '') + (i === sel ? ' sel' : '') + (!lk && st === 0 && i === nxt ? ' next' : '') +
           '" data-i="' + i + '" style="background:' + tileColor(W.id, j) + '">' +
-          (lk ? '🔒' : (w + 1) + '-' + (j + 1)) + '<span class="nm">' + MM.LEVELS[i].name + '</span>' +
+          (lk ? '🔒' : (st === 3 ? '🏆 ' : '') + (w + 1) + '-' + (j + 1)) + '<span class="nm">' + MM.LEVELS[i].name + '</span>' +
           (lk ? '' : '<span class="st">' + stars + '</span>') + '</button>';
       }
       html += '</div>';
     }
     g.innerHTML = html;
-    $('lvStars').textContent = '★ ' + totalStars() + ' من ' + NL * 3;
+    $('lvStars').textContent = '★ ' + totalStars() + ' من ' + NL * 3 + ' · 🏆 ' + goldCount() + '/' + NL;
   }
   function tileColor(id, j) {
     var c = { grass: ['#34b34a', '#2a9a3d'], desert: ['#f59a2a', '#e07d12'], winter: ['#3aa8f0', '#2a86d0'], factory: ['#8b4cf0', '#6a2cd0'] }[id];
@@ -405,7 +407,7 @@
     var before = result.before, after = result.after;
     $('cTitle').textContent = i === NL - 1 ? '🏆 أنهيت كل المراحل! أنت بطل!' : 'أنهيت المرحلة!';
     $('cTime').textContent = fmt(t);
-    $('cBest').innerHTML = newBest && prevBest != null ? '<span class="mm-best">رقم قياسي جديد!</span>' : (prevBest != null ? '<p class="mm-sub">أفضل وقت: ' + fmt(save.best[i]) + '</p>' : '');
+    $('cBest').innerHTML = (newBest && prevBest != null ? '<span class="mm-best">⚡ رقم قياسي جديد!</span>' : '') + '<p class="mm-sub">⏱️ الأفضل: ' + fmtS(newBest ? t : save.best[i]) + '</p>';
     if (result.ghost) $('cBest').innerHTML += '<p class="mm-sub">👻 العب مجددًا وسابق أفضل جولة لك!</p>';
     var info = [];
     if (world.flips) info.push('الشقلبات: ' + world.flips + ' (وفّرت ' + world.bonus + ' ث)');
@@ -423,8 +425,8 @@
       if (nx) teaser = '<p class="mm-sub">🎁 الجائزة القادمة: <b>' + (nx.body ? 'لون ' : 'بدلة ') + nx.name + '</b> عند ★' + nx.cost + ' (معك ★' + after + ')</p>';
     }
     $('cUnlock').innerHTML = un.length ? '<div class="mm-unlock">🎁 جديد في المرآب: ' + un.join('، ') + '!</div>' : teaser;
-    var s = MM.LEVELS[i].stars;
-    $('cNext').textContent = st < 3 ? (st === 1 ? '★★ أقل من ' + fmt(s[1]) + '   ·   ★★★ أقل من ' + fmt(s[0]) : '★★★ أقل من ' + fmt(s[0]) + ' — الشقلبات توفّر الوقت!') : 'ممتاز! حصلت على 3 نجوم!';
+    var s = MM.LEVELS[i].stars, gap = st < 3 ? max(0.1, M.round((M.round(t * 10) / 10 - s[st === 1 ? 1 : 0]) * 10) / 10).toFixed(1) : 0;
+    $('cNext').textContent = st < 3 ? (st === 1 ? '★★ أقل من ' + fmt(s[1]) + ' (باقي ' + gap + ' ث) · ★★★ ' + fmt(s[0]) : '★★★ أقل من ' + fmt(s[0]) + ' (باقي ' + gap + ' ث) — الشقلبات توفّر الوقت!') : '🏆 ممتاز! 3 نجوم كاملة!';
     $('btnNext').textContent = i < NL - 1 ? 'التالي ◀' : '☰ المراحل';
     $('btnCLevels').hidden = i === NL - 1;
     $('cKeys').innerHTML = i < NL - 1 ? '<span class="sg-key">Enter</span> التالي &nbsp; <span class="sg-key">R</span> إعادة &nbsp; <span class="sg-key">Esc</span> المراحل'
@@ -862,6 +864,7 @@
     }
     var wi = flr(levelIdx / 5) + 1, li = levelIdx % 5 + 1;
     outlined(wi + '-' + li + '  ' + L.name, 640, 66, 20, '#fff', 'center', 4);
+    if (save.best[levelIdx] != null) { pill(546, 84, 188, 28, 14, 0, 'rgba(255,210,63,0.45)'); outlined('⏱️ الأفضل: ' + fmtS(save.best[levelIdx]), 640, 104, 17, '#ffd23f', 'center', 4); }
     if (stuckT > 4 && state === 'play') { ctx.globalAlpha = 0.75 + 0.25 * sin(clock * 6); pill(470, 600, 340, 56, 18, 'rgba(15,18,45,0.78)'); outlined('عالق؟ اضغط R لتبدأ من جديد', 640, 637, 24, '#fff', 'center', 5); ctx.globalAlpha = 1; }
     if (!w.started && state === 'play') {
       pill(430, 520, 420, 90, 22, 'rgba(15,18,45,0.78)'); outlined(wi + '-' + li + '  ' + L.name, 640, 558, 32, '#ffd23f', 'center', 7);

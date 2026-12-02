@@ -77,6 +77,7 @@
   var save = {
     best: store.get('best', {}), bestP: store.get('bestP', {}),
     done: store.get('done', {}), doneP: store.get('doneP', {}),
+    flawless: store.get('flawless', {}),
     stars: store.get('stars', {}), att: store.get('att', {}),
     total: store.get('total', { attempts: 0, jumps: 0 }),
     face: store.get('face', 0), c1: store.get('c1', 0), c2: store.get('c2', 1),
@@ -263,7 +264,7 @@
     // tutorial: on for this try, the next step, each step's spot to jump, crashes before its end
     tutOn: false, tutStep: 0, tutWins: [], tutFails: 0, tutAgain: false,
     // checkpoint flags (normal mode): the next flag still ahead, and a passed flag waiting for a safe spot
-    flagNext: 0, flagWant: false
+    flagNext: 0, flagWant: false, cpRespawns: 0, flawlessWin: false
   };
   var demo = { s: null, L: demoL, camY: 0, rot: 0, trail: [], t: 0 };
   var menuT = 0, sel = 0, themeNow = LEVELS[0].theme, themeFade = null;
@@ -343,6 +344,7 @@
     lock.hidden = unlocked;
     if (!unlocked) lock.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3" fill="#ffe14d"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#ffe14d" stroke-width="2.6" fill="none"/></svg>أكمل مرحلة «' + LEVELS[sel - 1].def.name + '» لتفتح هذه<small>(إكمالها في التدريب يُحسب أيضًا!)</small>';
     $('lvl-done').hidden = !save.done[L.id];
+    $('lvl-flawless').hidden = !save.flawless[L.id];
     $('b-go').disabled = !unlocked; $('b-practice').disabled = !unlocked;
     $('b-go').style.opacity = unlocked ? 1 : 0.4; $('b-practice').style.opacity = unlocked ? 1 : 0.4;
     $('b-prev').disabled = sel === 0; $('b-next').disabled = sel === LEVELS.length - 1;
@@ -460,6 +462,7 @@
     var sb = save.stars[L.id] || 0, sh = '';
     for (var i = 0; i < L.stars; i++) sh += BD.starSVG(!!(sb & (1 << i)));
     $('win-stars').innerHTML = G.practice ? '' : sh;
+    $('win-flawless').hidden = !(!G.practice && G.flawlessWin);
     var jumps = G.s.jumps;
     $('win-stats').innerHTML = G.practice
       ? 'تدريب رائع! الآن جرّبها <b>بجدّ</b> بدون نقاط حفظ!'
@@ -530,6 +533,7 @@
     scene = 'play';
     G.li = li; G.L = LEVELS[li]; G.practice = practice; G.cps = []; G.sessionAtt = 0;
     G.paused = false; G.won = false; G.winShown = false; G.tutFails = 0; G.tutAgain = false;
+    G.cpRespawns = 0; G.flawlessWin = false;
     save.last = li; persist('last'); sessionLast = li;
     setTheme(G.L.theme); themeFade = null;
     show(null);
@@ -551,6 +555,8 @@
     // a checkpoint that is no longer safe at this try's settings is dropped, never respawned into
     while (G.cps.length && !practiceSafe(G.cps[G.cps.length - 1].s)) G.cps.pop();
     var fromCp = G.cps.length > 0;
+    if (fromCp) G.cpRespawns++; else G.cpRespawns = 0;
+    G.runBestShown = false;
     // Keep a single telemetry round open across checkpoint respawns; close & reopen only when restarting from 0%.
     if (!fromCp && G.roundOpen) closeRound(G.dead ? 'lose' : 'quit', G.s ? pct(G.s) : 0);
     if (fromCp) s = BD.clone(G.cps[G.cps.length - 1].s);
@@ -785,8 +791,12 @@
     G.won = true; G.wonT = 0; G.winX = s.x; G.fireT = 0;
     save.total.jumps += s.jumps - G.jumpsAtStart; G.jumpsAtStart = s.jumps; persist('total');
     reportTry(true);
-    if (G.practice) { save.doneP[L.id] = true; persist('doneP'); save.bestP[L.id] = 100; persist('bestP'); }
-    else { save.done[L.id] = true; persist('done'); save.best[L.id] = 100; persist('best'); }
+    if (G.practice) { save.doneP[L.id] = true; persist('doneP'); save.bestP[L.id] = 100; persist('bestP'); G.flawlessWin = false; }
+    else {
+      save.done[L.id] = true; persist('done'); save.best[L.id] = 100; persist('best');
+      G.flawlessWin = !G.cpRespawns;
+      if (G.flawlessWin && !save.flawless[L.id]) { save.flawless[L.id] = 1; persist('flawless'); }
+    }
     G.winUnlocks = checkUnlocks();
     if (nextWasLocked) G.winUnlocks.unshift({ kind: 'l', i: G.li + 1 });
     if (!calm()) { G.flash = 0.6; G.flashCol = '#ffffff'; }
@@ -902,6 +912,12 @@
         while (G.flagNext < L.flags.length && L.flags[G.flagNext] <= s.x) G.flagNext++;
         addCheckpoint(true);
         popup('نقطة حفظ!', 'تكمل من هنا', '#7dff5a');
+      }
+      var pbPct = save.best[L.id] || 0;
+      if (!G.runBestShown && pbPct > 10 && !save.done[L.id] && s.x >= L.finishX * pbPct / 100) {
+        G.runBestShown = true;
+        popup('تجاوزت رقمك!', 'أفضل: ' + pbPct + '%', '#ffe14d');
+        sfx.cp();
       }
     }
     // visuals
@@ -1490,6 +1506,29 @@
       fx = (cp.x + 0.5 - camX) * U; fy = cp.grav > 0 ? gy - cp.y * U : gy - (cp.y + 1) * U + 92;
       if (fx > -60 && fx < W + 60) flag(fx, fy);
     }
+    var pb = save.best[L.id] || 0;
+    if (pb > 10 && !save.done[L.id]) {
+      var pbx = (L.finishX * pb / 100 + 0.5 - camX) * U;
+      if (pbx > -110 && pbx < W + 110) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,225,77,0.45)'; ctx.lineWidth = 3;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath(); ctx.moveTo(pbx, gy - 150); ctx.lineTo(pbx, gy); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fff5b0'; ctx.fillRect(pbx - 2, gy - 104, 5, 104);
+        ctx.fillStyle = '#ffe14d'; ctx.strokeStyle = '#6a3b00'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pbx + 3, gy - 104); ctx.quadraticCurveTo(pbx + 24, gy - 100 + wave, pbx + 44, gy - 90);
+        ctx.lineTo(pbx + 3, gy - 74); ctx.closePath(); ctx.fill(); ctx.stroke();
+        var lbl = 'أفضل: ' + pb + '%';
+        ctx.font = '700 18px Fredoka, "Segoe UI", sans-serif';
+        var lw = Math.max(88, ctx.measureText(lbl).width + 22);
+        ctx.fillStyle = 'rgba(16,10,48,0.88)'; BD.rr(ctx, pbx - lw / 2, gy - 138, lw, 30, 15); ctx.fill();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffe14d'; ctx.stroke();
+        ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffe14d'; ctx.fillText(lbl, pbx, gy - 122);
+        ctx.restore();
+      }
+    }
   }
 
   function drawHUD(L, s, t) {
@@ -1500,7 +1539,16 @@
     ctx.lineWidth = 3; ctx.strokeStyle = Kit.art.pal.ink; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.15)'; BD.rr(ctx, bx, by, bw, bh, 9); ctx.fill();
     var best = (G.practice ? save.bestP : save.best)[L.id] || 0;
-    if (best > 0) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx + bw * best / 100 - 2, by - 3, 4, bh + 6); }
+    var showPb = !G.practice && best > 10 && !save.done[L.id];
+    if (best > 0) {
+      var bxp = bx + bw * best / 100;
+      ctx.fillStyle = showPb ? '#ffe14d' : 'rgba(255,255,255,0.35)';
+      ctx.fillRect(bxp - 2, by - (showPb ? 5 : 3), 4, bh + (showPb ? 10 : 6));
+      if (showPb) {
+        ctx.beginPath(); ctx.moveTo(bxp, by - 11); ctx.lineTo(bxp + 5, by - 5); ctx.lineTo(bxp - 5, by - 5); ctx.closePath();
+        ctx.fill();
+      }
+    }
     var flagsAt = G.practice ? [] : L.flags;
     if (p > 0.005) {
       var span = Math.max(bh, bw * p);
@@ -1537,6 +1585,15 @@
       }
     }
     if (G.practice) drawPracticeHUD();
+    else if (showPb) {
+      var pbt = 'أفضل: ' + best + '%';
+      ctx.font = '700 18px Fredoka, "Segoe UI", sans-serif';
+      var pbw = Math.max(108, ctx.measureText(pbt).width + 26);
+      ctx.fillStyle = 'rgba(10,5,40,0.72)'; BD.rr(ctx, 16, 14, pbw, 34, 17); ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffe14d'; ctx.stroke();
+      ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe14d'; ctx.fillText(pbt, 16 + pbw / 2, 32);
+    }
     ctx.direction = 'ltr';
   }
 

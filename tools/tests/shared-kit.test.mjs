@@ -466,6 +466,69 @@ test('telemetry: every pause and pagehide cuts the window at once, posts, and di
   }
 });
 
+test('telemetry: Kit.stats.act() opens/extends engagement during active unpaused rounds, but respects suspend, hidden, pause and no-round guards', () => {
+  const {h, clock} = on({clock: {now: 1000}});
+  const pauseEl = { id: 'scrPause', tagName: 'SECTION', hidden: true };
+  h.document.getElementById = id => id === 'scrPause' ? pauseEl : null;
+  const e = () => telemetryOf(h).reduce((sum, m) => sum + m.e, 0);
+
+  // 1. Outside a round: ignored
+  h.Kit.stats.act();
+  clock.now = 6000; runTimers(h);
+  assert.equal(e(), 0, 'act() outside a round opens no window');
+
+  // 2. Inside a round without prior click/key: opens 20 s window and counts engaged time + frames
+  h.Kit.stats.round('touch1');
+  h.Kit.stats.act();
+  clock.now = 11000; h.Kit.stats.frame(16);
+  h.Kit.stats.act(); // extends window to 31 000
+  clock.now = 26000; runTimers(h);
+  assert.equal(e(), 20000, 'act() opens and extends engaged window during active round');
+
+  // 3. Hidden document: ignored after window lapses
+  clock.now = 60000;
+  h.document.hidden = true;
+  h.Kit.stats.act();
+  clock.now = 65000; runTimers(h);
+  assert.equal(e(), 25000, 'only the tail of the prior window (26k..31k) counted; act() while hidden was ignored');
+  h.document.hidden = false;
+
+  // 4. Visible pause overlay: ignored
+  pauseEl.hidden = false;
+  h.Kit.stats.act();
+  clock.now = 70000; runTimers(h);
+  assert.equal(e(), 25000, 'act() while pause overlay is visible is ignored');
+  pauseEl.hidden = true;
+
+  // 5. After any suspend (blur/hidden/portal/etc.) or persisted pagehide: disarmed until input() or round()
+  for (const [reason, pause] of Object.entries(pauses)) {
+    const {h: h2, clock: c2} = on({clock: {now: 5000}});
+    h2.Kit.stats.round('main'); h2.sent.length = 0;
+    h2.Kit.stats.act();
+    c2.now = 8000; pause(h2);
+    assert.deepEqual(telemetryOf(h2).map(m => m.e), [3000], reason);
+    c2.now = 9000; h2.Kit.stats.act(); h2.Kit.stats.frame(16);
+    c2.now = 20000; runTimers(h2);
+    assert.equal(telemetryOf(h2).length, 1, `${reason}: disarmed game ignores act()`);
+    // Re-armed by input (keydown/pointerdown)
+    h2.window.emit('pointerdown', {button: 0});
+    c2.now = 45000; // let 20s window lapse (20k..40k)
+    h2.Kit.stats.act(); // re-armed -> opens new window 45k..65k
+    c2.now = 50000; h2.Kit.stats.end('win');
+    assert.deepEqual(eventsOf(h2).at(-1).slice(0, 4), ['re', 'w', 'main', 28000], `${reason}: act() works again after input re-arms`);
+  }
+
+  // 6. A new round() also re-arms after suspend
+  const {h: h3, clock: c3} = on({clock: {now: 1000}});
+  h3.Kit.stats.round('r1');
+  h3.window.emit('blur');
+  c3.now = 2000; h3.Kit.stats.act();
+  c3.now = 5000; h3.Kit.stats.round('r2'); // re-arms
+  h3.Kit.stats.act();
+  c3.now = 9000; h3.Kit.stats.end('win');
+  assert.deepEqual(eventsOf(h3).at(-1).slice(0, 4), ['re', 'w', 'r2', 4000], 'round() re-arms act() after suspend');
+});
+
 test('telemetry: frames count only while engaged and in a round, never the first frame after start or show', () => {
   const clock = {now: 1000}, raf = [], {h} = on({clock, raf});
   let updates = 0;
@@ -887,7 +950,7 @@ test('telemetry: every call is safe with any argument, and every payload survive
   const {h, clock} = on();
   const odd = [undefined, null, true, 0, -1, NaN, Infinity, '', 'L1', 'win', {}, [], [1, 2], Object.create(null), Symbol('s'), () => 1, 10n, {toString() { throw new Error('odd'); }}];
   const calls = () => {
-    for (const a of odd) for (const b of odd) { h.Kit.stats.round(a); h.Kit.stats.end(a, b); h.Kit.stats.tutorial(a); h.Kit.stats.busy(a); h.Kit.stats.frame(a); }
+    for (const a of odd) for (const b of odd) { h.Kit.stats.round(a); h.Kit.stats.end(a, b); h.Kit.stats.tutorial(a); h.Kit.stats.busy(a); h.Kit.stats.act(a); h.Kit.stats.frame(a); }
   };
   assert.doesNotThrow(calls);
   h.window.emit('keydown', {code: 'KeyA'}); clock.now = 500;

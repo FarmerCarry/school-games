@@ -42,6 +42,7 @@
     id: 'first-song', name: 'أغنيتي الأولى', diff: 'سهل جدًا', face: 'starter', bpm: 128,
     // always played at 80% (an easy 102 bpm), and the difficulty slows it to 60% at most
     pace: 0.8, slowest: 0.75,
+    flags: [0.15, 0.5, 0.75],
     theme: { bg1: '#160b4f', bg2: '#5c24bd', ground1: '#2e1582', ground2: '#12063a', line: '#3df2ff',
       block: '#211060', blockLine: '#3df2ff', spike: '#ff4fa3', accent: '#ffe14d', deco: '#ff5ad1' },
     song: { root: 60, scale: 'major', prog: [0, 3, 4, 0], chill: true },
@@ -72,6 +73,7 @@
   /* ================================================== 1. NEON STEPS (easy) */
   LV.push({
     id: 'neon-steps', name: 'درجات النيون', diff: 'سهل', face: 'easy', bpm: 135,
+    flags: [0.15, 0.35, 0.55, 0.75],
     theme: { bg1: '#1a0b5e', bg2: '#3b1bb3', ground1: '#2a1a8a', ground2: '#150a4a', line: '#7cf3ff',
       block: '#150b45', blockLine: '#7cf3ff', spike: '#ff5ad1', accent: '#ff5ad1', deco: '#6b4dff' },
     song: { root: 57, scale: 'major', prog: [0, 4, 5, 3] },

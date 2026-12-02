@@ -93,13 +93,11 @@ html,body{background:#060b24;overflow:hidden}
 .hud-jump .jump-meta{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;position:relative;z-index:1}
 .hud-jump .jump-meta b{font-size:19px}
 .hud-jump .jump-meta .sg-key{font-size:13px;padding:0 7px;margin-top:2px}
-.popup,.banner{position:absolute;top:96px;left:0;right:0;margin:auto;width:fit-content;font-weight:800}
-.popup{padding:8px 28px 10px;border-radius:999px;background:rgba(14,21,56,.95);border:4px solid var(--cyan);box-shadow:0 6px 0 var(--ink);font-size:30px;text-align:center}
+.popup{position:absolute;top:96px;left:0;right:0;margin:auto;width:fit-content;font-weight:800;padding:8px 28px 10px;border-radius:999px;background:rgba(14,21,56,.95);border:4px solid var(--cyan);box-shadow:0 6px 0 var(--ink);font-size:30px;text-align:center}
 .popup.praise{border-color:var(--emerald);color:var(--emerald)}
 .popup.hint{border-color:var(--gold);color:var(--gold)}
 .popup.boost{border-color:#c084fc;color:#f0abfc}
 .popup [dir="ltr"]{display:inline-block;unicode-bidi:isolate}
-.banner{font-size:40px;color:var(--gold);text-shadow:var(--ol)}
 .card{background:var(--panel);border:5px solid var(--ink);border-radius:32px;box-shadow:0 12px 0 var(--ink),0 0 40px rgba(0,229,255,.25);padding:28px 36px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .pause-card{position:absolute;left:410px;top:170px;width:460px;gap:22px}
 .result-card{position:absolute;left:270px;top:84px;width:740px;gap:14px}

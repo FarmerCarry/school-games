@@ -782,7 +782,7 @@
   function onPop(e) {
     const col = popColor(e), k = e.kind, r = k === 'wand' ? e.br : e.r;
     Kit.track.hit();
-    if (world && world.mode === 'touch') Kit.stats.busy();
+    if (world && world.mode === 'touch') Kit.stats.act();
     if (k === 'bubble') Kit.track.react(_rd(e.age * 1000));
     if (e.pinata) {
       Kit.hitstop(0.06); shake.add(10); J.levelUp(); J.coin(5);

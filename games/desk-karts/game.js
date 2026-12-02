@@ -23,7 +23,7 @@
     return true;
   }
 
-  var dda = Kit.dda('desk-karts', { id: 'main', target: 0.72, tiers: 5 });
+  var dda = Kit.dda('desk-karts', { id: 'main', start: 0.22, target: 0.72, tiers: 5 });
 
   /* --------------------------------------------------------------- App State */
   var mode = 'title';
@@ -52,6 +52,7 @@
   var hudCache = { place: -1, lap: -1, coins: -1, speed: -1, boost: false, p1Item: '-', p2Item: '-', trackId: '' };
   var BODY_ICONS = ['🏎️', '🚀', '🚌', '🚙'];
   var ITEM_ICONS = { plane: '✈️', shell: '💥', rocket: '🚀', shield: '🛡️', ink: '💧' };
+  var KICK_TIP = 'الانطلاق تلقائي! وجّه بـ ← → أو الفأرة 🏎️';
 
   function say(txt) { $('live').textContent = txt; }
   function focusCanvas() { try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
@@ -251,6 +252,7 @@
 
     snapCam = true;
     setMode('play');
+    if (selectedTrack === 0 && !duo) showBanner(KICK_TIP, 2.5);
     updateHUD(true);
     drawMinimap();
     say('بدأت الحلبة ' + world.L.name);
@@ -372,7 +374,8 @@
       var isHuman = ev.kart === 0 || (w.duo && ev.kart === 1);
       if (ev.type === 'go') {
         J.countdown(0);
-        showBanner('انطلق! 🏁', 1.1);
+        if (w.id === '1-1' && !w.duo) showBanner(KICK_TIP, 2.5);
+        else showBanner('انطلق! 🏁', 1.1);
         if (!tutorialDone) { tutorialDone = true; Kit.stats.tutorial('done'); }
       } else if (ev.type === 'coin' && isHuman) {
         J.coin(w.karts[ev.kart].coins);

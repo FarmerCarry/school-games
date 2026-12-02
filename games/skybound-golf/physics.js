@@ -27,6 +27,13 @@
     { id: 'mars', dist: 2400, name: 'كوكب المريخ', bonus: 400, icon: '🪐' }
   ];
 
+  var MEDALS = [
+    { id: 'bronze', dist: 200, name: 'برونز', icon: '🥉' },
+    { id: 'silver', dist: 600, name: 'فضة', icon: '🥈' },
+    { id: 'gold', dist: 1800, name: 'ذهب', icon: '🥇' },
+    { id: 'diamond', dist: 4000, name: 'الماس', icon: '💎' }
+  ];
+
   var UPGRADES = [
     { id: 'power', name: 'قوة الضربة', short: 'القوة', max: 12, base: 25, mult: 1.46, icon: '⚡' },
     { id: 'fuel', name: 'وقود الصاروخ', short: 'الصاروخ', max: 10, base: 30, mult: 1.48, icon: '🚀' },
@@ -90,6 +97,7 @@
       skin: 'classic',
       ownedSkins: ['classic'],
       milestones: [],
+      medals: [],
       tips: 0
     };
     if (!raw || typeof raw !== 'object' || raw.v !== SAVE_VERSION) return fresh;
@@ -119,6 +127,15 @@
         var mId = raw.milestones[i];
         if (validMs[mId] && !seenMs[mId]) { seenMs[mId] = true; fresh.milestones.push(mId); }
       }
+    }
+
+    var seenMed = {};
+    if (Array.isArray(raw.medals)) {
+      for (i = 0; i < raw.medals.length; i++) seenMed[raw.medals[i]] = true;
+    }
+    for (i = 0; i < MEDALS.length; i++) {
+      var md = MEDALS[i];
+      if (seenMed[md.id] || fresh.bestDist >= md.dist) fresh.medals.push(md.id);
     }
     return fresh;
   }
@@ -937,6 +954,7 @@
     SAVE_VERSION: SAVE_VERSION,
     LAYERS: LAYERS,
     MILESTONES: MILESTONES,
+    MEDALS: MEDALS,
     UPGRADES: UPGRADES,
     SKINS: SKINS,
     clamp: clamp,

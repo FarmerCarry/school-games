@@ -48,7 +48,13 @@ body { background: #2a1b3d; }
 .cg-logo-a { font-size: clamp(44px, 6.8vw, 84px); color: #fff; }
 .cg-logo-b { font-size: clamp(56px, 9.2vw, 110px); color: #ff8ec4; }
 .cg-tag { margin: 18px 0 22px; padding: 6px 24px; border-radius: 999px; background: rgba(27, 22, 64, .78); border: 2.5px solid rgba(255, 255, 255, .32); font-size: clamp(18px, 2.2vw, 22px); font-weight: 700; color: #fff9e6; text-shadow: 0 2px 0 #1b1640; box-shadow: 0 4px 0 rgba(27, 22, 64, .45); }
-.cg-play, html[data-sg-art] .sg-btn.cg-play { display: inline-flex; flex-direction: column; align-items: center; padding: 13px 64px; font-size: 36px; border-radius: 999px; border: 4px solid #1b1640; background-color: #ffbd1b; background-image: linear-gradient(180deg, #ffe766 0%, #ffb719 100%); color: #1b1640; box-shadow: inset 0 4px 0 rgba(255, 255, 255, .65), 0 7px 0 #1b1640, 0 14px 26px rgba(27, 22, 64, .34); }
+.cg-play-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.cg-play, html[data-sg-art] .sg-btn.cg-play { position: relative; display: inline-flex; flex-direction: column; align-items: center; padding: 15px 72px; font-size: 38px; border-radius: 999px; border: 4.5px solid #1b1640; background-color: #ffbd1b; background-image: linear-gradient(180deg, #ffed78 0%, #ffb414 100%); color: #1b1640; box-shadow: inset 0 4px 0 rgba(255, 255, 255, .7), 0 8px 0 #1b1640, 0 0 28px rgba(255, 210, 63, .65); animation: cg-play-pulse 1.5s ease-in-out infinite; }
+.cg-play::after { content: ''; position: absolute; inset: -13px; border-radius: 999px; border: 6px solid #ffe45e; pointer-events: none; animation: cg-play-ring 1.5s ease-out infinite; }
+.cg-play:hover, html[data-sg-art] .sg-btn.cg-play:hover { animation: none; transform: translateY(-3px) scale(1.06); filter: brightness(1.06); }
+.cg-play:active, html[data-sg-art] .sg-btn.cg-play:active { animation: none; transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 3px 0 #1b1640; }
+.cg-title-cue { position: absolute; right: -48px; bottom: -22px; width: 68px; height: 85px; pointer-events: none; z-index: 8; transform-origin: 26px 8px; animation: cg-cue 1.25s ease-in-out infinite; }
+.cg-title-cue svg { display: block; filter: drop-shadow(0 5px 0 rgba(27, 22, 64, .38)); }
 .cg-btn-main { display: block; }
 .cg-btn-sub { display: block; font-size: 14px; font-weight: 700; opacity: .92; }
 .cg-menu { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
@@ -90,5 +96,9 @@ body { background: #2a1b3d; }
 @keyframes cg-pop { from { transform: translate(-50%, -8px) scale(.86); } to { transform: translate(-50%, 0) scale(1); } }
 @keyframes cg-float { 50% { transform: translate(-50%, -6px); } }
 @keyframes cg-star { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-html[data-sg-motion="reduce"] #banner, html[data-sg-motion="reduce"] #hint, html[data-sg-motion="reduce"] .cg-stars span.on { animation: none; }
+@keyframes cg-play-pulse { 0%, 100% { box-shadow: inset 0 4px 0 rgba(255, 255, 255, .7), 0 8px 0 #1b1640, 0 0 22px rgba(255, 210, 63, .5); filter: brightness(1); } 50% { box-shadow: inset 0 4px 0 rgba(255, 255, 255, .85), 0 8px 0 #1b1640, 0 0 40px rgba(255, 228, 94, .95); filter: brightness(1.08); } }
+@keyframes cg-play-ring { 0% { transform: scale(.94); opacity: .95; } 100% { transform: scale(1.18); opacity: 0; } }
+@keyframes cg-cue { 0%, 100% { transform: translate(20px, 16px) rotate(-26deg) scale(1); opacity: .96; } 45% { transform: translate(-2px, -2px) rotate(-22deg) scale(.92); opacity: 1; } 60% { transform: translate(4px, 3px) rotate(-24deg) scale(.98); opacity: 1; } }
+html[data-sg-motion="reduce"] #banner, html[data-sg-motion="reduce"] #hint, html[data-sg-motion="reduce"] .cg-stars span.on, html[data-sg-motion="reduce"] .cg-play, html[data-sg-motion="reduce"] .cg-play::after, html[data-sg-motion="reduce"] .cg-title-cue { animation: none; }
+html[data-sg-motion="reduce"] .cg-play::after { display: none; }
 html[data-sg-art="0"] .cg-stat, html[data-sg-art="0"] .cg-btn, html[data-sg-art="0"] .cg-card, html[data-sg-art="0"] #banner, html[data-sg-art="0"] #hint, html[data-sg-art="0"] .cg-lvbtn, html[data-sg-art="0"] .cg-cake { background-image: none; box-shadow: 0 4px 0 #1b1640; }
