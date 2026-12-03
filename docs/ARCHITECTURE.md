@@ -11,7 +11,7 @@ this file wins and they are updated to match.
 | Play tracking | **Anonymous play statistics only** ("Play statistics" below): the fast build may send what is played on each PC, never who plays it, to the school's own statistics server, and only when the build is given its address (`SG_TELEMETRY_URL`). No names, accounts, profiles or ages; no local play statistics or teacher statistics page; no third-party analytics. Nothing else on the site uses the network. |
 | Players | **No profiles.** No "who's playing", guests, age bands or XP: children open a game and play. Each game's progress and difficulty belong to the PC. |
 | Classroom settings | **None.** No classroom panel, quiet/effects preset, session timer or hand-over. The topbar 🔊 button mutes the portal and the games. |
-| Difficulty | Every game scales from a gentle start to real challenge via tiered levels or endless ramps, and 41 of the 63 games also adapt dynamically (`Kit.dda`) to how children play on that PC. |
+| Difficulty | Every game scales from a gentle start to real challenge via tiered levels or endless ramps, and 42 of the 64 games also adapt dynamically (`Kit.dda`) to how children play on that PC. |
 
 ## Audience and pillars
 
@@ -70,7 +70,7 @@ shared/artkit.js         Kit.art    — opt-in 2D drawing kit (one shared file, 
 shared/webgl.js          Kit.webgl  — opt-in WebGL guardrails for 3D games (one shared file, not inlined)
 shared/kit.js            Kit        — lifecycle, input, audio graph, saving, scaling, Kit.dda,
                                       Kit.gfx, play statistics (Kit.stats, Kit.track, sg:telemetry)
-js/catalog.js            the 63 games, categories and site name (clean English titles in `en`; no search `tags`)
+js/catalog.js            the 64 games, categories and site name (clean English titles in `en`; no search `tags`)
 js/telemetry.js          SGTelemetry — the ONLY network sender: anonymous play statistics
                                       to the school's server, off without an address
 js/site.js               portal shell, iframe host, routes, favourites and recent games
@@ -83,13 +83,13 @@ the portal only through `postMessage` via Kit.
 ### Byte policy
 
 Kit is inlined into every game page, so every minified byte in `shared/kit.js` costs
-63 bytes of offline cache.
+64 bytes of offline cache.
 
 * The play statistics in `shared/kit.js` (`Kit.stats`, `Kit.track`, `sg:telemetry`):
-  **about 2,060 minified bytes** (measured with the build's esbuild options), about 130 KB of
-  offline cache over the 63 game pages. Further growth needs a budget decision.
+  **about 2,060 minified bytes** (measured with the build's esbuild options), about 132 KB of
+  offline cache over the 64 game pages. Further growth needs a budget decision.
 * `shared/juice.js`: **≤ 4,600 minified bytes**, one external file cached once with
-  `?v=<hash>` (not inlined; loaded by the portal before `js/site.js` and by 40 games
+  `?v=<hash>` (not inlined; loaded by the portal before `js/site.js` and by 41 games
   after `kit.js`).
 * `shared/webgl.js`: **≤ 7,500 minified bytes**, one external file cached once with
   `?v=<hash>` (not inlined; loaded by 3D Three.js games after `kit.js`).
@@ -264,7 +264,7 @@ ranges. The full contract is [`TELEMETRY.md`](TELEMETRY.md).
 
 | Reports | Games |
 |---|---|
-| rounds, outcome and score | all 63 (connect-four and tic-tac-toe through `shared/board-game.js`); no score: critter-mart, pizza-clicker, tank-splat, the board games and two-player rounds |
+| rounds, outcome and score | all 64 (connect-four and tic-tac-toe through `shared/board-game.js`); no score: critter-mart, pizza-clicker, tank-splat, the board games and two-player rounds |
 | hits and misses | air-hockey, ball-storm, balloon-blast, block-world, bonk-garden, bubble-bop, chaos-island, cloud-hop, desk-karts, dino-3d, egg-rush, frog-pinball, hoop-heads, juicy-drop, key-runner, keyboard-obby, lucky-lake, magic-crayon, math-gates, pool-party, recess-kitchen, road-hopper, robo-swarm, sandwich-tower, seek-zoom, shortcut-factory, skybound-golf, splat-catapult, splat-strike, steady-hand, toy-castle, typing-test, word-garden, zoom-plus-one |
 | reaction times (`Kit.track.cue` / `react`) | ball-storm, bonk-garden, bubble-bop, chaos-island, cloud-hop, dino-3d, frog-pinball, key-runner, keyboard-obby, math-gates, road-hopper, shortcut-factory, skybound-golf, typing-test, word-garden |
 | difficulty tier and level | every game that uses `Kit.dda` (reported by Kit at each read) |

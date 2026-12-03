@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b4fd6"/>
+      <stop offset="52%" stop-color="#1da1f2"/>
+      <stop offset="100%" stop-color="#7ef2ff"/>
+    </linearGradient>
+    <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#26de81"/>
+      <stop offset="100%" stop-color="#10ac54"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#fff9c4" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#7ef2ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="curveGold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff3838"/>
+      <stop offset="48%" stop-color="#ff9f1a"/>
+      <stop offset="100%" stop-color="#fff200"/>
+    </linearGradient>
+    <linearGradient id="curveCyan" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00d2d3" stop-opacity="0.2"/>
+      <stop offset="50%" stop-color="#00f5d4" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <radialGradient id="targetGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff799" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#ffd32a" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffd32a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ballShade" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#eef4ff"/>
+      <stop offset="100%" stop-color="#b8cce8"/>
+    </radialGradient>
+    <radialGradient id="skinGrad" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#ffe4c4"/>
+      <stop offset="72%" stop-color="#ffbe88"/>
+      <stop offset="100%" stop-color="#e5955c"/>
+    </radialGradient>
+    <linearGradient id="postGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#e8f1ff"/>
+      <stop offset="100%" stop-color="#b8cbe5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Stadium Sky & Volumetric Floodlight Beams -->
+  <rect width="400" height="400" fill="url(#sky)"/>
+  <polygon points="-20,0 95,0 215,265 30,265" fill="url(#beam)"/>
+  <polygon points="305,0 420,0 365,265 215,265" fill="url(#beam)"/>
+
+  <!-- Left Stadium Floodlight Tower & Iconic Stadium Skyline Arch -->
+  <path d="M52,188 Q200,104 356,176" fill="none" stroke="#dbeafe" stroke-width="6" opacity="0.55"/>
+  <path d="M52,188 Q200,112 356,176" fill="none" stroke="#ffd32a" stroke-width="2.2" opacity="0.65"/>
+  <g stroke="#141b3d" stroke-width="3.5" stroke-linejoin="round">
+    <line x1="46" y1="42" x2="54" y2="210" stroke="#4b6584" stroke-width="6"/>
+    <rect x="20" y="18" width="52" height="26" rx="6" fill="#2f3542" transform="rotate(10 46 31)"/>
+    <g fill="#fff68f" stroke="none" transform="rotate(10 46 31)">
+      <circle cx="31" cy="27" r="4.5"/><circle cx="46" cy="27" r="4.5"/><circle cx="61" cy="27" r="4.5"/>
+      <circle cx="31" cy="36" r="4.5"/><circle cx="46" cy="36" r="4.5"/><circle cx="61" cy="36" r="4.5"/>
+    </g>
+  </g>
+
+  <!-- Tiered Stadium Grandstands & Colorful Cheering Crowd -->
+  <path d="M0 186 Q200 166 400 184 L400 264 L0 264 Z" fill="#1b2654"/>
+  <path d="M0 206 Q200 190 400 204 L400 264 L0 264 Z" fill="#273c75"/>
+  <g>
+    <circle cx="22" cy="198" r="6" fill="#ffd32a"/><circle cx="44" cy="195" r="6" fill="#ff4757"/>
+    <circle cx="68" cy="193" r="6" fill="#00f5d4"/><circle cx="92" cy="191" r="6" fill="#ffffff"/>
+    <circle cx="116" cy="189" r="6" fill="#ff9f1a"/><circle cx="36" cy="215" r="6.5" fill="#7bed9f"/>
+    <circle cx="62" cy="213" r="6.5" fill="#ffd32a"/><circle cx="88" cy="211" r="6.5" fill="#ff6b81"/>
+    <circle cx="114" cy="209" r="6.5" fill="#48dbfb"/><circle cx="382" cy="202" r="6" fill="#ffd32a"/>
+  </g>
+
+  <!-- Geometric Stadium Ad-Boards (Zero Text) -->
+  <rect x="0" y="238" width="400" height="24" fill="#141b3d"/>
+  <g>
+    <rect x="6" y="242" width="58" height="16" rx="3" fill="#ff4757"/>
+    <polygon points="28,244 42,250 28,256" fill="#ffd32a"/>
+    <rect x="70" y="242" width="58" height="16" rx="3" fill="#2962ff"/>
+    <polygon points="99,244 107,250 99,256 91,250" fill="#00f5d4"/>
+    <rect x="134" y="242" width="58" height="16" rx="3" fill="#ff9f1a"/>
+    <circle cx="163" cy="250" r="5" fill="#ffffff"/>
+  </g>
+
+  <!-- Lush Striped Perspective Soccer Pitch -->
+  <rect x="0" y="258" width="400" height="142" fill="url(#turf)"/>
+  <g fill="#19b864">
+    <polygon points="-20,258 55,258 -5,400 -60,400"/>
+    <polygon points="118,258 196,258 186,400 72,400"/>
+    <polygon points="262,258 342,258 415,400 296,400"/>
+  </g>
+  <!-- Crisp White Goal & Penalty Box Lines -->
+  <path d="M0 274 L400 264" stroke="#ffffff" stroke-width="5" opacity="0.92"/>
+  <path d="M0 326 L210 314 L268 400" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linejoin="round" opacity="0.82"/>
+
+  <!-- 3D Perspective Goal Box Interior & Net Mesh (Top-Right Focal Corner) -->
+  <polygon points="148,74 366,52 388,266 154,274" fill="#0d1b3e" fill-opacity="0.52"/>
+  <polygon points="366,52 394,82 398,262 366,266" fill="#0a1530" fill-opacity="0.62"/>
+
+  <!-- Billowing White Net Diamond/Grid Lines -->
+  <g stroke="#d9f2ff" stroke-width="2.2" stroke-opacity="0.72" fill="none">
+    <path d="M152,98 Q262,88 378,76"/>
+    <path d="M152,126 Q266,118 382,106"/>
+    <path d="M153,154 Q268,148 385,136"/>
+    <path d="M154,184 Q268,178 387,168"/>
+    <path d="M154,214 Q268,210 388,200"/>
+    <path d="M154,244 Q268,240 388,232"/>
+    <path d="M178,72 Q186,172 180,273"/>
+    <path d="M210,69 Q222,170 212,272"/>
+    <path d="M242,66 Q258,166 244,270"/>
+    <path d="M274,62 Q294,162 276,269"/>
+    <path d="M306,59 Q328,156 308,268"/>
+    <path d="M338,56 Q358,154 340,267"/>
+  </g>
+
+  <!-- Chunky 3D White Goalposts & Crossbar -->
+  <g stroke="#141b3d" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Far Left Post -->
+    <path d="M142,76 L156,75 L162,274 L148,274 Z" fill="url(#postGrad)"/>
+    <!-- Right Foreground Post -->
+    <path d="M354,50 L374,48 L382,268 L362,268 Z" fill="url(#postGrad)"/>
+    <!-- Crossbar -->
+    <path d="M138,68 L376,44 L378,64 L140,86 Z" fill="url(#postGrad)"/>
+    <!-- Wind Pennant on Top-Right Corner -->
+    <line x1="364" y1="48" x2="364" y2="20" stroke="#e2e8f0" stroke-width="4"/>
+    <path d="M364,20 L322,28 L364,37 Z" fill="#ff4757" stroke="#141b3d" stroke-width="3.5"/>
+  </g>
+
+  <!-- Glowing Top-90 Bullseye Target Ring -->
+  <g transform="translate(308, 114)">
+    <circle r="54" fill="url(#targetGlow)"/>
+    <circle r="37" fill="none" stroke="#141b3d" stroke-width="15"/>
+    <circle r="37" fill="none" stroke="#ffd32a" stroke-width="9.5"/>
+    <circle r="21" fill="none" stroke="#141b3d" stroke-width="12"/>
+    <circle r="21" fill="none" stroke="#00f5d4" stroke-width="7"/>
+    <circle r="9" fill="#ff4757" stroke="#141b3d" stroke-width="3.5"/>
+    <circle cx="-3" cy="-3" r="3" fill="#ffffff"/>
+  </g>
+
+  <!-- Cute Acrobatic Diving Cartoon Goalkeeper -->
+  <ellipse cx="212" cy="278" rx="54" ry="11" fill="#094a25" opacity="0.45"/>
+  <g transform="translate(204, 186) rotate(-26)">
+    <!-- Trailing Legs & Cleats -->
+    <g stroke="#141b3d" stroke-width="4" stroke-linejoin="round">
+      <rect x="-74" y="6" width="38" height="16" rx="8" fill="#ffffff" transform="rotate(14 -55 14)"/>
+      <rect x="-90" y="6" width="22" height="18" rx="7" fill="#ff4757" transform="rotate(14 -79 14)"/>
+      <rect x="-68" y="26" width="38" height="16" rx="8" fill="#ffffff" transform="rotate(-8 -49 34)"/>
+      <rect x="-84" y="24" width="22" height="18" rx="7" fill="#ff4757" transform="rotate(-8 -73 34)"/>
+      <!-- Navy Shorts -->
+      <rect x="-42" y="2" width="32" height="38" rx="11" fill="#1e293b"/>
+    </g>
+
+    <!-- Back Glove Reaching High -->
+    <g transform="translate(46, -18) rotate(-8)" stroke="#141b3d" stroke-width="4" stroke-linejoin="round">
+      <path d="M-26,8 L18,-4" stroke="#ff9f1a" stroke-width="15" stroke-linecap="round"/>
+      <rect x="12" y="-22" width="32" height="28" rx="11" fill="#00f5d4"/>
+      <rect x="8" y="-14" width="9" height="18" rx="4" fill="#ffd32a"/>
+    </g>
+
+    <!-- Chunky Keeper Jersey -->
+    <g stroke="#141b3d" stroke-width="4.2" stroke-linejoin="round">
+      <rect x="-20" y="-6" width="54" height="44" rx="16" fill="#ff9f1a"/>
+      <path d="M-6,-6 L18,-6 L12,38 L-12,38 Z" fill="#ffd32a" stroke="none"/>
+      <rect x="-20" y="-6" width="54" height="44" rx="16" fill="none"/>
+    </g>
+
+    <!-- Big Expressive Cartoon Head -->
+    <g transform="translate(22, -26) rotate(16)">
+      <circle cx="0" cy="0" r="32" fill="url(#skinGrad)" stroke="#141b3d" stroke-width="4.2"/>
+      <!-- Sporty Hair Tuft & Headband -->
+      <path d="M-28,-12 Q-6,-44 26,-16 Q18,-36 4,-38 Q-18,-38 -28,-12 Z" fill="#2f3542" stroke="#141b3d" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M-31,-10 Q0,-22 31,-10 L30,-1 Q0,-12 -30,-1 Z" fill="#ff4757" stroke="#141b3d" stroke-width="3.5"/>
+      <!-- Wide Eyes Tracking the Top-Bin Curve -->
+      <ellipse cx="4" cy="-1" rx="8.5" ry="10" fill="#ffffff" stroke="#141b3d" stroke-width="2.8"/>
+      <circle cx="7" cy="-4" r="4.5" fill="#141b3d"/>
+      <circle cx="8.5" cy="-6" r="1.8" fill="#ffffff"/>
+      <ellipse cx="21" cy="-1" rx="7.5" ry="9" fill="#ffffff" stroke="#141b3d" stroke-width="2.8"/>
+      <circle cx="23.5" cy="-4" r="4.2" fill="#141b3d"/>
+      <circle cx="25" cy="-6" r="1.6" fill="#ffffff"/>
+      <!-- Expressive Eyebrows & Surprised "Whoa!" Mouth -->
+      <path d="M-4,-13 L10,-10 M16,-10 L28,-13" stroke="#141b3d" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="14" cy="14" rx="7.5" ry="6" fill="#141b3d"/>
+      <ellipse cx="14" cy="16" rx="4.5" ry="2.8" fill="#ff6b81"/>
+    </g>
+
+    <!-- Foreground Stretched Arm & Oversized Bright Keeper Glove -->
+    <g transform="translate(30, 14) rotate(-28)" stroke="#141b3d" stroke-width="4.2" stroke-linejoin="round">
+      <path d="M-12,4 L34,-8" stroke="#ff9f1a" stroke-width="16" stroke-linecap="round"/>
+      <path d="M-12,4 L34,-8" stroke="#ffd32a" stroke-width="8" stroke-linecap="round"/>
+      <rect x="26" y="-26" width="36" height="32" rx="13" fill="#00f5d4"/>
+      <ellipse cx="44" cy="-16" rx="10" ry="5" fill="#a8ffef" stroke="none"/>
+      <rect x="22" y="-18" width="10" height="20" rx="4" fill="#ffd32a"/>
+    </g>
+  </g>
+
+  <!-- Blazing Banana-Curve Swoosh Bending Around into Top-90 Bullseye -->
+  <path d="M84,282 C12,188 92,72 304,112 C122,98 58,194 128,308 Z" fill="url(#curveGold)" opacity="0.95"/>
+  <path d="M92,286 C34,194 108,86 306,114 C138,108 76,198 122,298 Z" fill="url(#curveCyan)"/>
+  <path d="M74,264 C24,182 96,80 296,110" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="14 10" opacity="0.92"/>
+
+  <!-- Sparkle Stars & Gleaming Golden Corridor Coin Along the Banana Curve -->
+  <g transform="translate(128, 128) rotate(-14)">
+    <ellipse cx="3" cy="1" rx="18" ry="22" fill="#f59e0b" stroke="#141b3d" stroke-width="3.8"/>
+    <ellipse cx="0" cy="0" rx="16" ry="20" fill="#ffd32a" stroke="#141b3d" stroke-width="3.4"/>
+    <ellipse cx="0" cy="0" rx="10" ry="13" fill="none" stroke="#fff799" stroke-width="2.4"/>
+    <polygon points="0,-8 3,-2 9,0 3,2 0,8 -3,2 -9,0 -3,-2" fill="#fffdf0"/>
+  </g>
+  <g fill="#fff799" stroke="#141b3d" stroke-width="3" stroke-linejoin="round">
+    <polygon points="338,76 344,91 360,91 347,100 352,115 338,106 324,115 329,100 316,91 332,91"/>
+    <polygon points="84,158 89,169 101,171 91,178 94,190 84,183 74,190 77,178 67,171 79,169" fill="#ffd32a"/>
+    <polygon points="186,82 190,91 200,92 192,98 194,108 186,102 178,108 180,98 172,92 182,91" fill="#00f5d4"/>
+  </g>
+
+  <!-- Hero Foreground Spinning 3D Soccer Ball -->
+  <ellipse cx="110" cy="368" rx="54" ry="13" fill="#084422" opacity="0.5"/>
+  <g transform="translate(108, 298)">
+    <!-- Spin Speed Ring -->
+    <ellipse cx="0" cy="0" rx="68" ry="26" fill="none" stroke="#00f5d4" stroke-width="5" stroke-linecap="round" stroke-dasharray="46 28" transform="rotate(-28)"/>
+    <ellipse cx="0" cy="0" rx="64" ry="22" fill="none" stroke="#fff200" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="32 38" transform="rotate(-28)"/>
+
+    <!-- Outer Aura & Ball Sphere -->
+    <circle r="60" fill="#ffd32a" opacity="0.28"/>
+    <circle r="54" fill="url(#ballShade)" stroke="#141b3d" stroke-width="5.5"/>
+
+    <!-- Crisp Truncated-Icosahedron Soccer Seams & Black Pentagons -->
+    <g stroke="#141b3d" stroke-width="3.5" stroke-linejoin="round">
+      <!-- Center Pentagon -->
+      <polygon points="0,-22 21,-7 13,18 -13,18 -21,-7" fill="#1e272e"/>
+      <!-- Seam Lines to Surrounding Panels -->
+      <line x1="0" y1="-22" x2="0" y2="-42"/>
+      <line x1="21" y1="-7" x2="40" y2="-15"/>
+      <line x1="13" y1="18" x2="29" y2="33"/>
+      <line x1="-13" y1="18" x2="-29" y2="33"/>
+      <line x1="-21" y1="-7" x2="-40" y2="-15"/>
+      <!-- Outer Rim Pentagons -->
+      <path d="M-14,-51 L0,-42 L14,-51 Q0,-55 -14,-51 Z" fill="#1e272e"/>
+      <path d="M40,-15 L52,-24 Q55,-6 49,8 L38,2 Z" fill="#1e272e"/>
+      <path d="M-40,-15 L-52,-24 Q-55,-6 -49,8 L-38,2 Z" fill="#1e272e"/>
+      <path d="M29,33 L44,31 Q35,47 18,51 L15,40 Z" fill="#1e272e"/>
+      <path d="M-29,33 L-44,31 Q-35,47 -18,51 L-15,40 Z" fill="#1e272e"/>
+      <line x1="38" y1="2" x2="29" y2="33"/>
+      <line x1="-38" y1="2" x2="-29" y2="33"/>
+      <line x1="-15" y1="40" x2="15" y2="40"/>
+    </g>
+
+    <!-- Glossy Cartoon Specular Highlight -->
+    <ellipse cx="-18" cy="-28" rx="15" ry="7.5" fill="#ffffff" opacity="0.78" transform="rotate(-30 -18 -28)"/>
+    <circle cx="-31" cy="-16" r="4" fill="#ffffff" opacity="0.75"/>
+  </g>
+</svg>

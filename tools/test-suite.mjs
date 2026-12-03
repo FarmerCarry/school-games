@@ -41,6 +41,7 @@ export const SHARED_TESTS = new Set([
   'egg-rush-engine.test.mjs',
   'engine-regressions.test.mjs',
   'fire-and-ice-engine.test.mjs',
+  'free-kick-engine.test.mjs',
   'frog-pinball-engine.test.mjs',
   'harness-regression.test.mjs',
   'hoop-heads-engine.test.mjs',

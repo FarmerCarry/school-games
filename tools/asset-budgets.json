@@ -24,6 +24,7 @@
     "drift-king": 109000,
     "egg-rush": 120000,
     "fire-and-ice": 124000,
+    "free-kick": 188000,
     "frog-pinball": 113000,
     "hoop-heads": 112500,
     "juicy-drop": 95500,
@@ -76,5 +77,5 @@
     "fredoka-latin-500-normal.woff2": 18500,
     "fredoka-latin-700-normal.woff2": 18000
   },
-  "precacheBytes": 8500000
+  "precacheBytes": 8820000
 }

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ركلة البطولة</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="title">
+<canvas id="game" tabindex="0" aria-label="ملعب ركلة البطولة ثلاثي الأبعاد"></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- In-Game HUD -->
+<div id="hud" hidden>
+  <div class="hud-corner-left">
+    <button type="button" id="btnPause" class="hud-icon-btn" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
+    <button type="button" id="btnGfx" class="hud-icon-btn gfx-btn" aria-label="الرسوم الخفيفة" aria-pressed="false" title="تبديل الرسوم الخفيفة">🪶</button>
+  </div>
+
+  <!-- Wind Indicator -->
+  <div id="hudWind" class="wind-badge calm" aria-live="off">💨 رياح 0</div>
+
+  <!-- Mode Scoreboards -->
+  <div id="hudBoard" class="hud-board">
+    <!-- Cup Mode HUD -->
+    <div id="hudCup" class="mode-hud">
+      <div class="cup-top">
+        <span id="hudStageTitle" class="stage-tag">1/15 · ملعب المدرسة</span>
+        <span class="score-chip">🏆 <b id="hudCupScore" dir="ltr">0</b></span>
+      </div>
+      <div class="star-bar-wrap" role="group" dir="ltr" aria-label="تقدّم النجوم">
+        <div class="star-bar-track">
+          <div id="hudStarFill" class="star-bar-fill"></div>
+        </div>
+        <span id="hudStar1" class="bar-star" style="left:33%">★</span>
+        <span id="hudStar2" class="bar-star" style="left:66%">★</span>
+        <span id="hudStar3" class="bar-star" style="left:96%">★</span>
+      </div>
+      <div id="hudKickDots" class="kick-dots" role="group" dir="ltr" aria-label="الركلات"></div>
+    </div>
+
+    <!-- Endless Streak Mode HUD -->
+    <div id="hudEndless" class="mode-hud" hidden>
+      <div class="endless-row">
+        <span id="hudHearts" class="hearts-pill" role="img" dir="ltr" aria-label="المحاولات">❤️❤️❤️</span>
+        <span class="score-chip">🏆 <b id="hudEndScore" dir="ltr">0</b></span>
+        <span id="hudStreakBadge" class="streak-pill">⚡ سلسلة <b id="hudStreakNum" dir="ltr">0</b></span>
+      </div>
+    </div>
+
+    <!-- 2-Player Local Shootout HUD -->
+    <div id="hudDuo" class="mode-hud" hidden>
+      <div class="duo-scores" dir="ltr">
+        <div id="duoBox1" class="duo-team p1-team active-role">
+          <div class="duo-head">
+            <span class="duo-name" dir="rtl">اللاعب 1</span>
+            <b id="duoP1Score" class="duo-num">0</b>
+          </div>
+          <div id="duoP1Dots" class="duo-dots"></div>
+        </div>
+        <div class="duo-vs">ضد</div>
+        <div id="duoBox2" class="duo-team p2-team">
+          <div class="duo-head">
+            <b id="duoP2Score" class="duo-num">0</b>
+            <span class="duo-name" dir="rtl">اللاعب 2</span>
+          </div>
+          <div id="duoP2Dots" class="duo-dots"></div>
+        </div>
+      </div>
+      <div id="duoBanner" class="duo-banner">اللاعب 1 يسدّد ⚽ · اللاعب 2 يحرس 🧤</div>
+    </div>
+  </div>
+
+  <!-- Tactile Power & Curve HUD Gauge -->
+  <div id="shotGauge" class="shot-gauge" hidden>
+    <div class="gauge-col">
+      <div class="gauge-track">
+        <div class="gauge-sweet"></div>
+        <div id="gaugeFill" class="gauge-fill"></div>
+        <div id="gaugePin" class="gauge-pin"></div>
+      </div>
+      <span id="gaugeLabel" class="gauge-cap">⚡ القوة</span>
+    </div>
+    <div class="curve-col">
+      <div class="curve-head">
+        <span id="spinLabel" class="curve-lbl">🍌 انحناء</span>
+        <b id="spinVal" class="curve-val" dir="ltr">0%</b>
+      </div>
+      <div class="curve-track" dir="ltr">
+        <span class="curve-end">↶</span>
+        <div class="curve-rail">
+          <div class="curve-mid"></div>
+          <div id="spinFill" class="curve-fill"></div>
+          <div id="spinPin" class="curve-pin"></div>
+        </div>
+        <span class="curve-end">↷</span>
+      </div>
+      <div id="hudControlsMini" class="mini-keys">
+        <span dir="ltr"><span class="sg-key">Q</span><span class="sg-key">E</span></span> تقويس · <span dir="ltr"><span class="sg-key">مسافة</span></span> تسديد
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-allocated Curved Swipe Ribbon (zero DOM allocations per frame) -->
+  <svg id="swipeSvg" class="swipe-svg" aria-hidden="true" hidden>
+    <path id="swipePath" class="swipe-path" d="" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle id="swipeTip" class="swipe-tip" cx="0" cy="0" r="8"/>
+  </svg>
+
+  <!-- Pooled World-Space Floating Callouts -->
+  <div id="calloutLayer" class="callout-layer" aria-hidden="true">
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+  </div>
+
+  <!-- Center Celebration Banner & Speed/Sweet-Spot Chips -->
+  <div id="calloutBanner" class="callout-banner" hidden></div>
+  <div id="calloutMeta" class="callout-meta" hidden>
+    <span id="calloutSweet" class="meta-chip sweet" hidden>تسديدة مثالية! ⚡</span>
+    <span id="calloutSpeed" class="meta-chip speed" hidden></span>
+  </div>
+
+  <!-- First-Time Visual Ghost Coach -->
+  <div id="ghostCoach" class="ghost-coach" hidden>
+    <svg class="coach-svg" viewBox="0 0 68 44" aria-hidden="true">
+      <path d="M12 38 Q 48 28 36 8" fill="none" stroke="#ffd32a" stroke-width="4" stroke-dasharray="5 4" stroke-linecap="round"/>
+      <polygon points="36,3 43,12 31,12" fill="#ffd32a"/>
+      <circle cx="12" cy="38" r="5" fill="#fff"/>
+    </svg>
+    <div class="coach-copy">
+      <b>اسحب بالفأرة مع تقويس</b> نحو الزاوية 🍌 أو اضغط <span dir="ltr"><span class="sg-key">مسافة</span></span> للتسديد!
+    </div>
+  </div>
+</div>
+
+<!-- Title Screen floating cleanly over live silent 3D stadium attract cam -->
+<section id="scrTitle" class="overlay title-overlay">
+  <div class="top-pills">
+    <span id="titleStars" class="pill star-pill">⭐ <b dir="ltr">0/45</b></span>
+    <span id="titleCoins" class="pill coin-pill">🪙 <b dir="ltr">0</b></span>
+    <span id="titleBest" class="pill best-pill">🏆 <b dir="ltr">0</b></span>
+  </div>
+
+  <div class="title-center">
+    <div class="title-head">
+      <div class="logo-kicker">⚽ بطولة الركلات الحرة ثلاثية الأبعاد</div>
+      <h1 class="hero-logo">ركلة البطولة</h1>
+
+      <div class="stage-strip" id="stageStrip" role="group" aria-label="اختر مرحلة البطولة">
+        <button type="button" id="stagePrev" class="stage-nav" aria-label="المرحلة السابقة">›</button>
+        <div class="stage-badge" id="stageBadge">
+          <span id="stageText" class="stage-text">1/15 · ملعب المدرسة</span>
+          <span id="stageStars" class="stage-stars" dir="ltr">☆☆☆</span>
+        </div>
+        <button type="button" id="stageNext" class="stage-nav" aria-label="المرحلة التالية">‹</button>
+      </div>
+    </div>
+
+    <div class="title-actions">
+      <button type="button" id="btnPlay" class="play-mega">العب البطولة! ⚽</button>
+      <div class="mode-row">
+        <button type="button" id="btnEndless" class="mode-btn fire-btn">تحدّي السلسلة 🔥</button>
+        <button type="button" id="btnDuo" class="mode-btn duo-btn">مواجهة لاعبين 👥</button>
+        <button type="button" id="btnShop" class="mode-btn shop-btn">خزانة الكرات 🎒</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-strip">
+    <span>🖱️ اسحب للتقويس والتسديد</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↑</span><span class="sg-key">↓</span><span class="sg-key">→</span></span> تصويب</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">Q</span><span class="sg-key">E</span></span> انحناء 🍌</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">مسافة</span></span> شحن وتسديد</span>
+  </div>
+</section>
+
+<!-- Ball Locker Shop -->
+<section id="scrShop" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="shopTitle" hidden>
+  <div class="card shop-card">
+    <div class="card-head">
+      <h2 id="shopTitle">🎒 خزانة الكرات</h2>
+      <span id="shopCoins" class="pill coin-pill">🪙 <b dir="ltr">0</b></span>
+    </div>
+    <p class="shop-sub">اجمع العملات من الأهداف والأطواق الذهبية لفتح كرات بتأثيرات خاصة!</p>
+    <div id="ballGrid" class="ball-grid"></div>
+    <div class="card-foot">
+      <button type="button" id="btnShopBack" class="sg-btn good">تم ✓</button>
+    </div>
+  </div>
+</section>
+
+<!-- Pause Overlay -->
+<section id="scrPause" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+  <div class="card pause-card">
+    <h2 id="pauseTitle">⏸ استراحة</h2>
+    <div class="btn-stack">
+      <button type="button" id="btnResume" class="sg-btn good">متابعة ▶</button>
+      <button type="button" id="btnRestart" class="sg-btn">إعادة الجولة ↻</button>
+      <button type="button" id="btnHome" class="sg-btn secondary">القائمة الرئيسية</button>
+    </div>
+    <div class="modal-hint">
+      <span dir="ltr"><span class="sg-key">P</span> / <span class="sg-key">Esc</span></span> للمتابعة
+      <span class="sep">·</span>
+      <span dir="ltr"><span class="sg-key">R</span></span> إعادة
+    </div>
+  </div>
+</section>
+
+<!-- Result Overlay -->
+<section id="scrResult" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="resBanner" hidden>
+  <div class="card result-card">
+    <h2 id="resBanner" class="res-banner">🏆 فوز رائع!</h2>
+    <div id="resStars" class="res-stars" role="img" dir="ltr" aria-label="النجوم">
+      <span class="st">★</span><span class="st">★</span><span class="st">★</span>
+    </div>
+    <div id="resScore" class="res-score" dir="ltr">0</div>
+    <div id="resBestBadge" class="best-badge" hidden>🎉 رقم قياسي جديد!</div>
+    <div id="resRewards" class="res-rewards"></div>
+    <div class="res-actions">
+      <button type="button" id="btnNext" class="sg-btn good" hidden>المرحلة التالية ◀</button>
+      <button type="button" id="btnAgain" class="sg-btn">العب مجدّداً ↻</button>
+      <button type="button" id="btnResultHome" class="sg-btn secondary">القائمة الرئيسية</button>
+    </div>
+    <div class="modal-hint">
+      <span dir="ltr"><span class="sg-key">Enter</span> / <span class="sg-key">مسافة</span> / <span class="sg-key">R</span></span> للعب مجدّداً
+    </div>
+  </div>
+</section>
+
+<!-- Context Lost Toast -->
+<div id="ctxNotice" class="ctx-toast" hidden>جاري استعادة الملعب ثلاثي الأبعاد...</div>
+
+<!-- WebGL Unavailable Fallback -->
+<section id="scrError" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="errorTitle" hidden>
+  <div class="card error-card">
+    <h2 id="errorTitle" tabindex="-1">⚽ العرض ثلاثي الأبعاد غير متاح</h2>
+    <p>لا يدعم هذا المتصفح رسومات WebGL حالياً. جرّب تحديث المتصفح أو إعادة فتح اللعبة.</p>
+  </div>
+</section>
+
+<script src="../../lib/three/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="renderer.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
