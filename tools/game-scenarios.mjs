@@ -307,7 +307,8 @@ export const scenarios = {
   'magnet-mayhem': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'pancake-flip': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'paper-glider': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowUp', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
-  'free-kick': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimX,${g}.state.shots,${g}.state.charging,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots,${g}.state.charging]`, inputSeen: `${g}.state.charging === true || ${g}.state.shots > sgInput.before[0]` })
+  'free-kick': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimX,${g}.state.shots,${g}.state.charging,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots,${g}.state.charging]`, inputSeen: `${g}.state.charging === true || ${g}.state.shots > sgInput.before[0]` }),
+  'penalty-cup': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.turnRole,${g}.state.phase,${g}.state.shots,${g}.state.charging,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots,${g}.state.charging]`, inputSeen: `${g}.state.charging === true || ${g}.state.shots > sgInput.before[0]` })
 };
 for (const slug of ['connect-four','tic-tac-toe']) scenarios[slug] = {
   start: [click('#localButton')], active: `document.getElementById('boardApp').dataset.mode === 'local' && document.getElementById('gameBoard').dataset.winner === '0' && document.getElementById('gameBoard').dataset.draw !== 'true'`,
@@ -435,7 +436,7 @@ const heldKeys = {
   'robo-swarm': 'ArrowRight', 'balloon-blast': 'ArrowRight', 'zoom-plus-one': 'ArrowUp',
   'sandwich-tower': 'Space', 'bonk-garden': 'KeyS', 'cloud-hop': 'ArrowRight', 'ball-storm': 'ArrowRight', 'frog-pinball': 'ArrowLeft',
   'cannon-buckets': 'Space', 'crab-volley': 'ArrowRight', 'magnet-mayhem': 'ArrowRight', 'pancake-flip': 'Space', 'paper-glider': 'ArrowUp',
-  'free-kick': 'Space'
+  'free-kick': 'Space', 'penalty-cup': 'Space'
 };
 for (const [slug, key] of Object.entries(heldKeys)) scenarios[slug].heldKey = key;
 

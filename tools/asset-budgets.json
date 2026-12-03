@@ -41,6 +41,7 @@
     "paint-grab": 110000,
     "pancake-flip": 86500,
     "paper-glider": 83500,
+    "penalty-cup": 156000,
     "pizza-clicker": 123000,
     "pool-party": 132000,
     "rail-rush": 144500,
@@ -77,5 +78,5 @@
     "fredoka-latin-500-normal.woff2": 18500,
     "fredoka-latin-700-normal.woff2": 18000
   },
-  "precacheBytes": 8820000
+  "precacheBytes": 9000000
 }

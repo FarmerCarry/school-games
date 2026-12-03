@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>كأس الترجيح</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="title">
+<canvas id="game" tabindex="0" aria-label="ملعب كأس الترجيح"></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- In-Game HUD -->
+<div id="hud" hidden>
+  <div class="hud-corner-left">
+    <button type="button" id="btnPause" class="hud-icon-btn" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
+  </div>
+
+  <!-- Super Thunder Charge Meter (positioned cleanly below Kit mute button) -->
+  <div id="hudSuperBox" class="super-box" role="group" aria-label="شحن الصاعقة" hidden>
+    <div class="super-head">
+      <span class="super-lbl">⚡ الصاعقة</span>
+      <b id="hudSuperPct" class="super-pct" dir="ltr">0%</b>
+    </div>
+    <div class="super-track" dir="ltr">
+      <div id="hudSuperFill" class="super-fill"></div>
+    </div>
+  </div>
+
+  <!-- Mode Scoreboards -->
+  <div id="hudBoard" class="hud-board">
+    <!-- World Cup Boss Shootout HUD -->
+    <div id="hudCup" class="mode-hud">
+      <div class="cup-top">
+        <span id="hudStageTitle" class="stage-tag">1/5 · ثمن النهائي</span>
+        <span class="score-chip">🏆 <b id="hudCupScore" dir="ltr">0</b></span>
+      </div>
+      <div class="fifa-row" dir="ltr">
+        <div id="cupP1Box" class="fifa-side p1-side active-side">
+          <div class="fifa-head">
+            <span class="fifa-name" dir="rtl">أنت</span>
+            <b id="cupP1Goals" class="fifa-goals">0</b>
+          </div>
+          <div id="cupP1Dots" class="kick-dots" role="group" aria-label="ركلاتك"></div>
+        </div>
+        <div class="fifa-vs">ضد</div>
+        <div id="cupP2Box" class="fifa-side p2-side">
+          <div class="fifa-head">
+            <b id="cupP2Goals" class="fifa-goals">0</b>
+            <span id="cupRivalName" class="fifa-name" dir="rtl">نمور المدرسة</span>
+          </div>
+          <div id="cupP2Dots" class="kick-dots" role="group" aria-label="ركلات المنافس"></div>
+        </div>
+      </div>
+      <div id="hudRolePill" class="role-pill strike">⚽ دورك: سدّد!</div>
+    </div>
+
+    <!-- Survival Mode HUD -->
+    <div id="hudEndless" class="mode-hud" hidden>
+      <div class="endless-row">
+        <span id="hudHearts" class="hearts-pill" role="img" dir="ltr" aria-label="المحاولات">❤️❤️❤️</span>
+        <span class="score-chip">🏆 <b id="hudEndScore" dir="ltr">0</b></span>
+        <span id="hudStreakBadge" class="streak-pill">⚡ سلسلة <b dir="ltr">0</b></span>
+      </div>
+      <div id="hudEndRole" class="role-pill strike">⚽ دورك: سدّد!</div>
+    </div>
+
+    <!-- 2-Player Secret Lock-In Shootout HUD -->
+    <div id="hudDuo" class="mode-hud" hidden>
+      <div class="fifa-row" dir="ltr">
+        <div id="duoP1Box" class="fifa-side p1-side active-side">
+          <div class="fifa-head">
+            <span class="fifa-name" dir="rtl">اللاعب 1</span>
+            <b id="duoP1Goals" class="fifa-goals">0</b>
+          </div>
+          <div id="duoP1Dots" class="kick-dots" role="group" aria-label="ركلات اللاعب 1"></div>
+        </div>
+        <div class="fifa-vs">ضد</div>
+        <div id="duoP2Box" class="fifa-side p2-side">
+          <div class="fifa-head">
+            <b id="duoP2Goals" class="fifa-goals">0</b>
+            <span class="fifa-name" dir="rtl">اللاعب 2</span>
+          </div>
+          <div id="duoP2Dots" class="kick-dots" role="group" aria-label="ركلات اللاعب 2"></div>
+        </div>
+      </div>
+      <div id="duoBanner" class="role-pill duo">اللاعب 1 يسدّد ⚽ · اللاعب 2 يحرس 🧤</div>
+    </div>
+  </div>
+
+  <!-- Strike Shot-Style Action Bar -->
+  <div id="shotBar" class="shot-bar" role="group" aria-label="أسلوب التسديد" hidden>
+    <div class="shot-btns">
+      <button type="button" id="btnPanenka" class="style-btn panenka-btn" aria-pressed="false">
+        <span>🪶 بانينكا</span>
+        <span dir="ltr"><span class="sg-key">C</span></span>
+      </button>
+      <button type="button" id="btnSuper" class="style-btn super-btn" aria-pressed="false" disabled>
+        <span>⚡ الصاعقة</span>
+        <span dir="ltr"><span class="sg-key">F</span></span>
+      </button>
+    </div>
+    <div class="mini-hint">
+      <span dir="ltr"><span class="sg-key">مسافة</span></span> أو نقرة للشحن والتسديد
+    </div>
+  </div>
+
+  <!-- First-Person Goalkeeper Parry Bar -->
+  <div id="keepBar" class="keep-bar" hidden>
+    <button type="button" id="btnParry" class="style-btn parry-btn">
+      <span>🧤 التقاط ذهبي!</span>
+      <span dir="ltr"><span class="sg-key">مسافة</span></span>
+    </button>
+  </div>
+
+  <!-- 2P Secret Lock-In Status Bar (NEVER displays chosen zones!) -->
+  <div id="duoPickBar" class="duo-pick-bar" role="group" aria-label="حالة اختيار اللاعبين" hidden>
+    <div id="duoP1Status" class="duo-status">
+      <span class="duo-who">اللاعب 1:</span>
+      <span class="duo-keys" dir="ltr"><span class="sg-key">WASD</span>+<span class="sg-key">مسافة</span></span>
+    </div>
+    <div id="duoTimerPill" class="duo-timer" hidden>⏱ <b id="duoTimerNum" dir="ltr">6</b></div>
+    <div id="duoP2Status" class="duo-status">
+      <span class="duo-who">اللاعب 2:</span>
+      <span class="duo-keys" dir="ltr"><span class="sg-key">←↓→↑</span>+<span class="sg-key">Enter</span></span>
+    </div>
+  </div>
+
+  <!-- Pooled World-Space Floating Callouts -->
+  <div id="calloutLayer" class="callout-layer" aria-hidden="true">
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+    <div class="world-pop" hidden></div>
+  </div>
+
+  <!-- Center Celebration Banner & Speed/Trick-Shot Chips -->
+  <div id="calloutBanner" class="callout-banner" hidden></div>
+  <div id="calloutMeta" class="callout-meta" hidden>
+    <span id="calloutBadge" class="meta-chip sweet" hidden></span>
+    <span id="calloutSpeed" class="meta-chip speed" hidden></span>
+  </div>
+
+  <!-- First-Time Visual Ghost Coach -->
+  <div id="ghostCoach" class="ghost-coach" hidden>
+    <span class="coach-icon" aria-hidden="true">🎯</span>
+    <div id="ghostCoachText" class="coach-copy">
+      <b>صوّب بالفأرة</b> واضغط <span dir="ltr"><span class="sg-key">مسافة</span></span> عند الدائرة الخضراء للتسديد!
+    </div>
+  </div>
+</div>
+
+<!-- Title Screen floating cleanly over live silent 2.5D stadium -->
+<section id="scrTitle" class="overlay title-overlay">
+  <div class="top-pills">
+    <span id="titleStars" class="pill star-pill">⭐ <b dir="ltr">0/15</b></span>
+    <span id="titleCoins" class="pill coin-pill">🪙 <b dir="ltr">0</b></span>
+    <span id="titleBest" class="pill best-pill">🏆 <b dir="ltr">0</b></span>
+  </div>
+
+  <div class="title-center">
+    <div class="title-head">
+      <div class="logo-kicker">⚽🧤 بطولة ركلات الترجيح الكرتونية</div>
+      <h1 class="hero-logo">كأس الترجيح</h1>
+
+      <div class="stage-strip" id="stageStrip" role="group" aria-label="اختر جولة الكأس">
+        <button type="button" id="stagePrev" class="stage-nav" aria-label="الجولة السابقة">›</button>
+        <div class="stage-badge" id="stageBadge">
+          <span id="stageText" class="stage-text">1/5 · ثمن النهائي — نمور المدرسة</span>
+          <span id="stageStars" class="stage-stars" dir="ltr">☆☆☆</span>
+        </div>
+        <button type="button" id="stageNext" class="stage-nav" aria-label="الجولة التالية">‹</button>
+      </div>
+    </div>
+
+    <div class="title-actions">
+      <button type="button" id="btnPlay" class="play-mega">العب الكأس! ⚽🧤</button>
+      <div class="mode-row">
+        <button type="button" id="btnEndless" class="mode-btn fire-btn">تحدّي الصمود 🔥</button>
+        <button type="button" id="btnDuo" class="mode-btn duo-btn">تحدّي صديقك 👥</button>
+        <button type="button" id="btnShop" class="mode-btn shop-btn">خزانة القفازات 🧤</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-strip">
+    <span>🖱️ تصويب وحراسة</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">WASD</span> / <span class="sg-key">←↑↓→</span></span> زوايا</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">مسافة</span></span> تسديد / التقاط</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">C</span></span> بانينكا 🪶</span>
+    <span class="sep">·</span>
+    <span><span dir="ltr"><span class="sg-key">F</span></span> الصاعقة ⚡</span>
+  </div>
+</section>
+
+<!-- Glove Locker Shop -->
+<section id="scrShop" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="shopTitle" hidden>
+  <div class="card shop-card">
+    <div class="card-head">
+      <h2 id="shopTitle">🧤 خزانة القفازات</h2>
+      <span id="shopCoins" class="pill coin-pill">🪙 <b dir="ltr">0</b></span>
+    </div>
+    <p class="shop-sub">اجمع العملات من الأهداف والالتقاط الذهبي لفتح قفازات الأبطال!</p>
+    <div id="gloveGrid" class="glove-grid"></div>
+    <div class="card-foot">
+      <button type="button" id="btnShopBack" class="sg-btn good">تم ✓</button>
+    </div>
+  </div>
+</section>
+
+<!-- Pause Overlay -->
+<section id="scrPause" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+  <div class="card pause-card">
+    <h2 id="pauseTitle">⏸ استراحة</h2>
+    <div class="btn-stack">
+      <button type="button" id="btnResume" class="sg-btn good">متابعة ▶</button>
+      <button type="button" id="btnRestart" class="sg-btn">إعادة المباراة ↻</button>
+      <button type="button" id="btnHome" class="sg-btn secondary">القائمة الرئيسية</button>
+    </div>
+    <div class="modal-hint">
+      <span dir="ltr"><span class="sg-key">P</span> / <span class="sg-key">Esc</span></span> للمتابعة
+      <span class="sep">·</span>
+      <span dir="ltr"><span class="sg-key">R</span></span> إعادة
+    </div>
+  </div>
+</section>
+
+<!-- Result Overlay -->
+<section id="scrResult" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="resBanner" hidden>
+  <div class="card result-card">
+    <h2 id="resBanner" class="res-banner">🏆 فوز رائع!</h2>
+    <div id="resStars" class="res-stars" role="img" dir="ltr" aria-label="النجوم">
+      <span class="st">★</span><span class="st">★</span><span class="st">★</span>
+    </div>
+    <div id="resScore" class="res-score" dir="ltr">0</div>
+    <div id="resBestBadge" class="best-badge" hidden>🎉 رقم قياسي جديد!</div>
+    <div id="resRewards" class="res-rewards"></div>
+    <div class="res-actions">
+      <button type="button" id="btnNext" class="sg-btn good" hidden>الجولة التالية ◀</button>
+      <button type="button" id="btnAgain" class="sg-btn">العب مجدّداً ↻</button>
+      <button type="button" id="btnResultHome" class="sg-btn secondary">القائمة الرئيسية</button>
+    </div>
+    <div class="modal-hint">
+      <span dir="ltr"><span class="sg-key">Enter</span> / <span class="sg-key">مسافة</span> / <span class="sg-key">R</span></span> للعب مجدّداً
+    </div>
+  </div>
+</section>
+
+<!-- Error Fallback -->
+<section id="scrError" class="overlay modal-overlay" role="dialog" aria-modal="true" aria-labelledby="errorTitle" hidden>
+  <div class="card error-card">
+    <h2 id="errorTitle" tabindex="-1">⚽ تعذّر تشغيل الملعب</h2>
+    <p>حدثت مشكلة في تجهيز لوحة اللعب. أعد تحميل الصفحة أو أعد فتح اللعبة.</p>
+  </div>
+</section>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/artkit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="renderer.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

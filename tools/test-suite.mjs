@@ -60,6 +60,7 @@ export const SHARED_TESTS = new Set([
   'offline-readiness.test.mjs',
   'pancake-flip-engine.test.mjs',
   'paper-glider-engine.test.mjs',
+  'penalty-cup-engine.test.mjs',
   'perf-measurement.test.mjs',
   'pool-position-rules.test.mjs',
   'recess-kitchen-engine.test.mjs',

@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#061233"/>
+      <stop offset="52%" stop-color="#132f6b"/>
+      <stop offset="100%" stop-color="#1e4fa3"/>
+    </linearGradient>
+    <linearGradient id="pitch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16a34a"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+    <radialGradient id="cupGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff799" stop-opacity="0.92"/>
+      <stop offset="55%" stop-color="#fbbf24" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="boltGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0ffff" stop-opacity="0.95"/>
+      <stop offset="52%" stop-color="#00f5d4" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#00f5d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cupGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff59d"/>
+      <stop offset="45%" stop-color="#ffd32a"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="gloveGreen" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#34ebb4"/>
+      <stop offset="55%" stop-color="#1dd1a1"/>
+      <stop offset="100%" stop-color="#0e9f77"/>
+    </linearGradient>
+    <radialGradient id="ballGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#e2f1ff"/>
+      <stop offset="100%" stop-color="#94b8de"/>
+    </radialGradient>
+    <linearGradient id="spotBeam" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#fef3c7" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Starry Championship Night Stadium Sky -->
+  <rect width="400" height="400" fill="url(#nightSky)"/>
+  <polygon points="10,0 110,0 220,290 60,290" fill="url(#spotBeam)"/>
+  <polygon points="290,0 390,0 350,290 190,290" fill="url(#spotBeam)"/>
+  <g fill="#fef9c3">
+    <circle cx="44" cy="36" r="2.8"/><circle cx="118" cy="24" r="2.2"/><circle cx="194" cy="30" r="3"/>
+    <circle cx="268" cy="22" r="2.2"/><circle cx="352" cy="40" r="2.6"/><circle cx="72" cy="76" r="2"/>
+  </g>
+
+  <!-- Grand Overhead Championship Arch -->
+  <path d="M-10,238 Q200,56 410,238" fill="none" stroke="#e2e8f0" stroke-width="11" opacity="0.68"/>
+  <path d="M-10,246 Q200,66 410,246" fill="none" stroke="#fbbf24" stroke-width="4" opacity="0.85"/>
+
+  <!-- Gleaming Golden World Cup Trophy Glowing Behind the Goal -->
+  <circle cx="116" cy="146" r="96" fill="url(#cupGlow)"/>
+  <g transform="translate(116, 152)" stroke="#141b3d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Trophy Handles -->
+    <path d="M-36,-48 C-64,-44 -62,-6 -30,-4" fill="none" stroke="#141b3d" stroke-width="12"/>
+    <path d="M-36,-48 C-64,-44 -62,-6 -30,-4" fill="none" stroke="#fbbf24" stroke-width="6"/>
+    <path d="M36,-48 C64,-44 62,-6 30,-4" fill="none" stroke="#141b3d" stroke-width="12"/>
+    <path d="M36,-48 C64,-44 62,-6 30,-4" fill="none" stroke="#fbbf24" stroke-width="6"/>
+    <!-- Pedestal & Stem -->
+    <rect x="-34" y="42" width="68" height="24" rx="5" fill="#1e293b"/>
+    <rect x="-28" y="34" width="56" height="11" rx="4" fill="#fbbf24"/>
+    <path d="M-13,34 L-9,4 L9,4 L13,34 Z" fill="#f59e0b"/>
+    <!-- Golden Chalice Bowl -->
+    <path d="M-40,-62 L40,-62 C36,-14 22,6 0,8 C-22,6 -36,-14 -40,-62 Z" fill="url(#cupGold)"/>
+    <ellipse cx="-14" cy="-34" rx="7" ry="18" fill="#fffde7" stroke="none" opacity="0.82"/>
+    <!-- Crown Star -->
+    <polygon points="0,-96 6,-81 22,-80 10,-70 14,-55 0,-64 -14,-55 -10,-70 -22,-80 -6,-81" fill="#fff799" stroke-width="3.2"/>
+  </g>
+
+  <!-- Night Stadium Stands & Pitch Floor -->
+  <path d="M0,254 Q200,236 400,254 L400,308 L0,308 Z" fill="#172554"/>
+  <rect x="0" y="294" width="400" height="106" fill="url(#pitch)"/>
+  <polygon points="0,310 400,310 400,342 0,342" fill="#15803d" opacity="0.35"/>
+  <line x1="0" y1="306" x2="400" y2="306" stroke="#ffffff" stroke-width="5" opacity="0.9"/>
+
+  <!-- Foreground Goal Corner Net Mesh & Chunky White Goalpost/Crossbar -->
+  <g stroke="#dbeafe" stroke-width="2.4" stroke-opacity="0.62" fill="none">
+    <path d="M22,56 L364,46 M22,94 L366,86 M22,134 L368,128 M22,174 L370,170 M22,216 L372,214 M22,258 L374,258"/>
+    <path d="M68,48 L62,306 M124,46 L118,306 M180,44 L176,306 M236,42 L234,306 M292,40 L294,306 M346,38 L352,306"/>
+  </g>
+  <g stroke="#141b3d" stroke-width="5" stroke-linejoin="round">
+    <path d="M0,36 L382,24 L384,48 L0,58 Z" fill="#ffffff"/>
+    <path d="M358,24 L384,24 L392,318 L366,318 Z" fill="#f1f5f9"/>
+  </g>
+
+  <!-- Comic Impact Speed Lines Behind the Lightning Ball -->
+  <g stroke="#00f5d4" stroke-width="4" stroke-linecap="round" opacity="0.82">
+    <line x1="210" y1="78" x2="246" y2="104"/>
+    <line x1="278" y1="54" x2="284" y2="86"/>
+    <line x1="354" y1="76" x2="328" y2="102"/>
+    <line x1="376" y1="146" x2="344" y2="144"/>
+    <line x1="356" y1="216" x2="326" y2="188"/>
+  </g>
+
+  <!-- Blazing Lightning-Wreathed Penalty Soccer Ball (Top-Right Focal Point) -->
+  <circle cx="288" cy="144" r="90" fill="url(#boltGlow)"/>
+  <!-- Crackling Electric Lightning Bolts Around Ball -->
+  <g stroke="#141b3d" stroke-width="3.2" stroke-linejoin="round">
+    <polygon points="214,100 250,92 238,114 268,116 226,144 236,120 206,118" fill="#ffd32a"/>
+    <polygon points="342,84 366,104 344,116 372,134 334,148 346,124 324,116" fill="#00f5d4"/>
+    <polygon points="318,194 346,214 326,222 344,248 306,222 320,210 302,198" fill="#ffd32a"/>
+  </g>
+
+  <g transform="translate(288, 144)">
+    <circle r="54" fill="url(#ballGrad)" stroke="#141b3d" stroke-width="5.5"/>
+    <g stroke="#141b3d" stroke-width="3.4" stroke-linejoin="round">
+      <polygon points="0,-21 20,-7 12,17 -12,17 -20,-7" fill="#141b3d"/>
+      <line x1="0" y1="-21" x2="0" y2="-41"/>
+      <line x1="20" y1="-7" x2="39" y2="-15"/>
+      <line x1="12" y1="17" x2="28" y2="33"/>
+      <line x1="-12" y1="17" x2="-28" y2="33"/>
+      <line x1="-20" y1="-7" x2="-39" y2="-15"/>
+      <path d="M-15,-50 L0,-41 L15,-50 Q0,-54 -15,-50 Z" fill="#141b3d"/>
+      <path d="M39,-15 L51,-23 Q54,-6 48,8 L37,2 Z" fill="#141b3d"/>
+      <path d="M-39,-15 L-51,-23 Q-54,-6 -48,8 L-37,2 Z" fill="#141b3d"/>
+      <path d="M28,33 L42,30 Q34,47 17,51 L14,40 Z" fill="#141b3d"/>
+      <path d="M-28,33 L-42,30 Q-34,47 -17,51 L-14,40 Z" fill="#141b3d"/>
+    </g>
+    <ellipse cx="-18" cy="-26" rx="15" ry="7.5" fill="#ffffff" opacity="0.86" transform="rotate(-28 -18 -26)"/>
+  </g>
+
+  <!-- Two Oversized Emerald-and-Gold Cartoon Goalkeeper Gloves Lunging for the Save! -->
+  <!-- Back Left Glove (Upper Reach) -->
+  <g transform="translate(136, 236) rotate(36)" stroke="#141b3d" stroke-width="5" stroke-linejoin="round">
+    <!-- Wrist Cuff & Strap -->
+    <rect x="-36" y="42" width="72" height="38" rx="12" fill="#ffd32a"/>
+    <rect x="-42" y="54" width="84" height="16" rx="7" fill="#ffffff"/>
+    <!-- 4 Chunky Spread Fingers -->
+    <rect x="-44" y="-66" width="22" height="58" rx="11" fill="url(#gloveGreen)" transform="rotate(-14 -33 -37)"/>
+    <rect x="-20" y="-78" width="22" height="68" rx="11" fill="url(#gloveGreen)" transform="rotate(-4 -9 -44)"/>
+    <rect x="4" y="-74" width="22" height="64" rx="11" fill="url(#gloveGreen)" transform="rotate(6 15 -42)"/>
+    <rect x="26" y="-60" width="21" height="52" rx="10" fill="url(#gloveGreen)" transform="rotate(16 36 -34)"/>
+    <!-- Thumb -->
+    <rect x="36" y="-26" width="24" height="50" rx="12" fill="url(#gloveGreen)" transform="rotate(38 48 -1)"/>
+    <!-- Padded Palm -->
+    <rect x="-46" y="-28" width="92" height="78" rx="26" fill="url(#gloveGreen)"/>
+    <rect x="-30" y="-14" width="60" height="48" rx="16" fill="#0f9f76" stroke-width="3.2"/>
+    <polygon points="0,-6 5,5 17,6 8,14 11,26 0,19 -11,26 -8,14 -17,6 -5,5" fill="#ffd32a" stroke-width="2.8"/>
+    <ellipse cx="-26" cy="-54" rx="5" ry="9" fill="#a8ffef" stroke="none" transform="rotate(-14 -26 -54)"/>
+    <ellipse cx="-8" cy="-64" rx="5" ry="10" fill="#a8ffef" stroke="none"/>
+  </g>
+
+  <!-- Foreground Right Glove (Power Catch Stretch) -->
+  <g transform="translate(230, 294) rotate(24)" stroke="#141b3d" stroke-width="5.2" stroke-linejoin="round">
+    <!-- Wrist Cuff & Strap -->
+    <rect x="-38" y="44" width="76" height="42" rx="13" fill="#ffd32a"/>
+    <rect x="-44" y="56" width="88" height="17" rx="7" fill="#ffffff"/>
+    <!-- 4 Chunky Spread Fingers -->
+    <rect x="-46" y="-68" width="23" height="60" rx="11" fill="url(#gloveGreen)" transform="rotate(-15 -34 -38)"/>
+    <rect x="-21" y="-82" width="23" height="72" rx="11" fill="url(#gloveGreen)" transform="rotate(-4 -10 -46)"/>
+    <rect x="4" y="-78" width="23" height="68" rx="11" fill="url(#gloveGreen)" transform="rotate(6 16 -44)"/>
+    <rect x="27" y="-64" width="22" height="54" rx="11" fill="url(#gloveGreen)" transform="rotate(16 38 -37)"/>
+    <!-- Inner Thumb -->
+    <rect x="-62" y="-24" width="25" height="52" rx="12" fill="url(#gloveGreen)" transform="rotate(-38 -50 2)"/>
+    <!-- Padded Palm -->
+    <rect x="-48" y="-30" width="96" height="82" rx="28" fill="url(#gloveGreen)"/>
+    <rect x="-32" y="-14" width="64" height="50" rx="17" fill="#0f9f76" stroke-width="3.2"/>
+    <polygon points="0,-6 6,6 18,7 9,15 12,28 0,21 -12,28 -9,15 -18,7 -6,6" fill="#ffd32a" stroke-width="2.8"/>
+    <ellipse cx="-9" cy="-66" rx="5.5" ry="11" fill="#a8ffef" stroke="none"/>
+    <ellipse cx="16" cy="-62" rx="5" ry="10" fill="#a8ffef" stroke="none" transform="rotate(6 16 -62)"/>
+  </g>
+
+  <!-- Crisp Gold Sparkle Stars Between Gloves & Ball -->
+  <g fill="#fff799" stroke="#141b3d" stroke-width="3" stroke-linejoin="round">
+    <polygon points="222,196 227,209 241,210 230,218 234,231 222,223 210,231 214,218 203,210 217,209"/>
+    <polygon points="184,146 188,155 198,156 190,162 192,172 184,166 176,172 178,162 170,156 180,155" fill="#00f5d4"/>
+  </g>
+</svg>

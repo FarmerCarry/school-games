@@ -2,24 +2,24 @@
 
 This document tracks the fast-build packaging architecture, the raw-byte budgets enforced by `npm run perf:assets`, and how to reproduce matched timing measurements on school hardware or local browsers. No classroom FPS or physical hard-disk speedup is claimed without native-hardware measurements.
 
-## Current 64-game baseline (December 2026)
+## Current 65-game baseline (December 2026)
 
 Measured from `npm run build` with the production statistics endpoint (`SG_TELEMETRY_URL`):
 
 | Measurement | Observed bytes | Limit bytes | Notes |
 | --- | ---: | ---: | --- |
-| Portal (`index.html`) | 237,133 | 260,000 | Single file with SSG home shell, inlined CSS/JS/catalog (64 games), and Two-Tier thumbnails (10 Tier-1 SVGs inlined, 53 Tier-2 `thumb.svg` cached externally); `shared/juice.js` kept external |
+| Portal (`index.html`) | 238,486 | 260,000 | Single file with SSG home shell, inlined CSS/JS/catalog (65 games), and Two-Tier thumbnails (10 Tier-1 SVGs inlined, 54 Tier-2 `thumb.svg` cached externally); `shared/juice.js` kept external |
 | `lib/three/three.min.js` | 667,803 | 750,000 | External r159 UMD bundle, cached once for all 19 3D games |
-| `shared/artkit.js` | 12,370 | 13,000 | External `?v=<hash>` 2D art kit, cached once (8 games) |
-| `shared/juice.js` | 4,433 | 4,600 | External `?v=<hash>` procedural SFX engine, cached once (portal + 41 games) |
+| `shared/artkit.js` | 12,370 | 13,000 | External `?v=<hash>` 2D art kit, cached once (9 games) |
+| `shared/juice.js` | 4,433 | 4,600 | External `?v=<hash>` procedural SFX engine, cached once (portal + 42 games) |
 | `shared/webgl.js` | 8,030 | 8,500 | External `?v=<hash>` school-PC WebGL guardrails, cached once (19 3D games) |
 | Baloo Bhaijaan 2 Arabic 500 | 22,324 | 25,000 | Local WOFF2 subset |
 | Baloo Bhaijaan 2 Arabic 700 | 22,276 | 25,000 | Local WOFF2 subset |
 | Fredoka Latin 500 | 16,248 | 18,500 | Local WOFF2 subset |
 | Fredoka Latin 700 | 15,900 | 18,000 | Local WOFF2 subset |
-| 64 built games (`games/<slug>/index.html`) | 71,101 – 239,922 | per-game | One file per game (game CSS/JS + `kit.js` + `game.css` minified & inlined) |
-| Offline precache (`sw.js` `FILES`, 133 files) | 8,443,477 | 8,820,000 | Full offline install footprint (uncompressed on-disk bytes) |
-| Offline ZIP (`school-games-offline.zip`, 138 files) | 3,152,312 | — | Outside `FILES` (never precached); packs precached files + `sw.js` + `version.json` + 3 licenses |
+| 65 built games (`games/<slug>/index.html`) | 71,101 – 239,922 | per-game | One file per game (game CSS/JS + `kit.js` + `game.css` minified & inlined) |
+| Offline precache (`sw.js` `FILES`, 135 files) | 8,603,211 | 9,000,000 | Full offline install footprint (uncompressed on-disk bytes) |
+| Offline ZIP (`school-games-offline.zip`, 140 files) | 3,204,979 | — | Outside `FILES` (never precached); packs precached files + `sw.js` + `version.json` + 3 licenses |
 
 Exact byte counts can vary by a few hundred bytes between Windows (CRLF) and Linux (LF) checkouts. Budgets carry deliberate review headroom and are never updated automatically.
 
