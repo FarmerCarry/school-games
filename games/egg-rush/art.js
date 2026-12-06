@@ -927,6 +927,9 @@
         lastAspect[k] = aspect; lastFov[k] = fov;
       }
     }
+    var pace = Kit.webgl.pacer(renderer, { software: software });
+    view.mayDraw = pace.mayDraw;
+    view.whenDrawn = pace.whenDrawn;
     view.render = function () {
       if (!world) return;
       if (!split) {
@@ -944,6 +947,7 @@
         }
         renderer.setScissorTest(false);
       }
+      pace.markDrawn();
     };
     var vw = 1280, vh = 720;
     view.resize = function (w, h) {

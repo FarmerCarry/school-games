@@ -717,7 +717,13 @@
     if (reduced) { clearConfetti(); if (mode === 'menu') { clearInterval(demoTimer); demoTimer = null; paintDemo(-1); } }
     else if (mode === 'menu') startDemo();
   });
-  window.addEventListener('resize', function () { if (finished() && !fallingCell) updateWinBeam(); });
+  var beamRaf = 0;
+  window.addEventListener('resize', function () {
+    if (!finished() || fallingCell || beamRaf) return;
+    if (typeof requestAnimationFrame === 'function') {
+      beamRaf = requestAnimationFrame(function () { beamRaf = 0; if (finished() && !fallingCell) updateWinBeam(); });
+    } else updateWinBeam();
+  });
   // A delayed disc or computer move must not steal focus from another control.
   document.addEventListener('focusin', function (event) {
     if (event.target !== document.body && moveButtons.indexOf(event.target) === -1) pendingBoardFocus = null;

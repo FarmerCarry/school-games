@@ -105,7 +105,7 @@
     try { hooks.pause(reason); } catch { /* one faulty hook must not skip later save hooks */ }
   });
   const suspend = reason => {
-    if (roundId && until !== 0) rp++;
+    if (roundId && !disarmed && (until === undefined || (until > 0 && clock() < until))) rp++;
     send(true);
     cueAt = -1;
     Kit.keys?.reset();
@@ -168,7 +168,7 @@
       if (is(quiet, BO)) audio.setMuted(quiet);
       if (is(mp, ST)) motion.setPreference(mp);
       else if (is(rm, BO)) motion.setPreference(rm ? RD : FL);
-      if (is(tm, BO) && !(telemetry = tm)) { tev = []; unacked = []; il = z(6); cueAt = -1; ct(timer); timer = 0; }
+      if (is(tm, BO) && !(telemetry = tm)) { tev = []; unacked = []; engaged = 0; roundMs = 0; until = 0; frames = z(4); il = z(6); cueAt = -1; ct(timer); timer = 0; }
       tick();
     }
   });
@@ -192,10 +192,11 @@
     if (!extendOnly && roundId && until && t >= until) rd++;
     if (!extendOnly || t < until) { from = t; until = t + 20000; }
   };
+  const PAUSE_IDS = 'scrPause,scr-pause,pause,sPause,pause-screen,pauseScreen,pause-content'.split(',');
   let pauseEl = 0;
   const isPaused = () => {
     if (pauseEl === 0 && doc.getElementById) {
-      for (const id of 'scrPause,scr-pause,pause,sPause,pause-screen,pauseScreen,pause-content'.split(',')) {
+      for (const id of PAUSE_IDS) {
         const el = doc.getElementById(id);
         if (el && el.tagName !== 'BUTTON') { pauseEl = el; break; }
       }
@@ -248,14 +249,14 @@
   Kit._ack = () => { unacked.shift(); };
   Kit._flush = quit => { quitOpen(quit); return [unacked.splice(0), send(quit, [])]; };
   listen('pagehide', e => { quitOpen(!e?.persisted); send(e); });
-  listen(PM, engage);
-  listen('wheel', engage);
+  const extendMove = () => { if (live() || Kit._frame) engage(1); };
+  listen(PM, extendMove);
+  listen('wheel', extendMove);
   const roundNews = (phase, code) => {
     if (ready && !failed) tellV1('round', { phase, result: code || '' });
   };
   Kit.stats = {
     round: id => {
-      pauseEl ||= 0;
       disarmed = 0;
       tally();
       if (roundId) mark('q');
@@ -345,11 +346,13 @@
 
   /* --------------------------------------------------------------- audio */
   const getMuted = () => !!siteStore.get('muted', false);
-  let personalMuted = getMuted();
+  let personalMuted = getMuted(), audioGestured = false;
   const audio = Kit.audio = { ctx: null, master: null, muted: personalMuted };
   const muteListeners = [];
 
   audio.unlock = () => {
+    audioGestured = true;
+    if (personalMuted && !audio.ctx) return null;
     let c = audio.ctx;
     if (!c) {
       const AC = win.AudioContext || win.webkitAudioContext;
@@ -367,6 +370,7 @@
 
   const paintAudio = () => {
     audio.muted = personalMuted;
+    if (!personalMuted && audioGestured && !audio.ctx) audio.unlock();
     audio.master?.gain.setTargetAtTime(personalMuted ? 0 : 0.5, audio.ctx.currentTime, 0.015);
     each(muteListeners, fn => fn(personalMuted));
   };
@@ -496,29 +500,27 @@
   };
   Kit.fit = (canvas, width, height, opts) => {
     opts ||= NO;
-    const ctx = opts.webgl ? null : canvas.getContext('2d'), view = { canvas, width, height, ctx }, stStyle = canvas.style;
+    const ctx = opts.webgl ? null : canvas.getContext('2d'), view = { canvas, width, height, ctx, left: 0, top: 0 }, stStyle = canvas.style;
     stStyle.position = 'absolute';
     const resize = () => {
       const ww = win.innerWidth, wh = win.innerHeight, s = min(ww / width, wh / height);
       const dpr = min(win.devicePixelRatio || 1, opts.maxDpr ?? 1.5, lightCap());
       view.scale = s; view.dpr = dpr;
       const cw = rndI(width * s), ch = rndI(height * s);
-      stStyle.width = cw + PX;
-      stStyle.height = ch + PX;
-      stStyle.left = rndI((ww - cw) / 2) + PX;
-      stStyle.top = rndI((wh - ch) / 2) + PX;
+      const left = rndI((ww - cw) / 2), top = rndI((wh - ch) / 2);
+      stStyle.width = cw + PX; stStyle.height = ch + PX; stStyle.left = left + PX; stStyle.top = top + PX;
       if (ctx) {
         canvas.width = rndI(cw * dpr);
         canvas.height = rndI(ch * dpr);
         ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
         ctx.imageSmoothingEnabled = opts.smooth !== false;
       }
+      const r = canvas.getBoundingClientRect?.(), ok = r && (r.width || r.height);
+      view.left = ok ? r.left : left;
+      view.top = ok ? r.top : top;
       opts.onResize?.(view);
     };
-    view.toLogical = (clientX, clientY) => {
-      const r = canvas.getBoundingClientRect();
-      return { x: (clientX - r.left) / view.scale, y: (clientY - r.top) / view.scale };
-    };
+    view.toLogical = (clientX, clientY) => ({ x: (clientX - view.left) / view.scale, y: (clientY - view.top) / view.scale });
     view.resize = resize;
     onW('resize', resize);
     resize();
@@ -544,7 +546,20 @@
     opts ||= NO;
     const step = 1 / (opts.hz || 60);
     let acc = 0, last = 0, rafId = 0;
-    const handle = { running: true, stop: () => { handle.running = false; cancelAnimationFrame(rafId); } };
+    const resetLast = () => { last = 0; }, unreset = subscribe(pointerResets, resetLast);
+    on(doc, VC, resetLast);
+    onW('focus', resetLast);
+    const handle = {
+      running: true,
+      stop: () => {
+        if (!handle.running) return;
+        handle.running = false;
+        cancelAnimationFrame(rafId);
+        unreset();
+        doc.removeEventListener?.(VC, resetLast);
+        win.removeEventListener?.('focus', resetLast);
+      }
+    };
     const frame = t => {
       if (!handle.running) return;
       rafId = requestAnimationFrame(frame);
@@ -559,10 +574,6 @@
       render?.(acc / step);
     };
     rafId = requestAnimationFrame(frame);
-    const resetLast = () => { last = 0; };
-    pointerResets.push(resetLast);
-    on(doc, VC, resetLast);
-    onW('focus', resetLast);
     return handle;
   };
 

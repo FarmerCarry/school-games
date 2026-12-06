@@ -164,7 +164,11 @@
     }
     checking = true;
     checkingRepair = !!repair;
-    paint('checking', repair ? 'جارٍ إصلاح النسخة المحفوظة…' : 'جارٍ التحقق من الألعاب المحفوظة…', false);
+    if (repair || shown !== 'ready') {
+      paint('checking', repair ? 'جارٍ إصلاح النسخة المحفوظة…' : 'جارٍ التحقق من الألعاب المحفوظة…', false);
+    } else {
+      retry.disabled = true;
+    }
     try {
       var result = await ask(worker, repair);
       if (owner !== registration || worker !== owner.active) { queued = true; return; }

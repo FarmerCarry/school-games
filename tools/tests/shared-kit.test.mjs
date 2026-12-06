@@ -686,7 +686,7 @@ test('Kit.shake trauma², Kit.hitstop, and Kit.retrigger respect reduced motion 
   assert.equal(classes.has('pop'), true);
 });
 
-test('Kit.gfx turns light graphics on after one 60-frame window of unsmooth round play, pre-trips on software GPU, and offers the way back', () => {
+test('Kit.gfx turns light graphics on after two 120-frame windows of unsmooth round play, pre-trips on software GPU, and offers the way back', () => {
   const clock = {now: 1000}, h = withGfx(harness({clock, embedded: false}));
   const changes = [], g = h.Kit.gfx('rail-rush', {apply: (light, why) => changes.push([light, why])});
   assert.equal(g.light, false, 'a PC with no history starts with full graphics');
@@ -694,13 +694,20 @@ test('Kit.gfx turns light graphics on after one 60-frame window of unsmooth roun
   play(300, 30);
   assert.deepEqual(changes, [], 'frames outside a round say nothing');
   h.Kit.stats.round('main'); h.window.emit('keydown', {code: 'KeyA'});
-  play(51, 16); play(9, 30); play(120, 16);
+  play(102, 16); play(18, 30); play(120, 16);
   assert.deepEqual(changes, [], 'exactly 15 percent of slow frames is still smooth enough');
+  // A single slow 120-frame hiccup followed by a smooth window does not downgrade.
+  h.window.emit('keydown', {code: 'KeyA'});
+  play(101, 16); play(19, 30); play(120, 16);
+  assert.deepEqual(changes, [], 'one isolated slow window does not trigger permanent downgrade');
   play(60, 400);
   assert.deepEqual(changes, [], 'stalls are left out');
   h.window.emit('keydown', {code: 'KeyA'});
-  play(50, 16); play(10, 30);
-  assert.deepEqual(changes, [[true, 'auto']], 'one slow 60-frame window switches');
+  play(101, 16); play(19, 30);
+  assert.deepEqual(changes, [], 'still waits for a second consecutive slow window');
+  h.window.emit('keydown', {code: 'KeyA'});
+  play(101, 16); play(19, 30);
+  assert.deepEqual(changes, [[true, 'auto']], 'two consecutive slow 120-frame windows switch');
   assert.equal(g.light, true);
   assert.equal(h.values.get('sg:rail-rush:gfx'), '"light"');
   assert.equal(h.values.get('sg:site:gfx-light'), 'true');
@@ -981,3 +988,93 @@ test('the portal hears when a round starts and ends, whatever the statistics set
   alone.Kit.stats.round('L1');
   assert.deepEqual(alone.sent, [], 'a game opened on its own tells nobody');
 });
+
+test('Kit.fit caches canvas bounds on resize and Kit.loop.stop cleans up all listeners', () => {
+  const h = harness();
+  let rectCalls = 0;
+  h.window.innerWidth = 1280; h.window.innerHeight = 720; h.window.devicePixelRatio = 1;
+  const canvas = {
+    style: {}, width: 0, height: 0,
+    getContext: () => ({ setTransform() {} }),
+    getBoundingClientRect: () => { rectCalls++; return { left: 40, top: 20, width: 1200, height: 675 }; }
+  };
+  const view = h.Kit.fit(canvas, 1280, 720);
+  assert.equal(rectCalls, 1, 'resize measures bounding rect once');
+  const p = view.toLogical(140, 120);
+  assert.deepEqual({ ...p }, { x: 100, y: 100 });
+  for (let i = 0; i < 20; i++) view.toLogical(200 + i, 100 + i);
+  assert.equal(rectCalls, 1, 'toLogical uses cached left/top without calling getBoundingClientRect');
+  view.resize();
+  assert.equal(rectCalls, 2, 'resize refreshes cached bounds');
+
+  // Kit.loop.stop removes its document/window listeners.
+  const removed = [];
+  const raf = [];
+  const h2 = harness({ raf });
+  h2.document.removeEventListener = (type, fn) => removed.push(['doc', type, fn]);
+  h2.window.removeEventListener = (type, fn) => removed.push(['win', type, fn]);
+  const handle = h2.Kit.loop(() => {}, () => {});
+  handle.stop();
+  handle.stop();
+  assert.equal(removed.length, 2, 'stop cleans up visibilitychange and focus once');
+  assert.deepEqual(removed.map(([w, t]) => [w, t]), [['doc', 'visibilitychange'], ['win', 'focus']]);
+});
+
+test('Kit.audio defers AudioContext while muted and lazily creates it when unmuted after a gesture', () => {
+  let created = 0;
+  class FakeAC {
+    constructor() { created++; this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+    createGain() { return { gain: { value: 0, setTargetAtTime() {} }, connect() {} }; }
+    resume() { return Promise.resolve(); }
+  }
+  const h = harness({ stored: { 'sg:site:muted': 'true' } });
+  h.window.AudioContext = FakeAC;
+  h.window.emit('pointerdown', { button: 0 });
+  assert.equal(created, 0, 'no AudioContext created on gesture while muted');
+  assert.equal(h.Kit.audio.ctx, null);
+  h.Kit.audio.setMuted(false);
+  assert.equal(created, 1, 'unmuting after a gesture lazily creates AudioContext');
+  assert.ok(h.Kit.audio.ctx);
+});
+
+test('telemetry fixes: idle pause is not counted, telemetry:false clears engaged/frames, and pauseEl null is not reset on round()', () => {
+  // 1. Pause after 20 s idle window expired does not increment rx pause count (rp).
+  const { h, clock } = on({ clock: { now: 1000 } });
+  h.Kit.stats.round('L1');
+  h.window.emit('keydown', { code: 'KeyA' }); // until = 21000
+  clock.now = 25000;                          // idle past 20 s window
+  h.window.emit('blur');                      // should NOT count as active-play pause
+  clock.now = 26000;
+  h.Kit.stats.end('win');
+  const rx = eventsOf(h).find(ev => ev[0] === 'rx');
+  assert.equal(rx[4], 0, 'blur after idle lapse does not increment rx pauses');
+
+  // 2. Flipping telemetry:false clears buffered engaged time and frames.
+  const c2 = { now: 1000 }, h2 = harness({ clock: c2 });
+  h2.Kit.ready();
+  h2.Kit.stats.round('L1');
+  h2.window.emit('keydown', { code: 'KeyA' });
+  c2.now = 4000;
+  h2.Kit.stats.frame(16);
+  preferences(h2, { telemetry: false });
+  preferences(h2, { telemetry: true });
+  runTimers(h2);
+  assert.equal(telemetryOf(h2).reduce((s, m) => s + m.e, 0), 0, 'stale engaged ms cleared on opt-out');
+  assert.deepEqual(telemetryOf(h2).reduce((s, m) => s.map((v, i) => v + m.f[i]), [0, 0, 0, 0]), [0, 0, 0, 0], 'stale frames cleared on opt-out');
+
+  // 3. Round starts after ready do not repeatedly re-probe missing pause overlays.
+  let lookups = 0;
+  const c3 = { now: 1000 }, h3 = on({ clock: c3 }).h;
+  h3.document.getElementById = () => { lookups++; return null; };
+  h3.window.emit('keydown', { code: 'KeyA' });
+  h3.Kit.stats.round('R1');
+  h3.Kit.stats.frame(16);
+  const firstLookups = lookups;
+  assert.equal(firstLookups, 7, 'probes pause IDs once after ready');
+  h3.Kit.stats.round('R2');
+  h3.Kit.stats.frame(16);
+  h3.Kit.stats.round('R3');
+  h3.Kit.stats.frame(16);
+  assert.equal(lookups, firstLookups, 'subsequent rounds preserve pauseEl === null without re-querying DOM');
+});
+

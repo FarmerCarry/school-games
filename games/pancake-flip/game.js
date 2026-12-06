@@ -54,8 +54,10 @@
     Kit.keys.reset();
   }
 
+  var dirtyRender = true;
   function setScreen(next) {
     screen = next;
+    dirtyRender = true;
     $('scrTitle').hidden = next !== 'title';
     $('hud').hidden = next !== 'play' && next !== 'pause';
     $('btnPause').hidden = next !== 'play' && next !== 'pause';
@@ -83,22 +85,32 @@
     $('btnOrderNext').disabled = selectedOrder >= save.unlockedOrder;
   }
 
+  var hudEl = {
+    mode: $('hudMode'), stack: $('hudStack'), score: $('hudScore'),
+    coins: $('hudCoins'), lives: $('hudLives'), fever: $('hudFever')
+  };
+  var hudPrev = { modeKey: null, stackKey: null, score: null, coins: null, lives: null, feverHidden: null };
   function syncHud() {
-    if (world.mode === 'endless') {
-      $('hudMode').textContent = 'برج الفطائر';
-      $('hudStack').textContent = String(world.stacked);
-    } else {
-      $('hudMode').textContent = 'الطلبية ' + world.order;
-      $('hudStack').textContent = world.stacked + '/' + world.targetStack;
+    var modeKey = world.mode === 'endless' ? 'e' : ('o:' + world.order);
+    if (hudPrev.modeKey !== modeKey) {
+      hudPrev.modeKey = modeKey;
+      hudEl.mode.textContent = world.mode === 'endless' ? 'برج الفطائر' : ('الطلبية ' + world.order);
     }
-    $('hudScore').textContent = Kit.fmt(world.score);
-    $('hudCoins').textContent = Kit.fmt(world.coins);
-    var sp = '';
-    for (var i = 0; i < PF.MAX_LIVES; i++) {
-      sp += i < world.lives ? '🥄' : '·';
+    var stackKey = world.mode === 'endless' ? String(world.stacked) : (world.stacked + '/' + world.targetStack);
+    if (hudPrev.stackKey !== stackKey) {
+      hudPrev.stackKey = stackKey;
+      hudEl.stack.textContent = stackKey;
     }
-    $('hudLives').textContent = sp;
-    $('hudFever').hidden = world.feverT <= 0;
+    if (hudPrev.score !== world.score) { hudPrev.score = world.score; hudEl.score.textContent = Kit.fmt(world.score); }
+    if (hudPrev.coins !== world.coins) { hudPrev.coins = world.coins; hudEl.coins.textContent = Kit.fmt(world.coins); }
+    if (hudPrev.lives !== world.lives) {
+      hudPrev.lives = world.lives;
+      var sp = '';
+      for (var i = 0; i < PF.MAX_LIVES; i++) sp += i < world.lives ? '🥄' : '·';
+      hudEl.lives.textContent = sp;
+    }
+    var fHidden = world.feverT <= 0;
+    if (hudPrev.feverHidden !== fHidden) { hudPrev.feverHidden = fHidden; hudEl.fever.hidden = fHidden; }
   }
 
   function closeRoundEarly() {
@@ -510,11 +522,13 @@
   }
 
   function render() {
+    if (screen === 'pause' && !dirtyRender) return;
+    dirtyRender = false;
     PF.art.draw(ctx, world, { shake: shake, particles: particles, popups: popups, idleSec: idleSec }, screen);
   }
 
-  canvas.addEventListener('contextrestored', function () { view.resize(); render(); });
-  window.addEventListener('resize', function () { render(); });
+  canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
+  window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
   setScreen('title');
   render();
@@ -532,6 +546,7 @@
     step: function (n) {
       var k = n || 1;
       for (var i = 0; i < k; i++) update(1 / 60);
+      dirtyRender = true;
       render();
     },
     point: function (lx, ly) {

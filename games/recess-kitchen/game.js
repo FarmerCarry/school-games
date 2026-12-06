@@ -42,8 +42,10 @@
     if (popups.length > 12) popups.shift();
   }
 
+  var dirtyRender = true;
   function setScreen(next) {
     screen = next;
+    dirtyRender = true;
     $('scrTitle').hidden = next !== 'title';
     $('hud').hidden = next !== 'play' && next !== 'pause';
     $('btnPause').hidden = next !== 'play' && next !== 'pause';
@@ -64,19 +66,34 @@
     $('titleHatIco').textContent = RK.HATS[save.hat].icon;
   }
 
+  var hudEl = {
+    scLeft: $('scLeft'), scRight: $('scRight'), timer: $('hudTimer'),
+    mod: $('hudMod'), p1Tag: $('p1Tag'), p2Tag: $('p2Tag')
+  };
+  var hudPrev = { g0: null, g1: null, tStr: null, urgent: null, modKey: null, modOut: null, duo: null };
   function syncHud() {
-    $('scLeft').textContent = String(world.goals[0]);
-    $('scRight').textContent = String(world.goals[1]);
-    $('hudTimer').textContent = world.suddenDeath ? '⚡' : String(Math.ceil(world.timeLeft));
-    $('hudTimer').classList.toggle('urgent', !world.suddenDeath && world.timeLeft <= 8);
+    if (hudPrev.g0 !== world.goals[0]) { hudPrev.g0 = world.goals[0]; hudEl.scLeft.textContent = String(world.goals[0]); }
+    if (hudPrev.g1 !== world.goals[1]) { hudPrev.g1 = world.goals[1]; hudEl.scRight.textContent = String(world.goals[1]); }
+    var tStr = world.suddenDeath ? '⚡' : String(Math.ceil(world.timeLeft));
+    if (hudPrev.tStr !== tStr) { hudPrev.tStr = tStr; hudEl.timer.textContent = tStr; }
+    var urgent = !world.suddenDeath && world.timeLeft <= 8;
+    if (hudPrev.urgent !== urgent) { hudPrev.urgent = urgent; hudEl.timer.classList.toggle('urgent', urgent); }
     var m = RK.modById(world.mod);
-    var modEl = $('hudMod');
-    modEl.textContent = world.suddenDeath ? 'الهدف الذهبي! ⚡' : m.name;
-    modEl.style.borderColor = m.color;
+    var modKey = world.suddenDeath ? 'sd' : world.mod;
+    if (hudPrev.modKey !== modKey) {
+      hudPrev.modKey = modKey;
+      hudEl.mod.textContent = world.suddenDeath ? 'الهدف الذهبي! ⚡' : m.name;
+      hudEl.mod.style.borderColor = m.color;
+    }
     // Normal kickoff label fades out cleanly after 2.2s as a round-start toast; chaos modifiers stay visible
-    modEl.classList.toggle('out', !world.suddenDeath && !m.chaos && (world.time > 2.2 || kickoffT > 0));
-    $('p1Tag').textContent = world.duo ? 'اللاعب 1' : 'أنت';
-    $('p2Tag').textContent = world.duo ? 'اللاعب 2' : 'الشيف الآلي';
+    var modOut = !world.suddenDeath && !m.chaos && (world.time > 2.2 || kickoffT > 0);
+    if (hudPrev.modOut !== modOut) { hudPrev.modOut = modOut; hudEl.mod.classList.toggle('out', modOut); }
+    var duo = !!world.duo;
+    if (hudPrev.duo !== duo) {
+      hudPrev.duo = duo;
+      hudEl.p1Tag.textContent = duo ? 'اللاعب 1' : 'أنت';
+      hudEl.p2Tag.textContent = duo ? 'اللاعب 2' : 'الشيف الآلي';
+    }
   }
 
   function startMatch(opts) {
@@ -421,11 +438,13 @@
   }
 
   function render() {
+    if (screen === 'pause' && !dirtyRender) return;
+    dirtyRender = false;
     RK.art.draw(ctx, world, { shake: shake, particles: particles, popups: popups, idleSec: idleSec }, screen);
   }
 
-  canvas.addEventListener('contextrestored', function () { view.resize(); render(); });
-  window.addEventListener('resize', function () { render(); });
+  canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
+  window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
   setScreen('title');
   render();
@@ -443,6 +462,7 @@
     step: function (n) {
       var k = n || 1;
       for (var i = 0; i < k; i++) update(1 / 60);
+      dirtyRender = true;
       render();
     },
     point: function (lx, ly) {

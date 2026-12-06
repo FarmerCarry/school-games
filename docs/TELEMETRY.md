@@ -68,13 +68,14 @@ of the open round with the same id, else a new one.
 | session start | `['ss', t]` | Always the session's first event. |
 | game open | `['go', t, n, slug, src, playsBefore, fav]` | `src`, how it was opened: `featured` (a 🔥 tile or hero spotlight), `catalog`, `recent` («تابع اللعب»), `favorites`, `category`, `quick` (a quick filter or 2-player shelf), `search` (builds before the search box was removed in November 2026), `related` («ألعاب أخرى ستحبها», or the «العب بعدها» play-next card/rail), `surprise` (the 🎲 button), `starter` (the «ابدأ من هنا» card), `reload`, `direct` (a page opened on a game) or `history` (back, forward or a typed address). `playsBefore` is the anonymous count of earlier opens of `slug` on this PC (whole number 0–1,000,000, stored locally in `sg:site:plays` only while active, bounded to catalog slugs, 0 when unseen or storage is blocked, and cleared on opt-out). `fav` 1 when the game is hearted (`sg:site:favs`) as it opens. |
 | game ready | `['ld', t, n, slug, loadMs]` | Frame created to its first `sg:ready`; only a visit's first frame, and only if the page stayed visible. |
-| game failed | `['er', t, n, slug, kind]` | `x` script error, `t` 20-second load timeout, `l` the page failed to load. Never the error text. |
+| game failed | `['er', t, n, slug, kind, sub?]` | `kind`: `x` script error, `t` 20-second load timeout, `l` the page failed to load. Optional 6th field `sub` (schema 7) classifies the failure into a fixed allowlist (`webgl`, `script`, `reject`, `boot`, `timeout`, `load`, `other`). Never the error text. |
 | round start | `['rs', t, n, k, slug, id, tier, attempt]` | `id` the game's own round id (a level, mode or arena, e.g. `w3L2`, `endless`, `cpu-easy`, `duo`); `tier` the difficulty tier 0–9 (0: no `Kit.dda`); `attempt` the earlier starts of this game and id in this session. |
 | round end | `['re', t, n, k, slug, code, id, ms, score, tier, hits, misses, rt[6], x]` | `code` `w` win, `l` lose, `d` draw, `e` an end with no winner (endless runs, two children on one PC), `q` quit (left, restarted or the page went away); `ms` the round's engaged time; `score` −1 for none; reaction-time histogram (< 300, < 500, < 800, < 1200, < 2000, ≥ 2000 ms). `x`: `[wallMs, inputs, idleLapses, pauses, rtSumMs, rtN, ddaPermille]` (below), or `null`. |
-| engaged so far | `['gp', t, n, slug, engagedMs]` | The engaged time of a game still open, added when a batch is sealed, only if it grew and its session has other events waiting. |
+| engaged so far | `['gp', t, n, slug, engagedMs, il[6]?, f[4]?]` | The engaged time of a game still open, added when a batch is sealed or on the periodic `every` heartbeat cadence (default 60 s) whenever engaged time or histograms grew, even without other queued events. Optional trailing `[il[6], f[4]]` (schema 6+) carry cumulative input-latency and frame-smoothness histograms when non-zero (same order as `gx`) so unclosed visits retain performance data. |
 | game close | `['gx', t, n, slug, engagedMs, il[6], f[4]]` | Engaged time, input-latency histogram (< 8, < 16, < 33, < 50, < 100, ≥ 100 ms) and frame smoothness (≤ 20 ms, ≤ 34 ms, ≤ 250 ms, slower) of the whole visit. |
 | tutorial | `['tu', t, n, slug, step]` | `s` a game's first-time help started, `d` it was finished; at most once per visit and step. |
 | heart | `['fv', t, n, slug, on]` | The heart button pressed in this visit: 1 hearted, 0 not any more. |
+| portal vitals | `['pw', t, lcpMs, inpMs, clsX1000, fcpMs, light]` | Schema 7 portal Core Web Vitals & graphics mode: `lcpMs`, `inpMs`, `fcpMs` in whole ms (`-1` when unavailable; FCP/LCP ignored if the tab opened hidden; `inpMs` is Web Vitals p98 grouped by `interactionId` across foreground intervals), `clsX1000` max 5 s / 1 s-gap session-window CLS × 1000 (`-1` when unsupported), `light` (`1` when `sg:site:gfx-light` is active, else `0`). Emitted up to twice mid-session plus one final changed flush on `pagehide` (at most 3 per session). |
 | session end | `['se', t, engagedMs, 'u']` | The page was unloaded (best effort, by a keepalive `fetch`), after its open game closed. |
 
 The round counters `x`: wall time from the round's start to its end; key presses and clicks
@@ -159,10 +160,10 @@ cues and tutorials where it has them (the table in [`ARCHITECTURE.md`](ARCHITECT
 ## Delivery
 
 * Events wait in memory. A batch goes **when a game closes**, **60 seconds after the first
-  waiting event** (one timer, only while something waits), and **when the page is hidden or
-  unloads**. A 2xx answer may carry **`X-Batch-Every`**: a whole number of seconds from 20 to
-  600 that replaces the 60 for later timed sends. Anything else in the header is ignored; a
-  2xx without it goes back to 60.
+  waiting event** (or on that cadence when an open game's engaged time/histograms advance via
+  `gp`), and **when the page is hidden or unloads**. A 2xx answer may carry **`X-Batch-Every`**:
+  a whole number of seconds from 20 to 600 that replaces the 60 for later timed sends. Anything
+  else in the header is ignored; a 2xx without it goes back to 60.
 * Every send is `fetch(url, { method: 'POST', credentials: 'omit', mode: 'cors', redirect: 'error', keepalive })`,
   **never with cookies** (which is why the sender does not use `navigator.sendBeacon`).
   Normal sends go one at a time, oldest first.
@@ -201,15 +202,17 @@ cues and tutorials where it has them (the table in [`ARCHITECTURE.md`](ARCHITECT
 
 ## Turning it on
 
-The server must accept wire version 3 without the per-child fields: check that
-`GET /v1/health` answers `"accepts":[2,3]` (for example `{"ok":true,"accepts":[2,3],"schema":4}`)
-before publishing. The workflow builds with the school's Worker address by default, and its
-deploy job asks that server's `/v1/health` and stops before publishing while `accepts` lacks 3.
+The server must accept wire version 3 without the per-child fields and support schema 7
+(Portal CWV `pw` events, `er` subcategories, and `gp` histograms): check that
+`GET /v1/health` answers `"accepts":[2,3]` and `"schema":7` (for example
+`{"ok":true,"accepts":[2,3],"schema":7}`) before publishing. The workflow builds with the
+school's Worker address by default, and its deploy job asks that server's `/v1/health` and
+stops before publishing while `accepts` lacks 3 or `schema < 7`.
 
 1. Deploy the statistics server, with its allowed origins set to the portal's origin (for
    example `https://name.github.io`; the server refuses batches without an allowed `Origin`
    header).
-2. **Keep the server's game list in step with `js/catalog.js`:** `school-games-telemetry`
+2. **Keep the server's game list in step with `js/catalog.js` (65 games):** `school-games-telemetry`
    keeps an explicit `GAME_SLUGS` allowlist in `games.mjs` (dropping events for any unknown
    slug while still answering `204`) and fallback names/metadata in `dashboard/names.js`
    (regenerated with `node dashboard/make-names.mjs`). Whenever a game is added or renamed in
@@ -222,8 +225,9 @@ deploy job asks that server's `/v1/health` and stops before publishing while `ac
    `https://telemetry.example.org/v1/batch`. It is a variable, not a secret: the address ends
    up in the public page anyway. Without it the workflow uses the school's Worker,
    `https://school-games-telemetry.services-agreement137.workers.dev/v1/batch`.
-4. Run the workflow (or push to `main`). `.github/workflows/build.yml` passes the address only
-   to its "Build the fast site" steps; the build log then says
+4. Run the workflow (or push to `main`). `.github/workflows/build.yml` hoists the address into
+   workflow-level `SG_TELEMETRY_ENDPOINT` and passes `SG_TELEMETRY_URL` only to its "Build the
+   fast site" and deploy health-check steps; the build log then says
    `telemetry: the portal sends anonymous play statistics to <host>`.
 
 A local fast build: `SG_TELEMETRY_URL=https://telemetry.example.org/v1/batch node tools/build.mjs`.
@@ -234,9 +238,9 @@ inlined `js/telemetry.js` and nowhere else: not into the games, `sw.js`, or a `-
 build. Unset or empty, the build output is exactly what it was before. The offline ZIP holds
 the same portal, which never sends from a folder.
 
-To turn it off, remove the `SG_TELEMETRY_URL` lines from `.github/workflows/build.yml` (an
-empty repository variable falls back to the school's Worker) and rebuild. On one PC, Global
-Privacy Control in the browser turns it off.
+To turn it off, remove `SG_TELEMETRY_ENDPOINT` / `SG_TELEMETRY_URL` from
+`.github/workflows/build.yml` (an empty repository variable falls back to the school's Worker)
+and rebuild. On one PC, Global Privacy Control in the browser turns it off.
 
 ## Checking that it works
 
@@ -260,7 +264,8 @@ Privacy Control in the browser turns it off.
   a redirect) loses nothing, the 60 KB budget, offline; two copies of the site on one origin; every
   launch source; field-by-field checks of `sg:telemetry` and late frames; load failures; the
   60-second timer and `X-Batch-Every`; `w` for retries, split and queued batches. With
-  `SG_SERVER_SCHEMA` naming the server's `schema.mjs` (with `clock.mjs` beside it), every batch
+  `SG_SERVER_SCHEMA` naming the server's `schema.mjs` (with `clock.mjs` and `games.mjs` beside
+  it — wired automatically on best-effort checkout in `.github/workflows/build.yml`), every batch
   also passes the server's own validator whole.
 * `tools/tests/telemetry-catalog.test.mjs` (browser): each of the catalog's games, opened in
   the portal with the sender on and played briefly through its gameplay scenario, reports its

@@ -122,14 +122,39 @@
   var topCv = mkCanvas(TW, TW), topCtx = topCv.getContext('2d'), topImg = topCtx.createImageData(TW, TW), topU = new Uint32Array(topImg.data.buffer);
   var shCv = mkCanvas(TW, TW), shCtx = shCv.getContext('2d'), shImg = shCtx.createImageData(TW, TW), shU = new Uint32Array(shImg.data.buffer);
   var miniCv = mkCanvas(N, N), miniCtx = miniCv.getContext('2d'), miniImg = miniCtx.createImageData(N, N), miniU = new Uint32Array(miniImg.data.buffer);
-  var dirty = { any: false, x0: N, y0: N, x1: -1, y1: -1 };
+  var TILE_N = 5, TILE_C = Math.ceil(N / TILE_N), TILE_COUNT = TILE_N * TILE_N;
+  var tileDirty = new Uint8Array(TILE_COUNT);
+  var tileX0 = new Int16Array(TILE_COUNT), tileY0 = new Int16Array(TILE_COUNT);
+  var tileX1 = new Int16Array(TILE_COUNT), tileY1 = new Int16Array(TILE_COUNT);
+  var dirtyAny = false;
+  var miniDirty = { any: false, x0: N, y0: N, x1: -1, y1: -1 };
   var skins = [];      // by agent id
   var world = null;
 
+  function resetDirty() {
+    dirtyAny = false;
+    tileDirty.fill(0);
+    miniDirty.any = false; miniDirty.x0 = N; miniDirty.y0 = N; miniDirty.x1 = -1; miniDirty.y1 = -1;
+  }
   function markDirty(x, y) {
-    dirty.any = true;
-    if (x < dirty.x0) dirty.x0 = x; if (x > dirty.x1) dirty.x1 = x;
-    if (y < dirty.y0) dirty.y0 = y; if (y > dirty.y1) dirty.y1 = y;
+    dirtyAny = true;
+    var tx = (x / TILE_C) | 0, ty = (y / TILE_C) | 0;
+    if (tx >= TILE_N) tx = TILE_N - 1;
+    if (ty >= TILE_N) ty = TILE_N - 1;
+    var ti = ty * TILE_N + tx;
+    if (!tileDirty[ti]) {
+      tileDirty[ti] = 1;
+      tileX0[ti] = tileX1[ti] = x;
+      tileY0[ti] = tileY1[ti] = y;
+    } else {
+      if (x < tileX0[ti]) tileX0[ti] = x;
+      if (x > tileX1[ti]) tileX1[ti] = x;
+      if (y < tileY0[ti]) tileY0[ti] = y;
+      if (y > tileY1[ti]) tileY1[ti] = y;
+    }
+    miniDirty.any = true;
+    if (x < miniDirty.x0) miniDirty.x0 = x; if (x > miniDirty.x1) miniDirty.x1 = x;
+    if (y < miniDirty.y0) miniDirty.y0 = y; if (y > miniDirty.y1) miniDirty.y1 = y;
   }
   // Territory is drawn from shown[] (what the reveal wave has reached so far), never straight from
   // world.owner. A changed cell repaints its own 4x4 block and the 8 around it at the next flush,
@@ -197,18 +222,25 @@
   function flushTex() {
     for (var i = 0; i < needN; i++) { need[needList[i]] = 0; paintBlock(needList[i]); }
     needN = 0;
-    if (!dirty.any) return;
-    var x = dirty.x0 * TEX, y = dirty.y0 * TEX, w = (dirty.x1 - dirty.x0 + 1) * TEX, h = (dirty.y1 - dirty.y0 + 1) * TEX;
-    topCtx.putImageData(topImg, 0, 0, x, y, w, h);
-    shCtx.putImageData(shImg, 0, 0, x, y, w, h);
-    miniCtx.putImageData(miniImg, 0, 0);
-    dirty.any = false; dirty.x0 = N; dirty.y0 = N; dirty.x1 = -1; dirty.y1 = -1;
+    if (!dirtyAny) return;
+    for (var ti = 0; ti < TILE_COUNT; ti++) {
+      if (!tileDirty[ti]) continue;
+      tileDirty[ti] = 0;
+      var x = tileX0[ti] * TEX, y = tileY0[ti] * TEX;
+      var w = (tileX1[ti] - tileX0[ti] + 1) * TEX, h = (tileY1[ti] - tileY0[ti] + 1) * TEX;
+      topCtx.putImageData(topImg, 0, 0, x, y, w, h);
+      shCtx.putImageData(shImg, 0, 0, x, y, w, h);
+    }
+    if (miniDirty.any) {
+      miniCtx.putImageData(miniImg, 0, 0, miniDirty.x0, miniDirty.y0, miniDirty.x1 - miniDirty.x0 + 1, miniDirty.y1 - miniDirty.y0 + 1);
+    }
+    resetDirty();
   }
   function clearTex() {
     topU.fill(0); shU.fill(0); miniU.fill(0);
     shown.fill(0); flashing.fill(0); need.fill(0); needN = 0;
     putTex();
-    dirty.any = false; dirty.x0 = N; dirty.y0 = N; dirty.x1 = -1; dirty.y1 = -1;
+    resetDirty();
     waves.length = 0; ringHead = ringTail = 0;
   }
   // copies all kept pixel data to the cached canvases (also after a GPU reset blanked them)

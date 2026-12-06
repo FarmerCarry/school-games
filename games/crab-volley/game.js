@@ -60,8 +60,10 @@
     mouseMoved = false;
   }
 
+  var dirtyRender = true;
   function setScreen(next) {
     screen = next;
+    dirtyRender = true;
     $('scrTitle').hidden = next !== 'title';
     $('hud').hidden = next !== 'play' && next !== 'pause';
     $('btnPause').hidden = next !== 'play' && next !== 'pause';
@@ -82,18 +84,33 @@
     $('titleStyleIco').textContent = CV.SHOP_ITEMS[save.style].icon;
   }
 
+  var hudEl = {
+    scLeft: $('scLeft'), scRight: $('scRight'), timer: $('hudTimer'),
+    twist: $('hudTwist'), p1Tag: $('p1Tag'), p2Tag: $('p2Tag')
+  };
+  var hudPrev = { p0: null, p1: null, tStr: null, urgent: null, twKey: null, twOut: null, tagKey: null };
   function syncHud() {
-    $('scLeft').textContent = String(world.points[0]);
-    $('scRight').textContent = String(world.points[1]);
-    $('hudTimer').textContent = world.suddenDeath ? '⚡' : String(Math.ceil(world.timeLeft));
-    $('hudTimer').classList.toggle('urgent', !world.suddenDeath && world.timeLeft <= 10);
+    if (hudPrev.p0 !== world.points[0]) { hudPrev.p0 = world.points[0]; hudEl.scLeft.textContent = String(world.points[0]); }
+    if (hudPrev.p1 !== world.points[1]) { hudPrev.p1 = world.points[1]; hudEl.scRight.textContent = String(world.points[1]); }
+    var tStr = world.suddenDeath ? '⚡' : String(Math.ceil(world.timeLeft));
+    if (hudPrev.tStr !== tStr) { hudPrev.tStr = tStr; hudEl.timer.textContent = tStr; }
+    var urgent = !world.suddenDeath && world.timeLeft <= 10;
+    if (hudPrev.urgent !== urgent) { hudPrev.urgent = urgent; hudEl.timer.classList.toggle('urgent', urgent); }
     var tw = CV.twistById(world.twist);
-    var twistEl = $('hudTwist');
-    twistEl.textContent = world.suddenDeath ? 'النقطة الذهبية! ⚡' : tw.name;
-    twistEl.style.borderColor = tw.color;
-    twistEl.classList.toggle('out', !world.suddenDeath && !tw.twist && (world.time > 2.4 || kickoffT > 0));
-    $('p1Tag').textContent = world.duo ? 'اللاعب 1' : 'أنت';
-    $('p2Tag').textContent = world.duo ? 'اللاعب 2' : world.rival.name;
+    var twKey = (world.suddenDeath ? 'sd' : world.twist);
+    if (hudPrev.twKey !== twKey) {
+      hudPrev.twKey = twKey;
+      hudEl.twist.textContent = world.suddenDeath ? 'النقطة الذهبية! ⚡' : tw.name;
+      hudEl.twist.style.borderColor = tw.color;
+    }
+    var twOut = !world.suddenDeath && !tw.twist && (world.time > 2.4 || kickoffT > 0);
+    if (hudPrev.twOut !== twOut) { hudPrev.twOut = twOut; hudEl.twist.classList.toggle('out', twOut); }
+    var tagKey = world.duo ? 'duo' : world.rival.name;
+    if (hudPrev.tagKey !== tagKey) {
+      hudPrev.tagKey = tagKey;
+      hudEl.p1Tag.textContent = world.duo ? 'اللاعب 1' : 'أنت';
+      hudEl.p2Tag.textContent = world.duo ? 'اللاعب 2' : world.rival.name;
+    }
   }
 
   function startMatch(opts) {
@@ -489,11 +506,13 @@
   }
 
   function render() {
+    if (screen === 'pause' && !dirtyRender) return;
+    dirtyRender = false;
     CV.art.draw(ctx, world, { shake: shake, particles: particles, popups: popups, idleSec: idleSec }, screen);
   }
 
-  canvas.addEventListener('contextrestored', function () { view.resize(); render(); });
-  window.addEventListener('resize', function () { render(); });
+  canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
+  window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
   setScreen('title');
   render();
@@ -511,6 +530,7 @@
     step: function (n) {
       var k = n || 1;
       for (var i = 0; i < k; i++) update(1 / 60);
+      dirtyRender = true;
       render();
     },
     point: function (lx, ly) {

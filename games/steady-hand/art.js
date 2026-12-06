@@ -13,7 +13,7 @@
   var DASH = [4, 6], CARRY_DASH = [10, 12], ORB_DASH = [6, 8], SW_DASH = [8, 10], SOLID = [];
   var SW_COLS = ['#2ee8a5', '#38c7ff', '#ffdf4d'];
   var HAND_PARTS = [[22, 5, 17, 54, 8.5], [37, 36, 15, 30, 7.5], [50, 40, 14, 28, 7], [14, 46, 52, 48, 19]], HAND_PASSES = [INK, '#fff'];
-  A.reset = () => { cache = {}; tracks = {}; flatC = null; };
+  A.reset = () => { cache = {}; tracks = {}; trackC = null; trackKey = ''; flatC = null; };
 
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
   A.pic = (c, w, h, ps, opq) => {
@@ -231,17 +231,19 @@
     A.circle(g, st.x, st.y, 21); g.lineWidth = 5; g.strokeStyle = rgba(wd.color, 0.75); g.stroke();
     A.circle(g, st.x, st.y, 13); g.fillStyle = rgba(wd.color, 0.22); g.fill();
   }
+  var trackC = null, trackKey = '', trackVer = 0;
   // The picture of a level's background and track at pixel scale ps (cached).
   A.track = (L, ps) => {
     var key = L.i + '|' + ps + '|' + L.P.width.toFixed(3);
-    if (!tracks[key]) {
-      tracks = {};
-      var p = A.pic(null, W, H, ps, 1), wd = SH.WORLDS[L.world];
+    if (trackKey !== key || !trackC) {
+      var p = A.pic(trackC, W, H, ps, 1), wd = SH.WORLDS[L.world];
+      trackC = p[0];
       p[1].drawImage(A.backdrop(L.world, ps), 0, 0, W, H);
       drawTrack(p[1], L, wd, ps);
-      tracks[key] = p[0];
+      trackKey = key;
+      trackC._v = ++trackVer;
     }
-    return tracks[key];
+    return trackC;
   };
   // A plain world background (menus), cached.
   A.backdrop = (world, ps) => {
@@ -507,18 +509,19 @@
     var lx = Math.max(-1, Math.min(1, o.lx || 0)) * 2, ly = Math.max(-1, Math.min(1, o.ly || 0)) * 2;
     if (o.face === 'dizzy') {
       g.lineWidth = 2.6; g.strokeStyle = INK;
-      [-5.5, 5.5].forEach(ex => { g.beginPath(); g.moveTo(ex - 3, -5); g.lineTo(ex + 3, 1); g.moveTo(ex + 3, -5); g.lineTo(ex - 3, 1); g.stroke(); });
+      for (var di = -1; di <= 1; di += 2) { var dex = di * 5.5; g.beginPath(); g.moveTo(dex - 3, -5); g.lineTo(dex + 3, 1); g.moveTo(dex + 3, -5); g.lineTo(dex - 3, 1); g.stroke(); }
       g.beginPath(); g.moveTo(-5, 7); g.quadraticCurveTo(-2.5, 4, 0, 7); g.quadraticCurveTo(2.5, 10, 5, 7); g.stroke();
     } else {
       var closed = o.blink || o.face === 'happy' || o.face === 'win';
-      [-5.5, 5.5].forEach(ex => {
+      for (var ei = -1; ei <= 1; ei += 2) {
+        var ex = ei * 5.5;
         if (closed) { g.beginPath(); g.arc(ex, -1, 3.2, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 2.6; g.strokeStyle = INK; g.stroke(); }
         else {
           g.beginPath(); g.ellipse(ex, -2, 3.6, 4.6, 0, 0, TAU); g.fillStyle = '#fff'; g.fill();
           A.circle(g, ex + lx * 0.7, -1.6 + ly * 0.7, 2.3); g.fillStyle = INK; g.fill();
           A.circle(g, ex + lx * 0.7 + 0.8, -2.6 + ly * 0.7, 0.8); g.fillStyle = '#fff'; g.fill();
         }
-      });
+      }
       A.circle(g, -9.5, 4.5, 2.4); A.circle(g, 9.5, 4.5, 2.4); g.fillStyle = 'rgba(255,90,140,0.55)'; g.fill();
       g.beginPath();
       if (o.face === 'win') { g.arc(0, 4, 5, 0, Math.PI); g.closePath(); g.fillStyle = INK; g.fill(); }

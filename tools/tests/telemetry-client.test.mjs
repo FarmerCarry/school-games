@@ -268,8 +268,8 @@ async function checkBatches(page, list) {
   for (const [s, events] of bySession(list)) {
     events.forEach((ev, i) => { assert.ok(int(ev[1]) && (!i || ev[1] >= events[i - 1][1]), 'times: ' + JSON.stringify(events)); });
     const pws = events.filter(ev => ev[0] === 'pw');
-    assert.ok(pws.length <= 2, 'at most 2 pw events per session: ' + JSON.stringify(events));
-    if (pws.length === 2) assert.notDeepEqual(pws[0].slice(2), pws[1].slice(2), 'never emits duplicate unchanged pw');
+    assert.ok(pws.length <= 3, 'at most 3 pw events per session (2 normal + final pagehide): ' + JSON.stringify(events));
+    for (let i = 1; i < pws.length; i++) assert.notDeepEqual(pws[i - 1].slice(2), pws[i].slice(2), 'never emits duplicate unchanged pw');
     assert.equal(new Set(list.filter(b => b.s === s).map(b => b.p)).size, 1, 'one PC code per session');
   }
 }
@@ -814,9 +814,12 @@ test('sg:telemetry from the game frame is checked field by field and numbered by
   }, msg([['rs', 'L7', 1]], { e: 7000 }));
   await page.waitForFunction(() => window.lastPing === -1);
 
-  // Leaving: the removed frame's own last message (within 2 s) closes the game at once.
+  // Leaving a frame without sync Kit._flush (e.g. file://): the removed frame's own last message (within 2 s) closes the game at once.
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 10000));
-  await page.evaluate(() => { window.oldGame = document.querySelector('#stage iframe').contentWindow; });
+  await page.evaluate(() => {
+    window.oldGame = document.querySelector('#stage iframe').contentWindow;
+    delete window.oldGame.Kit._flush;
+  });
   await home(page);
   const late = data => page.evaluate(d => dispatchEvent(new MessageEvent('message', { source: window.oldGame, origin: location.origin, data: d })), data);
   await late(msg([['rs', 'L2', 1]], { e: 1000, il: [0, 0, 1, 0, 0, 0] }));
@@ -1212,13 +1215,17 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
     await sp.waitForFunction(() => window.fetched === 2);
     like(allEvents(synth).filter(ev => ev[0] === 'pw')[1], ['pw', int, 60000, 180, 142, 120, 0]);
 
-    // Further growth + hide + unload never emits a 3rd pw.
+    // Further growth + normal hide stays capped at 2 mid-session, while final pagehide flushes the late change once.
     await setHidden(sp, false);
     await sp.evaluate(() => { window.__poEmit('event', [{ interactionId: 3, duration: 500 }]); });
     await setHidden(sp, true);
+    await sp.waitForTimeout(100);
+    assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 2, 'mid-session hides stay capped at 2 pw');
     await sp.goto(origin + '/seed.html');
     await until(() => allEvents(synth).some(ev => ev[0] === 'se'), 'session end');
-    assert.equal(allEvents(synth).filter(ev => ev[0] === 'pw').length, 2, 'strictly capped at 2 pw per session');
+    const finalPws = allEvents(synth).filter(ev => ev[0] === 'pw');
+    assert.equal(finalPws.length, 3, 'final pagehide flushes changed late pw once');
+    like(finalPws[2], ['pw', int, 60000, 500, 142, 120, 0]);
     await checkBatches(sp, batches(synth));
   });
 
@@ -1278,13 +1285,13 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
       await checkBatches(vp, batches(vis));
     });
 
-    await t.test('hidden-tab INP guard records foreground stalls while ignoring hidden or pw.hid-spanning interactions', async t => {
+    await t.test('hidden-tab INP guard ignores hidden-spanning interactions while still recording foreground interactions after return', async t => {
       const inpState = await setup(t), ip = inpState.page;
       await installFakePO(inpState.context);
       await ip.goto(origin + '/');
       await ip.waitForFunction(() => performance.now() > 500);
 
-      // Real foreground stall while visible (pw.hid === Infinity) is recorded normally.
+      // Real foreground stall while visible is recorded normally.
       await ip.evaluate(() => {
         window.__poEmit('first-input', [{ startTime: 80, duration: 150 }]);
         window.__poEmit('event', [{ interactionId: 1, startTime: 120, duration: 320 }]);
@@ -1301,14 +1308,15 @@ test('pw emits clamped Portal Core Web Vitals + light flag at most twice per ses
         window.__poEmit('first-input', [{ startTime: 10, duration: 22000 }]);
       });
 
-      // Returning to visible: entries spanning pw.hid or starting at/after pw.hid are ignored,
-      // while a foreground interaction that completed strictly before pw.hid is still recorded.
+      // Returning to visible: entries overlapping the hidden interval are ignored,
+      // while foreground interactions after returning to visible ARE recorded.
       await setHidden(ip, false);
-      await ip.evaluate(hidApprox => {
+      const afterReturn = await ip.evaluate(() => performance.now());
+      await ip.evaluate(([hidApprox, shownAt]) => {
         window.__poEmit('event', [{ interactionId: 3, startTime: Math.max(0, hidApprox - 30), duration: 41000 }]);
-        window.__poEmit('first-input', [{ startTime: hidApprox + 50, duration: 15000 }]);
-        window.__poEmit('event', [{ interactionId: 4, startTime: 20, duration: 410 }]);
-      }, beforeHide);
+        window.__poEmit('first-input', [{ startTime: hidApprox + 5, duration: 15000 }]);
+        window.__poEmit('event', [{ interactionId: 4, startTime: shownAt + 50, duration: 410 }]);
+      }, [beforeHide, afterReturn]);
       await setHidden(ip, true);
       await until(() => allEvents(inpState).filter(ev => ev[0] === 'pw').length === 2, 'updated foreground INP pw');
       await ip.waitForFunction(() => window.fetched === 2);

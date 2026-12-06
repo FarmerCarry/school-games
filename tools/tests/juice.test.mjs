@@ -184,12 +184,16 @@ test('juice: the portal makes no AudioContext before a gesture and follows sg:si
   for (const raw of ['not json', '1', '"yes"']) {
     const other = portal({ stored: { 'sg:site:muted': raw } });
     other.emit('pointerdown'); other.J.tap();
-    // master, then (when sounding) bus + limiter and tap's oscillator, noise, filter and two envelopes
-    assert.equal(other.contexts[0].nodes.length, raw === 'not json' ? 1 + 2 + 5 : 1, `stored ${raw}`);
+    if (raw === 'not json') {
+      // master, then (when sounding) bus + limiter and tap's oscillator, noise, filter and two envelopes
+      assert.equal(other.contexts[0].nodes.length, 1 + 2 + 5, `stored ${raw}`);
+    } else {
+      assert.equal(other.contexts.length, 0, `stored ${raw} skips creating AudioContext while muted`);
+    }
   }
   const startsMuted = portal({ stored: { 'sg:site:muted': 'true' } });
   startsMuted.emit('pointerdown');
-  assert.equal(startsMuted.contexts[0].nodes[0].gain.value, 0, 'the master starts silent when muted');
+  assert.equal(startsMuted.contexts.length, 0, 'muted portal creates no AudioContext on gesture');
   const none = portal({ audio: false });
   assert.doesNotThrow(() => { none.emit('pointerdown'); playAll(none.J, { currentTime: 0 }); });
 });
@@ -199,9 +203,11 @@ test('juice: the portal master comes back up after its own unmute and follows th
   const level = h => { const master = h.contexts[0].nodes[0], last = master.gain.events.at(-1); return last ? last[1] : master.gain.value; };
   const unmuteFirst = portal({ stored: { 'sg:site:muted': 'true' } });
   unmuteFirst.emit('pointerdown');                                  // the click on the unmute button
+  assert.equal(unmuteFirst.contexts.length, 0, 'no AudioContext created while muted');
   unmuteFirst.values.set('sg:site:muted', 'false');
-  unmuteFirst.contexts[0].currentTime = 1; unmuteFirst.J.tap();
-  assert.equal(level(unmuteFirst), 0.5, 'the master starts silent, then sounds again');
+  unmuteFirst.J.tap();
+  assert.equal(unmuteFirst.contexts.length, 1, 'AudioContext created lazily on first sound after unmuting');
+  assert.equal(level(unmuteFirst), 0.5, 'the master sounds after unmuting');
   const h = portal();
   h.emit('pointerdown');
   const ctx = h.contexts[0];

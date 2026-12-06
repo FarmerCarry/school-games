@@ -209,12 +209,16 @@
 
   function watchContext(canvas, opts) {
     opts = opts || NO;
-    let lost = false;
+    let lost = false, t = 0, sent = false;
+    const ms = opts.failAfterMs ?? 5000;
+    const stop = () => { if (t) { clearTimeout(t); t = 0; } };
     const set = (v, cb) => e => {
       if (v) e?.preventDefault?.();
       lost = v;
+      stop();
       const n = resolveEl(opts.notice);
       if (n) n.hidden = !v;
+      if (v && ms > 0 && !sent) t = setTimeout(() => { t = 0; if (lost && !sent && Kit.fail) { sent = true; Kit.fail('WebGL context lost', 'webgl'); } }, ms);
       cb?.(e);
     };
     const onLost = set(true, opts.onLost), onRestored = set(false, opts.onRestored);
@@ -223,6 +227,7 @@
     return {
       get lost() { return lost; },
       detach() {
+        stop();
         canvas?.removeEventListener?.('webglcontextlost', onLost);
         canvas?.removeEventListener?.('webglcontextrestored', onRestored);
       }

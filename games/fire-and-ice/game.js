@@ -536,6 +536,7 @@
 
   /* --------------------------------------------------- DOM events */
   playBtn.addEventListener('click', function () {
+    if (!view) return;
     sfx('select');
     var target = Math.max(0, Math.min(FI.LEVELS.length - 1, save.unlocked - 1));
     startLevel(target);
@@ -543,6 +544,7 @@
   modeDuoBtn.addEventListener('click', function () { sfx('toggle', false); setSolo(false); });
   modeSoloBtn.addEventListener('click', function () { sfx('toggle', true); setSolo(true); });
   mapBtn.addEventListener('click', function () {
+    if (!view) return;
     sfx('select');
     returnMode = 'title';
     hideOverlays();
@@ -551,6 +553,7 @@
     mode = 'map';
   });
   hatsBtn.addEventListener('click', function () {
+    if (!view) return;
     sfx('select');
     returnMode = 'title';
     hideOverlays();
@@ -627,6 +630,7 @@
 
   // Keyboard shortcuts (always respecting native controls!)
   window.addEventListener('keydown', function (e) {
+    if (!view) return;
     if (e.code === 'Tab' && e.shiftKey) { shiftSawTab = true; return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shiftSawTab = false; return; }
 
@@ -797,11 +801,13 @@
     view.render();
     dirty = false;
 
-    if (view.software) { try { view.renderer.getContext().finish(); } catch (e) { /* ignore */ } }
     exposeApi();
     Kit.loop(stepSim, renderFrame);
     Kit.ready();
   }
 
-  boot();
+  syncTitleUI();
+  titleScreen.hidden = false;
+  hud.hidden = true;
+  Kit.webgl.boot(boot);
 })();

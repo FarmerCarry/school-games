@@ -67,7 +67,7 @@
   var maxW = Math.max(window.innerWidth, (window.screen && window.screen.width) || 0);
   var aa = !soft && (save.set.qual === 'high' || (save.set.qual === 'auto' && !LQ && !save.set.aaOff && maxW * Math.min(window.devicePixelRatio || 1, 1.25) <= 1600));
   function basePR() { return Kit.webgl.pixelRatio({ low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25 }); }
-  var wgl = Kit.webgl.createRenderer(canvas, { antialias: aa, low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25, noGL: { hide: 'title' } });
+  var wgl = Kit.webgl.createRenderer(canvas, { antialias: aa, low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25, noGL: { hide: 'title', callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
   renderer.autoClear = false;

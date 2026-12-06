@@ -144,7 +144,7 @@ kbd.wide { min-width: 96px; font-size: 24px; }
 .meter .shields .sh { display: block; width: 30px; height: 32px; fill: #ffd23f; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .35)); transition: transform .2s, opacity .2s, fill .2s; }
 .meter[data-cracks="1"] .shields .sh:last-child { fill: #ff9f1c; opacity: .35; transform: scale(.8) rotate(14deg); }
 .meter[data-cracks="2"] .shields .sh { fill: #ff4d4d; opacity: .28; transform: scale(.75); }
-@keyframes er-shake { 0%, 100% { margin-left: 0; } 25% { margin-left: -4px; } 75% { margin-left: 4px; } }
+@keyframes er-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .tag { position: absolute; top: 96px; width: 52px; height: 52px; border-radius: 50%; color: #fff; font-size: 30px; font-weight: 800; display: flex; align-items: center; justify-content: center; outline: 4px solid #1c2250; }
 .tag.t0 { left: 120px; } .tag.t1 { right: 120px; }
 .splitline { position: absolute; left: 637px; top: 0; width: 6px; height: 720px; background: #1c2250; }

@@ -36,7 +36,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { svgDataUri } from './lib/svg-data-uri.mjs';
+import { svgDataUri, compactMarkup } from './lib/svg-data-uri.mjs';
 import { zip } from './lib/zip.mjs';
 
 const require = createRequire(import.meta.url);
@@ -279,6 +279,7 @@ function inlinePage(htmlFile, extra) {
     if (extra && extra.skip && extra.skip.includes(src)) return '';
     if (attrs.replace(/\bsrc="[^"]+"/i, '').replace(/\bdefer\b/i, '').trim()) throw new Error(`${htmlFile}: unsupported script attributes: ${tag}`);
     let code = jsFor(path.resolve(dir, src));
+    if (extra && extra.transform && extra.transform[src]) code = extra.transform[src](code);
     if (extra && extra.before && extra.before[src]) code = extra.before[src] + '\n' + code;
     return '<script>' + code + '</script>';
   });
@@ -297,7 +298,7 @@ function inlinePage(htmlFile, extra) {
 const SSG_LOGO_RE = /<a\b([^>]*\bid="logo"[^>]*)><\/a>/i;
 const SSG_CHIPS_RE = /<nav\b([^>]*\bid="chips"[^>]*)><\/nav>/i;
 const SSG_APP_RE = /<main\b([^>]*\bid="app"[^>]*)><\/main>/i;
-const SSG_NONHOME_GUARD = '<script>if(location.hash&&location.hash!==\'#\'&&location.hash!==\'#/\')document.documentElement.classList.add(\'sg-nonhome\');</script>';
+const SSG_NONHOME_GUARD = '<script>(function(){var d=document.documentElement.classList;if(location.hash&&location.hash!==\'#\'&&location.hash!==\'#/\')d.add(\'sg-nonhome\');try{var r=JSON.parse(localStorage.getItem(\'sg:site:recent\')||\'[]\');if(Array.isArray(r)&&r.length)d.add(\'sg-has-recent\');}catch(e){}})();</script>';
 const SSG_NAV_GROUPS = [
   { id: 'speed', label: 'سرعة وسباق', icon: '🏎️', color: '#a74200' },
   { id: 'action', label: 'أكشن وتصويب', icon: '🎯', color: '#b71c4a' },
@@ -492,7 +493,7 @@ try {
     const f = path.join(ROOT, 'games', slug, 'thumb.svg');
     if (!fs.existsSync(f)) continue;
     if (tier1Slugs.has(slug)) tier1Thumbs[slug] = svgDataUri(read(f));
-    else copy(`games/${slug}/thumb.svg`);
+    else write(`games/${slug}/thumb.svg`, compactMarkup(read(f)));
   }
   const rawPortalHtml = read(path.join(ROOT, 'index.html'));
   const canSsgPortal = canRenderPortalSsg(rawPortalHtml, visibleGames);
@@ -514,7 +515,12 @@ try {
   // The statistics sender's address: the portal only, never a kill-switch build.
   const telemetry = TELEMETRY_URL && !KILL_SW ? 'window.SG_TELEMETRY={url:' + JSON.stringify(TELEMETRY_URL) + '};' : '';
   if (telemetry) before['js/telemetry.js'] = telemetry;
-  let portal = inlinePage(path.join(ROOT, 'index.html'), { before, skip: KILL_SW ? ['js/offline.js'] : [] });
+  // Strip unused English dashboard titles (`en`) from the built portal catalog;
+  // source js/catalog.js keeps them for telemetry-dashboard sync.
+  const transform = {
+    'js/catalog.js': code => code.replace(/,\s*en\s*:\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g, '')
+  };
+  let portal = inlinePage(path.join(ROOT, 'index.html'), { before, transform, skip: KILL_SW ? ['js/offline.js'] : [] });
   if (telemetry && !portal.includes(telemetry)) throw new Error('SG_TELEMETRY_URL is set, but index.html does not load js/telemetry.js');
   if (canSsgPortal) portal = applyPortalSsg(portal, cat.window, tier1Thumbs, bentoGames, starterGame);
   // A kill-switch deployment omits the registering controller completely.
@@ -563,6 +569,9 @@ try {
   for (const slug of flagshipSlugs) {
     addCore(`games/${slug}/index.html`);
     addCore(`games/${slug}/thumb.svg`);
+    for (const rel of Object.keys(precache)) {
+      if (rel.startsWith(`games/${slug}/`) && /\.(?:webp|avif)$/i.test(rel)) addCore(rel);
+    }
   }
   const coreFiles = [...coreSet];
   // Worker-only fixes need an independent cache too. Hash a deterministic worker
@@ -621,7 +630,7 @@ function SW_SOURCE(VERSION, FILES, CORE) {
 var VERSION = ${JSON.stringify(VERSION)};
 var FILES = ${JSON.stringify(FILES)};
 var CORE = ${JSON.stringify(core)};
-${CACHE_SCOPE_SOURCE(Object.keys(FILES))}
+${CACHE_SCOPE_SOURCE(null)}
 var CACHE = CACHE_PREFIX + VERSION;
 var SCOPE_PATH = new URL(SCOPE).pathname;
 
@@ -800,7 +809,10 @@ function repairCache(cache) {
   async function worker() {
     while (next < paths.length) {
       var p = paths[next++], url = new URL(p, SCOPE).href;
-      if (!(await cache.match(url))) await cache.put(url, await fetchVerified(p));
+      if (await cache.match(url)) continue;
+      while (activeMisses > 0) await waitForForegroundIdle();
+      if (await cache.match(url)) continue;
+      await cache.put(url, await fetchVerified(p));
     }
   }
   // Wait for every worker before ending the event, even if one fetch fails.
@@ -925,7 +937,7 @@ function CACHE_SCOPE_SOURCE(files) {
 var SCOPE = self.registration.scope;
 // The separator must be escaped inside encoded scopes, including hyphenated child paths.
 var CACHE_PREFIX = 'sg-v2-' + encodeURIComponent(SCOPE) + '|';
-var OWN_FILES = ${JSON.stringify(files)};
+var OWN_FILES = ${files ? JSON.stringify(files) : 'Object.keys(FILES)'};
 function isLegacyCache(name) { return /^sg-[a-f0-9]{16}$/.test(name); }
 async function cleanLegacyCaches(names) {
   // Unknown obsolete legacy URLs remain untouched because their owner is ambiguous.

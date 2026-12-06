@@ -233,6 +233,41 @@ test('watchContext prevents default, toggles notice, fires callbacks, and detach
   assert.equal(w.lost, false);
 });
 
+test('watchContext reports unrecovered webglcontextlost to Kit.fail("webgl") and cancels on restore or detach', () => {
+  const h = harness();
+  const posted = [];
+  h.window.parent = { postMessage(msg) { posted.push(msg); } };
+  const canvas = h.makeEl('canvas');
+  const w = h.webgl.watchContext(canvas, { failAfterMs: 5000 });
+  // Transient loss + restore cancels the timeout without calling Kit.fail.
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  assert.equal(h.timers.length, 1);
+  assert.equal(h.timers[0].ms, 5000);
+  canvas.emit('webglcontextrestored', {});
+  assert.equal(h.timers[0].cleared, true, 'restore cancels the unrecovered-loss fail timer');
+  assert.equal(posted.length, 0);
+
+  // Detach also cancels a pending loss timer.
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  const t2 = h.timers[1];
+  assert.equal(t2.cleared, false);
+  w.detach();
+  assert.equal(t2.cleared, true, 'detach cancels the unrecovered-loss fail timer');
+  assert.equal(posted.length, 0);
+
+  // Unrecovered loss fires Kit.fail with sub='webgl'.
+  const h2 = harness();
+  const posted2 = [];
+  h2.window.parent = { postMessage(msg) { posted2.push(msg); } };
+  const c2 = h2.makeEl('canvas');
+  h2.webgl.watchContext(c2, { failAfterMs: 5000 });
+  c2.emit('webglcontextlost', { preventDefault() {} });
+  h2.timers.filter(t => !t.cleared).forEach(t => t.fn());
+  assert.equal(posted2.length, 1);
+  assert.equal(posted2[0].type, 'sg:error');
+  assert.equal(posted2[0].sub, 'webgl');
+});
+
 test('showNoGL reveals an existing #nogl or creates an Arabic fallback panel and hides targets', () => {
   const h = harness();
   const title = h.makeEl('div', 'title');

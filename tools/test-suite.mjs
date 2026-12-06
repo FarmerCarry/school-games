@@ -74,6 +74,7 @@ export const SHARED_TESTS = new Set([
   'splat-catapult-engine.test.mjs',
   'steady-hand-engine.test.mjs',
   'telemetry-rules.test.mjs',
+  'telemetry-unit.test.mjs',
   'thumb-encoding.test.mjs',
   'toy-castle-engine.test.mjs',
   'typing-test-engine.test.mjs',

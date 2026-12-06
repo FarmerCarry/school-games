@@ -796,8 +796,7 @@
         var cScale = 0.78 * Math.max(0.45, 1 - Math.max(0, cy - cGround) * 0.12);
         shadows.add(co.x, cGround, 0, cScale, cScale);
       }
-      coinInst.count = cnIdx;
-      coinInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(coinInst, cnIdx);
 
       // Meteors + Warning Rings
       var rnIdx = 0, mtIdx = 0;
@@ -816,8 +815,7 @@
           setInst(meteorInst, mtIdx++, mt.x, mt.y, 0, scM, scM, scM, t * 6 + mi, t * 5, 0);
         }
       }
-      meteorInst.count = mtIdx;
-      meteorInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(meteorInst, mtIdx);
 
       // Lightning warning rings + striking bolts
       var blIdx = 0;
@@ -835,11 +833,9 @@
           setInst(boltInst, blIdx++, bo.x, bo.y + 7.0, 0, alphaSc * 1.15, 1, alphaSc * 1.15, 0, t * 18, 0);
         }
       }
-      ringInst.count = rnIdx;
-      ringInst.instanceMatrix.needsUpdate = true;
-      if (ringInst.instanceColor) ringInst.instanceColor.needsUpdate = true;
-      boltInst.count = blIdx;
-      boltInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(ringInst, rnIdx);
+      if (rnIdx > 0 && ringInst.instanceColor) Kit.webgl.uploadRange(ringInst.instanceColor, rnIdx * 3);
+      Kit.webgl.shrinkCount(boltInst, blIdx);
 
       // Giant Rolling Coconuts + Edge Warning Cones
       var coIdx = 0, wcIdx = 0;
@@ -857,10 +853,8 @@
           shadows.add(cc.x, Math.max(E.GROUND_Y, cc.y - cc.r), 0, 1.65, 1.65);
         }
       }
-      cocoInst.count = coIdx;
-      cocoInst.instanceMatrix.needsUpdate = true;
-      warnConeInst.count = wcIdx;
-      warnConeInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(cocoInst, coIdx);
+      Kit.webgl.shrinkCount(warnConeInst, wcIdx);
 
       // Earthquake magma cracks + eruptions
       var crIdx = 0, gyIdx = 0;
@@ -876,10 +870,8 @@
           setInst(geyserInst, gyIdx++, q.x, q.y + gh * 0.8, 0, 1, gh, 1);
         }
       }
-      crackInst.count = crIdx;
-      crackInst.instanceMatrix.needsUpdate = true;
-      geyserInst.count = gyIdx;
-      geyserInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(crackInst, crIdx);
+      Kit.webgl.shrinkCount(geyserInst, gyIdx);
 
       // Tornado
       if (world && world.tornado) {
@@ -914,9 +906,8 @@
         partInst.setColorAt(ptIdx, C.setHex(pt.color));
         ptIdx++;
       }
-      partInst.count = ptIdx;
-      partInst.instanceMatrix.needsUpdate = true;
-      if (partInst.instanceColor) partInst.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(partInst, ptIdx);
+      if (ptIdx > 0 && partInst.instanceColor) Kit.webgl.uploadRange(partInst.instanceColor, ptIdx * 3);
     }
 
     /* ---------------------------------------------------- software WebGL pacing */

@@ -783,10 +783,9 @@
         pMesh.setColorAt(alive, C1);
         alive++;
       }
-      pMesh.count = alive;
-      if (alive > 0) {
-        pMesh.instanceMatrix.needsUpdate = true;
-        if (pMesh.instanceColor) pMesh.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(pMesh, alive);
+      if (alive > 0 && pMesh.instanceColor) {
+        Kit.webgl.uploadRange(pMesh.instanceColor, alive * 3);
       }
     }
 

@@ -1242,15 +1242,22 @@
         pMesh.setColorAt(count, C1);
         count++;
       }
-      pMesh.count = count;
-      pMesh.instanceMatrix.needsUpdate = true;
-      if (pMesh.instanceColor) pMesh.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(pMesh, count);
+      if (count > 0 && pMesh.instanceColor) Kit.webgl.uploadRange(pMesh.instanceColor, count * 3);
     }
 
     /* -------------------------------------------------- projection helpers */
+    var cachedRect = null;
+    function getRect() {
+      if (!cachedRect || !cachedRect.width || !cachedRect.height) cachedRect = canvas.getBoundingClientRect();
+      return cachedRect;
+    }
+    function invalidateRect() { cachedRect = null; }
+    window.addEventListener('resize', invalidateRect);
+
     // Exact ray-plane intersection onto z = 0 gameplay plane!
     function unproject(clientX, clientY) {
-      var r = canvas.getBoundingClientRect();
+      var r = getRect();
       if (!r.width || !r.height) return { x: HALF_W, y: HALF_H };
       var nx = ((clientX - r.left) / r.width) * 2 - 1;
       var ny = -((clientY - r.top) / r.height) * 2 + 1;
@@ -1264,7 +1271,7 @@
 
     // Projects world (wx, wy, wz) to page client pixel coords { x, y }
     function project(wx, wy, wz) {
-      var r = canvas.getBoundingClientRect();
+      var r = getRect();
       V1.set(toX(wx), toY(wy), wz || 0).project(camera);
       return {
         x: r.left + (V1.x * 0.5 + 0.5) * r.width,
@@ -1274,6 +1281,7 @@
 
     /* ------------------------------------------------------- camera & resize */
     function updateCameraRig() {
+      cachedRect = null;
       var tanHalfV = Math.tan((camera.fov * Math.PI) / 360);
       var needH = HALF_H + 0.55;
       var needW = HALF_W + 0.9;

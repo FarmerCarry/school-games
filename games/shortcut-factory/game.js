@@ -37,8 +37,10 @@
     if (popups.length > 14) popups.shift();
   }
 
+  var dirtyRender = true;
   function setScreen(next) {
     screen = next;
+    dirtyRender = true;
     $('scrTitle').hidden = next !== 'title';
     $('hud').hidden = next !== 'play' && next !== 'pause';
     $('btnPause').hidden = next !== 'play' && next !== 'pause';
@@ -58,39 +60,76 @@
     $('titleNextLbl').textContent = 'المرحلة ' + nxt;
   }
 
+  var hudEl = {
+    score: $('hudScore'), target: $('hudTarget'), timer: $('hudTimer'),
+    stage: $('hudStage'), fill: $('hudFill'), stars: $('hudStars').children,
+    streak: $('hudStreak'), pips: $('hudStreak').querySelectorAll('i'), fever: $('hudFever')
+  };
+  var hudPrev = {
+    score: null, target: null, sec: null, urgent: null, stage: null,
+    pct: -1, stars: -1, feverOn: null, lit: -1, feverHidden: null, feverTxt: null
+  };
+
   function syncHud() {
-    $('hudScore').textContent = Kit.fmt(world.score);
-    $('hudTarget').textContent = world.endless ? '∞' : Kit.fmt(world.cfg.stars[0]);
-    $('hudTimer').textContent = String(Math.ceil(world.timeLeft));
-    $('hudTimer').classList.toggle('urgent', world.timeLeft <= 8);
-    $('hudStage').textContent = world.endless ? '⚡ بلا نهاية' : ('المرحلة ' + (world.level + 1));
+    if (hudPrev.score !== world.score) {
+      hudPrev.score = world.score;
+      hudEl.score.textContent = Kit.fmt(world.score);
+    }
+    var targetKey = world.endless ? -1 : world.cfg.stars[0];
+    if (hudPrev.target !== targetKey) {
+      hudPrev.target = targetKey;
+      hudEl.target.textContent = world.endless ? '∞' : Kit.fmt(world.cfg.stars[0]);
+    }
+    var sec = Math.ceil(world.timeLeft);
+    if (hudPrev.sec !== sec) {
+      hudPrev.sec = sec;
+      hudEl.timer.textContent = String(sec);
+    }
+    var urgent = world.timeLeft <= 8;
+    if (hudPrev.urgent !== urgent) {
+      hudPrev.urgent = urgent;
+      hudEl.timer.classList.toggle('urgent', urgent);
+    }
+    var stageKey = world.endless ? -1 : world.level;
+    if (hudPrev.stage !== stageKey) {
+      hudPrev.stage = stageKey;
+      hudEl.stage.textContent = world.endless ? '⚡ بلا نهاية' : ('المرحلة ' + (world.level + 1));
+    }
 
     var maxStar = world.cfg.stars[2];
     var pct = Math.min(100, Math.round((world.score / maxStar) * 100));
-    $('hudFill').style.width = pct + '%';
-
-    var starEls = $('hudStars').children;
-    for (var i = 0; i < 3; i++) {
-      starEls[i].classList.toggle('on', world.stars > i);
+    if (hudPrev.pct !== pct) {
+      hudPrev.pct = pct;
+      hudEl.fill.style.transform = 'scaleX(' + (pct / 100) + ')';
     }
 
-    var streakEl = $('hudStreak');
-    var lit = world.fever > 0 ? 3 : Math.min(3, world.combo);
-    streakEl.classList.toggle('fever', world.fever > 0);
-    var pips = streakEl.querySelectorAll('i');
-    for (var pi = 0; pi < 3; pi++) {
-      pips[pi].classList.toggle('lit', pi < lit);
+    if (hudPrev.stars !== world.stars) {
+      hudPrev.stars = world.stars;
+      for (var i = 0; i < 3; i++) hudEl.stars[i].classList.toggle('on', world.stars > i);
     }
 
-    var feverEl = $('hudFever');
-    if (world.fever > 0) {
-      feverEl.hidden = false;
-      feverEl.textContent = 'جنون المصنع! 🔥 ' + Math.ceil(world.fever) + 'ث';
-    } else if (world.combo >= 2) {
-      feverEl.hidden = false;
-      feverEl.textContent = 'سلسلة ×' + world.combo + ' ⚡';
-    } else {
-      feverEl.hidden = true;
+    var feverOn = world.fever > 0;
+    var lit = feverOn ? 3 : Math.min(3, world.combo);
+    if (hudPrev.feverOn !== feverOn) {
+      hudPrev.feverOn = feverOn;
+      hudEl.streak.classList.toggle('fever', feverOn);
+    }
+    if (hudPrev.lit !== lit) {
+      hudPrev.lit = lit;
+      for (var pi = 0; pi < 3; pi++) hudEl.pips[pi].classList.toggle('lit', pi < lit);
+    }
+
+    var fHidden = !(feverOn || world.combo >= 2);
+    if (hudPrev.feverHidden !== fHidden) {
+      hudPrev.feverHidden = fHidden;
+      hudEl.fever.hidden = fHidden;
+    }
+    if (!fHidden) {
+      var fTxt = feverOn ? ('جنون المصنع! 🔥 ' + Math.ceil(world.fever) + 'ث') : ('سلسلة ×' + world.combo + ' ⚡');
+      if (hudPrev.feverTxt !== fTxt) {
+        hudPrev.feverTxt = fTxt;
+        hudEl.fever.textContent = fTxt;
+      }
     }
   }
 
@@ -430,11 +469,13 @@
   }
 
   function render() {
+    if (screen === 'pause' && !dirtyRender) return;
+    dirtyRender = false;
     SF.art.draw(ctx, world, { shake: shake, particles: particles, popups: popups, idleSec: idleSec }, screen);
   }
 
-  canvas.addEventListener('contextrestored', function () { view.resize(); render(); });
-  window.addEventListener('resize', function () { render(); });
+  canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
+  window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
   setScreen('title');
   render();
@@ -452,6 +493,7 @@
     step: function (n) {
       var k = n || 1;
       for (var i = 0; i < k; i++) update(1 / 60);
+      dirtyRender = true;
       render();
     },
     point: function (lx, ly) {
