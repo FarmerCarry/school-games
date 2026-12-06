@@ -189,7 +189,7 @@
   var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, softRatio: 0.65, alpha: false, noGL: { callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
-  var pace = Kit.webgl.pacer(renderer, { software: wgl.software, always: true, duty: 0 });
+  var pace = Kit.webgl.pacer(renderer, { software: wgl.software });
   var UI_PR = Kit.webgl.pixelRatio({ low: LQ });
   function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx, low: LQ, softRatio: 0.65 }); }
   var PR = wgl.ratio;
@@ -1254,7 +1254,7 @@
   /* ============================================================ render */
   var dummy = new T.Object3D(), moversBuf = [];
   var camPos = new T.Vector3(0, 2, 5), camLook = new T.Vector3(0, 1, 0), tmpV = new T.Vector3(), tmpL = new T.Vector3();
-  var lastT = performance.now(), lastSoftMenu = 0, renderDirty = true;
+  var lastT = performance.now(), renderDirty = true;
   Kit.webgl.watchContext(canvas, { onRestored: function () { renderDirty = true; } });
   // camera shake and confetti follow the shared reduced-motion setting
   var reducedMotion = Kit.motion.reduced();
@@ -1271,10 +1271,8 @@
     } else if (S.mode === 'title' && !renderDirty && ((S.menu === 'shop' && S.cheer <= 0 && Math.abs(camPos.z - 4.6) < 0.05) || S.menu === 'missions')) {
       return;
     }
-    if (wgl.software && !playing && !renderDirty && now - lastSoftMenu < 66) return;
     if (!renderDirty && !pace.mayDraw(now, playing)) return;
     renderDirty = false;
-    lastSoftMenu = now;
     var a = playing ? alpha : 1;
     var pDr = S.prevPD + (S.pD - S.prevPD) * a;
     var xr = P.px + (P.x - P.px) * a, yr = P.py + (P.y - P.py) * a;

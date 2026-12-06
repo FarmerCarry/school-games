@@ -1401,7 +1401,7 @@
     var t0 = performance.now(), dt = Math.min(0.1, (t0 - lastR) / 1000); lastR = t0;
     var still = UI.state === 'play' && UI.paused && setEl.hidden;
     if (still && stillDrawn) return;
-    var playing = UI.state === 'play' && !UI.paused;
+    var playing = UI.state === 'play' && (!UI.paused || !setEl.hidden);
     if (!still && !pace.mayDraw(t0, playing)) return;
     stillDrawn = still;
     renderer.info.reset();
