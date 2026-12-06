@@ -2,149 +2,280 @@
 const assert = require('node:assert/strict');
 const P = require('./physics.js');
 
-function simShot({ seed = 101, upgrades = {}, angle = 46, power = 0.96, bot = 'idle', dda = {} } = {}) {
-  const course = P.createCourse(seed, dda);
-  const ball = P.launch(course, upgrades, angle, power);
+function runShot(state, yaw, power, waitSec = 0) {
   const events = [];
+  if (waitSec > 0) {
+    const waitFrames = Math.round(waitSec * 60);
+    for (let i = 0; i < waitFrames; i++) P.step(state, P.FIXED_DT);
+  }
+  const strikeEv = P.shoot(state, yaw, power);
+  assert(strikeEv.length === 1 && strikeEv[0].type === 'strike', 'shoot emits strike event');
+  events.push(...strikeEv);
+
   let frames = 0;
-
-  while (!ball.done && frames++ < 4200) {
-    let boost = false;
-    if (bot === 'boost' && ball.mode === 'air' && ball.fuel > 0 && ball.time > 0.25) {
-      boost = true;
-    } else if (bot === 'skill' && ball.mode === 'air') {
-      if (ball.fuel > 0 && (ball.vy < 14 || ball.time > 0.35)) boost = true;
-      if (ball.vy < -2 && !ball.armed) {
-        const pred = P.predictImpact(course, ball, 0.35);
-        if (pred && pred.t < 0.20) {
-          const res = P.pressDive(course, ball);
-          assert.equal(res.type, 'arm');
-        }
-      }
-    } else if (bot === 'dive' && ball.mode === 'air' && ball.vy < -2 && !ball.armed) {
-      const pred = P.predictImpact(course, ball, 0.42);
-      if (pred && pred.t < 0.18) P.pressDive(course, ball);
-    }
-
-    const ev = P.step(course, ball, upgrades, 1 / 60, { boost });
+  while (state.phase === 'rolling' && frames++ < 1200) {
+    const ev = P.step(state, P.FIXED_DT);
     events.push(...ev);
-    assert(Number.isFinite(ball.x) && Number.isFinite(ball.y), 'ball position must stay finite');
-    if (!ball.done) {
-      assert(ball.y >= P.heightAt(course, ball.x) + ball.r - 1e-6, 'ball stays above terrain');
-    }
+    const b = state.ball;
+    assert(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.z), 'ball position stays finite');
+    assert(Number.isFinite(b.vx) && Number.isFinite(b.vy) && Number.isFinite(b.vz), 'ball velocity stays finite');
   }
 
-  assert(ball.done, 'every shot terminates');
-  assert(ball.time <= P.MAX_TIME + 0.1, 'shot terminates within max time');
-  assert.equal(events.filter(e => e.type === 'stop').length, 1, 'exactly one stop event');
-  const coinIds = events.filter(e => e.type === 'coin').map(e => e.id);
-  assert.equal(new Set(coinIds).size, coinIds.length, 'each coin collected at most once');
-  return { ball, events, course };
+  assert(state.phase !== 'rolling', 'every shot terminates');
+  assert(state.strokeTime <= P.MAX_STROKE_TIME + 0.1, 'shot terminates within max stroke time');
+  return events;
 }
 
-// 1. Determinism & baseline first-shot sanity
-const base = simShot({ seed: 101, upgrades: {}, angle: 45, power: 0.96, bot: 'idle' });
-const repeat = simShot({ seed: 101, upgrades: {}, angle: 45, power: 0.96, bot: 'idle' });
-assert.deepEqual(repeat.ball, base.ball, 'simulation is strictly deterministic');
-assert(base.ball.maxX >= 60 && base.ball.maxX <= 360, 'starter shot distance feels rewarding: ' + base.ball.maxX);
-assert(base.events.some(e => e.type === 'coin'), 'starter shot collects coins');
-
-// Weak hit travels noticeably shorter than perfect hit
-const weak = simShot({ seed: 101, upgrades: {}, angle: 45, power: 0.25, bot: 'idle' });
-assert(weak.ball.maxX < base.ball.maxX * 0.72, 'weak hit travels shorter than perfect hit');
-
-// 2. Aim & Power meter grades & DDA perfect band
-assert.equal(P.isPerfectAngle(46), true);
-assert.equal(P.isPerfectAngle(22), false);
-assert.equal(P.grade(0.96, { perfectWidth: 0.14 }), 'perfect');
-assert.equal(P.grade(0.78, { perfectWidth: 0.14 }), 'great');
-assert.equal(P.grade(0.55, { perfectWidth: 0.14 }), 'good');
-assert.equal(P.grade(0.30, { perfectWidth: 0.14 }), 'weak');
-assert.equal(P.grade(0.80, { perfectWidth: 0.24 }), 'perfect', 'easier DDA widens golden zone');
-
-// 3. Upgrades meaningfully improve flight & rewards
-const boosted = simShot({ seed: 101, upgrades: { fuel: 4 }, angle: 48, power: 0.96, bot: 'boost' });
-assert(boosted.ball.maxX > base.ball.maxX * 1.4, 'rocket boost extends flight significantly');
-assert(boosted.events.some(e => e.type === 'boost'), 'rocket boost emits boost events');
-
-const powered = simShot({ seed: 101, upgrades: { power: 6 }, angle: 46, power: 0.96, bot: 'idle' });
-assert(powered.ball.maxX > base.ball.maxX * 1.5, 'power upgrade significantly boosts distance');
-
-// Bounce upgrade increases rebound velocity on identical drop
-const c0 = P.createCourse(101);
-const bLow = Object.assign(P.launch(c0, { bounce: 0 }, 45, 0.9), { x: 24, y: P.heightAt(c0, 24) + P.BALL_R + 0.05, vx: 14, vy: -18 });
-const bHigh = Object.assign(P.launch(c0, { bounce: 10 }, 45, 0.9), { x: 24, y: P.heightAt(c0, 24) + P.BALL_R + 0.05, vx: 14, vy: -18 });
-P.step(c0, bLow, { bounce: 0 }, 1 / 60);
-P.step(c0, bHigh, { bounce: 10 }, 1 / 60);
-assert(bHigh.vy > bLow.vy, 'bounce upgrade increases bounce height');
-assert(P.magnetRadius({ magnet: 10 }) > P.magnetRadius({ magnet: 0 }) * 2.5, 'magnet upgrade expands radius');
-
-// 4. Interactive course features exist & respond
-const scan = P.features(c0, 0, 2600);
-assert(scan.trampolines.length >= 10, 'trampolines spawn');
-assert(scan.tnts.length >= 10, 'tnt crates spawn');
-assert(scan.balloons.length >= 25, 'balloons spawn');
-assert(scan.rings.length >= 20, 'boost rings spawn');
-assert(scan.ufos.length >= 15, 'ufos spawn');
-assert(scan.stars.length >= 150, 'stars/coins spawn');
-
-// Direct collision checks for TNT, Balloon, Ring, UFO & Water Skip
-const t0 = scan.tnts[0];
-const bt = Object.assign(P.launch(c0, {}, 45, 0.8), { x: t0.x, y: t0.y, vx: 10, vy: -2 });
-assert(P.step(c0, bt, {}, 1 / 60).some(e => e.type === 'tnt') && bt.vy >= 28, 'TNT launches upward');
-
-const r0 = scan.rings[0];
-const br = Object.assign(P.launch(c0, {}, 45, 0.8), { x: r0.x, y: r0.y, vx: 14, vy: 2 });
-assert(P.step(c0, br, {}, 1 / 60).some(e => e.type === 'ring') && br.vx > 24, 'boost ring accelerates');
-
-const u0 = scan.ufos[0];
-const bu = Object.assign(P.launch(c0, {}, 45, 0.8), { x: u0.x, y: u0.y, vx: 14, vy: -3 });
-assert(P.step(c0, bu, {}, 1 / 60).some(e => e.type === 'ufo') && bu.vy >= 30, 'UFO launches ball high');
-
-const w0 = scan.flats.find(f => f.type === 'water');
-assert(w0, 'water pond exists');
-const bwFast = Object.assign(P.launch(c0, { bounce: 4 }, 45, 0.9), { x: w0.x, y: w0.level + P.BALL_R + 0.05, vx: 18, vy: -10 });
-assert(P.step(c0, bwFast, { bounce: 4 }, 1 / 60).some(e => e.type === 'skip'), 'fast ball skips on water');
-const bwSlow = Object.assign(P.launch(c0, {}, 45, 0.9), { x: w0.x, y: w0.level + P.BALL_R + 0.05, vx: 2, vy: -6 });
-assert(P.step(c0, bwSlow, {}, 1 / 60).some(e => e.type === 'splash') && bwSlow.done, 'slow ball splashes cleanly');
-
-// 5. Outer space & milestones reachable with upgrades + rocket boost
-const maxUp = { power: 12, fuel: 10, bounce: 10, magnet: 10 };
-const spaceRun = simShot({ seed: 101, upgrades: maxUp, angle: 50, power: 1.0, bot: 'skill' });
-assert(spaceRun.ball.space && spaceRun.ball.maxY >= 310, 'upgraded shot reaches outer space: maxY=' + spaceRun.ball.maxY);
-assert(spaceRun.ball.maxX >= 1200, 'upgraded shot reaches Moon milestone: maxX=' + spaceRun.ball.maxX);
-const rew = P.reward(spaceRun.ball, maxUp, []);
-assert(rew.total > 200 && rew.newMilestones.length >= 2 && rew.stars === 3, 'space run earns rich reward & 3 stars');
-
-// Multiple seeds all terminate cleanly
-for (const seed of [7, 42, 202, 777]) {
-  simShot({ seed, upgrades: {}, angle: 35, power: 0.7, bot: 'dive' });
-  simShot({ seed, upgrades: { power: 6, fuel: 5, bounce: 5, magnet: 4 }, angle: 48, power: 0.96, bot: 'skill' });
+function playScript(holeIdx, shots, opts) {
+  const state = P.createHoleState(holeIdx, opts);
+  const allEvents = [];
+  for (const [yawSpec, power, waitSec] of shots) {
+    if (state.phase === 'holed') break;
+    const yaw = yawSpec === 'cup'
+      ? Math.atan2(state.hole.cup.z - state.ball.z, state.hole.cup.x - state.ball.x)
+      : yawSpec;
+    allEvents.push(...runShot(state, yaw, power, waitSec || 0));
+  }
+  return { state, events: allEvents };
 }
 
-// 6. Save sanitization (rejects old v2 shapes cleanly, clamps invalid v3 fields)
-const oldV2 = P.sanitizeSave({ v: 2, coins: 999, best: 500, world: 3 });
-assert.deepEqual([oldV2.v, oldV2.coins, oldV2.bestDist, oldV2.skin], [P.SAVE_VERSION, 0, 0, 'classic']);
-const dirtyV3 = P.sanitizeSave({
-  v: P.SAVE_VERSION,
-  coins: -50,
-  bestDist: NaN,
-  bestAlt: 420.9,
-  shots: -3,
-  upgrades: { power: 99, fuel: -2, bounce: 5, magnet: Infinity },
-  skin: 'hacked',
-  ownedSkins: ['fireball', 'bogus'],
-  milestones: ['moon', 'fake', 'moon']
-});
-assert.deepEqual(
-  [dirtyV3.coins, dirtyV3.bestDist, dirtyV3.bestAlt, dirtyV3.upgrades.power, dirtyV3.upgrades.fuel, dirtyV3.upgrades.bounce, dirtyV3.skin, dirtyV3.ownedSkins, dirtyV3.milestones],
-  [0, 0, 420, 12, 0, 5, 'classic', ['classic', 'fireball'], ['moon']]
-);
-assert.deepEqual(P.sanitizeSave(dirtyV3), dirtyV3, 'sanitization is idempotent');
+/* 1. Course data & schema integrity across all 9 holes */
+assert.equal(P.HOLES.length, 9, 'exactly 9 handcrafted holes');
+assert.equal(P.SKINS.length, 5, 'exactly 5 ball skins');
+assert(P.TOTAL_PAR >= 27 && P.TOTAL_PAR <= 29, 'total par in 27..29: ' + P.TOTAL_PAR);
+
+for (let i = 0; i < P.HOLES.length; i++) {
+  const h = P.HOLES[i];
+  assert.equal(h.id, i + 1, 'sequential hole id');
+  assert(P.ZONES[h.zone], 'valid zone on hole ' + h.id);
+  assert.equal(h.maxStrokes, h.par + 4, 'maxStrokes = par + 4 on hole ' + h.id);
+  assert.equal(h.stars.length, 3, '3 collectible stars on hole ' + h.id);
+  assert.equal(new Set(h.stars.map(s => s.id)).size, 3, 'unique star ids on hole ' + h.id);
+
+  const gTee = P.sampleGround(h, h.tee.x, h.tee.z, h.tee.y + 0.5);
+  const gCup = P.sampleGround(h, h.cup.x, h.cup.z, h.cup.y + 0.5);
+  assert(gTee && gTee.surface !== 'water', 'tee sits on solid deck on hole ' + h.id);
+  assert(gCup && gCup.surface === 'green', 'cup sits on green deck on hole ' + h.id);
+  assert(h.tee.x >= h.bounds.minX && h.tee.x <= h.bounds.maxX && h.tee.z >= h.bounds.minZ && h.tee.z <= h.bounds.maxZ, 'tee within bounds');
+  assert(h.cup.x >= h.bounds.minX && h.cup.x <= h.bounds.maxX && h.cup.z >= h.bounds.minZ && h.cup.z <= h.bounds.maxZ, 'cup within bounds');
+}
+
+/* 2. Every single one of the 9 holes is deterministically solvable in <= par */
+const SOLUTIONS = [
+  { idx: 0, shots: [[0, 0.76]] },                                // H1: Par 2 -> HIO (1)
+  { idx: 1, shots: [[0, 0.90]] },                                // H2: Par 3 -> 45° golden bank HIO (1)
+  { idx: 2, shots: [[0, 0.95]] },                                // H3: Par 3 -> Uphill ridge HIO (1)
+  { idx: 3, shots: [[-0.22, 0.58], ['cup', 0.35]] },             // H4: Par 3 -> Safe cloud boost Birdie (2)
+  { idx: 4, shots: [[0, 0.85, 0], ['cup', 0.30]] },              // H5: Par 3 -> Windmill bridge Birdie (2)
+  { idx: 5, shots: [[0.30, 0.62], ['cup', 0.35]] },              // H6: Par 4 -> Express right Eagle (2)
+  { idx: 6, shots: [[0, 0.70]] },                                // H7: Par 3 -> Aurora ice double-bank HIO (1)
+  { idx: 7, shots: [[-0.20, 0.78], ['cup', 0.52]] },             // H8: Par 3 -> Low-G ramp + UFO Birdie (2)
+  { idx: 8, shots: [[0, 0.60], [0, 0.68, 0.5]] }                 // H9: Par 4 -> Space jump + gate + crater Eagle (2)
+];
+
+const holeSummary = [];
+for (const sol of SOLUTIONS) {
+  const a = playScript(sol.idx, sol.shots);
+  const b = playScript(sol.idx, sol.shots);
+  assert.equal(a.state.phase, 'holed', `Hole ${sol.idx + 1} must be holed`);
+  assert.equal(a.state.ball.inCup, true, `Hole ${sol.idx + 1} ball enters cup`);
+  assert(!a.state.maxedOut, `Hole ${sol.idx + 1} not maxed out`);
+  assert(a.state.strokes <= a.state.hole.par, `Hole ${sol.idx + 1} solved in <= par (${a.state.strokes}/${a.state.hole.par})`);
+  assert.deepEqual(b.state.ball, a.state.ball, `Hole ${sol.idx + 1} strictly deterministic`);
+  assert.deepEqual(b.state.result, a.state.result, `Hole ${sol.idx + 1} result deterministic`);
+  assert(a.state.result.stars >= 2 && a.state.result.coins > 0 && a.state.result.scorePoints >= 100, 'valid hole reward');
+  holeSummary.push({ hole: sol.idx + 1, strokes: a.state.strokes, par: a.state.hole.par, stars: a.state.collectedStars.length });
+}
+
+/* 3. Wall bank reflection (H2) */
+{
+  const { state, events } = playScript(1, [[0, 0.78]]);
+  assert(events.some(e => e.type === 'wall' && e.mat === 'gold'), 'H2 hits golden bank wall');
+  assert(state.ball.z > 5.0, '45° golden wall redirects +X shot cleanly down +Z');
+}
+
+/* 4. Slope rollback (H3 uphill ramp rolls backward!) */
+{
+  const st = P.createHoleState(2);
+  P.shoot(st, 0, 0.75);
+  let sawRollback = false;
+  let f = 0;
+  while (st.phase === 'rolling' && f++ < 900) {
+    P.step(st, P.FIXED_DT);
+    if (st.ball.vx < -0.5) sawRollback = true;
+  }
+  assert(sawRollback, 'under-hit uphill shot genuinely rolls backward down slope');
+  assert.equal(st.phase, 'aim', 'rollback shot settles cleanly');
+}
+
+/* 5. Sand heavy drag vs Fairway */
+{
+  const stSand = P.createHoleState(2);
+  stSand.ball.x = 4.2; stSand.ball.z = -2.9; stSand.ball.y = P.BALL_R;
+  const evSand = runShot(stSand, 0, 0.50);
+  const sandDist = stSand.ball.x - 4.2;
+
+  const stTurf = P.createHoleState(2);
+  stTurf.ball.x = 0; stTurf.ball.z = 0; stTurf.ball.y = P.BALL_R;
+  runShot(stTurf, 0, 0.50);
+  const turfDist = stTurf.ball.x;
+
+  assert(evSand.some(e => e.type === 'sand'), 'sand entry emits sand event');
+  assert(sandDist < turfDist * 0.60, `sand drags much harder than fairway (${sandDist.toFixed(2)} vs ${turfDist.toFixed(2)})`);
+}
+
+/* 6. Ice ultra-low friction (H7 double bank reaches cup with moderate power) */
+{
+  const { state, events } = playScript(6, [[0, 0.70]]);
+  assert(events.filter(e => e.type === 'wall').length >= 2, 'H7 glides across ice through two banks');
+  assert.equal(state.collectedStars.length, 3, 'H7 collects all 3 stars on double-bank line');
+  assert.equal(state.ball.inCup, true, 'H7 sinks double-bank hole-in-one');
+}
+
+/* 7. Boost pad airborne jump across sky void (H4) */
+{
+  const st = P.createHoleState(3);
+  P.shoot(st, 0.10, 0.58);
+  let sawBoost = false, sawAirOverVoid = false;
+  let f = 0;
+  while (st.phase === 'rolling' && f++ < 900) {
+    const ev = P.step(st, P.FIXED_DT);
+    if (ev.some(e => e.type === 'boost')) sawBoost = true;
+    if (!st.ball.grounded && P.sampleGround(st.hole, st.ball.x, st.ball.z, st.ball.y) === null) {
+      sawAirOverVoid = true;
+    }
+  }
+  assert(sawBoost, 'H4 boost pad triggers');
+  assert(sawAirOverVoid, 'H4 ball flies airborne across sky void');
+  assert(st.ball.x > 17.5, 'H4 ball lands on Island 2');
+}
+
+/* 8. UFO Radial Bumper bounce + Low-G ramp jump (H8) */
+{
+  const st = P.createHoleState(7);
+  const ev = runShot(st, 0, 0.82);
+  assert(ev.some(e => e.type === 'bumper' && e.kind === 'ufo'), 'H8 hits UFO radial bumper');
+  assert.equal(st.oobCount, 0, 'H8 UFO rebound stays safely on deck');
+}
+
+/* 9. Moving Windmill Gate deterministic blocking vs passing (H5) */
+{
+  const blocked = playScript(4, [[0, 0.82, 0.8]]);
+  assert(blocked.events.some(e => e.type === 'gate' && e.kind === 'windmill'), 'H5 gate blocks closed timing');
+  const clear = playScript(4, [[0, 0.82, 0.0]]);
+  assert(!clear.events.some(e => e.type === 'gate'), 'H5 open timing passes bridge cleanly');
+  const pSlow = P.getGatePos(P.HOLES[4].gates[0], 1.0, 0.8);
+  const pFast = P.getGatePos(P.HOLES[4].gates[0], 1.0, 1.2);
+  assert.notEqual(pSlow.z, pFast.z, 'getGatePos responds to gateScale');
+}
+
+/* 10. Water OOB & Fall OOB penalty (+1 stroke & clean lastSafe restore) */
+{
+  /* Water OOB on H5 */
+  const stW = P.createHoleState(4);
+  stW.ball.x = 8.5; stW.ball.z = 2.8; stW.ball.y = P.BALL_R;
+  const evW = runShot(stW, 0, 0.40);
+  assert(evW.some(e => e.type === 'oob' && e.reason === 'water'), 'water emits oob:water');
+  assert.equal(stW.strokes, 2, 'water adds +1 penalty stroke');
+  assert.equal(stW.oobCount, 1, 'tracks oobCount');
+  assert.equal(stW.phase, 'aim', 'restores to aim phase');
+  assert.equal(stW.ball.x, 8.5, 'restores ball to lastSafe X');
+
+  /* Void Fall OOB on H4 */
+  const stF = P.createHoleState(3);
+  const evF = runShot(stF, 0.28, 0.72); // Aimed cleanly past boost pads off the cliff edge
+  assert(evF.some(e => e.type === 'oob' && e.reason === 'fall'), 'sky void emits oob:fall');
+  assert.equal(stF.strokes, 2, 'void fall adds +1 penalty stroke');
+  assert.equal(stF.ball.x, stF.hole.tee.x, 'restores ball to tee lastSafe');
+}
+
+/* 11. High-speed Lip-Out vs Forgiving Cup Capture */
+{
+  const stFast = P.createHoleState(0);
+  stFast.ball.x = 14.5; stFast.ball.z = 0.12; stFast.ball.y = 0.01 + P.BALL_R;
+  const evFast = runShot(stFast, 0, 0.92);
+  assert(evFast.some(e => e.type === 'lipout'), 'over-hit cup shot triggers lip-out');
+  assert.equal(stFast.ball.inCup, false, 'lip-out does not drop into cup');
+
+  const stSoft = P.createHoleState(0);
+  stSoft.ball.x = 14.5; stSoft.ball.z = 0.12; stSoft.ball.y = 0.01 + P.BALL_R;
+  const evSoft = runShot(stSoft, 0, 0.36);
+  assert(evSoft.some(e => e.type === 'cup'), 'controlled putt captures cup');
+  assert.equal(stSoft.ball.inCup, true, 'ball sits in cup');
+}
+
+/* 12. maxStrokes anti-softlock */
+{
+  const stMax = P.createHoleState(0);
+  while (stMax.phase === 'aim') {
+    runShot(stMax, Math.PI, 0.15); // tiny shots away from cup
+  }
+  assert.equal(stMax.phase, 'holed', 'reaches holed cleanly at maxStrokes');
+  assert.equal(stMax.maxedOut, true, 'marks maxedOut');
+  assert.equal(stMax.strokes, stMax.hole.maxStrokes, 'stops exactly at maxStrokes');
+  assert.equal(stMax.result.stars, 0, 'maxedOut awards 0 stars');
+}
+
+/* 13. predictTrajectory accuracy & zero side effects + DDA previewScale */
+{
+  const st = P.createHoleState(1);
+  const before = JSON.stringify({ ball: st.ball, holeTime: st.holeTime, strokes: st.strokes, stars: st.collectedStars });
+  const pred = P.predictTrajectory(st, 0, 0.90, 28);
+  const after = JSON.stringify({ ball: st.ball, holeTime: st.holeTime, strokes: st.strokes, stars: st.collectedStars });
+  assert.equal(after, before, 'predictTrajectory never mutates state');
+  assert(pred.points.length >= 8, 'predictTrajectory produces dotted path');
+  assert.equal(pred.bounced, true, 'H2 preview detects golden wall bank');
+  assert(pred.landing && typeof pred.landing.surface === 'string', 'predictTrajectory returns landing');
+
+  const stEasy = P.createHoleState(0, { dda: { previewScale: 1.25 } });
+  const stHard = P.createHoleState(0, { dda: { previewScale: 0.70 } });
+  assert(P.predictTrajectory(stEasy, 0, 0.75, 24).points.length > P.predictTrajectory(stHard, 0, 0.75, 24).points.length, 'DDA previewScale adjusts arc length');
+}
+
+/* 14. Save sanitization & Skin economy */
+{
+  const legacyV3 = P.sanitizeSave({ v: 3, coins: 9999, bestDist: 2000, upgrades: { power: 10 }, skin: 'star' });
+  assert.deepEqual(legacyV3, P.defaultSave(), 'legacy v3 save resets cleanly to v4');
+
+  const dirty = P.sanitizeSave({
+    v: P.VERSION,
+    coins: -42,
+    skin: 'hacked',
+    skins: ['fireball', 'bogus', 'fireball'],
+    bestStrokes: { '1': 1, '2': 99, '9': 3, '99': 2 },
+    bestStars: { '1': 5, '9': -1 },
+    collectedStars: { '1': ['h1s1', 'h1s1', 'fake'] }
+  });
+  assert.equal(dirty.coins, 0);
+  assert.equal(dirty.skin, 'classic');
+  assert.deepEqual(dirty.skins, ['classic', 'fireball']);
+  assert.deepEqual(dirty.bestStrokes, { '1': 1, '9': 3 });
+  assert.deepEqual(dirty.bestStars, { '1': 3, '9': 0 });
+  assert.deepEqual(dirty.collectedStars, { '1': ['h1s1'] });
+  assert.equal(dirty.completedHoles, 2);
+  assert.deepEqual(P.sanitizeSave(dirty), dirty, 'sanitizeSave is idempotent');
+
+  const poor = P.buySkin(P.defaultSave(), 'fireball');
+  assert.equal(poor.ok, false);
+  assert.equal(poor.reason, 'coins');
+
+  const richSave = Object.assign(P.defaultSave(), { coins: 200 });
+  const bought = P.buySkin(richSave, 'fireball');
+  assert.equal(bought.ok, true);
+  assert.equal(bought.save.coins, 80);
+  assert.equal(bought.save.skin, 'fireball');
+  assert.equal(richSave.coins, 200, 'buySkin does not mutate input');
+
+  const badSel = P.selectSkin(bought.save, 'star');
+  assert.equal(badSel.ok, false);
+  const okSel = P.selectSkin(bought.save, 'classic');
+  assert.equal(okSel.ok, true);
+  assert.equal(okSel.save.skin, 'classic');
+}
 
 console.log(JSON.stringify({
   status: 'PASS',
-  starterDist: Math.round(base.ball.maxX),
-  spaceDist: Math.round(spaceRun.ball.maxX),
-  spaceAlt: Math.round(spaceRun.ball.maxY)
+  holes: P.HOLES.length,
+  totalPar: P.TOTAL_PAR,
+  solved: holeSummary
 }));

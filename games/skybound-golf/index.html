@@ -2,164 +2,75 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ضربة إلى الفضاء</title>
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="ملعب ضربة إلى الفضاء"></canvas>
-<div id="popups" class="popups" aria-hidden="true"></div>
-
+<svg class="defs" aria-hidden="true">
+<symbol id="sb" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#fff" stroke="#182756"/><path d="M7.5 7.5h.1M12 7h.1M10 12h.1" stroke="#9db4d8"/></symbol>
+<symbol id="sf" viewBox="0 0 20 20"><path d="M6.5 17V3"/><path d="M7 3 16.5 6.8 7 10.5Z" fill="#ff4d4d" stroke="#fff" stroke-width="1"/></symbol>
+<symbol id="ss" viewBox="0 0 20 20"><path d="M10 1.5 12.6 7l5.9.8-4.3 4.2 1 5.8L10 15l-5.2 2.8 1-5.8L1.5 7.8 7.4 7Z" fill="currentColor" stroke="#6b4200" stroke-width="1"/></symbol>
+<symbol id="sc" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.8" fill="#ffd426" stroke="#8a5400"/><circle cx="10" cy="10" r="4" stroke="#fff4a8" stroke-width="1.3"/></symbol>
+<symbol id="se" viewBox="0 0 20 20"><path d="M1.5 10s3.4-5.2 8.5-5.2S18.5 10 18.5 10s-3.4 5.2-8.5 5.2S1.5 10 1.5 10Z"/><circle cx="10" cy="10" r="2.6" fill="currentColor" stroke="none"/></symbol>
+<symbol id="sk" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.8"/><path d="M7 9h.1" stroke="#ff6b6b" stroke-width="3"/><path d="M10 6.2h.1" stroke="#ffd426" stroke-width="3"/><path d="M13 9h.1" stroke="#4df27c" stroke-width="3"/><path d="M10 13h.1" stroke="#5ceeff" stroke-width="3"/></symbol>
+<symbol id="sr" viewBox="0 0 20 20"><path d="M3.8 10a6.2 6.2 0 1 1 1.8 4.4"/><path d="M1.8 10.2h4.6L4 14Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="sp" viewBox="0 0 20 20"><path d="M6 4v12M14 4v12" stroke-width="4"/></symbol>
+<symbol id="sg" viewBox="0 0 20 20"><path d="M17 3C10.5 3.3 5.7 7.6 3.8 14.8L2.5 17.5l2.8-1.3C12.4 14.3 16.7 9.5 17 3ZM4.6 15.4 12.6 7.4"/></symbol>
+</svg>
+<canvas id="game" tabindex="0" aria-label="ضربة إلى الفضاء"></canvas>
 <main id="ui" data-phase="title">
-  <!-- Minimal Gameplay HUD -->
-  <div id="hud" class="hud" hidden>
-    <div class="hud-left">
-      <div class="pill coin-pill" aria-label="العملات">
-        <span class="ico">🪙</span>
-        <b id="run-coins" dir="ltr">0</b>
-      </div>
-      <div class="fuel-wrap" aria-label="وقود الصاروخ">
-        <span class="ico">🚀</span>
-        <span class="fuel-lbl">وقود الصاروخ</span>
-        <div class="fuel-track"><div id="fuel-fill" class="fuel-fill"></div></div>
-      </div>
-    </div>
-
-    <div class="hud-center">
-      <div class="dist-box">
-        <b id="meters" dir="ltr">0</b>
-        <span>م</span>
-      </div>
-      <div id="layer-pill" class="layer-pill">☀️ المرج المشمس</div>
-    </div>
-
-    <div id="altimeter" class="altimeter" aria-hidden="true">
-      <span class="alt-top">🛸</span>
-      <div class="alt-track">
-        <div id="alt-fill" class="alt-fill"></div>
-        <i id="alt-dot" class="alt-dot"></i>
-      </div>
-      <span class="alt-num"><b id="alt-meters" dir="ltr">0</b>م</span>
-    </div>
-  </div>
-
-  <button id="pause" class="round-btn pause-btn" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="4.5" height="15" rx="1.6"/><rect x="12" y="2.5" width="4.5" height="15" rx="1.6"/></svg></button>
-  <div id="toast" class="toast" role="status" hidden></div>
-  <div id="ghost-hint" class="ghost-hint" hidden>
-    <span class="ghost-keys" dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">انقر</span></span>
-    <span id="ghost-text">اختر الزاوية!</span>
-  </div>
-
-  <!-- Minimal Poki-style Title Screen over live 3D Tee Scene -->
-  <section id="title-screen" class="title-screen">
-    <div class="title-top">
-      <div class="title-pills">
-        <span class="pill coin-pill"><span class="ico">🪙</span><b id="title-coins" dir="ltr">0</b></span>
-        <span class="pill best-pill"><span class="ico">🏆</span><b id="best-meters" dir="ltr">0</b><small>م</small></span>
-        <span class="pill ms-pill" id="title-milestone">☁️ 250م</span>
-      </div>
-      <div class="medal-strip" id="title-medals" aria-label="الميداليات"></div>
-      <div class="medal-next" id="title-medal-next"></div>
-      <h1 class="logo">ضربة إلى الفضاء</h1>
-    </div>
-
-    <div class="title-bottom">
-      <div class="title-cta">
-        <button id="play" class="btn-play" type="button">
-          <span>العب!</span>
-          <span class="play-tri" aria-hidden="true">▶</span>
-        </button>
-        <div class="title-sub-btns">
-          <button id="open-skins" class="btn-icon" type="button" title="الكرات">⚽ <span>الكرات</span></button>
-          <button id="open-shop" class="btn-icon" type="button" title="الترقيات">⚡ <span>الترقيات</span></button>
-        </div>
-      </div>
-      <div class="controls-line">
-        <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">انقر</span></span>
-        <span>صوّب · اضرب · صاروخ!</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- Unified Modal for Pause / Result / Skins / Upgrades -->
-  <section id="modal" class="modal" hidden aria-modal="true" role="dialog" aria-labelledby="modal-heading">
-    <div id="panel" class="panel">
-      <button id="close-modal" class="close-btn" type="button" aria-label="إغلاق">×</button>
-      <h2 id="modal-heading" class="modal-heading"></h2>
-
-      <!-- Pause Content -->
-      <div id="pause-content" class="pause-content" hidden>
-        <button id="resume" class="sg-btn good big-action" type="button">تابع اللعب</button>
-        <div class="btn-row">
-          <button id="restart" class="sg-btn" type="button">ضربة جديدة</button>
-          <button id="pause-menu" class="sg-btn secondary" type="button">الرئيسية</button>
-        </div>
-      </div>
-
-      <!-- Result + Visual Incremental Upgrade Bar -->
-      <div id="result-content" class="result-content" hidden>
-        <div id="res-record" class="record-banner" hidden>🎉 رقم قياسي جديد!</div>
-        <div id="res-stars" class="res-stars" aria-label="النجوم"></div>
-        <div class="res-stats">
-          <div class="res-stat primary">
-            <span class="lbl">المسافة</span>
-            <b id="result-meters" dir="ltr">0</b><small>م</small>
-          </div>
-          <div class="res-stat">
-            <span class="lbl">أقصى ارتفاع</span>
-            <b id="result-alt" dir="ltr">0</b><small>م</small>
-          </div>
-          <div class="res-stat gold">
-            <span class="lbl">العملات</span>
-            <b id="result-coins" dir="ltr">+0</b>
-          </div>
-        </div>
-        <div id="res-medals" class="res-medals" aria-label="الميداليات"></div>
-        <div id="res-milestone" class="res-milestone"></div>
-        <div id="result-wallet" class="wallet-row">
-          <span>🪙 رصيدك: <b id="res-wallet-val" dir="ltr">0</b></span>
-        </div>
-        <div id="upgrades" class="upgrades-bar"></div>
-        <div class="result-actions">
-          <button id="again" class="sg-btn good big-action" type="button">ضربة أخرى ▶</button>
-          <button id="res-skins" class="sg-btn" type="button">⚽ الكرات</button>
-          <button id="menu" class="sg-btn secondary" type="button">الرئيسية</button>
-        </div>
-      </div>
-
-      <!-- Quick Upgrades Modal from Title -->
-      <div id="shop-content" class="shop-content" hidden>
-        <div class="wallet-row"><span>🪙 رصيدك: <b id="shop-coins" dir="ltr">0</b></span></div>
-        <div id="shop-upgrades" class="upgrades-bar"></div>
-      </div>
-
-      <!-- 3D Golf Ball Skins Modal -->
-      <div id="skins-content" class="skins-content" hidden>
-        <div class="wallet-row"><span>🪙 رصيدك: <b id="skins-coins" dir="ltr">0</b></span></div>
-        <div id="skins-grid" class="skins-grid"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- WebGL Fallback & Context Notice -->
-  <section id="webgl-error" class="modal" hidden>
-    <div class="panel">
-      <h2 class="modal-heading">تعذّر تشغيل العرض ثلاثي الأبعاد</h2>
-      <p class="err-copy">متصفحك لا يدعم الرسوم ثلاثية الأبعاد (WebGL) حاليًا. جرّب تحديث الصفحة أو تفعيل تسريع الرسوم.</p>
-    </div>
-  </section>
-  <div id="ctx-notice" class="toast" hidden>جاري استعادة الرسوم…</div>
-  <p id="announce" class="sr-only" aria-live="polite"></p>
+<div id="hud" hidden>
+<div class="hl"><button id="pause" class="hb" type="button" aria-label="إيقاف" title="P"><svg class="i"><use href="#sp"/></svg></button><button id="gfx-toggle" class="hb" type="button" aria-label="رسوم" aria-pressed="false"><svg class="i"><use href="#sg"/></svg></button><button id="cam-toggle" class="hb" type="button" aria-label="نظرة" aria-pressed="false" title="V"><svg class="i"><use href="#se"/></svg></button><button id="restart" class="hb" type="button" aria-label="إعادة" title="R"><svg class="i"><use href="#sr"/></svg></button></div>
+<div class="hc-top"><div class="hp"><span class="ht"><svg class="i"><use href="#sf"/></svg><span id="hole-label"></span></span><span class="st">ضربات:<b id="strokes-val">0</b></span><span id="stars-hud"></span><span id="score-badge" dir="ltr">E</span></div></div>
+<div id="hole-banner" hidden><span id="banner-zone"></span><strong id="banner-title"></strong><span id="banner-sub"></span></div>
+<div id="callout" role="status" hidden></div>
+<div id="world-pops" aria-hidden="true"><div class="world-pop" hidden></div><div class="world-pop" hidden></div><div class="world-pop" hidden></div><div class="world-pop" hidden></div></div>
+<div id="coach-hint" hidden>اسحب للخلف — أو <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> و <span class="sg-key">مسافة</span></div>
+<div id="shot-bar" hidden><div class="pr"><span class="pl">القوة</span><div class="pt" dir="ltr"><div id="power-fill"></div></div><b id="power-pct" dir="ltr">0%</b></div><div id="shot-hint">اسحب للخلف · <span class="sg-key">Esc</span> إلغاء</div></div>
+</div>
+<section id="title-screen">
+<div class="tt">
+<div class="row"><span class="pill ps"><svg class="i"><use href="#ss"/></svg><b id="title-stars" dir="ltr">0/27</b></span><span class="pill pc"><svg class="i"><use href="#sc"/></svg><b id="title-coins">0</b></span><span class="pill pb"><svg class="i"><use href="#sf"/></svg><b id="title-best" dir="ltr">0/9</b></span></div>
+<h1 class="logo">ضربة إلى الفضاء</h1>
+<div class="cs"><button id="hole-prev" class="sn" type="button" aria-label="السابقة">›</button><div class="sm"><span id="title-hole-name"></span><span id="title-hole-meta"></span></div><button id="hole-next" class="sn" type="button" aria-label="التالية">‹</button></div>
+</div>
+<div class="tb">
+<button id="play" type="button"><svg class="i il"><use href="#sb"/></svg><span>العب!</span></button>
+<div class="row"><button id="open-holes" class="ib" type="button"><svg class="i"><use href="#sf"/></svg><span>الحفر</span></button><button id="open-skins" class="ib" type="button"><svg class="i"><use href="#sk"/></svg><span>الكرات</span></button></div>
+<div class="keys"><span>اسحب للخلف</span><span><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> تصويب</span><span><span class="sg-key">مسافة</span> شحن</span><span><span class="sg-key">V</span> نظرة</span></div>
+</div>
+</section>
+<section id="modal" hidden aria-modal="true" role="dialog" aria-labelledby="modal-heading">
+<div id="panel">
+<button id="close-modal" type="button" aria-label="إغلاق">×</button>
+<h2 id="modal-heading"></h2>
+<div id="pause-content" hidden>
+<button id="resume" class="sg-btn good big" type="button">تابع اللعب</button>
+<div class="row"><button id="pause-restart" class="sg-btn" type="button">إعادة</button><button id="pause-holes" class="sg-btn" type="button">الحفر</button><button id="pause-menu" class="sg-btn secondary" type="button">الرئيسية</button></div>
+<div class="mh"><span dir="ltr"><span class="sg-key">P</span>/<span class="sg-key">Esc</span></span> متابعة · <span class="sg-key">R</span> إعادة · <span dir="ltr"><span class="sg-key">Q</span>/<span class="sg-key">E</span></span> كاميرا · <span class="sg-key">V</span> نظرة</div>
+</div>
+<div id="result-content" hidden>
+<div id="res-badge"></div><div id="res-stars"></div>
+<div class="stats"><div class="stat pri"><small class="lb">الضربات</small><b id="res-strokes">0</b></div><div class="stat"><small class="lb">البار</small><b id="res-par">0</b></div><div class="stat gld"><small class="lb">العملات</small><b id="res-coins" dir="ltr">+0</b></div></div>
+<div id="res-sub"></div>
+<div class="acts"><button id="next-hole" class="sg-btn good big" type="button">التالية</button><button id="retry-hole" class="sg-btn" type="button">أعد</button><button id="result-holes" class="sg-btn secondary" type="button">الحفر</button><button id="menu" class="sg-btn secondary" type="button">الرئيسية</button></div>
+</div>
+<div id="scorecard-content" hidden>
+<div id="sc-summary"></div>
+<table id="scorecard-table"><thead><tr><th>الحفرة</th><th>البار</th><th>الضربات</th><th>النجوم</th></tr></thead><tbody id="scorecard-body"></tbody></table>
+<div class="acts"><button id="play-again" class="sg-btn good big" type="button">جولة جديدة</button><button id="scorecard-menu" class="sg-btn secondary" type="button">الرئيسية</button></div>
+</div>
+<div id="holes-content" hidden><div id="holes-grid"></div></div>
+<div id="skins-content" hidden><div class="wr"><svg class="i"><use href="#sc"/></svg><span>رصيدك:</span><b id="skins-coins">0</b></div><div id="skins-grid"></div></div>
+</div>
+</section>
+<section id="webgl-error" hidden><div><h2>WebGL غير متاح</h2><p>لا يدعم المتصفح WebGL.</p></div></section>
+<div id="ctx-notice" hidden>استعادة الرسوم…</div>
+<p id="announce" class="sr-only" aria-live="polite"></p>
 </main>
-
-<script src="../../lib/three/three.min.js"></script>
-<script src="../../shared/kit.js"></script>
-<script src="../../shared/webgl.js"></script>
-<script src="../../shared/juice.js"></script>
-<script src="physics.js"></script>
-<script src="art.js"></script>
-<script src="game.js"></script>
+<script src="../../lib/three/three.min.js"></script><script src="../../shared/kit.js"></script><script src="../../shared/webgl.js"></script><script src="../../shared/gfx.js"></script><script src="../../shared/juice.js"></script><script src="physics.js"></script><script src="art.js"></script><script src="game.js"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ export function installGolfHarness({ manual = true } = {}) {
 
   const setItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) {
-    if (String(k).includes('skybound-golf:save_v3')) window.golfProbe.saves++;
+    if (String(k).includes('skybound-golf:save_v4')) window.golfProbe.saves++;
     return setItem.call(this, k, v);
   };
 

@@ -7,7 +7,7 @@ import { startTestServer } from '../test-server.mjs';
 import { installGolfHarness } from '../golf-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const KEY = 'sg:skybound-golf:save_v3';
+const KEY = 'sg:skybound-golf:save_v4';
 let browser, server;
 
 before(async () => {
@@ -20,8 +20,8 @@ after(async () => {
   await server?.close();
 });
 
-async function openGame(t, { reducedMotion = 'no-preference', save = null, play = true } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, reducedMotion });
+async function openGame(t, { viewport = { width: 1100, height: 620 }, reducedMotion = 'no-preference', save = null, rawSaveKey = KEY, play = true } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion, serviceWorkers: 'block' });
   await context.addInitScript(installGolfHarness, { manual: true });
   if (save) {
     await context.addInitScript(([key, value]) => {
@@ -29,7 +29,7 @@ async function openGame(t, { reducedMotion = 'no-preference', save = null, play 
         sessionStorage.setItem('seeded', '1');
         localStorage.setItem(key, value);
       }
-    }, [KEY, JSON.stringify(save)]);
+    }, [rawSaveKey, JSON.stringify(save)]);
   }
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -39,6 +39,11 @@ async function openGame(t, { reducedMotion = 'no-preference', save = null, play 
   if (play) {
     await page.locator('#play').click();
     await page.evaluate(() => advanceGolfFrames(2));
+    if (await page.evaluate(() => __game.phase === 'intro')) {
+      await page.locator('#game').click({ position: { x: 400, y: 300 } });
+      await page.evaluate(() => advanceGolfFrames(2));
+    }
+    assert.equal(await page.evaluate(() => __game.phase), 'aim');
   }
   return page;
 }
@@ -46,79 +51,120 @@ async function openGame(t, { reducedMotion = 'no-preference', save = null, play 
 const phase = page => page.evaluate(() => __game.phase);
 const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
 
-async function strike(page, aimFrames = 22, powerFrames = 26) {
-  await page.evaluate(n => advanceGolfFrames(n), aimFrames);
-  await page.keyboard.press('Space');
-  assert.equal(await phase(page), 'power');
-  await page.evaluate(n => advanceGolfFrames(n), powerFrames);
-  await page.keyboard.press('Space');
-  await page.evaluate(() => advanceGolfFrames(10));
-  assert.equal(await phase(page), 'flight');
-}
-
-async function finishFlight(page) {
-  await page.evaluate(() => {
-    for (let i = 0; i < 4500 && __game.phase === 'flight'; i++) golfTick(1 / 60);
+async function playShotToSettle(page, yaw, power, waitFrames = 0) {
+  await page.evaluate(([y, p, w]) => {
+    for (let i = 0; i < w; i++) golfTick(1 / 60);
+    __game.shoot(y, p);
+    for (let i = 0; i < 1200 && __game.phase === 'rolling'; i++) golfTick(1 / 60);
     golfRender();
-  });
-  assert.equal(await phase(page), 'landed');
+  }, [yaw, power, waitFrames]);
 }
 
-test('Golf: finished shot saves once on landing and survives reload, menu and restart', async t => {
+test('Golf: finished hole saves once on cup capture and survives reload, menu and restart', async t => {
   for (const exit of ['reload', 'menu', 'restart']) {
     const page = await openGame(t);
-    await strike(page);
-    await finishFlight(page);
+    await playShotToSettle(page, 0, 0.76);
+    assert.equal(await phase(page), 'holed');
     const done = await saved(page);
-    assert.equal(await page.evaluate(() => golfProbe.saves), 1, 'saved exactly once on landing');
-    assert(done.coins > 0 && done.shots === 1 && done.bestDist === await page.evaluate(() => Math.floor(__game.ball.maxX)));
+    assert.equal(await page.evaluate(() => golfProbe.saves), 1, 'saved exactly once on cup capture');
+    assert.ok(done && done.v === 4 && done.coins > 0 && done.bestStrokes['1'] === 1 && done.bestStars['1'] === 3);
+
     if (exit !== 'reload') {
-      await page.locator('#pause').click();
-      await page.locator(exit === 'menu' ? '#pause-menu' : '#restart').click();
+      await page.evaluate(() => advanceGolfFrames(90));
+      assert.equal(await page.locator('#result-content').isVisible(), true);
+      await page.locator(exit === 'menu' ? '#menu' : '#retry-hole').click();
       assert.equal(await phase(page), exit === 'menu' ? 'title' : 'aim');
       assert.equal(await page.evaluate(() => golfProbe.saves), 1, 'no duplicate save on exit');
     }
+
     await page.reload();
     await page.waitForFunction(() => window.__game && window.golfTick);
     assert.deepEqual(await saved(page), done, `${exit}: saved progress survives reload`);
-    assert.equal(await page.evaluate(() => golfProbe.saves), 0, 'reload does not re-award shot');
+    assert.equal(await page.evaluate(() => golfProbe.saves), 0, 'reload does not re-award hole');
     await page.close();
   }
 });
 
-test('Golf: result card auto-opens after landing, Space skips to result without double-skipping, and all 4 upgrades fit & persist', async t => {
-  const page = await openGame(t, { save: { v: 3, coins: 300, bestDist: 100, bestAlt: 40, shots: 3, upgrades: { power: 0, fuel: 0, bounce: 0, magnet: 0 }, skin: 'classic', ownedSkins: ['classic'], milestones: [] } });
-  await strike(page);
-  await finishFlight(page);
-  await page.evaluate(() => advanceGolfFrames(40));
-  assert.equal(await phase(page), 'landed', 'brief landing celebration shows first');
-  await page.evaluate(() => advanceGolfFrames(50));
-  assert.equal(await phase(page), 'result', 'result card auto-opens');
+test('Golf: result modal auto-opens, fits 1100x620 and 390x844 with zero overflow, and Hole 9 opens scorecard', async t => {
+  const page = await openGame(t, { viewport: { width: 1100, height: 620 } });
+  await playShotToSettle(page, 0, 0.76);
+  await page.evaluate(() => advanceGolfFrames(30));
+  assert.equal(await page.locator('#result-content').isVisible(), false, 'brief cup celebration shows first');
+  await page.evaluate(() => advanceGolfFrames(60));
+  assert.equal(await page.locator('#result-content').isVisible(), true, 'result modal auto-opens');
 
-  const ids = await page.locator('#upgrades [data-upgrade]').evaluateAll(els => els.map(e => e.dataset.upgrade));
-  assert.deepEqual(ids, ['power', 'fuel', 'bounce', 'magnet']);
-
-  const fit = await page.evaluate(() => {
-    const panel = document.getElementById('panel').getBoundingClientRect();
-    return [...document.querySelectorAll('#upgrades [data-upgrade], #result-content .result-actions button')].every(b => {
-      const r = b.getBoundingClientRect();
-      return r.width > 0 && r.top >= panel.top && r.bottom <= panel.bottom && r.bottom <= innerHeight;
+  const checkFit = async label => {
+    const fit = await page.evaluate(() => {
+      const panel = document.getElementById('panel');
+      const pr = panel.getBoundingClientRect();
+      const btns = [...document.querySelectorAll('#result-content .acts button')].map(b => {
+        const r = b.getBoundingClientRect();
+        return {
+          id: b.id,
+          ok: r.width > 0 && r.left >= pr.left - 1 && r.right <= pr.right + 1 &&
+            r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1 &&
+            r.left >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1
+        };
+      });
+      return {
+        panelInside: pr.left >= -1 && pr.right <= innerWidth + 1 && pr.top >= -1 && pr.bottom <= innerHeight + 1,
+        noOverflowX: panel.scrollWidth <= panel.clientWidth + 2,
+        noOverflowY: panel.scrollHeight <= panel.clientHeight + 2,
+        btns
+      };
     });
-  });
-  assert.equal(fit, true, 'all 4 upgrade cards and result actions fit inside 1100x620 viewport without clipping');
+    assert.equal(fit.panelInside, true, `${label}: panel inside viewport`);
+    assert.equal(fit.noOverflowX, true, `${label}: no horizontal overflow`);
+    assert.equal(fit.noOverflowY, true, `${label}: no vertical overflow`);
+    assert.ok(fit.btns.every(b => b.ok), `${label}: all action buttons fit cleanly: ${JSON.stringify(fit.btns)}`);
+  };
 
-  for (const up of ['power', 'fuel', 'bounce', 'magnet']) {
-    await page.locator(`#upgrades [data-upgrade="${up}"]`).click();
+  await checkFit('1100x620');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => advanceGolfFrames(2));
+  await checkFit('390x844');
+
+  // Complete Hole 9 and open 9-hole scorecard
+  await page.setViewportSize({ width: 1100, height: 620 });
+  await page.evaluate(() => { __game.selectHole(8); advanceGolfFrames(2); });
+  if (await phase(page) === 'intro') {
+    await page.locator('#game').click({ position: { x: 400, y: 300 } });
+    await page.evaluate(() => advanceGolfFrames(2));
   }
-  const afterUp = await saved(page);
-  assert.deepEqual(afterUp.upgrades, { power: 1, fuel: 1, bounce: 1, magnet: 1 });
-  assert.equal(await phase(page), 'result');
+  await playShotToSettle(page, 0, 0.60);
+  // Wait for moving laser gate to open (independent of DDA gateScale), then finish Hole 9
+  await page.evaluate(() => {
+    const hole = GolfPhysics.HOLES[8];
+    for (let attempt = 0; attempt < 4 && __game.phase !== 'holed'; attempt++) {
+      const b = __game.ball;
+      const yaw = Math.atan2(hole.cup.z - b.z, hole.cup.x - b.x);
+      const dist = Math.hypot(hole.cup.x - b.x, hole.cup.z - b.z);
+      const pwr = dist > 14 ? 0.68 : Math.min(0.55, Math.max(0.22, dist / 22));
+      for (let w = 0; w < 240; w++) {
+        const traj = GolfPhysics.predictTrajectory({
+          hole, ball: { ...b }, holeTime: w / 60, dda: { cupScale: 1, previewScale: 1, gateScale: 1 }, collectedStars: []
+        }, yaw, pwr, 40);
+        if (!traj || traj.points.length > 8) break;
+        golfTick(1 / 60);
+      }
+      __game.shoot(yaw, pwr);
+      for (let i = 0; i < 1200 && __game.phase === 'rolling'; i++) golfTick(1 / 60);
+    }
+    golfRender();
+  });
+  assert.equal(await phase(page), 'holed');
+  await page.evaluate(() => advanceGolfFrames(90));
+  assert.equal(await page.locator('#result-content').isVisible(), true);
+  await page.locator('#next-hole').click();
+  assert.equal(await phase(page), 'scorecard');
+  assert.equal(await page.locator('#scorecard-content').isVisible(), true);
+  assert.equal(await page.locator('#scorecard-body tr').count(), 9, 'scorecard shows all 9 holes');
 });
 
 test('Golf: all 5 3D ball skins unlock, equip and persist across reload', async t => {
   const page = await openGame(t, {
     play: false,
-    save: { v: 3, coins: 2000, bestDist: 400, bestAlt: 120, shots: 5, upgrades: { power: 2, fuel: 2, bounce: 2, magnet: 2 }, skin: 'classic', ownedSkins: ['classic'], milestones: ['cloud_gate'] }
+    save: { v: 4, coins: 2000, skin: 'classic', skins: ['classic'], bestStrokes: {}, bestStars: {}, collectedStars: {}, completedHoles: 0 }
   });
   await page.locator('#open-skins').click();
   const skins = await page.locator('#skins-grid [data-skin]').evaluateAll(els => els.map(e => e.dataset.skin));
@@ -126,12 +172,12 @@ test('Golf: all 5 3D ball skins unlock, equip and persist across reload', async 
 
   await page.locator('#skins-grid [data-skin="fireball"]').click();
   await page.locator('#skins-grid [data-skin="planet"]').click();
-  assert.equal(await page.evaluate(() => __game.skin), 'planet');
+  assert.equal(await page.evaluate(() => __game.save.skin), 'planet');
   await page.reload();
   await page.waitForFunction(() => window.__game && window.golfTick);
-  assert.equal(await page.evaluate(() => __game.skin), 'planet');
+  assert.equal(await page.evaluate(() => __game.save.skin), 'planet');
   const st = await saved(page);
-  assert(st.ownedSkins.includes('fireball') && st.ownedSkins.includes('planet'));
+  assert.ok(st.skins.includes('fireball') && st.skins.includes('planet'));
 });
 
 test('Golf: failed save reports Arabic status banner and Retry commits progress', async t => {
@@ -140,63 +186,54 @@ test('Golf: failed save reports Arabic status banner and Retry commits progress'
     const orig = Storage.prototype.setItem;
     window.failSaves = true;
     Storage.prototype.setItem = function (k, v) {
-      if (window.failSaves && String(k).includes('skybound-golf:save_v3')) throw new Error('quota');
+      if (window.failSaves && String(k).includes('skybound-golf:save_v4')) throw new Error('quota');
       return orig.call(this, k, v);
     };
   });
-  await strike(page);
-  await page.evaluate(() => {
-    const b = __game.ball; b.done = true; b.reason = 'rest'; b.maxX = 140; b.maxY = 50;
-    advanceGolfFrames(4);
-  });
-  assert.equal(await phase(page), 'landed');
+  await playShotToSettle(page, 0, 0.76);
+  assert.equal(await phase(page), 'holed');
   assert.equal(await page.locator('.sg-save-status').isVisible(), true, 'save warning banner is visible');
   assert.equal(await saved(page), null);
 
   await page.evaluate(() => { window.failSaves = false; });
   await page.locator('.sg-save-status button').click();
-  assert.equal((await saved(page)).bestDist, 140, 'retry writes kept progress');
+  assert.equal((await saved(page)).bestStrokes['1'], 1, 'retry writes kept progress');
   assert.equal(await page.locator('.sg-save-status button').isVisible(), false);
 });
 
-test('Golf: browser 60 Hz flight matches pure GolfPhysics deterministically', async t => {
-  const page = await openGame(t, {
-    save: { v: 3, coins: 100, bestDist: 0, bestAlt: 0, shots: 2, upgrades: { power: 3, fuel: 2, bounce: 3, magnet: 2 }, skin: 'classic', ownedSkins: ['classic'], milestones: [] }
-  });
-  await strike(page, 18, 22);
+test('Golf: browser 60 Hz bank shot matches pure GolfPhysics deterministically', async t => {
+  const page = await openGame(t);
+  await page.evaluate(() => { __game.selectHole(1); advanceGolfFrames(2); });
+  if (await phase(page) === 'intro') {
+    await page.locator('#game').click({ position: { x: 400, y: 300 } });
+    await page.evaluate(() => advanceGolfFrames(2));
+  }
   const res = await page.evaluate(() => {
-    const angle = __game.ball.angle;
-    const power = __game.ball.power;
-    const course = __game.course;
-    const upgrades = __game.save.upgrades;
-    for (let i = 0; i < 4500 && __game.phase === 'flight'; i++) golfTick(1 / 60);
-    const expected = GolfPhysics.launch(course, upgrades, angle, power);
-    while (!expected.done) GolfPhysics.step(course, expected, upgrades, 1 / 60, { boost: false });
+    __game.shoot(0, 0.78);
+    for (let i = 0; i < 1200 && __game.phase === 'rolling'; i++) golfTick(1 / 60);
+    const expected = GolfPhysics.createHoleState(1);
+    GolfPhysics.shoot(expected, 0, 0.78);
+    for (let i = 0; i < 1200 && expected.phase === 'rolling'; i++) GolfPhysics.step(expected, 1 / 60);
     return {
-      actualX: __game.ball.maxX,
-      expectedX: expected.maxX,
-      actualCoins: __game.ball.coins,
-      expectedCoins: expected.coins,
-      phase: __game.phase
+      actual: { x: __game.ball.x, y: __game.ball.y, z: __game.ball.z, strokes: __game.strokes, phase: __game.phase },
+      expected: { x: expected.ball.x, y: expected.ball.y, z: expected.ball.z, strokes: expected.strokes, phase: expected.phase }
     };
   });
-  assert.equal(res.actualX, res.expectedX, 'browser flight maxX matches pure physics');
-  assert.equal(res.actualCoins, res.expectedCoins, 'browser flight coins match pure physics');
-  assert.equal(res.phase, 'landed');
+  assert.deepEqual(res.actual, res.expected, 'browser 60 Hz bank shot matches pure GolfPhysics');
 });
 
 test('Golf: reduced motion disables hit-stop and responds to live preference changes on paused frame', async t => {
   const page = await openGame(t, { reducedMotion: 'reduce' });
-  await strike(page, 24, 30);
   const xAfterOneFrame = await page.evaluate(() => {
+    __game.shoot(0, 0.95);
     const x0 = __game.ball.x;
     golfTick(1 / 60);
     return __game.ball.x - x0;
   });
-  assert(xAfterOneFrame > 0, 'no hit-stop freezes ball in reduced motion');
+  assert.ok(xAfterOneFrame > 0, 'no hit-stop freezes ball in reduced motion');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#pause-content').isVisible(), true);
-  // While paused, unchanged frames do not redraw; changing motion preference redraws once and settles
+
   const drawsBefore = await page.evaluate(() => {
     golfRender(); golfRender();
     return golfProbe.draws;
@@ -209,8 +246,9 @@ test('Golf: reduced motion disables hit-stop and responds to live preference cha
   assert.equal(drawsAfter - drawsBefore, 1, 'paused motion toggle repaints once and settles');
 });
 
-test('Golf: incompatible old v2 save resets cleanly to v3 without error', async t => {
-  const page = await openGame(t, { play: false, save: { v: 2, coins: 999, best: 500, world: 3 } });
+test('Golf: incompatible legacy v3 and corrupt saves reset cleanly to v4 without error', async t => {
+  const page = await openGame(t, { play: false, save: { v: 3, coins: 999, bestDist: 500, upgrades: { power: 8 } } });
   assert.equal(await page.locator('#title-coins').textContent(), '0');
-  assert.equal(await page.locator('#best-meters').textContent(), '0');
+  assert.equal(await page.locator('#title-stars').textContent(), '0/27');
+  assert.equal(await page.locator('#title-best').textContent(), '0/9');
 });

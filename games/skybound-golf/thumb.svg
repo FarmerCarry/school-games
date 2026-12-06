@@ -1,71 +1,127 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0b1038"/>
-      <stop offset="38%" stop-color="#2c44a8"/>
-      <stop offset="72%" stop-color="#3eb8ff"/>
-      <stop offset="100%" stop-color="#7ce4ff"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.15" y2="1">
+      <stop offset="0%" stop-color="#132b85"/>
+      <stop offset="34%" stop-color="#1e80f0"/>
+      <stop offset="72%" stop-color="#6cd3ff"/>
+      <stop offset="100%" stop-color="#dff8ff"/>
     </linearGradient>
-    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#fff8a8"/>
-      <stop offset="45%" stop-color="#ffaa22"/>
-      <stop offset="100%" stop-color="#ff3d1a" stop-opacity="0"/>
+    <linearGradient id="cliffL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d68649"/>
+      <stop offset="100%" stop-color="#9e542a"/>
+    </linearGradient>
+    <linearGradient id="cliffR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b56734"/>
+      <stop offset="100%" stop-color="#6e361b"/>
+    </linearGradient>
+    <linearGradient id="turf" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#4df582"/>
+      <stop offset="100%" stop-color="#22bd59"/>
+    </linearGradient>
+    <radialGradient id="ballGrad" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#eef4ff"/>
+      <stop offset="100%" stop-color="#b9cae6"/>
+    </radialGradient>
+    <linearGradient id="starGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff89e"/>
+      <stop offset="55%" stop-color="#ffd426"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
     </linearGradient>
   </defs>
-  <!-- Sky to Outer Space backdrop -->
+
+  <!-- Sky-to-space backdrop -->
   <rect width="400" height="400" fill="url(#sky)"/>
-  <!-- Aurora ribbon -->
-  <path d="M-20 120 Q120 72 240 116 T420 92 L420 132 Q260 156 140 118 T-20 156 Z" fill="#38ffaa" opacity="0.24"/>
-  <!-- Twinkling space stars -->
-  <g fill="#fff8c4">
-    <circle cx="48" cy="44" r="3.5"/><circle cx="118" cy="28" r="2.5"/><circle cx="196" cy="54" r="3"/>
-    <circle cx="288" cy="34" r="4"/><circle cx="352" cy="68" r="3"/><circle cx="78" cy="96" r="2.5"/>
-    <circle cx="332" cy="118" r="2.5"/><circle cx="162" cy="86" r="2"/>
+  <!-- Subtle sun disc top-left & cosmic stars top-right -->
+  <circle cx="64" cy="64" r="46" fill="#ffe985" opacity="0.28"/>
+  <circle cx="64" cy="64" r="28" fill="#fff3a8"/>
+  <g fill="#ffffff" opacity="0.9">
+    <path d="M324 30l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+    <path d="M276 58l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z" fill="#ffe878"/>
+    <circle cx="364" cy="76" r="3"/>
+    <circle cx="238" cy="36" r="2.6" fill="#9cf4ff"/>
+    <circle cx="348" cy="112" r="2.2"/>
   </g>
-  <!-- Ringed Saturn planet in upper-left -->
-  <g transform="translate(86,86)">
-    <circle r="28" fill="#ff784f" stroke="#22194f" stroke-width="4"/>
-    <path d="M-46 6 Q0 24 46 -6" fill="none" stroke="#ffe16b" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Background floating clouds -->
+  <g stroke="#141b3d" stroke-width="5" stroke-linejoin="round">
+    <path d="M20 144c-14 0-24-10-24-22 0-11 8-20 19-21 5-14 19-23 35-23 19 0 34 13 37 30 10 2 17 10 17 20 0 9-8 16-19 16z" fill="#ffffff"/>
+    <path d="M294 152c-12 0-21-8-21-19 0-10 7-17 16-18 4-12 16-20 30-20 16 0 29 11 32 25 9 2 15 9 15 17 0 8-7 15-16 15z" fill="#f2f9ff"/>
+    <path d="M262 362c-14 0-24-9-24-21 0-10 8-18 18-19 5-13 18-22 33-22 18 0 32 12 35 28 10 2 16 9 16 18 0 9-7 16-17 16z" fill="#e6f5ff"/>
   </g>
-  <!-- Cute glowing UFO in upper-right -->
-  <g transform="translate(312,92) rotate(10)">
-    <ellipse cx="0" cy="4" rx="40" ry="12" fill="#d4e2f4" stroke="#1e2452" stroke-width="4"/>
-    <path d="M-20 0 A20 18 0 0 1 20 0 Z" fill="#5ceeff" stroke="#1e2452" stroke-width="4"/>
-    <circle cx="-22" cy="6" r="4" fill="#ffe14d"/>
-    <circle cx="0" cy="9" r="4" fill="#ff52d9"/>
-    <circle cx="22" cy="6" r="4" fill="#ffe14d"/>
+
+  <!-- Distant mini sky-island -->
+  <g stroke="#141b3d" stroke-width="4.5" stroke-linejoin="round">
+    <path d="M304 206l58 0-16 32-13 14-14-14z" fill="#9e5a33"/>
+    <ellipse cx="333" cy="204" rx="31" ry="10" fill="#46e078"/>
   </g>
-  <!-- Fluffy clouds -->
-  <g fill="#ffffff" opacity="0.95">
-    <circle cx="64" cy="236" r="26"/><circle cx="94" cy="232" r="32"/><circle cx="126" cy="240" r="22"/>
-    <circle cx="304" cy="212" r="24"/><circle cx="336" cy="206" r="30"/><circle cx="366" cy="216" r="22"/>
+
+  <!-- Hero Floating Sky-Island -->
+  <g stroke="#141b3d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Sculpted tapered rocky cliff underside -->
+    <path d="M46 254 L106 332 L188 370 L206 346 L216 278 Z" fill="url(#cliffL)"/>
+    <path d="M216 278 L188 370 L282 338 L352 258 L354 242 Z" fill="url(#cliffR)"/>
+    <!-- Cliff highlight ridge -->
+    <path d="M126 276 L154 334 L188 364 L186 286 Z" fill="#e09a5c" stroke="none" opacity="0.5"/>
+    <!-- Turf lip overhang -->
+    <path d="M42 238 Q120 278 214 282 Q302 284 358 242 L354 256 Q298 298 212 296 Q116 292 46 254 Z" fill="#188c44"/>
+    <!-- Top emerald fairway surface -->
+    <path d="M42 238 Q106 184 226 184 Q324 184 358 232 Q358 242 352 248 Q298 286 212 284 Q116 282 42 238 Z" fill="url(#turf)"/>
   </g>
-  <!-- Golden Boost Ring -->
-  <g transform="translate(216,162) rotate(-26)">
-    <ellipse cx="0" cy="0" rx="58" ry="22" fill="none" stroke="#ff9d1a" stroke-width="14"/>
-    <ellipse cx="0" cy="0" rx="58" ry="22" fill="none" stroke="#ffe44d" stroke-width="8"/>
+
+  <!-- Mowed fairway stripes & satin green (clipped cleanly inside island) -->
+  <path d="M84 222 Q130 200 184 196 L150 264 Q108 256 72 238 Z" fill="#23b854" opacity="0.45"/>
+  <path d="M214 192 Q256 192 292 204 L260 274 Q222 278 186 272 Z" fill="#23b854" opacity="0.38"/>
+  <ellipse cx="272" cy="230" rx="58" ry="26" fill="#6cff98" opacity="0.82"/>
+
+  <!-- Cute pine tree on left island edge -->
+  <g stroke="#141b3d" stroke-width="5" stroke-linejoin="round">
+    <rect x="74" y="196" width="12" height="24" rx="4" fill="#8f532c"/>
+    <path d="M52 204 L80 154 L108 204 Z" fill="#1e9c4a"/>
+    <path d="M59 178 L80 136 L101 178 Z" fill="#3ee06c"/>
   </g>
-  <!-- Lush 3D rolling green hills at bottom -->
-  <path d="M0 318 Q105 272 225 314 T400 296 L400 400 L0 400 Z" fill="#32b84c"/>
-  <path d="M0 338 Q140 296 270 336 T400 326 L400 400 L0 400 Z" fill="#54e058"/>
-  <!-- Cute red flag on meadow hill -->
-  <line x1="78" y1="322" x2="78" y2="262" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-  <polygon points="78,262 118,274 78,288" fill="#ff3e4d" stroke="#1d2452" stroke-width="3" stroke-linejoin="round"/>
-  <!-- Rocket-flame arc trail from tee to sky -->
-  <path d="M112 318 Q186 248 258 144" fill="none" stroke="url(#flame)" stroke-width="34" stroke-linecap="round"/>
-  <path d="M116 314 Q188 246 254 148" fill="none" stroke="#fff7a8" stroke-width="12" stroke-linecap="round"/>
-  <!-- Giant gleaming Rocket Golf Ball -->
-  <g transform="translate(262,136)">
-    <circle r="38" fill="#ffffff" stroke="#1c2559" stroke-width="6"/>
-    <path d="M-30 -6 A34 34 0 0 1 28 -16" fill="none" stroke="#e4eefc" stroke-width="7" stroke-linecap="round"/>
-    <circle cx="-11" cy="-10" r="4.5" fill="#cfdcf2"/>
-    <circle cx="8" cy="-14" r="4.5" fill="#cfdcf2"/>
-    <circle cx="14" cy="4" r="4.5" fill="#cfdcf2"/>
-    <circle cx="-5" cy="9" r="4.5" fill="#cfdcf2"/>
-    <circle cx="-18" cy="10" r="4" fill="#cfdcf2"/>
-    <circle cx="0" cy="0" r="38" fill="none" stroke="#ffd426" stroke-width="4" stroke-dasharray="10 8"/>
+
+  <!-- Sunken Cup & Waving Pennant Flag -->
+  <ellipse cx="282" cy="228" rx="26" ry="12" fill="#ffe44d" opacity="0.5"/>
+  <ellipse cx="282" cy="228" rx="19" ry="9" fill="#ffffff" stroke="#141b3d" stroke-width="4"/>
+  <ellipse cx="282" cy="229" rx="13" ry="6" fill="#0d1533"/>
+  <!-- Flagstick & pennant -->
+  <g stroke="#141b3d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M284 226 L284 102" stroke="#141b3d" stroke-width="11"/>
+    <path d="M284 226 L284 102" stroke="#ffffff" stroke-width="5"/>
+    <path d="M286 106 Q324 98 352 120 Q324 134 286 144 Z" fill="#ff3b4e"/>
+    <path d="M286 108 L302 106 L302 140 L286 142 Z" fill="#ffd426" stroke="none"/>
+    <path d="M286 106 Q324 98 352 120 Q324 134 286 144 Z" fill="none" stroke="#141b3d" stroke-width="5"/>
+    <circle cx="284" cy="96" r="8" fill="#ffd426"/>
   </g>
-  <!-- Sparkling stars around the ball -->
-  <polygon points="184,116 189,128 202,130 192,138 195,150 184,143 173,150 176,138 166,130 179,128" fill="#ffe44d" stroke="#1c2559" stroke-width="3"/>
-  <polygon points="326,162 330,171 340,172 332,179 334,188 326,183 318,188 320,179 312,172 322,171" fill="#ffe44d" stroke="#1c2559" stroke-width="2.5"/>
+
+  <!-- Sweeping Marching Trajectory Arc -->
+  <path d="M126 176 Q192 78 274 214" fill="none" stroke="#141b3d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 24"/>
+  <path d="M126 176 Q192 78 274 214" fill="none" stroke="#ffe84d" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 24"/>
+
+  <!-- Golden Collectible Star on Apex of Arc -->
+  <path d="M196 90 L205 110 L227 113 L211 128 L215 150 L196 139 L177 150 L181 128 L165 113 L187 110 Z"
+        fill="url(#starGrad)" stroke="#141b3d" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="192" cy="114" r="4" fill="#ffffff" opacity="0.85"/>
+
+  <!-- Hero Foreground Dimpled Golf Ball + Motion Swoosh -->
+  <path d="M50 222 Q76 196 98 192" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+  <path d="M62 234 Q86 212 106 208" fill="none" stroke="#ffe44d" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  <g>
+    <circle cx="122" cy="184" r="34" fill="url(#ballGrad)" stroke="#141b3d" stroke-width="6"/>
+    <!-- Classic golden equator stripe -->
+    <path d="M90 192 Q122 204 154 186" fill="none" stroke="#ffd426" stroke-width="7" stroke-linecap="round"/>
+    <!-- Crisp golf dimples -->
+    <g fill="#9fb5d6" opacity="0.7">
+      <circle cx="110" cy="170" r="3"/>
+      <circle cx="124" cy="166" r="3"/>
+      <circle cx="138" cy="172" r="3"/>
+      <circle cx="116" cy="180" r="3"/>
+      <circle cx="131" cy="181" r="3"/>
+      <circle cx="126" cy="202" r="2.8"/>
+      <circle cx="112" cy="201" r="2.8"/>
+    </g>
+    <!-- Glossy highlight -->
+    <ellipse cx="108" cy="164" rx="9" ry="5" transform="rotate(-28 108 164)" fill="#ffffff" opacity="0.9"/>
+  </g>
 </svg>

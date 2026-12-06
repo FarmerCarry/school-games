@@ -162,13 +162,15 @@ computer matches. The final two puzzles ask you to pot a ball and leave the cue-
 inside a marked circle: practise backspin to draw it back, or topspin to follow through.
 Existing puzzle stars and unlocks carry over, and the galaxy table still unlocks at 30 stars.
 
-**ضربة إلى الفضاء (Skybound Golf)** is a 3D one-button arcade golf launcher in three.js. Press
-Space or click once to lock the launch angle on the glowing arc, press again to hit the golden
-power sweet-spot, then hold in mid-air to fire the rocket boost (or tap near the ground / press ↓
-for a super-bounce dive). Rocket seamlessly from the sunny tee meadow through fluffy clouds,
-hot-air balloons, biplanes, blimps, stratosphere aurora, and outer space filled with bouncy UFOs,
-satellites, asteroids, ringed planets, and Moon/Mars milestones. Earn coins for Club Power, Rocket
-Fuel, Bounciness, and Coin Magnet/Lucky Boosts upgrades plus five unlockable 3D golf balls.
+**ضربة إلى الفضاء (Skybound Golf)** is a 9-hole 3D floating sky-island arcade golf game in
+three.js ascending across three zones — Meadow Islands, Cloud Islands, and low-gravity Aurora &
+Space (total Par 28). Pull back anywhere on the canvas to aim and charge with a live physics
+trajectory preview (including bank bounces and jump arcs, cancellable by returning to the deadzone,
+right-clicking, or pressing Esc), or play completely by keyboard (`←`/`→` or `A`/`D` with `Shift`
+micro-aim, hold-and-release `Space`/`Enter` to shoot, `Q`/`E` to orbit, `V` for bird's-eye overview,
+`R` to retry). Bank off golden boards, bounce off mushroom/cloud/UFO bumpers, time windmill and
+laser gates, glide across aurora ice, and collect 3 golden stars per hole to unlock five 3D golf
+balls.
 
 **أصابع البرق (Lightning Fingers)** is a typing game for children. Pick «عربي» or «English», then type
 the word on a cloud before it reaches the little town: the first letter picks the cloud, the next

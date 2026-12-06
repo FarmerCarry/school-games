@@ -1,1091 +1,613 @@
-/* Skybound Golf (ضربة إلى الفضاء) — UI, one-button input, Kit DDA/stats/juice/lifecycle wiring.
- * Pure deterministic physics lives in physics.js; 3D Three.js rendering lives in art.js. */
-(function () {
+/* Skybound Golf (ضربة إلى الفضاء) — 9-hole 3D sky-island golf controller,
+ * slingshot/keyboard controls, bespoke golf foley, RTL HUD & Kit integration. */
+(() => {
   'use strict';
 
-  var P = window.GolfPhysics;
-  var A = window.SkyboundArt;
-  var J = Kit.juice;
-  var M = Math;
-  function $(id) { return document.getElementById(id); }
+  const W = window, D = document, P = W.GolfPhysics, A = W.SkyboundArt, J = Kit.juice, M = Math, TAU = M.PI * 2;
+  const $ = id => D.getElementById(id), txt = (id, v) => ($(id).textContent = v), hid = (id, v) => ($(id).hidden = v);
+  const on = (id, fn) => $(id).addEventListener('click', fn), onW = (ev, fn) => W.addEventListener(ev, fn);
+  const clamp = P.clamp, clamp01 = v => clamp(v, 0, 1);
+  const wrapA = a => ((a = (a + M.PI) % TAU) < 0 ? a + TAU - M.PI : a - M.PI);
 
-  var canvas = $('game');
-  var ui = $('ui');
-  var popupsEl = $('popups');
+  const canvas = $('game'), ui = $('ui'), pFill = $('power-fill'), pPct = $('power-pct');
+  const shotBar = $('shot-bar'), shotHint = $('shot-hint'), coachEl = $('coach-hint');
+  const calloutEl = $('callout'), bannerEl = $('hole-banner'), gfxBtn = $('gfx-toggle'), camBtn = $('cam-toggle');
 
-  /* --------------------------------------------------------------- Save & DDA */
-  var SAVE_KEY = 'save_v3';
-  var store = Kit.store('skybound-golf');
-  var saveStatus = Kit.saveStatus({ retry: persist });
-  var save = P.sanitizeSave(store.get(SAVE_KEY, null));
+  $('stars-hud').innerHTML = '<svg class="pip"><use href="#ss"/></svg>'.repeat(3);
+  const pipEls = Array.from(D.querySelectorAll('#stars-hud .pip'));
+  const HOLES = P.HOLES, SKINS = P.SKINS, ZONES = P.ZONES, COURSE_PAR = P.TOTAL_PAR;
+
+  /* Save, DDA & Light Graphics */
+  const SAVE_KEY = P.SAVE_KEY, store = Kit.store('skybound-golf');
+  let save = P.sanitizeSave(store.get(SAVE_KEY, null)), saveDirty = false, view = null, dirty = true;
+  const saveStatus = Kit.saveStatus({ retry: persist });
   function persist() {
-    if (store.set(SAVE_KEY, save) === false) { saveStatus.failed(); return false; }
-    saveStatus.saved();
-    return true;
+    if (store.set(SAVE_KEY, save) === false) { saveDirty = true; saveStatus.failed(); return false; }
+    saveDirty = false; saveStatus.saved(); return true;
   }
 
-  var dda = Kit.dda('skybound-golf', { id: 'main', target: 0.72, tiers: 5 });
+  const dda = Kit.dda('skybound-golf', { id: 'main', target: 0.72, tiers: 5 });
+  const ddaParams = () => ({ cupScale: dda.value(1.14, 0.94), previewScale: dda.value(1.25, 0.80), gateScale: dda.value(0.78, 1.15) });
 
-  /* --------------------------------------------------------------- Skin SVGs */
-  function skinSvg(id) {
-    if (id === 'fireball') {
-      return '<svg class="skin-swatch" viewBox="0 0 64 64"><circle cx="32" cy="34" r="21" fill="#ff4d1a" stroke="#fff3a8" stroke-width="3"/><circle cx="28" cy="30" r="11" fill="#ffaa22"/><circle cx="26" cy="28" r="5" fill="#fff599"/></svg>';
-    }
-    if (id === 'disco') {
-      return '<svg class="skin-swatch" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="#3ef2ff" stroke="#fff" stroke-width="3"/><rect x="16" y="18" width="12" height="12" rx="2" fill="#ff52d9"/><rect x="34" y="18" width="12" height="12" rx="2" fill="#ffe44d"/><rect x="22" y="34" width="14" height="12" rx="2" fill="#9c6bff"/></svg>';
-    }
-    if (id === 'planet') {
-      return '<svg class="skin-swatch" viewBox="0 0 64 64"><circle cx="32" cy="32" r="18" fill="#249eff" stroke="#fff" stroke-width="2.5"/><circle cx="25" cy="27" r="6" fill="#4ce875"/><circle cx="39" cy="36" r="5" fill="#4ce875"/><ellipse cx="32" cy="33" rx="28" ry="8" fill="none" stroke="#ffd426" stroke-width="4" transform="rotate(-18 32 33)"/></svg>';
-    }
-    if (id === 'star') {
-      return '<svg class="skin-swatch" viewBox="0 0 64 64"><polygon points="32,7 39,23 57,25 43,37 47,55 32,45 17,55 21,37 7,25 25,23" fill="#ffd524" stroke="#fff9c4" stroke-width="3" stroke-linejoin="round"/></svg>';
-    }
-    return '<svg class="skin-swatch" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="#ffffff" stroke="#ffd426" stroke-width="3.5"/><circle cx="24" cy="25" r="3" fill="#d9e2f2"/><circle cx="36" cy="23" r="3" fill="#d9e2f2"/><circle cx="30" cy="35" r="3" fill="#d9e2f2"/><circle cx="41" cy="36" r="3" fill="#d9e2f2"/></svg>';
+  const syncGfxUI = onL => { gfxBtn.setAttribute('aria-pressed', String(onL)); gfxBtn.title = onL ? 'الرسوم الخفيفة مفعّلة' : 'الرسوم الخفيفة'; };
+  const gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('skybound-golf', { apply: onL => { syncGfxUI(onL); view?.setLightMode(onL); dirty = true; } })
+    : { light: false, set() {} };
+  syncGfxUI(!!gfx.light);
+
+  /* Bespoke Golf Foley (Zero-BGM: strictly silent on title, intro, pause & modals) */
+  const au = Kit.audio;
+  const tn = (freq, to, type, dur, vol, delay = 0) => au?.tone?.({ freq, to, type, dur, vol, delay });
+  const nz = (dur, vol, filter, to, delay = 0) => au?.noise?.({ dur, vol, filter, to, delay });
+  const sfxStrike = p => {
+    p = clamp01(p);
+    if (p < 0.38) { tn(390 + p * 160, 155, 'sine', 0.065, 0.22); nz(0.014, 0.11, 2100, 750); }
+    else if (p < 0.72) { J.impact(p * 0.68); tn(940, 420, 'triangle', 0.075, 0.16); }
+    else { J.impact(p); J.whoosh(p * 0.72); tn(1680, 1120, 'triangle', 0.09, 0.17); tn(2480, 1760, 'sine', 0.055, 0.08); }
+  };
+  const sfxCup = (res, maxed) => {
+    if (maxed) return J.fail();
+    tn(980, 760, 'triangle', 0.045, 0.22); tn(1260, 880, 'triangle', 0.045, 0.2, 0.055);
+    tn(820, 520, 'triangle', 0.05, 0.18, 0.11); tn(215, 92, 'sine', 0.12, 0.28, 0.16);
+    res && (res.medal === 'hio' || res.medal === 'eagle' || res.medal === 'birdie') ? J.levelUp() : J.star(clamp(res?.stars || 1, 1, 3));
+  };
+
+  /* Skin Swatches */
+  const SKIN_SVGS = {
+    fireball: '<circle cx="32" cy="34" r="21" fill="#ff4d1a" stroke="#fff3a8" stroke-width="3"/><circle cx="28" cy="30" r="11" fill="#fa2"/><circle cx="26" cy="28" r="5" fill="#fff599"/>',
+    disco: '<circle cx="32" cy="32" r="22" fill="#3ef2ff" stroke="#fff" stroke-width="3"/><path d="M16 18h12v12H16z" fill="#ff52d9"/><path d="M34 18h12v12H34z" fill="#ffe44d"/><path d="M22 34h14v12H22z" fill="#9c6bff"/>',
+    planet: '<circle cx="32" cy="32" r="18" fill="#249eff" stroke="#fff" stroke-width="2.5"/><circle cx="25" cy="27" r="6" fill="#4ce875"/><circle cx="39" cy="36" r="5" fill="#4ce875"/><ellipse cx="32" cy="33" rx="28" ry="8" fill="none" stroke="#ffd426" stroke-width="4" transform="rotate(-18 32 33)"/>',
+    star: '<polygon points="32,7 39,23 57,25 43,37 47,55 32,45 17,55 21,37 7,25 25,23" fill="#ffd524" stroke="#fff9c4" stroke-width="3"/>',
+    classic: '<circle cx="32" cy="32" r="22" fill="#fff" stroke="#ffd426" stroke-width="3.5"/><path d="M24 25h.1M36 23h.1M30 35h.1M41 36h.1" stroke="#c8d6ec" stroke-width="5" stroke-linecap="round"/>'
+  };
+
+  /* State */
+  let phase = 'title', modalKind = '', modalReturn = 'title';
+  let paused = false, overview = false, live = false, failed = false, ctxLost = false, loop = null;
+  let titleHole = 0, holeIndex = 0, sim = null;
+  const tourStrokes = HOLES.map(() => null), tourStars = HOLES.map(() => 0);
+
+  let t = 0, renderDt = 0, introT = 0, holedT = 0, hitStop = 0, snap = true;
+  let aimYaw = 0, camYaw = 0, aimCueMs = 0, trajDirty = true, calloutTimer = 0;
+  let aimPreview = { points: [], landing: null };
+  let holeCommitted = false, newRecord = false, roundOpen = false, tutStart = false, tutDone = false;
+
+  const drag = { active: false, id: -1, sx: 0, sy: 0, dist: 0, power: 0, baseYaw: 0 };
+  const orbit = { active: false, id: -1, lx: 0 };
+  const kbCharge = { active: false, code: '', t: 0, power: 0 };
+
+  const pops = Array.from(D.querySelectorAll('#world-pops .world-pop'), el => ({ el, active: false, x: 0, y: 0, dy: 0, lastY: 0, life: 0, max: 0.95 }));
+  let hudHoleId = -1, hudStrokes = -1, hudStars = -1, hudScore = '', lastPow = -1, lastChg = false;
+
+  const focusCanvas = () => { try { canvas.focus({ preventScroll: true }); } catch {} };
+  const activePower = () => (drag.active && drag.dist >= 14 ? drag.power : kbCharge.active ? kbCharge.power : 0);
+  const starSvg = (n, cls) => [1, 2, 3].map(i => `<svg class="${cls}${i <= n ? ' on' : ''}"><use href="#ss"/></svg>`).join('');
+
+  function savedTotals() {
+    let stars = 0, done = 0;
+    for (const h of HOLES) { const k = String(h.id); if (save.bestStrokes[k] > 0) done++; stars += clamp(save.bestStars[k] | 0, 0, 3); }
+    return { stars, done };
+  }
+  function tourTotals() {
+    let st = 0, rel = 0, done = 0;
+    for (let i = 0; i < HOLES.length; i++) if (tourStrokes[i] != null) { st += tourStrokes[i]; rel += tourStrokes[i] - HOLES[i].par; done++; }
+    const cur = sim && sim.phase !== 'holed' && tourStrokes[holeIndex] == null ? sim.strokes : 0;
+    return { strokes: st + cur, par: COURSE_PAR, rel, done };
   }
 
-  /* --------------------------------------------------------------- Game State */
-  var phase = 'title'; // title | aim | power | swing | flight | landed | result
-  var modalKind = '';  // '' | pause | result | shop | skins
-  var skinsReturn = 'title';
-  var paused = false;
-  var course = null;
-  var ball = null;
-  var view = null;
-  var loop = null;
-  var live = false;
-  var failed = false;
-  var contextLost = false;
-  var dirty = true;
-  var snap = true;
-
-  var t = 0;
-  var phaseT = 0;
-  var aimAngle = 45;
-  var powerVal = 0.5;
-  var swingT = 0;
-  var hitStop = 0;
-  var golferJump = 0;
-  var landedT = 0;
-  var shotCommitted = false;
-  var lastReward = null;
-  var isNewBest = false;
-  var prevBestAtStart = 0;
-  var pbPassed = false;
-  var newMedalsThisShot = [];
-  var reticle = null;
-  var roundOpen = false;
-  var shotsThisSession = 0;
-  var tutorialStarted = false;
-  var tutorialDone = false;
-
-  // Input flags
-  var holdKeyBoost = false;
-  var holdPtrBoost = false;
-  var boostSfxCd = 0;
-  var boostBurstCd = 0;
-  var idleHintT = 0;
-  var ptrGuardT = 0;
-
-  // Popups & Toasts (JS-timed, never animationend -> safe in reduced motion!)
-  var popups = [];
-  var toastTimer = 0;
-
-  // Cached HUD text to avoid redundant DOM writes
-  var hudMeters = -1, hudAlt = -1, hudCoins = -1, hudLayer = -1;
-
-  function focusCanvas() {
-    try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  /* Pooled World Pops & Callout */
+  function spawnPop(text, ev, dy, cls) {
+    const p = view?.project(ev.x, ev.y + dy, ev.z);
+    if (!p?.visible) return;
+    let slot = pops[0];
+    for (const s of pops) { if (!s.active) { slot = s; break; } if (s.life < slot.life) slot = s; }
+    const px = M.round(clamp(p.x, 60, (W.innerWidth || 1280) - 60)), py = M.round(clamp(p.y, 76, (W.innerHeight || 720) - 96));
+    Object.assign(slot, { active: true, x: px, y: py, dy: 0, lastY: py, life: slot.max });
+    slot.el.className = 'world-pop' + (cls ? ' ' + cls : '');
+    slot.el.textContent = text; slot.el.style.opacity = '1';
+    slot.el.style.transform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%)`;
+    slot.el.hidden = false;
   }
-  function say(txt) { $('announce').textContent = txt; }
-
-  function ddaParams() {
-    return {
-      perfectWidth: dda.value(0.22, 0.11),
-      targetBonus: dda.value(1.22, 0.94),
-      aimSpeed: dda.value(1.18, 1.72),
-      powerSpeed: dda.value(1.42, 2.15)
-    };
-  }
-
-  function makeCourse() {
-    var seed = 101 + (save.shots * 37 + shotsThisSession * 19);
-    return P.createCourse(seed, ddaParams());
-  }
-
-  /* --------------------------------------------------------------- Popups & Toast */
-  function spawnPopup(text, wx, wy, cls) {
-    if (!view) return;
-    var p = view.project(wx, wy, 0.4);
-    if (!p.visible) return;
-    var el = document.createElement('div');
-    el.className = 'pop' + (cls ? ' ' + cls : '');
-    el.textContent = text;
-    el.style.left = M.round(p.x) + 'px';
-    el.style.top = M.round(p.y) + 'px';
-    popupsEl.appendChild(el);
-    popups.push({ el: el, text: text, x: p.x, y: p.y, dy: 0, lastDy: 0, life: 0.95, max: 0.95 });
-    if (popups.length > 10) {
-      var old = popups.shift();
-      if (old.el.parentNode) old.el.parentNode.removeChild(old.el);
-    }
-  }
-
-  function clearPopups() {
-    for (var i = 0; i < popups.length; i++) {
-      if (popups[i].el.parentNode) popups[i].el.parentNode.removeChild(popups[i].el);
-    }
-    popups.length = 0;
-  }
-
-  function updatePopups(dt) {
-    var reduced = Kit.motion.reduced();
-    for (var i = popups.length - 1; i >= 0; i--) {
-      var p = popups[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        if (p.el.parentNode) p.el.parentNode.removeChild(p.el);
-        popups.splice(i, 1);
-        continue;
+  const clearPops = () => { for (const p of pops) { p.active = false; p.el.hidden = true; } };
+  function updatePops(dt) {
+    const red = Kit.motion.reduced();
+    for (const p of pops) {
+      if (!p.active) continue;
+      if ((p.life -= dt) <= 0) { p.active = false; p.el.hidden = true; continue; }
+      if (!red) {
+        p.dy -= 48 * dt;
+        const ny = M.round(p.y + p.dy);
+        if (ny !== p.lastY) { p.lastY = ny; p.el.style.transform = `translate3d(${p.x}px,${ny}px,0) translate(-50%,-50%)`; }
       }
-      if (!reduced) {
-        p.dy -= 52 * dt;
-        var rdy = M.round(p.dy);
-        if (rdy !== p.lastDy) {
-          p.lastDy = rdy;
-          p.el.style.transform = 'translate(-50%,-50%) translate3d(0,' + rdy + 'px,0)';
-        }
-      }
-      p.el.style.opacity = String(P.clamp(p.life / (p.max * 0.45), 0, 1));
+      p.el.style.opacity = String(clamp01(p.life / (p.max * 0.45)));
     }
   }
+  const showCallout = (text, cls, dur = 1.85) => {
+    calloutEl.className = cls || ''; calloutEl.textContent = text; calloutEl.hidden = false;
+    calloutTimer = dur; txt('announce', text);
+  };
 
-  function showToast(text, dur) {
-    var el = $('toast');
-    el.textContent = text;
-    el.hidden = false;
-    toastTimer = dur || 2.1;
-    say(text);
-  }
-
-  /* --------------------------------------------------------------- UI Screens */
-  function nextMilestoneInfo() {
-    for (var i = 0; i < P.MILESTONES.length; i++) {
-      if (save.bestDist < P.MILESTONES[i].dist) return P.MILESTONES[i];
-    }
-    return P.MILESTONES[P.MILESTONES.length - 1];
-  }
-
-  function nextMedalInfo() {
-    for (var i = 0; i < P.MEDALS.length; i++) {
-      if (save.medals.indexOf(P.MEDALS[i].id) === -1) return P.MEDALS[i];
-    }
-    return null;
-  }
-
-  function renderMedals(el, freshList) {
-    var fresh = {};
-    if (freshList) for (var f = 0; f < freshList.length; f++) fresh[freshList[f].id] = true;
-    var html = '';
-    for (var i = 0; i < P.MEDALS.length; i++) {
-      var md = P.MEDALS[i];
-      var got = save.medals.indexOf(md.id) !== -1;
-      var cls = 'medal-chip' + (got ? ' earned' : '') + (fresh[md.id] ? ' fresh' : '');
-      html += '<span class="' + cls + '" title="' + md.name + ' (' + Kit.fmt(md.dist) + 'م)">' + md.icon + ' ' + md.name + '</span>';
-    }
-    el.innerHTML = html;
-  }
-
+  /* UI & Modals */
   function refreshTitleUI() {
-    $('title-coins').textContent = Kit.fmt(save.coins);
-    $('best-meters').textContent = Kit.fmt(save.bestDist);
-    var ms = nextMilestoneInfo();
-    $('title-milestone').textContent = ms.icon + ' ' + Kit.fmt(ms.dist) + 'م';
-    renderMedals($('title-medals'));
-    var nm = nextMedalInfo();
-    $('title-medal-next').textContent = nm
-      ? 'باقي ' + Kit.fmt(M.max(1, nm.dist - save.bestDist)) + ' م للميدالية التالية! (' + nm.icon + ' ' + nm.name + ')'
-      : '💎 بطل الفضاء! جمعت كل الميداليات!';
+    const st = savedTotals(), h = HOLES[titleHole];
+    txt('title-stars', `${Kit.fmt(st.stars)}/${HOLES.length * 3}`);
+    txt('title-coins', Kit.fmt(save.coins));
+    txt('title-best', `${st.done}/${HOLES.length}`);
+    txt('title-hole-name', `الحفرة ${h.id} · ${h.nameAr}`);
+    txt('title-hole-meta', `${ZONES[h.zone].nameAr} · بار ${h.par}`);
   }
-
-  function setModal(kind) {
-    modalKind = kind || '';
-    var open = modalKind !== '';
-    if (open) { $('toast').hidden = true; toastTimer = 0; }
-    $('modal').hidden = !open;
-    $('pause-content').hidden = modalKind !== 'pause';
-    $('result-content').hidden = modalKind !== 'result';
-    $('shop-content').hidden = modalKind !== 'shop';
-    $('skins-content').hidden = modalKind !== 'skins';
-    $('close-modal').hidden = modalKind === 'result';
-
-    if (modalKind === 'pause') $('modal-heading').textContent = 'إيقاف مؤقت';
-    else if (modalKind === 'shop') {
-      $('modal-heading').textContent = 'الترقيات';
-      renderUpgrades($('shop-upgrades'));
-      $('shop-coins').textContent = Kit.fmt(save.coins);
-    } else if (modalKind === 'skins') {
-      $('modal-heading').textContent = 'اختر كرتك';
-      renderSkins();
+  function updatePowerUI(pwr, chg) {
+    const pct = M.round(clamp01(pwr) * 100);
+    if (pct !== lastPow) { lastPow = pct; pFill.style.transform = `scaleX(${clamp01(pwr).toFixed(3)})`; pPct.textContent = pct + '%'; }
+    if (chg !== lastChg) {
+      lastChg = chg; shotBar.classList.toggle('charging', chg);
+      shotHint.innerHTML = chg ? 'أفلت للضرب · اسحب للداخل أو <span class="sg-key">Esc</span> للإلغاء' : 'اسحب للخلف · <span class="sg-key">Esc</span> إلغاء';
     }
-    ptrGuardT = 0.14;
-    dirty = true;
   }
-
+  function updateHUD(force) {
+    if (!sim || phase === 'title') return;
+    const h = sim.hole, got = sim.collectedStars.length, tt = tourTotals();
+    if (force || h.id !== hudHoleId) { hudHoleId = h.id; txt('hole-label', `الحفرة ${h.id}/${HOLES.length} · بار ${h.par}`); }
+    if (force || sim.strokes !== hudStrokes) { hudStrokes = sim.strokes; txt('strokes-val', String(sim.strokes)); }
+    if (force || got !== hudStars) { hudStars = got; pipEls.forEach((el, i) => el.classList.toggle('got', i < got)); }
+    const sTxt = tt.done === 0 || tt.rel === 0 ? 'E' : (tt.rel > 0 ? '+' + tt.rel : String(tt.rel));
+    if (force || sTxt !== hudScore) {
+      hudScore = sTxt; const sb = $('score-badge'); sb.textContent = sTxt;
+      sb.classList.toggle('under', tt.done > 0 && tt.rel < 0); sb.classList.toggle('over', tt.done > 0 && tt.rel > 0);
+    }
+    const showCoach = !paused && !modalKind && phase === 'aim' && holeIndex === 0 && sim.strokes === 0 && !tutDone && savedTotals().done === 0;
+    coachEl.hidden = !showCoach;
+    if (showCoach && !tutStart) { tutStart = true; Kit.stats.tutorial('start'); }
+  }
   function syncChrome() {
     ui.dataset.phase = phase;
-    var inPlay = phase !== 'title';
-    $('title-screen').hidden = inPlay;
-    $('hud').hidden = !inPlay;
-    $('pause').hidden = !inPlay || modalKind === 'result' || modalKind === 'skins';
-    if (!inPlay || paused || modalKind) $('ghost-hint').hidden = true;
+    const inTitle = phase === 'title';
+    hid('title-screen', !inTitle); hid('hud', inTitle);
+    bannerEl.hidden = phase !== 'intro' || paused || !!modalKind;
+    shotBar.hidden = phase !== 'aim' || paused || !!modalKind;
+    if (phase !== 'aim' || paused || modalKind) coachEl.hidden = true;
+    camBtn.setAttribute('aria-pressed', String(overview));
     dirty = true;
   }
-
-  function renderUpgrades(container) {
-    container.innerHTML = '';
-    for (var i = 0; i < P.UPGRADES.length; i++) {
-      (function (u) {
-        var lv = save.upgrades[u.id] || 0;
-        var maxed = lv >= u.max;
-        var cost = P.upgradeCost(u.id, lv);
-        var canBuy = !maxed && save.coins >= cost;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'up-card' + (maxed ? ' maxed' : '');
-        btn.dataset.upgrade = u.id;
-        btn.disabled = !canBuy;
-        btn.innerHTML =
-          '<span class="up-ico">' + u.icon + '</span>' +
-          '<span class="up-name">' + u.short + '</span>' +
-          '<span class="up-lv" dir="ltr">' + lv + '/' + u.max + '</span>' +
-          '<span class="up-cost" dir="ltr">' + (maxed ? 'الحد الأقصى' : '🪙 ' + Kit.fmt(cost)) + '</span>';
-        btn.addEventListener('click', function () { buyUpgrade(u.id); });
-        container.appendChild(btn);
-      })(P.UPGRADES[i]);
-    }
-  }
-
-  function buyUpgrade(id) {
-    var u = null;
-    for (var i = 0; i < P.UPGRADES.length; i++) if (P.UPGRADES[i].id === id) u = P.UPGRADES[i];
-    if (!u) return;
-    var lv = save.upgrades[id] || 0;
-    if (lv >= u.max) return;
-    var cost = P.upgradeCost(id, lv);
-    if (save.coins < cost) { J.error(); return; }
-    save.coins -= cost;
-    save.upgrades[id] = lv + 1;
-    persist();
-    J.levelUp();
-    refreshTitleUI();
-    $('res-wallet-val').textContent = Kit.fmt(save.coins);
-    $('shop-coins').textContent = Kit.fmt(save.coins);
-    if (modalKind === 'result') renderUpgrades($('upgrades'));
-    if (modalKind === 'shop') renderUpgrades($('shop-upgrades'));
-  }
-
-  function renderSkins() {
-    $('skins-coins').textContent = Kit.fmt(save.coins);
-    var grid = $('skins-grid');
-    grid.innerHTML = '';
-    for (var i = 0; i < P.SKINS.length; i++) {
-      (function (sk) {
-        var owned = save.ownedSkins.indexOf(sk.id) !== -1;
-        var eq = save.skin === sk.id;
-        var canBuy = !owned && save.coins >= sk.cost;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'skin-card' + (eq ? ' equipped' : owned ? ' owned' : '') + (!owned && !canBuy ? ' poor' : '');
-        btn.dataset.skin = sk.id;
-        btn.innerHTML =
-          skinSvg(sk.id) +
-          '<span class="skin-name">' + sk.name + '</span>' +
-          '<span class="skin-tag">' + (eq ? '✓ مفعّلة' : owned ? 'اختر' : '🪙 ' + Kit.fmt(sk.cost)) + '</span>';
-        btn.addEventListener('click', function () { selectSkin(sk.id); });
-        grid.appendChild(btn);
-      })(P.SKINS[i]);
-    }
-  }
-
-  function selectSkin(id) {
-    var sk = null;
-    for (var i = 0; i < P.SKINS.length; i++) if (P.SKINS[i].id === id) sk = P.SKINS[i];
-    if (!sk) return;
-    var owned = save.ownedSkins.indexOf(id) !== -1;
-    if (!owned) {
-      if (save.coins < sk.cost) { J.error(); return; }
-      save.coins -= sk.cost;
-      save.ownedSkins.push(id);
-      J.levelUp();
-    } else {
-      J.select();
-    }
-    save.skin = id;
-    persist();
-    refreshTitleUI();
-    renderSkins();
-    dirty = true;
-  }
-
-  /* --------------------------------------------------------------- Round Flow */
-  function resetHeldInput() {
-    holdKeyBoost = false;
-    holdPtrBoost = false;
-  }
-
-  function closeOpenRound(outcome, score) {
-    if (!roundOpen) return;
-    Kit.stats.end(outcome || 'quit', score);
-    roundOpen = false;
-  }
-
-  function startShot() {
-    resetHeldInput();
-    clearPopups();
-    if (view) view.clearFX();
-    closeOpenRound('quit');
-    shotsThisSession++;
-    course = makeCourse();
-    ball = null;
-    reticle = null;
-    shotCommitted = false;
-    lastReward = null;
-    isNewBest = false;
-    prevBestAtStart = save.bestDist;
-    pbPassed = false;
-    newMedalsThisShot = [];
-    $('meters').parentNode.classList.remove('pb-live');
-    paused = false;
-    phase = 'aim';
-    phaseT = 0;
-    aimAngle = P.aimAngle(0, course.aimSpeed);
-    powerVal = P.powerValue(0, course.powerSpeed);
-    swingT = 0;
-    hitStop = 0;
-    golferJump = 0;
-    landedT = 0;
-    idleHintT = 0;
-    hudMeters = hudAlt = hudCoins = hudLayer = -1;
-    snap = true;
-    setModal('');
+  function setModal(kind) {
+    modalKind = kind || '';
+    if (modalKind) { calloutEl.hidden = true; calloutTimer = 0; }
+    hid('modal', !modalKind);
+    ['pause', 'result', 'scorecard', 'holes', 'skins'].forEach(k => hid(k + '-content', modalKind !== k));
+    hid('close-modal', modalKind === 'result' || modalKind === 'scorecard');
+    if (modalKind === 'pause') txt('modal-heading', 'إيقاف مؤقت');
+    else if (modalKind === 'holes') { txt('modal-heading', 'اختر الحفرة'); renderHolesGrid(); }
+    else if (modalKind === 'skins') { txt('modal-heading', 'كرات الغولف'); renderSkinsGrid(); }
+    else if (modalKind === 'scorecard') { txt('modal-heading', 'بطاقة الجولة'); renderScorecard(); }
     syncChrome();
-    updateHUD(true);
-    Kit.stats.round('shot');
-    roundOpen = true;
+  }
+  const closeSubModal = () => (modalReturn === 'pause' || modalReturn === 'result') ? setModal(modalReturn) : (setModal(''), phase !== 'title' && focusCanvas());
+
+  function renderHolesGrid() {
+    $('holes-grid').innerHTML = ['meadow', 'clouds', 'space'].map(zid =>
+      `<div class="zg"><div class="zt ${zid}">${ZONES[zid].nameAr}</div><div class="zc">${HOLES.map((h, i) => {
+        if (h.zone !== zid) return '';
+        const k = String(h.id), best = save.bestStrokes[k], st = clamp(save.bestStars[k] | 0, 0, 3);
+        return `<button type="button" class="hc${phase !== 'title' && i === holeIndex ? ' cur' : ''}" data-hole="${i}"><div class="hct"><span>#${h.id}</span><span>بار ${h.par}</span></div><div class="hcn">${h.nameAr}</div><div class="hcm">${best ? 'الأفضل: ' + best : 'جديدة'}</div><div class="ms">${starSvg(st, 'i')}</div></button>`;
+      }).join('')}</div></div>`
+    ).join('');
+  }
+  function renderSkinsGrid() {
+    txt('skins-coins', Kit.fmt(save.coins));
+    $('skins-grid').innerHTML = SKINS.map(sk => {
+      const own = save.skins.includes(sk.id), eq = save.skin === sk.id, afford = save.coins >= sk.cost;
+      const tag = eq ? 'مفعّلة' : own ? 'اختر' : `<svg class="i"><use href="#sc"/></svg><span dir="ltr">${Kit.fmt(sk.cost)}</span>`;
+      return `<button type="button" class="sc${eq ? ' eq' : own ? ' own' : ''}${!own && !afford ? ' poor' : ''}" data-skin="${sk.id}"><svg class="sw" viewBox="0 0 64 64">${SKIN_SVGS[sk.id]}</svg><span class="sn2">${sk.nameAr}</span><span class="st2">${tag}</span></button>`;
+    }).join('');
+  }
+  function onSelectSkin(id) {
+    const res = save.skins.includes(id) ? P.selectSkin(save, id) : P.buySkin(save, id);
+    if (!res.ok) return J.error();
+    const bought = res.save.skins.length > save.skins.length;
+    save = res.save; bought ? J.levelUp() : J.select();
+    view?.setBallSkin(save.skin); persist(); refreshTitleUI(); renderSkinsGrid(); dirty = true;
+  }
+  function renderScorecard() {
+    let sumSt = 0, sumStars = 0, played = 0;
+    $('scorecard-body').innerHTML = HOLES.map((h, i) => {
+      const k = String(h.id), st = tourStrokes[i] ?? (save.bestStrokes[k] || null);
+      const stars = tourStrokes[i] != null ? tourStars[i] : (save.bestStars[k] | 0);
+      if (st != null) { sumSt += st; played++; }
+      sumStars += clamp(stars, 0, 3);
+      return `<tr><td>${h.id}. ${h.nameAr}</td><td dir="ltr">${h.par}</td><td dir="ltr">${st ?? '—'}</td><td><span class="ms">${starSvg(stars, 'i')}</span></td></tr>`;
+    }).join('');
+    const rel = sumSt - COURSE_PAR, relTxt = played < HOLES.length ? '' : (rel === 0 ? ' (E)' : rel < 0 ? ` (${rel})` : ` (+${rel})`);
+    txt('sc-summary', `المجموع: ${sumSt} ضربة · بار ${COURSE_PAR}${relTxt} · نجوم: ${sumStars}/${HOLES.length * 3}`);
+  }
+
+  /* Trajectory & Input Reset */
+  function refreshTrajectory() {
+    trajDirty = false;
+    if (!sim || phase !== 'aim') { aimPreview = { points: [], landing: null }; return; }
+    const pwr = activePower();
+    aimPreview = P.predictTrajectory(sim, aimYaw, pwr > 0.01 ? pwr : 0.34, pwr > 0.01 ? 26 : 10);
+  }
+  function cancelDrag(snd) {
+    if (!drag.active) return;
+    Object.assign(drag, { active: false, id: -1, dist: 0, power: 0 });
+    canvas.classList.remove('dragging'); updatePowerUI(0, false); trajDirty = dirty = true;
+    if (snd) J.back();
+  }
+  function cancelKbCharge(snd) {
+    if (!kbCharge.active) return;
+    Object.assign(kbCharge, { active: false, code: '', t: 0, power: 0 });
+    updatePowerUI(0, false); trajDirty = dirty = true;
+    if (snd) J.back();
+  }
+  const resetHeld = () => { cancelDrag(false); cancelKbCharge(false); orbit.active = false; orbit.id = -1; };
+
+  /* Hole & Round Flow */
+  const closeRound = (out, score) => { if (roundOpen) { Kit.stats.end(out || 'quit', score); roundOpen = false; } };
+  const loadHoleVisuals = idx => { if (view) { view.loadHole(HOLES[idx]); view.setBallSkin(save.skin); view.clearFX(); } };
+  function enterAim(keepYaw) {
+    if (!sim) return;
+    phase = 'aim';
+    if (!keepYaw) aimYaw = sim.strokes === 0 ? sim.hole.defaultYaw : M.atan2(sim.hole.cup.z - sim.ball.z, sim.hole.cup.x - sim.ball.x);
+    camYaw = aimYaw; aimCueMs = performance.now(); Kit.track.cue();
+    trajDirty = true; updatePowerUI(0, false); syncChrome(); updateHUD(true);
+  }
+  function startHole(idx, playIntro) {
+    idx = clamp(idx | 0, 0, HOLES.length - 1);
+    resetHeld(); clearPops(); closeRound('quit');
+    holeIndex = titleHole = idx; paused = overview = holeCommitted = newRecord = false;
+    holedT = hitStop = introT = calloutTimer = 0; calloutEl.hidden = true;
+    sim = P.createHoleState(idx, { dda: ddaParams() });
+    aimYaw = camYaw = sim.hole.defaultYaw;
+    hudHoleId = hudStrokes = hudStars = lastPow = -1; hudScore = ''; lastChg = false;
+    loadHoleVisuals(idx); snap = true; setModal('');
+
+    const h = sim.hole;
+    txt('banner-zone', ZONES[h.zone].nameAr);
+    txt('banner-title', `الحفرة ${h.id} · ${h.nameAr}`);
+    txt('banner-sub', `بار ${h.par}${h.hintAr ? ' · ' + h.hintAr : ' · انقر للتخطي'}`);
+    Kit.stats.round('H' + h.id); roundOpen = true;
+    playIntro ? (phase = 'intro', syncChrome(), updateHUD(true)) : enterAim(false);
     focusCanvas();
   }
+  const selectHole = idx => startHole(idx, true), resetHole = () => startHole(holeIndex, false);
+  const startNewTour = () => { tourStrokes.fill(null); tourStars.fill(0); startHole(0, true); };
 
   function goTitle() {
-    if (ball && !shotCommitted && ball.maxX >= 12) commitShot(true);
-    closeOpenRound('quit');
-    resetHeldInput();
-    clearPopups();
-    if (view) view.clearFX();
-    paused = false;
-    phase = 'title';
-    ball = null;
-    reticle = null;
-    if (!course) course = makeCourse();
-    snap = true;
-    refreshTitleUI();
-    setModal('');
-    syncChrome();
+    closeRound('quit'); if (saveDirty) persist();
+    resetHeld(); clearPops(); paused = overview = false; phase = 'title';
+    sim = P.createHoleState(titleHole, { dda: ddaParams() });
+    loadHoleVisuals(titleHole); snap = true; refreshTitleUI(); setModal(''); syncChrome();
   }
-
   function pauseGame(manual) {
-    if (phase === 'title' || phase === 'result' || modalKind === 'skins' || modalKind === 'shop') return;
+    if (phase === 'title' || phase === 'holed' || phase === 'scorecard' || modalKind === 'result' || modalKind === 'scorecard') return;
     if (paused && modalKind === 'pause') return;
-    resetHeldInput();
-    paused = true;
-    setModal('pause');
-    syncChrome();
-    if (manual) J.tap();
+    resetHeld(); paused = true; setModal('pause'); if (manual) J.tap();
+  }
+  const resumeGame = () => { if (paused || modalKind === 'pause') { paused = false; setModal(''); J.select(); focusCanvas(); } };
+  function toggleOverview() {
+    if (phase !== 'aim' && phase !== 'rolling') return;
+    overview = !overview; if (overview) { cancelDrag(false); cancelKbCharge(false); }
+    camBtn.setAttribute('aria-pressed', String(overview)); J.toggle(overview); dirty = true;
   }
 
-  function resumeGame() {
-    if (!paused) return;
-    paused = false;
-    setModal('');
-    syncChrome();
-    J.select();
-    focusCanvas();
+  function fireShot(yaw, power) {
+    if (!sim || phase !== 'aim' || paused || modalKind) return [];
+    power = clamp01(power);
+    if (power < 0.02) return [];
+    if (overview) { overview = false; camBtn.setAttribute('aria-pressed', 'false'); }
+    if (aimCueMs > 0) { Kit.track.react(M.max(0, M.round(performance.now() - aimCueMs))); aimCueMs = 0; }
+    if (!tutDone && tutStart) { tutDone = true; Kit.stats.tutorial('done'); }
+    aimYaw = camYaw = wrapA(yaw);
+    const evs = P.shoot(sim, aimYaw, power);
+    phase = sim.phase; updatePowerUI(0, false); trajDirty = true; syncChrome(); updateHUD(true);
+    handleEvents(evs); return evs;
   }
 
-  function commitShot(partial) {
-    if (shotCommitted || !ball) return;
-    shotCommitted = true;
-    var rew = P.reward(ball, save.upgrades, save.milestones);
-    lastReward = rew;
-    var prevBest = save.bestDist;
-    isNewBest = rew.dist > prevBest && rew.dist >= 20;
-    save.coins += rew.total;
-    if (rew.dist > save.bestDist) save.bestDist = rew.dist;
-    if (rew.alt > save.bestAlt) save.bestAlt = rew.alt;
-    save.shots++;
-    for (var i = 0; i < rew.newMilestones.length; i++) {
-      if (save.milestones.indexOf(rew.newMilestones[i].id) === -1) {
-        save.milestones.push(rew.newMilestones[i].id);
-      }
+  function commitHole() {
+    if (holeCommitted || !sim) return;
+    holeCommitted = true;
+    const h = sim.hole, key = String(h.id), col = sim.collectedStars;
+    const res = sim.result || (sim.result = P.scoreHole(sim.strokes, h.par, col.length, sim.maxedOut));
+    tourStrokes[holeIndex] = res.strokes; tourStars[holeIndex] = res.stars;
+    save.coins += res.coins;
+    const prev = save.bestStrokes[key];
+    if (!sim.maxedOut && (!prev || res.strokes < prev)) { newRecord = !!prev; save.bestStrokes[key] = res.strokes; }
+    else if (!prev) save.bestStrokes[key] = res.strokes;
+    if ((save.bestStars[key] | 0) < res.stars) save.bestStars[key] = res.stars;
+    if (col.length) {
+      const list = Array.isArray(save.collectedStars[key]) ? save.collectedStars[key].slice() : [];
+      for (const id of col) if (!list.includes(id)) list.push(id);
+      save.collectedStars[key] = list;
     }
-    newMedalsThisShot = [];
-    for (i = 0; i < P.MEDALS.length; i++) {
-      var md = P.MEDALS[i];
-      if (save.bestDist >= md.dist && save.medals.indexOf(md.id) === -1) {
-        save.medals.push(md.id);
-        newMedalsThisShot.push(md);
-      }
-    }
-    if (save.tips < 2) save.tips++;
-    persist();
-    refreshTitleUI();
-
-    // Report DDA outcome (0..1) and Kit.stats round end
-    if (!partial) {
-      var gradeScore = ball.grade === 'perfect' ? 1 : ball.grade === 'great' ? 0.8 : ball.grade === 'good' ? 0.55 : 0.25;
-      var distTarget = 95 + save.upgrades.power * 38 + save.upgrades.fuel * 28;
-      var perf = P.clamp(gradeScore * 0.55 + P.clamp(rew.dist / distTarget, 0, 1.1) * 0.45, 0, 1);
-      dda.result(perf);
-      var won = !!(ball.space || rew.newMilestones.length > 0 || isNewBest);
-      closeOpenRound(won ? 'win' : 'end', rew.dist);
-    } else {
-      closeOpenRound('quit', rew.dist);
-    }
+    save = P.sanitizeSave(save); persist(); refreshTitleUI();
+    const d = res.strokes - h.par;
+    dda.result(sim.maxedOut ? 0.12 : d <= -2 ? 1 : d === -1 ? 0.92 : d === 0 ? 0.78 : d === 1 ? 0.52 : 0.28);
+    closeRound(sim.maxedOut ? 'lose' : 'win', res.scorePoints | 0);
   }
-
-  function openResultCard() {
-    if (!ball) return;
-    if (!shotCommitted) commitShot(false);
-    resetHeldInput();
-    phase = 'result';
-    var rew = lastReward || P.reward(ball, save.upgrades, save.milestones);
-    $('modal-heading').textContent = ball.space ? 'وصلت إلى الفضاء!' : (rew.stars === 3 ? 'ضربة أسطورية!' : 'ضربة رائعة!');
-    $('res-record').hidden = !isNewBest;
-
-    var starsHtml = '';
-    for (var s = 1; s <= 3; s++) {
-      starsHtml += '<span class="' + (s <= rew.stars ? 'star-on' : 'star-off') + '">⭐</span>';
-    }
-    $('res-stars').innerHTML = starsHtml;
-    $('result-meters').textContent = Kit.fmt(rew.dist);
-    $('result-alt').textContent = Kit.fmt(rew.alt);
-    $('result-coins').textContent = '+' + Kit.fmt(rew.total);
-    $('res-wallet-val').textContent = Kit.fmt(save.coins);
-
-    renderMedals($('res-medals'), newMedalsThisShot);
-    if (newMedalsThisShot.length > 0) {
-      var gotM = newMedalsThisShot[newMedalsThisShot.length - 1];
-      $('res-milestone').textContent = '🏆 ميدالية جديدة: ' + gotM.icon + ' ' + gotM.name + '!';
-    } else if (rew.newMilestones.length > 0) {
-      var nm = rew.newMilestones[rew.newMilestones.length - 1];
-      $('res-milestone').textContent = '🏆 فتحت ' + nm.icon + ' ' + nm.name + ' (+' + nm.bonus + ' عملة!)';
-    } else {
-      var nxtM = nextMedalInfo();
-      if (nxtM) {
-        var remM = M.max(1, nxtM.dist - save.bestDist);
-        $('res-milestone').textContent = 'باقي ' + Kit.fmt(remM) + ' م للميدالية التالية! (' + nxtM.icon + ' ' + nxtM.name + ')';
-      } else {
-        $('res-milestone').textContent = '💎 بطل الفضاء! جمعت كل الميداليات!';
-      }
-    }
-
-    renderUpgrades($('upgrades'));
+  const onHoleDone = () => { if (phase !== 'holed') { resetHeld(); phase = 'holed'; holedT = 0; commitHole(); syncChrome(); updateHUD(true); } };
+  function openResultModal() {
+    if (!sim || modalKind === 'result') return;
+    commitHole();
+    const h = sim.hole, res = sim.result, badge = $('res-badge');
+    txt('modal-heading', `الحفرة ${h.id} · ${h.nameAr}`);
+    badge.textContent = sim.maxedOut ? 'انتهت الضربات!' : res.labelAr;
+    badge.className = res.diff <= -1 && !sim.maxedOut ? 'good' : sim.maxedOut ? 'soft' : '';
+    $('res-stars').innerHTML = starSvg(res.stars, 'rstar');
+    txt('res-strokes', String(res.strokes)); txt('res-par', String(h.par)); txt('res-coins', '+' + Kit.fmt(res.coins));
+    txt('res-sub', newRecord ? 'رقم قياسي جديد في هذه الحفرة!' : `النجوم: ${sim.collectedStars.length}/3 · رصيدك: ${Kit.fmt(save.coins)}`);
+    txt('next-hole', holeIndex < HOLES.length - 1 ? 'الحفرة التالية' : 'بطاقة الجولة');
     setModal('result');
-    syncChrome();
-    if (isNewBest || rew.newMilestones.length > 0) J.levelUp();
-    else J.star(rew.stars);
+  }
+  const advanceFromResult = () => holeIndex < HOLES.length - 1 ? startHole(holeIndex + 1, true) : (phase = 'scorecard', setModal('scorecard'));
+
+  /* Physics Events */
+  function handleEvents(events) {
+    if (!events.length) return;
+    let hadOob = false;
+    for (const ev of events) {
+      const k = ev.type;
+      view?.emit(ev);
+      if (k === 'strike') { sfxStrike(ev.power); if (ev.power > 0.85 && !Kit.motion.reduced()) hitStop = 0.035; }
+      else if (k === 'wall') {
+        const v = clamp((ev.impact || ev.speed || 6) / 18, 0.25, 0.95);
+        if (ev.mat === 'gold' || ev.mat === 'neon') { tn(640 + v * 120, 470, 'triangle', 0.085, 0.2 * v); tn(1280, 960, 'sine', 0.06, 0.1 * v); }
+        else { tn(310 + v * 110, 165, 'triangle', 0.055, 0.22 * v); nz(0.015, 0.12 * v, 1750, 520); }
+      } else if (k === 'bumper') { J.jump(0.75); tn(245, 590, 'sine', 0.14, 0.22); tn(490, 330, 'triangle', 0.1, 0.12, 0.055); Kit.track.hit(); spawnPop('ارتداد!', ev, 1.1, 'cyan'); }
+      else if (k === 'boost') { J.whoosh(0.88); tn(340, 1080, 'triangle', 0.18, 0.18); Kit.track.hit(); spawnPop('اندفاع!', ev, 1.1, 'big'); }
+      else if (k === 'gate') { tn(430, 205, 'triangle', 0.08, 0.22); nz(0.024, 0.13, 1400, 420); }
+      else if (k === 'sand') { nz(0.16, 0.22, 660, 185); tn(118, 62, 'sine', 0.075, 0.14); Kit.track.miss(); spawnPop('رمال!', ev, 0.9, 'coral'); }
+      else if (k === 'star') { const n = sim.collectedStars.length || 1; J.coin(clamp(n + 1, 1, 5)); J.chime(clamp(n, 1, 3)); Kit.track.hit(); updateHUD(true); spawnPop('نجمة ذهبية!', ev, 1.2, 'big'); }
+      else if (k === 'lipout') { tn(1180, 910, 'triangle', 0.055, 0.2); tn(1520, 1080, 'sine', 0.068, 0.15, 0.045); showCallout('قريب جدًا من الحفرة!', 'cyan', 1.6); spawnPop('على الحافة!', ev, 1.1, 'cyan'); }
+      else if (k === 'oob') {
+        hadOob = true; const w = ev.reason === 'water' || ev.surface === 'water';
+        if (w) { tn(520, 185, 'sine', 0.09, 0.22); tn(260, 740, 'sine', 0.11, 0.17, 0.06); nz(0.22, 0.19, 1600, 340, 0.02); }
+        else tn(620, 175, 'sine', 0.25, 0.18);
+        Kit.track.miss(); showCallout(w ? 'في الماء! +1 ضربة' : 'خارج الملعب! +1 ضربة', 'coral', 1.7); updateHUD(true);
+      } else if (k === 'cup') {
+        commitHole(); sfxCup(sim.result, false); Kit.track.hit();
+        view?.emit({ type: 'celebrate', x: ev.x, y: ev.y, z: ev.z });
+        if (!Kit.motion.reduced()) hitStop = 0.05;
+        showCallout(sim.result.labelAr, 'good', 1.8); onHoleDone();
+      } else if (k === 'stop' && sim.phase === 'aim') enterAim(hadOob);
+    }
+    if (sim.phase === 'holed' && phase !== 'holed') {
+      if (sim.maxedOut) { commitHole(); sfxCup(sim.result, true); showCallout('انتهت الضربات!', 'coral', 1.6); }
+      onHoleDone();
+    } else if (sim.phase === 'aim' && phase === 'rolling') enterAim(true);
   }
 
-  /* --------------------------------------------------------------- One-Button Actions */
-  function triggerPrimaryDown(fromPointer) {
-    if (!live || paused || modalKind) return;
+  /* Main Loop */
+  const isLoopPaused = () => paused || phase === 'title' || phase === 'scorecard' || !!modalKind;
+  const axis = (p1, p2, n1, n2) => (Kit.keys.down(p1) || (p2 && Kit.keys.down(p2)) ? 1 : 0) - (Kit.keys.down(n1) || (n2 && Kit.keys.down(n2)) ? 1 : 0);
 
-    if (phase === 'aim') {
-      aimAngle = P.aimAngle(phaseT, course.aimSpeed);
-      var perfA = P.isPerfectAngle(aimAngle);
-      phase = 'power';
-      phaseT = 0;
-      idleHintT = 0;
-      powerVal = P.powerValue(0, course.powerSpeed);
-      if (perfA) {
-        J.chime(2);
-        Kit.track.hit();
-        spawnPopup('زاوية ممتازة!', 1.5, 5.2, 'cyan');
-      } else {
-        J.tap();
-      }
-      Kit.track.cue();
-      syncChrome();
-      return;
-    }
-
-    if (phase === 'power') {
-      powerVal = P.powerValue(phaseT, course.powerSpeed);
-      phase = 'swing';
-      swingT = 0;
-      idleHintT = 0;
-      J.whoosh(0.75);
-      syncChrome();
-      return;
-    }
-
-    if (phase === 'flight' && ball && !ball.done) {
-      if (fromPointer) holdPtrBoost = true; else holdKeyBoost = true;
-      // Near ground while descending -> arm a Super Bounce without burning fuel!
-      if (reticle && ball.vy < -2 && !ball.armed) {
-        var arm = P.pressDive(course, ball);
-        if (arm.type === 'arm') {
-          J.chime(arm.perfect ? 2 : 1);
-          Kit.track.hit();
-          spawnPopup(arm.perfect ? 'توقيت ذهبي!' : 'جاهز للقفز!', ball.x, ball.y + 2.2, 'cyan');
-        }
-      } else if (ball.fuel <= 0 && ball.mode === 'air') {
-        var dv = P.pressDive(course, ball);
-        if (dv.type === 'dive') {
-          J.whoosh(0.85);
-          spawnPopup('غوص سريع!', ball.x, ball.y + 1.8, 'coral');
-        }
-      } else if (ball.fuel > 0) {
-        J.whoosh(0.55);
-        if (tutorialStarted && !tutorialDone) {
-          tutorialDone = true;
-          Kit.stats.tutorial('done');
-        }
-      }
-      return;
-    }
-
-    if (phase === 'landed') {
-      openResultCard();
-    }
-  }
-
-  function triggerDiveKey() {
-    if (!live || paused || modalKind || phase !== 'flight' || !ball || ball.done) return;
-    var res = P.pressDive(course, ball);
-    if (res.type === 'arm') {
-      J.chime(res.perfect ? 2 : 1);
-      Kit.track.hit();
-      spawnPopup(res.perfect ? 'توقيت ذهبي!' : 'جاهز للقفز!', ball.x, ball.y + 2.2, 'cyan');
-    } else if (res.type === 'dive') {
-      J.whoosh(0.9);
-      spawnPopup('غوص خارق!', ball.x, ball.y + 2.0, 'coral');
-    }
-  }
-
-  function launchNow() {
-    ball = P.launch(course, save.upgrades, aimAngle, powerVal);
-    phase = 'flight';
-    golferJump = ball.grade === 'perfect' ? 0.85 : 0.35;
-    if (ball.grade === 'perfect') {
-      hitStop = Kit.motion.reduced() ? 0 : 0.065;
-      J.impact(1.0);
-      J.chime(3);
-      Kit.track.hit();
-      if (view) {
-        view.shake(1.1);
-        view.shockwave(0.6, ball.y, 0xffe44d, 6.2);
-        view.burst(0.5, ball.y, 0, { count: 26, colors: [0xffe44d, 0xffffff, 0xff9224], speed: 16, life: 0.75, size: 1.25 });
-      }
-      spawnPopup('ضربة ذهبية!', 2.2, ball.y + 2.8, 'big');
-    } else if (ball.grade === 'great') {
-      J.impact(0.75);
-      J.chime(2);
-      Kit.track.hit();
-      if (view) {
-        view.shake(0.55);
-        view.shockwave(0.6, ball.y, 0x6eff78, 4.2);
-        view.burst(0.5, ball.y, 0, { count: 16, colors: [0x6eff78, 0xffe44d, 0xffffff], speed: 12, life: 0.6 });
-      }
-      spawnPopup('ضربة رائعة!', 2.0, ball.y + 2.4, 'cyan');
-    } else if (ball.grade === 'good') {
-      J.impact(0.5);
-      if (view) view.burst(0.5, ball.y, 0, { count: 10, colors: [0x88e8ff, 0xffffff], speed: 9, life: 0.5 });
-      spawnPopup('ضربة جيدة!', 2.0, ball.y + 2.0);
-    } else {
-      J.impact(0.32);
-      Kit.track.miss();
-      if (view) view.burst(0.5, ball.y, 0, { count: 8, colors: [0x5ee658, 0xffffff], speed: 7, life: 0.45 });
-    }
-    syncChrome();
-  }
-
-  /* --------------------------------------------------------------- Events & HUD */
-  function handlePhysicsEvents(events) {
-    for (var i = 0; i < events.length; i++) {
-      var e = events[i];
-      if (e.type === 'coin') {
-        J.coin(e.star ? 3 : 1);
-        if (view) view.burst(e.x, e.y, 0, { count: e.star ? 12 : 6, colors: [0xffe44d, 0xffffff], speed: 8, life: 0.45, size: e.star ? 1.0 : 0.7, g: 4 });
-        if (e.star) spawnPopup('+' + e.value + ' ⭐', e.x, e.y + 1.5);
-      } else if (e.type === 'trampoline') {
-        J.jump(0.9);
-        J.streak(e.combo || 1);
-        Kit.track.hit();
-        if (view) {
-          view.shake(0.65);
-          view.shockwave(e.x, e.y, 0xffdf2b, 5.0);
-          view.burst(e.x, e.y, 0, { count: 16, colors: [0xffdf2b, 0xff4747, 0xffffff], speed: 13, up: 6 });
-        }
-        spawnPopup('قفزة ترامبولين!', e.x, e.y + 2.2, 'big');
-      } else if (e.type === 'tnt') {
-        J.impact(1.0);
-        J.pop(0.95);
-        Kit.track.hit();
-        if (view) {
-          view.shake(1.15);
-          view.shockwave(e.x, e.y, 0xff6229, 6.8);
-          view.burst(e.x, e.y, 0, { count: 28, colors: [0xff451a, 0xffcc22, 0xffffff, 0xff8833], speed: 18, life: 0.8, size: 1.35, g: 8 });
-        }
-        spawnPopup('انفجار خارق! 💥', e.x, e.y + 2.5, 'coral big');
-      } else if (e.type === 'balloon') {
-        J.pop(0.75);
-        J.streak(e.combo || 1);
-        Kit.track.hit();
-        if (view) {
-          view.shake(0.5);
-          view.shockwave(e.x, e.y, 0x5ceeff, 5.2);
-          view.burst(e.x, e.y, 0, { count: 20, colors: [0xff5282, 0x5ceeff, 0xffe44d, 0x6dff78], speed: 14, life: 0.7, g: 6 });
-        }
-        spawnPopup('منطاد نطّاط! 🎈', e.x, e.y + 2.6, 'cyan');
-      } else if (e.type === 'ring') {
-        J.chime(3);
-        J.whoosh(0.95);
-        Kit.track.hit();
-        if (view) {
-          view.shake(0.7);
-          view.shockwave(e.x, e.y, 0xffdf2b, 7.2);
-          view.burst(e.x, e.y, 0, { count: 22, colors: [0xffe44d, 0x5ceeff, 0xffffff], speed: 15, life: 0.65, g: 2 });
-        }
-        spawnPopup('حلقة السرعة! ⚡', e.x, e.y + 2.8, 'big');
-      } else if (e.type === 'ufo') {
-        J.chime(3);
-        J.jump(1.0);
-        Kit.track.hit();
-        if (view) {
-          view.shake(0.9);
-          view.shockwave(e.x, e.y, 0x5ceeff, 7.8);
-          view.burst(e.x, e.y, 0, { count: 26, colors: [0x5ceeff, 0xd46bff, 0xffe44d, 0xffffff], speed: 17, life: 0.8, g: 1 });
-        }
-        spawnPopup('قفزة فضائية! 🛸', e.x, e.y + 3.0, 'cyan big');
-      } else if (e.type === 'super') {
-        J.jump(0.95);
-        J.streak(e.combo || 1);
-        Kit.track.hit();
-        if (view) {
-          view.shake(0.8);
-          view.shockwave(e.x, e.y, 0xffe44d, 5.6);
-          view.burst(e.x, e.y, 0, { count: 20, colors: [0xffe44d, 0x5ceeff, 0xffffff], speed: 14, up: 6 });
-        }
-        spawnPopup(e.perfect ? 'قفزة خارقة! ×' + e.combo : 'قفزة قوية!', e.x, e.y + 2.4, e.perfect ? 'big' : 'cyan');
-      } else if (e.type === 'skip') {
-        J.pop(0.65);
-        Kit.track.hit();
-        if (view) view.burst(e.x, e.y, 0, { count: 16, colors: [0x5ceeff, 0xffffff, 0x22b8ff], speed: 11, up: 5 });
-        spawnPopup('قفز مائي! 💧', e.x, e.y + 2.0, 'cyan');
-      } else if (e.type === 'splash') {
-        J.land(0.7);
-        Kit.track.miss();
-        if (view) view.burst(e.x, e.y, 0, { count: 20, colors: [0x5ceeff, 0xffffff, 0x22b8ff], speed: 10, up: 6 });
-        spawnPopup('طرطشة!', e.x, e.y + 2.0, 'cyan');
-      } else if (e.type === 'bounce') {
-        J.land(P.clamp((e.impact || 8) / 28, 0.25, 0.9));
-        if (view) {
-          var col = e.surface === 'sand' ? [0xf5d47a, 0xfff0b8] : [0x52db54, 0x9eff7a, 0xffffff];
-          view.burst(e.x, e.y, 0, { count: 8, colors: col, speed: 7, up: 3, life: 0.45 });
-        }
-      } else if (e.type === 'layer') {
-        J.chime(e.index >= 4 ? 3 : 2);
-        showToast(e.layer.icon + ' دخلت ' + e.layer.name + '!', 2.2);
-      } else if (e.type === 'milestone') {
-        J.levelUp();
-        showToast('🏆 عبرت ' + e.milestone.icon + ' ' + e.milestone.name + '!', 2.5);
-      } else if (e.type === 'stop') {
-        phase = 'landed';
-        landedT = 0;
-        resetHeldInput();
-        commitShot(false);
-        syncChrome();
-      }
-    }
-  }
-
-  function updateHUD(force) {
-    if (phase === 'title') return;
-    var dist = ball ? M.floor(ball.maxX) : 0;
-    var alt = ball ? M.floor(M.max(0, ball.y - 2.2)) : 0;
-    var coins = ball ? ball.coins : 0;
-    var li = ball ? P.layerIndexAt(ball.y) : 0;
-
-    if (force || dist !== hudMeters) {
-      hudMeters = dist;
-      $('meters').textContent = Kit.fmt(dist);
-    }
-    if (force || alt !== hudAlt) {
-      hudAlt = alt;
-      $('alt-meters').textContent = Kit.fmt(alt);
-      var pct = P.clamp(alt / 320, 0, 1) * 100;
-      $('alt-fill').style.height = pct.toFixed(1) + '%';
-      $('alt-dot').style.bottom = pct.toFixed(1) + '%';
-    }
-    if (force || coins !== hudCoins) {
-      hudCoins = coins;
-      $('run-coins').textContent = Kit.fmt(coins);
-    }
-    if (force || li !== hudLayer) {
-      hudLayer = li;
-      var ly = P.LAYERS[li];
-      $('layer-pill').textContent = ly.icon + ' ' + ly.name;
-    }
-
-    var fuelPct = ball ? P.clamp(ball.fuel / M.max(0.01, ball.maxFuel), 0, 1) * 100 : 100;
-    $('fuel-fill').style.width = fuelPct.toFixed(1) + '%';
-    $('fuel-fill').parentNode.parentNode.classList.toggle('empty', fuelPct <= 0.5);
-
-    // Ghost hint (teaches by doing in the first 10 s or when idle!)
-    var showHint = false;
-    var hintTxt = '';
-    if (!paused && !modalKind) {
-      if (phase === 'aim' && (save.shots === 0 || idleHintT > 2.2)) {
-        showHint = true; hintTxt = 'اختر الزاوية!';
-      } else if (phase === 'power' && (save.shots === 0 || idleHintT > 2.0)) {
-        showHint = true; hintTxt = 'اضرب في الذهبي!';
-      } else if (phase === 'flight' && ball && !ball.done) {
-        if (reticle && ball.vy < -2 && !ball.armed) {
-          showHint = true; hintTxt = 'اضغط الآن لقفزة خارقة!';
-        } else if (save.shots < 2 && ball.fuel > 0 && ball.mode === 'air' && (ball.y - P.heightAt(course, ball.x)) > 3.0 && ball.time > 0.35 && ball.time < 2.8) {
-          showHint = true; hintTxt = 'اضغط مطوّلاً للصاروخ! 🚀';
-        }
-      }
-    }
-    var gh = $('ghost-hint');
-    gh.hidden = !showHint;
-    if (showHint) {
-      $('ghost-text').textContent = hintTxt;
-      if (!tutorialStarted) {
-        tutorialStarted = true;
-        Kit.stats.tutorial('start');
-      }
-    }
-  }
-
-  var renderDt = 0;
-
-  /* --------------------------------------------------------------- Loop */
   function update(dt) {
-    if (failed || contextLost) return;
-    if (paused) return;
+    if (failed || ctxLost || paused) return;
+    t += dt; renderDt = M.min(0.2, renderDt + dt); dirty = true;
+    if (calloutTimer > 0 && (calloutTimer -= dt) <= 0) calloutEl.hidden = true;
+    updatePops(dt);
 
-    t += dt;
-    renderDt = M.min(0.2, renderDt + dt);
-    if (ptrGuardT > 0) ptrGuardT = M.max(0, ptrGuardT - dt);
-    dirty = true;
-
-    if (toastTimer > 0) {
-      toastTimer -= dt;
-      if (toastTimer <= 0) $('toast').hidden = true;
-    }
-    updatePopups(dt);
-
-    if (golferJump > 0) golferJump = M.max(0, golferJump - dt * 2.8);
-
-    if (phase === 'title') return;
-
-    if (phase === 'aim') {
-      phaseT += dt;
-      idleHintT += dt;
-      aimAngle = P.aimAngle(phaseT, course.aimSpeed);
-      updateHUD(false);
+    if (phase === 'title' || phase === 'scorecard') { sim && P.step(sim, dt); return; }
+    if (phase === 'intro') {
+      P.step(sim, dt);
+      if ((introT = clamp01(introT + dt / (Kit.motion.reduced() ? 0.35 : 0.9))) >= 1) enterAim(false);
       return;
     }
-
-    if (phase === 'power') {
-      phaseT += dt;
-      idleHintT += dt;
-      powerVal = P.powerValue(phaseT, course.powerSpeed);
-      updateHUD(false);
+    if (phase === 'aim' && sim) {
+      P.step(sim, dt);
+      if (!modalKind) {
+        const ad = drag.active ? 0 : axis('ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA');
+        if (ad) { aimYaw = camYaw = wrapA(aimYaw + ad * (Kit.keys.down('ShiftLeft') || Kit.keys.down('ShiftRight') ? 0.55 : 1.75) * dt); trajDirty = true; }
+        const od = axis('KeyE', 0, 'KeyQ', 0);
+        if (od) camYaw = wrapA(camYaw + od * 1.85 * dt);
+        if (kbCharge.active) {
+          const cyc = ((kbCharge.t += dt) / 1.1) % 2;
+          kbCharge.power = 0.08 + 0.92 * (cyc <= 1 ? cyc : 2 - cyc);
+          updatePowerUI(kbCharge.power, true); trajDirty = true;
+        }
+      }
+      if (trajDirty) refreshTrajectory();
       return;
     }
-
-    if (phase === 'swing') {
-      swingT += dt * 9.5;
-      if (swingT >= 1) launchNow();
-      return;
-    }
-
-    if (phase === 'flight' && ball) {
+    if (phase === 'rolling' && sim) {
       Kit.stats.busy();
-      if (ball.done) {
-        phase = 'landed';
-        landedT = 0;
-        resetHeldInput();
-        commitShot(false);
-        syncChrome();
-        return;
-      }
-      if (hitStop > 0) {
-        hitStop -= dt;
-        return;
-      }
-
-      var wantBoost = (holdKeyBoost || holdPtrBoost) && ball.fuel > 0 && ball.mode === 'air';
-      var ev = P.step(course, ball, save.upgrades, dt, { boost: wantBoost });
-
-      if (ball.boosting) {
-        boostSfxCd -= dt;
-        boostBurstCd -= dt;
-        if (boostSfxCd <= 0) {
-          J.whoosh(0.45);
-          boostSfxCd = 0.19;
-        }
-        if (boostBurstCd <= 0 && view) {
-          var backAng = M.atan2(-ball.vy, -ball.vx);
-          view.burst(ball.x, ball.y, 0, {
-            count: 3,
-            colors: [0xff5e1a, 0xffd426, 0xffffff],
-            speed: 10,
-            angle: backAng,
-            spread: 0.7,
-            life: 0.34,
-            size: 0.85,
-            g: 2
-          });
-          view.shake(0.18);
-          boostBurstCd = 0.045;
-        }
-      }
-
-      var prevRet = reticle;
-      reticle = !ball.done && ball.mode === 'air' && ball.vy < -2 ? P.predictImpact(course, ball, 0.50) : null;
-      if (reticle && !prevRet) Kit.track.cue();
-
-      handlePhysicsEvents(ev);
-      if (prevBestAtStart >= 20 && !pbPassed && ball && !ball.done && ball.maxX > prevBestAtStart) {
-        pbPassed = true;
-        J.levelUp();
-        showToast('🚀 رقم قياسي جديد!', 2.4);
-        spawnPopup('🚀 رقم قياسي جديد!', ball.x, ball.y + 3.0, 'big');
-        if (view) view.burst(ball.x, ball.y, 0, { count: 22, colors: [0xffe44d, 0x5ceeff, 0xffffff], speed: 15, life: 0.7, size: 1.15, g: 3 });
-        $('meters').parentNode.classList.add('pb-live');
-      }
-      updateHUD(false);
+      if (hitStop > 0) { hitStop -= dt; return; }
+      const od = axis('KeyE', 0, 'KeyQ', 0);
+      if (od) camYaw = wrapA(camYaw + od * 1.85 * dt);
+      handleEvents(P.step(sim, dt));
       return;
     }
-
-    if (phase === 'landed') {
-      landedT += dt;
-      if (landedT >= 1.15) openResultCard();
+    if (phase === 'holed') {
+      P.step(sim, dt);
+      if (hitStop > 0) { hitStop -= dt; return; }
+      if ((holedT += dt) >= (Kit.motion.reduced() ? 0.45 : 1.25) && modalKind !== 'result') openResultModal();
     }
   }
 
   function render() {
-    if (!view || failed || contextLost) return;
-    if (paused && !dirty) return;
-    var playing = phase === 'aim' || phase === 'power' || phase === 'swing' || phase === 'flight';
-    if (!dirty && !playing) return;
-    if (!view.mayDraw(performance.now(), playing)) return;
+    if (!view || failed || ctxLost || (paused && !dirty)) return;
+    const playing = phase === 'intro' || phase === 'aim' || phase === 'rolling' || phase === 'holed';
+    if ((!dirty && !playing) || !view.mayDraw(performance.now(), playing)) return;
 
-    var stepDt = paused ? 0 : (renderDt > 0 ? renderDt : 1 / 60);
+    const stepDt = paused ? 0 : (renderDt > 0 ? renderDt : 1 / 60);
     renderDt = 0;
+    if (phase === 'aim' && trajDirty) refreshTrajectory();
+    const camMode = phase === 'title' ? 'title' : overview ? 'overview' : phase === 'intro' ? 'intro'
+      : phase === 'rolling' ? 'follow' : (phase === 'holed' || phase === 'scorecard') ? 'holed' : 'aim';
 
     view.sync({
-      course: course,
-      ball: ball,
-      phase: phase,
-      t: t,
-      aimAngle: aimAngle,
-      powerVal: powerVal,
-      swingT: swingT,
-      golferJump: golferJump,
-      skin: save.skin,
-      reticle: reticle,
-      snap: snap
-    }, stepDt);
-    snap = false;
-    view.render();
+      phase, t, dt: stepDt, holeTime: sim ? sim.holeTime : t, gateScale: sim?.dda?.gateScale || 1,
+      ball: sim ? sim.ball : null,
+      aim: { active: phase === 'aim' && !overview && !modalKind, yaw: aimYaw, power: activePower(), points: aimPreview.points, landing: aimPreview.landing },
+      camera: { mode: camMode, yaw: camYaw, introT, zoom: 1, snap },
+      hole: sim ? sim.hole : HOLES[titleHole], collectedStars: sim ? sim.collectedStars : []
+    });
+    snap = false; view.render();
     if (paused) dirty = false;
   }
+  const layout = () => { if (view) { view.resize(W.innerWidth || 1280, W.innerHeight || 720); dirty = true; if (paused) render(); } };
 
-  function layout() {
-    if (!view) return;
-    var w = window.innerWidth || 1280;
-    var h = window.innerHeight || 720;
-    view.resize(w, h);
-    dirty = true;
-    if (paused) render();
-  }
-
-  /* --------------------------------------------------------------- Input Binding */
-  canvas.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (phase === 'title') return; // Title uses explicit Play button!
-    if (phase === 'aim' && e.detail >= 2 && phaseT < 0.25) return;
-    focusCanvas();
-    triggerPrimaryDown(true);
-  });
-
-  window.addEventListener('pointerup', function () { holdPtrBoost = false; });
-  window.addEventListener('pointercancel', function () { holdPtrBoost = false; });
-
-  window.addEventListener('keydown', function (e) {
-    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-
-    // Escape closes sub-modals or toggles pause cleanly (even if a modal button has focus!)
-    if (e.code === 'Escape' && !e.repeat) {
-      if (Kit.keys.isNativeTarget(e.target) && e.target.closest('input, textarea, select')) return;
-      if (modalKind === 'shop') { e.preventDefault(); J.back(); setModal(''); return; }
-      if (modalKind === 'skins') {
-        e.preventDefault(); J.back();
-        if (skinsReturn === 'result') setModal('result');
-        else setModal('');
-        return;
+  /* Pointer & Keyboard Controls */
+  canvas.addEventListener('pointerdown', e => {
+    if (!live || paused || modalKind || phase === 'title' || phase === 'scorecard') return;
+    if (e.button === 2) {
+      if (drag.active) return cancelDrag(true);
+      if (phase === 'aim' || phase === 'rolling') {
+        Object.assign(orbit, { active: true, id: e.pointerId, lx: e.clientX });
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
       }
-      if (modalKind === 'pause') { e.preventDefault(); resumeGame(); return; }
-      if (phase !== 'title' && phase !== 'result') { e.preventDefault(); pauseGame(true); return; }
-    }
-
-    // P pauses/resumes (even when Resume button has focus, never inside text inputs!)
-    if (e.code === 'KeyP' && !e.repeat) {
-      if (e.target && e.target.closest && e.target.closest('input, textarea, select')) return;
-      if (modalKind === 'pause') { e.preventDefault(); resumeGame(); return; }
-      if (!modalKind && phase !== 'title' && phase !== 'result' && Kit.isGameKeyEvent(e)) {
-        e.preventDefault(); pauseGame(true); return;
-      }
-    }
-
-    // R plays again on result screen (never inside text inputs)
-    if (e.code === 'KeyR' && !e.repeat && modalKind === 'result') {
-      if (e.target && e.target.closest && e.target.closest('input, textarea, select')) return;
-      e.preventDefault(); J.select(); startShot(); return;
-    }
-
-    if (!Kit.isGameKeyEvent(e)) return;
-
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
-      e.preventDefault();
-      if (phase === 'title' && !modalKind) { J.select(); startShot(); return; }
-      if (modalKind === 'result') { J.select(); startShot(); return; }
-      triggerPrimaryDown(false);
       return;
     }
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    focusCanvas();
+    if (phase === 'intro') return enterAim(false);
+    if (phase === 'holed') return holedT >= 0.35 && openResultModal();
+    if (phase !== 'aim') return;
+    cancelKbCharge(false);
+    Object.assign(drag, { active: true, id: e.pointerId, sx: e.clientX, sy: e.clientY, dist: 0, power: 0, baseYaw: camYaw });
+    canvas.classList.add('dragging');
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+  });
 
-    if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) {
+  // W3C Pointer Events don't fire a 2nd pointerdown for right-click while left is held
+  onW('mousedown', e => { if (e.button === 2 && drag.active) cancelDrag(true); });
+
+  onW('pointermove', e => {
+    if (orbit.active && e.pointerId === orbit.id) { camYaw = wrapA(camYaw - (e.clientX - orbit.lx) * 0.0068); orbit.lx = e.clientX; dirty = true; return; }
+    if (!drag.active || e.pointerId !== drag.id) return;
+    if (e.buttons & 2) return cancelDrag(true);
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, dist = M.hypot(dx, dy);
+    drag.dist = dist;
+    if (dist >= 14) { drag.power = clamp01((dist - 14) / 145); aimYaw = wrapA(drag.baseYaw + M.atan2(-dx, dy)); updatePowerUI(drag.power, true); }
+    else { drag.power = 0; updatePowerUI(0, false); }
+    trajDirty = dirty = true;
+  });
+
+  const finishPtr = (e, cancel) => {
+    if (orbit.active && (cancel || e.pointerId === orbit.id)) { orbit.active = false; orbit.id = -1; }
+    if (!drag.active || (!cancel && e.pointerId !== drag.id)) return;
+    const ok = !cancel && drag.dist >= 14 && drag.power >= 0.01 && phase === 'aim' && !paused && !modalKind;
+    const sy = aimYaw, sp = drag.power;
+    cancelDrag(false);
+    if (ok) fireShot(sy, sp);
+  };
+  onW('pointerup', e => finishPtr(e, false));
+  onW('pointercancel', e => finishPtr(e, true));
+
+  const isForm = el => !!(el && (el.isContentEditable || el.closest?.('input,textarea,select,option,[role=textbox],[role=combobox],[role=slider],[role=spinbutton]')));
+
+  onW('keydown', e => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const c = e.code, activePlay = phase === 'intro' || phase === 'aim' || phase === 'rolling';
+    if (c === 'Escape' || c === 'KeyP' || c === 'KeyR') {
+      if (isForm(e.target)) return;
+      if (c === 'Escape') {
+        if (drag.active) return (e.preventDefault(), cancelDrag(true));
+        if (kbCharge.active) return (e.preventDefault(), cancelKbCharge(true));
+        if (modalKind === 'holes' || modalKind === 'skins') return (e.preventDefault(), J.back(), closeSubModal());
+        if (modalKind === 'pause') return (e.preventDefault(), resumeGame());
+        if (!modalKind && activePlay) return (e.preventDefault(), pauseGame(true));
+      } else if (c === 'KeyP') {
+        if (modalKind === 'pause') return (e.preventDefault(), resumeGame());
+        if (!modalKind && Kit.isGameKeyEvent(e) && activePlay) return (e.preventDefault(), pauseGame(true));
+      } else if (modalKind === 'result' || (!modalKind && Kit.isGameKeyEvent(e) && (activePlay || phase === 'holed'))) {
+        return (e.preventDefault(), J.select(), resetHole());
+      }
+    }
+    if (!Kit.isGameKeyEvent(e)) return;
+    if (c === 'KeyV' && !modalKind && (phase === 'aim' || phase === 'rolling')) return (e.preventDefault(), toggleOverview());
+    if (c === 'Space' || c === 'Enter') {
       e.preventDefault();
-      triggerDiveKey();
+      if (phase === 'title' && !modalKind) return (J.select(), startHole(titleHole, true));
+      if (modalKind === 'result') return (J.select(), advanceFromResult());
+      if (modalKind === 'scorecard') return (J.select(), startNewTour());
+      if (phase === 'intro' && !modalKind) return enterAim(false);
+      if (phase === 'holed' && !modalKind && holedT >= 0.35) return openResultModal();
+      if (phase === 'aim' && !modalKind && !paused && !drag.active) {
+        Object.assign(kbCharge, { active: true, code: c, t: 0, power: 0.08 });
+        updatePowerUI(0.08, true); trajDirty = dirty = true;
+      }
     }
   });
 
-  window.addEventListener('keyup', function (e) {
-    if (e.code === 'Space' || e.code === 'Enter') holdKeyBoost = false;
+  onW('keyup', e => {
+    if (!kbCharge.active) return;
+    if (e.code === kbCharge.code || e.code === 'Space' || e.code === 'Enter') {
+      const pwr = clamp01(M.max(0.08, kbCharge.power));
+      cancelKbCharge(false);
+      if (phase === 'aim' && !paused && !modalKind) fireShot(aimYaw, pwr);
+    }
   });
 
-  /* --------------------------------------------------------------- Buttons */
-  $('play').addEventListener('click', function () { J.select(); startShot(); });
-  $('open-shop').addEventListener('click', function () { J.tap(); setModal('shop'); });
-  $('open-skins').addEventListener('click', function () { J.tap(); skinsReturn = 'title'; setModal('skins'); });
-  $('pause').addEventListener('click', function () { pauseGame(true); });
-  $('resume').addEventListener('click', function () { resumeGame(); });
-  $('restart').addEventListener('click', function () { J.select(); startShot(); });
-  $('pause-menu').addEventListener('click', function () { J.back(); goTitle(); });
-  $('again').addEventListener('click', function () { J.select(); startShot(); });
-  $('res-skins').addEventListener('click', function () { J.tap(); skinsReturn = 'result'; setModal('skins'); });
-  $('menu').addEventListener('click', function () { J.back(); goTitle(); });
-  $('close-modal').addEventListener('click', function () {
-    J.back();
-    if (modalKind === 'pause') resumeGame();
-    else if (modalKind === 'skins' && skinsReturn === 'result') setModal('result');
-    else setModal('');
-  });
+  /* Buttons & Delegated Grids */
+  const stepTitle = d => {
+    titleHole = (titleHole + d + HOLES.length) % HOLES.length;
+    sim = P.createHoleState(titleHole, { dda: ddaParams() });
+    loadHoleVisuals(titleHole); snap = dirty = true; refreshTitleUI(); J.tap();
+  };
+  const openM = (kind, ret) => () => { J.tap(); modalReturn = ret; setModal(kind); };
+  const hudOn = (id, fn) => on(id, e => { fn(); if (e.detail > 0) e.currentTarget.blur(); });
+  const backTitle = () => { J.back(); goTitle(); }, selReset = () => { J.select(); resetHole(); };
+  [
+    ['hole-prev', () => stepTitle(-1)], ['hole-next', () => stepTitle(1)],
+    ['play', () => { J.select(); startHole(titleHole, true); }],
+    ['open-holes', openM('holes', 'title')], ['open-skins', openM('skins', 'title')],
+    ['resume', resumeGame], ['pause-restart', selReset], ['pause-holes', openM('holes', 'pause')], ['pause-menu', backTitle],
+    ['next-hole', () => { J.select(); advanceFromResult(); }], ['retry-hole', selReset], ['result-holes', openM('holes', 'result')], ['menu', backTitle],
+    ['play-again', () => { J.select(); startNewTour(); }], ['scorecard-menu', backTitle],
+    ['close-modal', () => { J.back(); modalKind === 'pause' ? resumeGame() : closeSubModal(); }],
+    ['holes-grid', e => { const b = e.target?.closest?.('[data-hole]'); if (b) { J.select(); selectHole(Number(b.dataset.hole)); } }],
+    ['skins-grid', e => { const b = e.target?.closest?.('[data-skin]'); if (b) onSelectSkin(b.dataset.skin); }]
+  ].forEach(([id, fn]) => on(id, fn));
+  hudOn('pause', () => pauseGame(true));
+  hudOn('gfx-toggle', () => { gfx.set(!gfx.light); syncGfxUI(gfx.light); J.toggle(gfx.light); });
+  hudOn('cam-toggle', toggleOverview);
+  hudOn('restart', selReset);
 
-  /* --------------------------------------------------------------- Boot */
+  /* Boot & window.__game Contract */
   function fail(err) {
     if (failed) return;
-    failed = true; live = false;
-    if (loop) loop.stop();
-    $('title-screen').hidden = true;
-    $('hud').hidden = true;
-    $('modal').hidden = true;
-    $('pause').hidden = true;
-    $('webgl-error').hidden = false;
+    failed = true; live = false; loop?.stop();
+    hid('title-screen', true); hid('hud', true); hid('modal', true); hid('webgl-error', false);
     Kit.fail(err);
   }
+  const onCtxLost = () => { ctxLost = true; pauseGame(false); };
+  const onCtxRestored = () => { ctxLost = false; snap = dirty = true; layout(); };
 
   function goLive() {
     if (failed) return;
-    window.__game = {
-      get phase() { return phase; },
-      get paused() { return paused; },
-      get modal() { return modalKind; },
-      get meters() { return ball ? M.floor(ball.maxX) : 0; },
-      get alt() { return ball ? M.floor(M.max(0, ball.y - 2.2)) : 0; },
-      get layer() { return ball ? P.layerAt(ball.y).id : 'meadow'; },
-      get aimAngle() { return aimAngle; },
-      get powerVal() { return powerVal; },
-      get ball() { return ball; },
-      get course() { return course; },
-      get reticle() { return reticle; },
-      get skin() { return save.skin; },
-      get reduced() { return Kit.motion.reduced(); },
-      get popups() { return popups.map(function (p) { return p.text; }); },
+    W.__game = {
+      get phase() { return phase; }, get holeIndex() { return holeIndex; },
+      get holeId() { return sim ? sim.holeId : HOLES[holeIndex].id; },
+      get strokes() { return sim ? sim.strokes : 0; }, get par() { return sim ? sim.hole.par : HOLES[holeIndex].par; },
+      get totalStrokes() { return tourTotals().strokes; }, get totalPar() { return COURSE_PAR; },
+      get ball() { return sim ? sim.ball : null; }, get aimYaw() { return aimYaw; }, get power() { return activePower(); },
       get save() { return JSON.parse(JSON.stringify(save)); },
-      get state() { return { phase: phase, paused: paused, modal: modalKind, meters: ball ? M.floor(ball.maxX) : 0 }; },
-      info: function () {
-        return {
-          phase: phase,
-          paused: paused,
-          modal: modalKind,
-          meters: ball ? M.floor(ball.maxX) : 0,
-          alt: ball ? M.floor(M.max(0, ball.y - 2.2)) : 0,
-          aimAngle: M.round(aimAngle * 10) / 10,
-          powerVal: M.round(powerVal * 100) / 100,
-          fuel: ball ? M.round(ball.fuel * 100) / 100 : 0,
-          coins: save.coins,
-          bestDist: save.bestDist,
-          skin: save.skin
-        };
-      }
+      get state() { return { phase, paused, modal: modalKind, holeIndex, holeId: sim ? sim.holeId : holeIndex + 1, strokes: sim ? sim.strokes : 0, overview }; },
+      get paused() { return paused; }, get overview() { return overview; },
+      setAim: yaw => { if (Number.isFinite(yaw)) { aimYaw = camYaw = wrapA(yaw); trajDirty = dirty = true; } },
+      shoot: (yaw, power) => { if (phase === 'intro') enterAim(false); return fireShot(Number.isFinite(yaw) ? yaw : aimYaw, Number.isFinite(power) ? power : 0.6); },
+      selectHole, toggleOverview, resetHole
     };
-    loop = Kit.loop(update, render);
-    live = true;
-    Kit.ready();
+    loop = Kit.loop(update, render, { paused: isLoopPaused });
+    live = true; Kit.ready();
   }
 
   Kit.muteButton();
-  Kit.lifecycle({
-    pause: function () { pauseGame(false); },
-    reset: resetHeldInput
-  });
-  Kit.motion.onChange(function (r) {
-    if (view) view.calm = r;
-    dirty = true;
-    if (paused) render();
-  });
-  window.addEventListener('resize', layout);
-  window.addEventListener('pageshow', function () { dirty = true; });
-  Kit.webgl.watchContext(canvas, {
-    notice: 'ctx-notice',
-    onLost: function () { contextLost = true; pauseGame(false); },
-    onRestored: function () { contextLost = false; snap = true; dirty = true; layout(); }
-  });
+  Kit.lifecycle({ pause: () => pauseGame(false), reset: resetHeld });
+  Kit.motion.onChange(r => { view?.setReducedMotion(r); dirty = true; if (paused) render(); });
+  onW('resize', layout); onW('pageshow', () => { dirty = true; }); onW('pagehide', () => { if (saveDirty) persist(); });
 
   try {
-    course = makeCourse();
-    refreshTitleUI();
-    syncChrome();
-
-    Kit.webgl.boot(function () {
-      view = A.createView(canvas);
-      view.calm = Kit.motion.reduced();
-      layout();
-      view.prepare(function () {
+    sim = P.createHoleState(titleHole, { dda: ddaParams() });
+    refreshTitleUI(); syncChrome();
+    Kit.webgl.boot(() => {
+      view = A.createView(canvas, { gfx, reducedMotion: Kit.motion.reduced(), notice: 'ctx-notice', onContextLost: onCtxLost, onContextRestored: onCtxRestored });
+      loadHoleVisuals(titleHole); layout();
+      const firstPaint = () => {
         if (failed) return;
-        try {
-          view.sync({ course: course, ball: null, phase: 'title', t: 0, skin: save.skin, snap: true }, 0);
-          view.render();
-          view.whenDrawn(goLive, 5000);
-        } catch (e) { fail(e); }
-      });
-    }, { guard: function () { return !failed; }, onError: fail });
-  } catch (err) {
-    fail(err);
-  }
+        try { dirty = snap = true; render(); view.whenDrawn(goLive, 5000); } catch (e) { fail(e); }
+      };
+      view.prepare(firstPaint);
+    }, { guard: () => !failed, onError: fail });
+  } catch (err) { fail(err); }
 })();

@@ -1,988 +1,572 @@
-/* Skybound Golf (ضربة إلى الفضاء) — Pure deterministic 2D-plane arcade golf physics,
- * procedural altitude-layered course generator, upgrades, milestones & save sanitization.
- * Zero DOM, zero Kit, zero Math.random(). UMD export for browser & Node verification. */
+/* Skybound Golf (ضربة إلى الفضاء) — Pure deterministic 3D floating-island golf physics,
+ * 9 handcrafted sky-to-space holes, skins & save sanitization. Zero DOM, zero external APIs. */
 (function (root) {
   'use strict';
 
   var M = Math;
-  var DEG2RAD = M.PI / 180;
-  var BALL_R = 0.65;
-  var CHUNK_W = 48;
-  var MAX_TIME = 60;
-  var PERFECT_ANGLE_MIN = 38;
-  var PERFECT_ANGLE_MAX = 54;
+  var VERSION = 4;
+  var SAVE_KEY = 'save_v4';
+  var BALL_R = 0.28;
+  var CUP_R = 0.60;
+  var MAX_POWER_SPEED = 22;
+  var FIXED_DT = 1 / 60;
+  var MAX_STROKE_TIME = 14;
 
-  var LAYERS = [
-    { id: 'meadow', name: 'المرج المشمس', minY: 0, icon: '☀️' },
-    { id: 'clouds', name: 'الغيوم والمناطيد', minY: 42, icon: '🎈' },
-    { id: 'sky', name: 'السماء العالية', minY: 110, icon: '✈️' },
-    { id: 'aurora', name: 'الشفق القطبي', minY: 205, icon: '🌌' },
-    { id: 'space', name: 'الفضاء الخارجي', minY: 310, icon: '🛸' }
-  ];
-
-  var MILESTONES = [
-    { id: 'cloud_gate', dist: 250, name: 'بوابة الغيوم', bonus: 40, icon: '☁️' },
-    { id: 'air_club', dist: 600, name: 'نادي الطائرات', bonus: 90, icon: '✈️' },
-    { id: 'moon', dist: 1200, name: 'هبوط القمر', bonus: 180, icon: '🌙' },
-    { id: 'mars', dist: 2400, name: 'كوكب المريخ', bonus: 400, icon: '🪐' }
-  ];
-
-  var MEDALS = [
-    { id: 'bronze', dist: 200, name: 'برونز', icon: '🥉' },
-    { id: 'silver', dist: 600, name: 'فضة', icon: '🥈' },
-    { id: 'gold', dist: 1800, name: 'ذهب', icon: '🥇' },
-    { id: 'diamond', dist: 4000, name: 'الماس', icon: '💎' }
-  ];
-
-  var UPGRADES = [
-    { id: 'power', name: 'قوة الضربة', short: 'القوة', max: 12, base: 25, mult: 1.46, icon: '⚡' },
-    { id: 'fuel', name: 'وقود الصاروخ', short: 'الصاروخ', max: 10, base: 30, mult: 1.48, icon: '🚀' },
-    { id: 'bounce', name: 'الارتداد', short: 'الارتداد', max: 10, base: 25, mult: 1.46, icon: '🏀' },
-    { id: 'magnet', name: 'المغناطيس والحظ', short: 'المغناطيس', max: 10, base: 35, mult: 1.48, icon: '🧲' }
-  ];
+  var ZONES = {
+    meadow: { id:'meadow', nameAr:'المرج الطائر', gravity:22, skyTop:'#2498ff', skyMid:'#68cbff', skyBot:'#dcf4ff', fogColor:0xaee6ff, fogNear:48, fogFar:135, accent:0xffd22e, cliffTop:0xc97b42, cliffBot:0x7a4224 },
+    clouds: { id:'clouds', nameAr:'جزر الغيوم', gravity:22, skyTop:'#2a62e6', skyMid:'#62b4ff', skyBot:'#ffe4c4', fogColor:0xc8e4ff, fogNear:52, fogFar:145, accent:0x52e8ff, cliffTop:0xe6effc, cliffBot:0x8ea9d4 },
+    space: { id:'space', nameAr:'الشفق والفضاء', gravity:14, skyTop:'#06081d', skyMid:'#181854', skyBot:'#2e2278', fogColor:0x161448, fogNear:58, fogFar:165, accent:0x45ffcb, cliffTop:0x5c4799, cliffBot:0x24194d }
+  };
 
   var SKINS = [
-    { id: 'classic', name: 'الكلاسيكية', cost: 0, primary: 0xffffff, accent: 0xffcc00, trail: 0xfff4b8 },
-    { id: 'fireball', name: 'كرة النار', cost: 120, primary: 0xff551a, accent: 0xffdd33, trail: 0xff7722 },
-    { id: 'disco', name: 'كرة الديسكو', cost: 250, primary: 0x3ef2ff, accent: 0xff4fd8, trail: 0xb877ff },
-    { id: 'planet', name: 'الكوكب الصغير', cost: 450, primary: 0x2e9dff, accent: 0x4de87c, trail: 0x7ce6ff },
-    { id: 'star', name: 'النجمة الذهبية', cost: 750, primary: 0xffd52e, accent: 0xfff8b0, trail: 0xffe45c }
+    { id:'classic', nameAr:'الكلاسيكية', cost:0, primary:0xffffff, secondary:0xffd22e, trail:0xfff3b0 },
+    { id:'fireball', nameAr:'كرة اللهب', cost:120, primary:0xff521b, secondary:0xffd83b, trail:0xff8433 },
+    { id:'disco', nameAr:'كرة الديسكو', cost:260, primary:0x3ef2ff, secondary:0xff52d9, trail:0xb678ff },
+    { id:'planet', nameAr:'الكوكب الصغير', cost:420, primary:0x299dff, secondary:0x4be87c, trail:0x7ae8ff },
+    { id:'star', nameAr:'النجمة الذهبية', cost:600, primary:0xffd524, secondary:0xfff8b8, trail:0xffe45c }
   ];
 
-  var SAVE_VERSION = 3;
+  var SURF = {
+    fairway: { drag:.38, coulomb:2.8, restit:.44, bounceKeep:.86, prio:1 },
+    green: { drag:.30, coulomb:2.2, restit:.36, bounceKeep:.88, prio:4 },
+    rough: { drag:.65, coulomb:5.0, restit:.30, bounceKeep:.74, prio:2 },
+    sand: { drag:1.6, coulomb:11.5, restit:.18, bounceKeep:.56, prio:5 },
+    ice: { drag:.09, coulomb:.72, restit:.42, bounceKeep:.96, prio:4 },
+    ramp: { drag:.24, coulomb:1.8, restit:.38, bounceKeep:.92, prio:3 },
+    water: { drag:2.0, coulomb:12.0, restit:.10, bounceKeep:.40, prio:6 }
+  };
+
+  var SURF_NAMES = ['fairway', 'green', 'rough', 'sand', 'ice', 'ramp', 'water'];
+  var WALL_MATS = ['wood', 'gold', 'stone', 'neon'];
+  var WALL_REST = [0.80, 0.92, 0.74, 0.90];
+  var PROP_KINDS = ['pine', 'tree', 'cloudPuff', 'crystal', 'rock', 'ring'];
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function finite(v, fb) { return typeof v === 'number' && isFinite(v) ? v : fb; }
 
-  // Deterministic 32-bit hash in [0, 1).
-  function hash(n, salt) {
-    var x = ((n | 0) * 374761393 + (salt | 0) * 668265263) | 0;
-    x = ((x ^ (x >>> 13)) * 1274126177) | 0;
-    x = (x ^ (x >>> 16)) >>> 0;
-    return x / 4294967296;
-  }
-
-  function normUpgrades(raw) {
-    var out = {};
-    raw = raw && typeof raw === 'object' ? raw : {};
-    for (var i = 0; i < UPGRADES.length; i++) {
-      var u = UPGRADES[i];
-      var v = Math.floor(finite(Number(raw[u.id]), 0));
-      out[u.id] = clamp(v, 0, u.max);
+  function mkHole(id, zone, nameAr, hintAr, par, oobY, tee, cup, bnd, rawD, rawW, defMat, extras, rawS, rawP) {
+    var decks = [], walls = [], stars = [], props = [], bps = [], bms = [], gts = [], i, a;
+    for (i = 0; i < rawD.length; i++) {
+      a = rawD[i];
+      decks.push({ x: a[0], z: a[1], w: a[2], d: a[3], y: a[4] || 0, surface: SURF_NAMES[a[5] || 0], slopeX: a[6] || 0, slopeZ: a[7] || 0, thickness: a[8] != null ? a[8] : 1.6 });
     }
-    return out;
-  }
-
-  function upgradeCost(id, level) {
-    for (var i = 0; i < UPGRADES.length; i++) {
-      if (UPGRADES[i].id === id) {
-        var u = UPGRADES[i];
-        var lv = clamp(Math.floor(finite(level, 0)), 0, u.max);
-        if (lv >= u.max) return Infinity;
-        return Math.round(u.base * M.pow(u.mult, lv) / 5) * 5;
+    for (i = 0; i < rawW.length; i++) {
+      a = rawW[i];
+      var mi = a[5] != null ? a[5] : defMat;
+      walls.push({ x1: a[0], z1: a[1], x2: a[2], z2: a[3], y: a[4] || 0, mat: WALL_MATS[mi], h: a[6] != null ? a[6] : 0.75, thickness: a[7] != null ? a[7] : 0.45, restitution: a[8] != null ? a[8] : WALL_REST[mi] });
+    }
+    if (extras && extras.bp) {
+      for (i = 0; i < extras.bp.length; i++) {
+        a = extras.bp[i];
+        bps.push({ x: a[0], y: a[1], z: a[2], w: a[3], d: a[4], dirX: a[5], dirZ: a[6], speed: a[7], liftY: a[8] });
       }
     }
-    return Infinity;
+    if (extras && extras.bm) {
+      for (i = 0; i < extras.bm.length; i++) {
+        a = extras.bm[i];
+        bms.push({ id: 'h' + id + 'b' + (i + 1), x: a[0], y: a[1], z: a[2], r: a[3], h: a[4], bounce: a[5], kind: a[6] });
+      }
+    }
+    if (extras && extras.gt) {
+      for (i = 0; i < extras.gt.length; i++) {
+        a = extras.gt[i];
+        gts.push({ id: 'h' + id + 'g' + (i + 1), x: a[0], y: a[1], z: a[2], w: a[3], h: a[4], d: a[5], axisX: a[6], axisZ: a[7], amp: a[8], speed: a[9], phase: a[10], kind: a[11] });
+      }
+    }
+    for (i = 0; i < rawS.length; i++) {
+      a = rawS[i];
+      stars.push({ id: 'h' + id + 's' + (i + 1), x: a[0], y: a[1], z: a[2] });
+    }
+    for (i = 0; i < rawP.length; i++) {
+      a = rawP[i];
+      props.push({ kind: PROP_KINDS[a[0]], x: a[1], y: a[2], z: a[3], scale: a[4] || 1 });
+    }
+    return {
+      id: id, zone: zone, nameAr: nameAr, hintAr: hintAr, par: par,
+      maxStrokes: par + 4, gravity: ZONES[zone].gravity, oobY: oobY,
+      tee: { x: tee[0], y: tee[1], z: tee[2] },
+      cup: { x: cup[0], y: cup[1], z: cup[2] },
+      defaultYaw: 0,
+      bounds: { minX: bnd[0], maxX: bnd[1], minZ: bnd[2], maxZ: bnd[3] },
+      decks: decks, walls: walls, boostPads: bps, bumpers: bms, gates: gts, stars: stars, props: props
+    };
+  }
+
+  /* 9 Handcrafted Holes: surf 0=fairway 1=green 2=rough 3=sand 4=ice 5=ramp 6=water; mat 0=wood 1=gold 2=stone 3=neon; prop 0=pine 1=tree 2=cloudPuff 3=crystal 4=rock 5=ring */
+  var HOLES = [
+    mkHole(1,'meadow','ضربة البداية','اسحب للخلف وصوّب مباشرة نحو العلم!',2,-4.5,[0,0,0],[18,.01,0],[-4,22,-5,5],
+      [[9,0,24,7.2],[7,0,4,5.4,.22,0,.11,0,.7],[11,0,4,5.4,.22,0,-.11,0,.7],[17.5,0,6.2,6.4,.01,1,0,0,.2]],
+      [[-3,-3.6,-3,3.6],[-3,-3.6,19.2,-3.6],[-3,3.6,19.2,3.6],[19.2,-3.6,21,-1.8,0,1],[19.2,3.6,21,1.8,0,1],[21,-1.8,21,1.8]],0,null,
+      [[5.5,.48,0],[9,.86,0],[14.8,.45,-2]],
+      [[0,3.5,0,-5.4,1.05],[1,12.5,0,-5.6,1.15],[0,22.8,0,-3.2,1.1],[1,22.6,0,3.5,1],[0,8.5,0,5.5,.95],[2,10,-3.6,-9,1.5]]),
+    mkHole(2,'meadow','زاوية الارتداد','استفد من الحائط الذهبي للارتداد نحو الحفرة!',3,-4.5,[0,0,0],[12.5,.01,13.5],[-4,17,-5,18],
+      [[6.5,0,18,6.2],[12.5,9.75,6.2,13.5],[12.5,13.2,5.6,5.8,.01,1,0,0,.2]],
+      [[-2.5,-3.1,-2.5,3.1],[-2.5,-3.1,9.4,-3.1],[-2.5,3.1,9.4,3.1],[9.4,-3.1,15.6,3.1,0,1,.85,.5,.94],[15.6,3.1,15.6,16.5],[9.4,3.1,9.4,16.5],[9.4,16.5,15.6,16.5]],0,null,
+      [[7,.45,0],[12.5,.45,5],[12.5,.45,9.8]],
+      [[1,4.5,0,-5.2,1.1],[0,15.2,0,-3.2,1.15],[0,17.5,0,9,1.05],[1,6.8,0,8.5,1.1],[4,6.5,0,13.5,1],[2,3,-3.8,10,1.6]]),
+    mkHole(3,'meadow','تلة الرمال','تجنّب الرمال واضرب بقوة لصعود التلة!',3,-4.5,[0,0,0],[24.8,1.81,0],[-4,29,-6,6],
+      [[3.5,0,12,8.2],[7.2,-2.9,4,2.2,.01,3,0,0,.2],[7.2,2.9,4,2.2,.01,3,0,0,.2],[12.5,0,6,6.2,.9,0,.3,0,1.8],[21.5,0,12,9,1.8,0,0,0,2.2],[19.6,-3.1,4.2,2.4,1.81,3,0,0,.2],[19.6,3.1,4.2,2.4,1.81,3,0,0,.2],[24.6,0,5.4,6.2,1.81,1,0,0,.2]],
+      [[-2.5,-4.1,-2.5,4.1],[-2.5,-4.1,9.5,-4.1],[-2.5,4.1,9.5,4.1],[9.5,-4.1,9.5,-3.1],[9.5,4.1,9.5,3.1],[9.5,-3.1,15.5,-3.1,0,0,2.55],[9.5,3.1,15.5,3.1,0,0,2.55],[15.5,-4.5,15.5,-3.1,1.8],[15.5,4.5,15.5,3.1,1.8],[15.5,-4.5,27.5,-4.5,1.8],[15.5,4.5,27.5,4.5,1.8],[27.5,-4.5,27.5,4.5,1.8,1]],0,
+      {bm:[[18.6,1.8,-1.55,.72,.9,1.28,'mushroom'],[18.6,1.8,1.55,.72,.9,1.28,'mushroom']]},
+      [[12.5,1.35,0],[18.6,2.25,0],[22.8,2.25,-2.4]],
+      [[0,4,0,-5.8,1.1],[1,13,.9,-5.4,1.1],[0,24.5,1.8,-6.2,1.15],[1,24.5,1.8,6.2,1.05],[4,29.2,1.8,0,1.1],[2,14,-3.5,9,1.7]]),
+    mkHole(4,'clouds','قفزة الغيوم','استخدم منصة القفز لعبور الفجوة بين الجزيرتين!',3,-5,[0,0,0],[27.2,.41,0],[-4,33,-6,6],
+      [[4.5,0,14,9],[24.5,0,14,10,.4],[26.8,0,7,7.6,.41,1,0,0,.2]],
+      [[-2.5,-4.5,-2.5,4.5],[-2.5,-4.5,11.5,-4.5],[-2.5,4.5,11.5,4.5],[17.5,-5,31.5,-5,.4],[17.5,5,31.5,5,.4],[31.5,-5,31.5,5,.4,1]],2,
+      {bp:[[9.6,0,-2.2,3,3.2,1,.04,12.4,9.6],[9.8,0,1,2.6,2.4,1,-.055,12.6,9.4]]},
+      [[14.5,2,-1.4],[15.2,2.2,.6],[24,.85,2.6]],
+      [[2,14.5,-2.2,-5.5,1.8],[2,15,-2.5,5.8,1.7],[1,4.5,0,-6.2,1],[0,26.5,.4,-6.8,1.1],[0,26.5,.4,6.8,1],[5,14.8,2.3,.6,1.15]]),
+    mkHole(5,'clouds','بوابة الطاحونة','انتظر فتح البوابة أو اسلك الطريق الجانبي الآمن!',3,-5,[0,0,0],[25,.01,0],[-4,30,-9,6],
+      [[3.5,0,12,8.6],[13.5,0,8.2,8.6,-.25,6,0,0,1.3],[13.5,0,8.6,3.4,.02,0,0,0,.4],[6.8,-5.6,5,3.2],[13.5,-6.4,16.4,3.4],[20.2,-5.6,5,3.2],[23,0,11.2,8.6],[24.6,0,6.4,6.6,.01,1,0,0,.2]],
+      [[-2.5,-4.3,-2.5,4.3],[-2.5,-4.3,4.3,-4.3],[-2.5,4.3,28.6,4.3],[4.3,-4.3,4.3,-6.5],[4.3,-6.5,6,-8.1,0,1],[6,-8.1,21,-8.1],[21,-8.1,22.7,-6.5,0,1],[22.7,-6.5,22.7,-4.3],[22.7,-4.3,28.6,-4.3],[9.3,-4.7,17.7,-4.7],[28.6,-4.3,28.6,4.3,0,1]],2,
+      {gt:[[13.5,.02,0,.85,1.5,1.7,0,1,2.35,1.65,0,'windmill']]},
+      [[15.8,.48,0],[13.5,.45,-6.4],[21.8,.45,2.2]],
+      [[2,13.5,-2.8,7.5,1.8],[0,2.5,0,-6.2,1],[1,25,0,-6.4,1.05],[0,25,0,6.2,1.05],[2,13.5,-2.8,-10.5,1.6]]),
+    mkHole(6,'clouds','مسار الجزر المزدوج','طريق سريع بالقفز يمينًا أو مسار آمن يسارًا!',4,-5.5,[0,0,0],[32,1.21,1.4],[-4,37,-12,7],
+      [[4.5,0,14,10],[9,-7.6,6.8,5.6],[19,-8,15,5.4],[19,-6.6,4.2,2,.01,3,0,0,.2],[26.5,-3.5,5.4,4,.6,0,0,.3,1.5],[19.8,3,7.6,5.4,.6,0,0,0,1.8],[24.6,2.4,2.4,4.8,.9,0,.25,0,1.8],[30.8,1.5,10.8,8.8,1.2,0,0,0,2],[31.6,1.5,6.4,6.4,1.21,1,0,0,.2]],
+      [[-2.5,-5,-2.5,5],[-2.5,-5,5.6,-5],[-2.5,5,11.5,5],[5.6,-5,5.6,-8.8],[5.6,-8.8,7.2,-10.7,0,1],[7.2,-10.7,27.6,-10.7],[27.6,-10.7,29.2,-8.9,0,1],[29.2,-8.9,29.2,-2.9,0,2,2],[12.4,-5.3,23.8,-5.3],[16,5.7,23.6,5.7,.6],[25.4,-2.9,36.2,-2.9,1.2],[25.4,5.9,36.2,5.9,1.2],[36.2,-2.9,36.2,5.9,1.2,1]],2,
+      {bp:[[9.8,0,3,2.8,2.8,1,0,12.6,9.2]],bm:[[21.8,.6,4.3,.85,.9,1.28,'cloud']]},
+      [[14,2.1,3],[19,.45,-9.3],[27.8,1.65,1.4]],
+      [[2,14,-2.4,.5,1.9],[2,22,-2.6,8.5,1.7],[0,19,0,-12.4,1.1],[1,34.5,1.2,-4.8,1.05],[5,14,2.1,3,1.1]]),
+    mkHole(7,'space','منزلق الشفق','الجليد الفضائي أملس جدًا — ضربة خفيفة ترتد مرتين!',3,-5.5,[0,0,0],[2.2,.01,10],[-4,20,-5,15],
+      [[1.5,0,7,6.2],[11.5,0,13,6.2,0,4],[15,6.5,6.2,13.2,0,4],[7.5,10,15,6.2,0,4],[2.4,10,5.8,5.8,.01,1,0,0,.2]],
+      [[-2,-3.1,-2,3.1],[-2,-3.1,12,-3.1],[-2,3.1,11.9,3.1],[12,-3.1,18.1,3,0,1,.85,.5,.94],[18.1,3,18.1,7],[18.1,7,12,13.1,0,1,.85,.5,.94],[11.9,3.1,11.9,6.9],[11.9,6.9,-.5,6.9],[12,13.1,-.5,13.1],[-.5,6.9,-.5,13.1]],3,null,
+      [[9.5,.45,0],[15,.45,5.2],[8.2,.45,10]],
+      [[3,6.5,0,-4.8,1.2],[3,19.6,0,5,1.3],[3,5.5,0,5,1.1],[4,-2.2,0,10,1.2],[5,15,1.4,5.2,1.1]]),
+    mkHole(8,'space','ملعب الصحون الطائرة','اقفز بالجاذبية المنخفضة وتجاوز الصحون الطائرة!',3,-5.5,[0,0,0],[26.2,.41,0],[-4,32,-8,8],
+      [[3,0,10,8],[9.5,0,3,7,.54,5,.36,0,1.5],[21.4,0,17.6,12,.4,0,0,0,1.8],[26.4,0,6.6,6.8,.41,1,0,0,.2]],
+      [[-2,-4,-2,4],[-2,-4,8,-4],[-2,4,8,4],[12.6,-6,28,-6,.4],[12.6,6,28,6,.4],[28,-6,30.2,-3.5,.4,1],[28,6,30.2,3.5,.4,1],[30.2,-3.5,30.2,3.5,.4]],3,
+      {bm:[[20.4,.4,-2.9,.92,1,1.22,'ufo'],[20.4,.4,2.9,.92,1,1.22,'ufo'],[23.2,.4,0,.82,1,1.22,'ufo']]},
+      [[11.9,1.95,0],[21,.85,-4.2],[21,.85,4.2]],
+      [[3,4,0,-5.8,1.2],[3,23,.4,-7.6,1.3],[3,23,.4,7.6,1.25],[4,31.8,.4,0,1.3],[5,11.9,2,0,1.2]]),
+    mkHole(9,'space','فوهة القمر الكبرى','اقفز عبر الفضاء، اعبر بوابة الليزر واهبط في الفوهة!',4,-6,[0,0,0],[41.8,.21,0],[-4,49,-7,7],
+      [[4,0,12,8.6],[23.5,0,13,10,.6,0,0,0,1.8],[32.75,0,6,4.4,.6,0,0,0,1.2],[32.75,-3.4,6,2.4,.6,4,0,0,1.2],[32.75,3.4,6,2.4,.6,4,0,0,1.2],[36.75,0,2.5,6.2,.4,0,-.16],[46.25,0,2.5,6.2,.4,0,.16],[41.5,-4.35,7,2.5,.4,0,0,-.16],[41.5,4.35,7,2.5,.4,0,0,.16],[36.75,-4.35,2.5,2.5,.6],[36.75,4.35,2.5,2.5,.6],[46.25,-4.35,2.5,2.5,.6],[46.25,4.35,2.5,2.5,.6],[41.5,0,7,6.2,.2,1]],
+      [[-2,-4.3,-2,4.3],[-2,-4.3,10,-4.3],[-2,4.3,10,4.3],[17,-5,30,-5,.6],[17,5,30,5,.6],[30,-4.6,35.5,-4.6,.6],[30,4.6,35.5,4.6,.6],[35.5,-4.6,38,-5.6,.6,1],[35.5,4.6,38,5.6,.6,1],[38,-5.6,45,-5.6,.6],[38,5.6,45,5.6,.6],[45,-5.6,47.5,-3.1,.6,1],[45,5.6,47.5,3.1,.6,1],[47.5,-3.1,47.5,3.1,.6,1]],3,
+      {bp:[[8.2,0,0,3,4.4,1,0,10.8,8.4]],gt:[[29,.6,0,.75,1.5,2.1,0,1,2.5,1.55,.6,'laser']]},
+      [[14.5,2.8,0],[32.5,1.05,-3.4],[41.5,.85,3.8]],
+      [[5,14.5,2.8,0,1.35],[3,22,.6,-6.8,1.3],[3,22,.6,6.8,1.2],[4,49,.6,-3.2,1.4],[4,49,.6,3.2,1.25]])
+  ];
+
+  var TOTAL_PAR = 0, SKIN_MAP = {};
+  for (var hp = 0; hp < HOLES.length; hp++) TOTAL_PAR += HOLES[hp].par;
+  for (var sm = 0; sm < SKINS.length; sm++) SKIN_MAP[SKINS[sm].id] = SKINS[sm];
+
+  function defaultSave() {
+    return { v: VERSION, coins: 0, skin: 'classic', skins: ['classic'], bestStrokes: {}, bestStars: {}, collectedStars: {}, completedHoles: 0 };
   }
 
   function sanitizeSave(raw) {
-    var fresh = {
-      v: SAVE_VERSION,
-      coins: 0,
-      bestDist: 0,
-      bestAlt: 0,
-      shots: 0,
-      upgrades: normUpgrades(null),
-      skin: 'classic',
-      ownedSkins: ['classic'],
-      milestones: [],
-      medals: [],
-      tips: 0
-    };
-    if (!raw || typeof raw !== 'object' || raw.v !== SAVE_VERSION) return fresh;
-    fresh.coins = Math.max(0, Math.floor(finite(Number(raw.coins), 0)));
-    fresh.bestDist = Math.max(0, Math.floor(finite(Number(raw.bestDist), 0)));
-    fresh.bestAlt = Math.max(0, Math.floor(finite(Number(raw.bestAlt), 0)));
-    fresh.shots = Math.max(0, Math.floor(finite(Number(raw.shots), 0)));
-    fresh.upgrades = normUpgrades(raw.upgrades);
-    fresh.tips = clamp(Math.floor(finite(Number(raw.tips), 0)), 0, 10);
-
-    var validSkin = {};
-    for (var i = 0; i < SKINS.length; i++) validSkin[SKINS[i].id] = true;
-    var owned = { classic: true };
-    if (Array.isArray(raw.ownedSkins)) {
-      for (i = 0; i < raw.ownedSkins.length; i++) {
-        if (validSkin[raw.ownedSkins[i]]) owned[raw.ownedSkins[i]] = true;
+    var s = defaultSave();
+    if (!raw || typeof raw !== 'object' || raw.v !== VERSION) return s;
+    s.coins = M.max(0, M.floor(finite(Number(raw.coins), 0)));
+    var owned = { classic: true }, i, k, done = 0;
+    if (Array.isArray(raw.skins)) for (i = 0; i < raw.skins.length; i++) if (SKIN_MAP[raw.skins[i]]) owned[raw.skins[i]] = true;
+    s.skins = Object.keys(owned);
+    s.skin = SKIN_MAP[raw.skin] && owned[raw.skin] ? raw.skin : 'classic';
+    var rb = raw.bestStrokes && typeof raw.bestStrokes === 'object' ? raw.bestStrokes : {};
+    var rs = raw.bestStars && typeof raw.bestStars === 'object' ? raw.bestStars : {};
+    var rc = raw.collectedStars && typeof raw.collectedStars === 'object' ? raw.collectedStars : {};
+    for (var h = 0; h < HOLES.length; h++) {
+      var hole = HOLES[h], key = String(hole.id);
+      if (rb[key] != null) {
+        var bs = M.floor(finite(Number(rb[key]), 0));
+        if (bs >= 1 && bs <= hole.maxStrokes) { s.bestStrokes[key] = bs; done++; }
+      }
+      if (rs[key] != null) {
+        var sv = clamp(M.floor(finite(Number(rs[key]), 0)), 0, 3);
+        if (sv > 0 || s.bestStrokes[key] != null) s.bestStars[key] = sv;
+      }
+      if (Array.isArray(rc[key])) {
+        var valid = {}, seen = {}, list = [];
+        for (k = 0; k < hole.stars.length; k++) valid[hole.stars[k].id] = true;
+        for (k = 0; k < rc[key].length; k++) if (valid[rc[key][k]] && !seen[rc[key][k]]) { seen[rc[key][k]] = true; list.push(rc[key][k]); }
+        if (list.length) s.collectedStars[key] = list;
       }
     }
-    fresh.ownedSkins = Object.keys(owned);
-    fresh.skin = validSkin[raw.skin] && owned[raw.skin] ? raw.skin : 'classic';
+    s.completedHoles = done;
+    return s;
+  }
 
-    var validMs = {};
-    for (i = 0; i < MILESTONES.length; i++) validMs[MILESTONES[i].id] = true;
-    var seenMs = {};
-    if (Array.isArray(raw.milestones)) {
-      for (i = 0; i < raw.milestones.length; i++) {
-        var mId = raw.milestones[i];
-        if (validMs[mId] && !seenMs[mId]) { seenMs[mId] = true; fresh.milestones.push(mId); }
-      }
+  function buySkin(save, skinId) {
+    var cur = sanitizeSave(save), sk = SKIN_MAP[skinId];
+    if (!sk) return { ok: false, save: cur, reason: 'invalid' };
+    if (cur.skins.indexOf(skinId) !== -1) { cur.skin = skinId; return { ok: true, save: cur }; }
+    if (cur.coins < sk.cost) return { ok: false, save: cur, reason: 'coins' };
+    cur.coins -= sk.cost; cur.skins.push(skinId); cur.skin = skinId;
+    return { ok: true, save: cur };
+  }
+
+  function selectSkin(save, skinId) {
+    var cur = sanitizeSave(save);
+    if (!SKIN_MAP[skinId] || cur.skins.indexOf(skinId) === -1) return { ok: false, save: cur };
+    cur.skin = skinId;
+    return { ok: true, save: cur };
+  }
+
+  function deckY(d, px, pz) { return d.y + (d.slopeX || 0) * (px - d.x) + (d.slopeZ || 0) * (pz - d.z); }
+
+  function sampleGround(hole, x, z, refY) {
+    var decks = hole.decks, hasRef = typeof refY === 'number' && isFinite(refY), best = null, bestY = -1e9, bestPrio = -1;
+    for (var i = 0; i < decks.length; i++) {
+      var d = decks[i];
+      if (M.abs(x - d.x) > d.w * 0.5 || M.abs(z - d.z) > d.d * 0.5) continue;
+      var gy = deckY(d, x, z);
+      if (hasRef && gy > refY + 0.55) continue;
+      var prio = SURF[d.surface] ? SURF[d.surface].prio : 1;
+      if (!best || gy > bestY + 0.035 || (M.abs(gy - bestY) <= 0.035 && prio >= bestPrio)) { best = d; bestY = gy; bestPrio = prio; }
     }
-
-    var seenMed = {};
-    if (Array.isArray(raw.medals)) {
-      for (i = 0; i < raw.medals.length; i++) seenMed[raw.medals[i]] = true;
-    }
-    for (i = 0; i < MEDALS.length; i++) {
-      var md = MEDALS[i];
-      if (seenMed[md.id] || fresh.bestDist >= md.dist) fresh.medals.push(md.id);
-    }
-    return fresh;
+    return best ? { deck: best, y: bestY, surface: best.surface, slopeX: best.slopeX || 0, slopeZ: best.slopeZ || 0 } : null;
   }
 
-  /* --------------------------------------------------------------- meters */
-  // Smooth back-and-forth oscillation 0..1 using cosine easing.
-  function osc01(t, speed) {
-    return 0.5 - 0.5 * M.cos(t * speed * M.PI);
+  function getGatePos(gate, holeTime, gateScale) {
+    var off = M.sin(finite(holeTime, 0) * gate.speed * clamp(finite(gateScale, 1), 0.5, 1.5) + (gate.phase || 0)) * gate.amp;
+    return { x: gate.x + (gate.axisX || 0) * off, y: gate.y, z: gate.z + (gate.axisZ || 0) * off };
   }
 
-  function aimAngle(t, speed) {
-    var u = osc01(t, speed || 1.35);
-    return lerp(20, 70, u);
+  function powerToSpeed(power) {
+    var p = clamp(finite(power, 0), 0, 1);
+    return p <= 0.02 ? 0 : M.max(1.4, M.pow(p, 1.35) * MAX_POWER_SPEED);
   }
 
-  function isPerfectAngle(deg) {
-    return deg >= PERFECT_ANGLE_MIN && deg <= PERFECT_ANGLE_MAX;
-  }
-
-  function powerValue(t, speed) {
-    var u = osc01(t, speed || 1.75);
-    return lerp(0.18, 1.0, u);
-  }
-
-  function perfectBand(ddaParams) {
-    var w = ddaParams && finite(ddaParams.perfectWidth, 0.14) || 0.14;
-    return clamp(1.0 - w, 0.72, 0.92);
-  }
-
-  function grade(power, ddaParams) {
-    var pf = perfectBand(ddaParams);
-    if (power >= pf) return 'perfect';
-    if (power >= pf - 0.14) return 'great';
-    if (power >= 0.48) return 'good';
-    return 'weak';
-  }
-
-  function layerAt(y) {
-    var idx = 0;
-    for (var i = LAYERS.length - 1; i >= 0; i--) {
-      if (y >= LAYERS[i].minY) { idx = i; break; }
-    }
-    return LAYERS[idx];
-  }
-
-  function layerIndexAt(y) {
-    for (var i = LAYERS.length - 1; i >= 0; i--) {
-      if (y >= LAYERS[i].minY) return i;
-    }
-    return 0;
-  }
-
-  function magnetRadius(upgrades) {
-    var u = normUpgrades(upgrades);
-    return 3.4 + u.magnet * 0.85;
-  }
-
-  function maxFuelOf(upgrades) {
-    var u = normUpgrades(upgrades);
-    return 1.15 + u.fuel * 0.27;
-  }
-
-  /* --------------------------------------------------------------- course */
-  function createCourse(seed, ddaParams) {
-    var s = Math.floor(finite(seed, 101)) | 0;
-    if (s === 0) s = 101;
-    var dp = ddaParams && typeof ddaParams === 'object' ? ddaParams : {};
+  function scoreHole(strokes, par, starsCollected, maxedOut) {
+    var s = M.max(1, M.floor(finite(strokes, par))), p = M.max(1, M.floor(finite(par, 3)));
+    var sc = clamp(M.floor(finite(starsCollected, 0)), 0, 3), diff = s - p;
+    var row = maxedOut ? ['double','أكملت الحفرة!',0,10]
+      : s === 1 ? ['hio','ضربة واحدة خرافية!',3,75]
+      : diff <= -2 ? ['eagle','نسر رائع!',3,60]
+      : diff === -1 ? ['birdie','عصفور ممتاز!',3,45]
+      : diff === 0 ? ['par','على المعدل!',2,30]
+      : diff === 1 ? ['bogey','قريب جدًا!',1,20]
+      : ['double','أكملت الحفرة!',1,15];
     return {
-      seed: s,
-      perfectWidth: clamp(finite(dp.perfectWidth, 0.15), 0.08, 0.28),
-      targetBonus: clamp(finite(dp.targetBonus, 1.0), 0.8, 1.4),
-      aimSpeed: clamp(finite(dp.aimSpeed, 1.4), 0.9, 2.1),
-      powerSpeed: clamp(finite(dp.powerSpeed, 1.75), 1.1, 2.5),
-      chunks: {}
+      strokes: s, par: p, diff: diff, medal: row[0], labelAr: row[1], stars: row[2],
+      coins: row[3] + sc * (maxedOut ? 8 : 12),
+      scorePoints: maxedOut ? 50 + sc * 25 : M.max(100, (p - s + 4) * 150 + sc * 50 + (s === 1 ? 300 : 0))
     };
   }
 
-  function rawHeight(course, x) {
-    if (x <= 10) return 2.2;
-    var s = course.seed;
-    var p1 = hash(s, 11) * M.PI * 2;
-    var p2 = hash(s, 23) * M.PI * 2;
-    var blend = clamp((x - 10) / 22, 0, 1);
-    var smooth = blend * blend * (3 - 2 * blend);
-    var hills = 2.4 * M.sin(x * 0.028 + p1) + 1.35 * M.cos(x * 0.067 + p2) + 0.55 * M.sin(x * 0.13);
-    // Gentle dip right after tee creates a fun natural launch bowl!
-    var bowl = -1.6 * M.exp(-M.pow((x - 28) / 14, 2));
-    return lerp(2.2, 2.6 + hills + bowl, smooth);
+  /* ------------------------------------------------ Simulation State */
+  function createHoleState(holeIndex, opts) {
+    var idx = clamp(M.floor(finite(holeIndex, 0)), 0, HOLES.length - 1);
+    var hole = HOLES[idx], rd = opts && opts.dda && typeof opts.dda === 'object' ? opts.dda : {};
+    var g0 = sampleGround(hole, hole.tee.x, hole.tee.z, hole.tee.y + 0.5);
+    var y0 = (g0 ? g0.y : hole.tee.y) + BALL_R;
+    return {
+      holeIndex: idx, holeId: hole.id, hole: hole, phase: 'aim',
+      strokes: 0, holeTime: 0, strokeTime: 0, restTimer: 0,
+      ball: { x: hole.tee.x, y: y0, z: hole.tee.z, vx: 0, vy: 0, vz: 0, r: BALL_R, spinX: 0, spinY: 0, spinZ: 0, grounded: true, surface: g0 ? g0.surface : 'fairway', inCup: false, lipoutCooldown: 0 },
+      lastSafe: { x: hole.tee.x, y: y0, z: hole.tee.z },
+      aimYaw: hole.defaultYaw, power: 0, collectedStars: [], oobCount: 0, maxedOut: false, result: null,
+      dda: { cupScale: clamp(finite(rd.cupScale, 1), 0.85, 1.2), previewScale: clamp(finite(rd.previewScale, 1), 0.65, 1.3), gateScale: clamp(finite(rd.gateScale, 1), 0.72, 1.25) },
+      _padCd: [], _wallSfxCd: 0
+    };
   }
 
-  function buildChunk(course, idx) {
-    var cached = course.chunks[idx];
-    if (cached) return cached;
-    var x0 = idx * CHUNK_W;
-    var s = course.seed;
-    var flats = [];
-    var trampolines = [];
-    var tnts = [];
-    var balloons = [];
-    var rings = [];
-    var ufos = [];
-    var stars = [];
-    var scenery = [];
+  function shoot(state, yaw, power) {
+    if (!state || state.phase !== 'aim') return [];
+    var p = clamp(finite(power, 0), 0, 1), speed = powerToSpeed(p);
+    if (speed <= 0) return [];
+    var a = finite(yaw, state.aimYaw), b = state.ball;
+    state.lastSafe = { x: b.x, y: b.y, z: b.z };
+    state.aimYaw = a; state.power = p;
+    state.strokes++; state.strokeTime = 0; state.restTimer = 0; state.phase = 'rolling';
+    b.vx = M.cos(a) * speed; b.vz = M.sin(a) * speed;
+    var g = sampleGround(state.hole, b.x, b.z, b.y);
+    b.vy = g ? b.vx * g.slopeX + b.vz * g.slopeZ : 0;
+    b.grounded = !!g; b.lipoutCooldown = 0;
+    state._padCd = []; state._wallSfxCd = 0;
+    return [{ type: 'strike', x: b.x, y: b.y, z: b.z, power: p, speed: speed }];
+  }
 
-    if (idx >= 1) {
-      // Surface patch: sand bunker or sparkling water pond (never overlapping the tee).
-      var surfRoll = hash(idx, s + 3);
-      if (idx >= 2 && surfRoll < 0.24) {
-        var wx = x0 + 14 + hash(idx, s + 4) * 20;
-        var hw = 6.5 + hash(idx, s + 5) * 4.5;
-        var lvl = rawHeight(course, wx) - 0.55;
-        flats.push({ id: 'w' + idx, type: 'water', x: wx, hw: hw, level: lvl });
-      } else if (surfRoll > 0.72) {
-        var sx = x0 + 12 + hash(idx, s + 6) * 22;
-        var shw = 5.5 + hash(idx, s + 7) * 4.0;
-        var slvl = rawHeight(course, sx) - 0.15;
-        flats.push({ id: 's' + idx, type: 'sand', x: sx, hw: shw, level: slvl });
-      }
+  function resolveWall(b, w, ev, emitW) {
+    var ht = (w.thickness || 0.45) * 0.5, wy = w.y || 0, wh = w.h != null ? w.h : 0.75;
+    if (b.y + BALL_R <= wy - 0.12 || b.y - BALL_R >= wy + wh) return false;
+    var abx = w.x2 - w.x1, abz = w.z2 - w.z1, l2 = abx * abx + abz * abz;
+    if (l2 < 1e-8) return false;
+    var t = clamp(((b.x - w.x1) * abx + (b.z - w.z1) * abz) / l2, 0, 1);
+    var px = w.x1 + abx * t, pz = w.z1 + abz * t, dx = b.x - px, dz = b.z - pz, dist = M.hypot(dx, dz), minD = BALL_R + ht;
+    if (dist >= minD) return false;
+    var nx = dist > 1e-6 ? dx / dist : -abz / M.sqrt(l2), nz = dist > 1e-6 ? dz / dist : abx / M.sqrt(l2);
+    b.x = px + nx * (minD + 1e-4); b.z = pz + nz * (minD + 1e-4);
+    var vn = b.vx * nx + b.vz * nz;
+    if (vn < 0) {
+      var r = w.restitution != null ? w.restitution : 0.8;
+      b.vx -= (1 + r) * vn * nx; b.vz -= (1 + r) * vn * nz;
+      if (emitW && ev && -vn > 0.45) ev.push({ type: 'wall', x: b.x, y: b.y, z: b.z, mat: w.mat, impact: -vn });
+      return true;
+    }
+    return false;
+  }
 
-      var flatAt = function (px) {
-        for (var f = 0; f < flats.length; f++) {
-          if (M.abs(px - flats[f].x) < flats[f].hw + 2.5) return flats[f];
-        }
-        return null;
-      };
+  function resolveBumper(b, bmp, ev) {
+    var by = bmp.y || 0, bh = bmp.h != null ? bmp.h : 1;
+    if (b.y + BALL_R <= by - 0.12 || b.y - BALL_R >= by + bh) return false;
+    var dx = b.x - bmp.x, dz = b.z - bmp.z, dist = M.hypot(dx, dz), minD = bmp.r + BALL_R;
+    if (dist >= minD) return false;
+    var nx = dist > 1e-6 ? dx / dist : 1, nz = dist > 1e-6 ? dz / dist : 0;
+    b.x = bmp.x + nx * (minD + 1e-4); b.z = bmp.z + nz * (minD + 1e-4);
+    var vn = b.vx * nx + b.vz * nz, bnc = bmp.bounce || 1.3;
+    if (vn < 0) { b.vx -= (1 + bnc) * vn * nx; b.vz -= (1 + bnc) * vn * nz; }
+    else { b.vx += nx * 5.5; b.vz += nz * 5.5; }
+    var spd = M.hypot(b.vx, b.vz);
+    if (spd < 6.5) { b.vx = nx * 6.5; b.vz = nz * 6.5; }
+    else if (spd > 20.5) { var s = 20.5 / spd; b.vx *= s; b.vz *= s; }
+    if (ev) ev.push({ type: 'bumper', id: bmp.id, kind: bmp.kind, x: bmp.x, y: by, z: bmp.z, impact: M.abs(vn) + 4 });
+    return true;
+  }
 
-      // Ground Trampoline (super bouncy pad!)
-      var trRoll = hash(idx, s + 10);
-      if (trRoll < 0.52 * course.targetBonus) {
-        var tx = x0 + 9 + hash(idx, s + 11) * 30;
-        if (!flatAt(tx)) {
-          var ty = rawHeight(course, tx) + 0.55;
-          trampolines.push({ id: 'tr' + idx, x: tx, y: ty, r: 2.35 });
-          // Guiding coin arc right above the trampoline!
-          for (var tc = 0; tc < 3; tc++) {
-            var a = (tc - 1) * 3.4;
-            stars.push({ id: 'tc' + idx + '_' + tc, x: tx + a, y: ty + 3.6 - M.abs(a) * 0.22, value: 2, star: tc === 1 });
-          }
-        }
-      }
+  function resolveGate(b, g, pos, ev) {
+    var gy = pos.y, gh = g.h != null ? g.h : 1.5;
+    if (b.y + BALL_R <= gy - 0.12 || b.y - BALL_R >= gy + gh) return false;
+    var hw = g.w * 0.5, hd = g.d * 0.5;
+    var cx = clamp(b.x, pos.x - hw, pos.x + hw), cz = clamp(b.z, pos.z - hd, pos.z + hd);
+    var dx = b.x - cx, dz = b.z - cz, dist = M.hypot(dx, dz);
+    if (dist >= BALL_R) return false;
+    var nx, nz, pen;
+    if (dist > 1e-6) { nx = dx / dist; nz = dz / dist; pen = BALL_R - dist; }
+    else {
+      var ox = hw - M.abs(b.x - pos.x), oz = hd - M.abs(b.z - pos.z);
+      if (ox < oz) { nx = b.x >= pos.x ? 1 : -1; nz = 0; pen = ox + BALL_R; }
+      else { nx = 0; nz = b.z >= pos.z ? 1 : -1; pen = oz + BALL_R; }
+    }
+    b.x += nx * (pen + 1e-4); b.z += nz * (pen + 1e-4);
+    var vn = b.vx * nx + b.vz * nz;
+    if (vn < 0) { b.vx -= 1.72 * vn * nx; b.vz -= 1.72 * vn * nz; }
+    else { b.vx += nx * 2.4; b.vz += nz * 2.4; }
+    if (ev) ev.push({ type: 'gate', id: g.id, kind: g.kind, x: pos.x, y: gy, z: pos.z, impact: M.abs(vn) + 2 });
+    return true;
+  }
 
-      // Friendly TNT Boost Crate!
-      var tntRoll = hash(idx, s + 14);
-      if (tntRoll < 0.48 * course.targetBonus) {
-        var bx = x0 + 16 + hash(idx, s + 15) * 26;
-        var fl = flatAt(bx);
-        var elevated = hash(idx, s + 16) > 0.58;
-        var by = elevated ? rawHeight(course, bx) + 9 + hash(idx, s + 17) * 18 : (fl ? fl.level + 2.2 : rawHeight(course, bx) + 1.05);
-        tnts.push({ id: 'tnt' + idx, x: bx, y: by, r: 2.1, floating: elevated });
-      }
+  function resolveDeckSides(b, hole) {
+    for (var i = 0; i < hole.decks.length; i++) {
+      var d = hole.decks[i];
+      if (d.surface === 'water' || d.thickness <= 0.35) continue;
+      var cx = clamp(b.x, d.x - d.w * 0.5, d.x + d.w * 0.5), cz = clamp(b.z, d.z - d.d * 0.5, d.z + d.d * 0.5);
+      var dx = b.x - cx, dz = b.z - cz, dist = M.hypot(dx, dz);
+      if (dist <= 1e-6 || dist >= BALL_R) continue;
+      var topY = deckY(d, cx, cz);
+      if (b.y >= topY - 0.12 || b.y <= topY - d.thickness) continue;
+      var nx = dx / dist, nz = dz / dist;
+      b.x = cx + nx * (BALL_R + 1e-4); b.z = cz + nz * (BALL_R + 1e-4);
+      var vn = b.vx * nx + b.vz * nz;
+      if (vn < 0) { b.vx -= 1.55 * vn * nx; b.vz -= 1.55 * vn * nz; }
+    }
+  }
 
-      // Ground / low-altitude star-coin arc
-      var arcX = x0 + 10 + hash(idx, s + 20) * 18;
-      var arcY = rawHeight(course, arcX) + 5 + hash(idx, s + 21) * 12;
-      for (var c = 0; c < 5; c++) {
-        var u = (c - 2) / 2;
-        stars.push({
-          id: 'c' + idx + '_' + c,
-          x: arcX + c * 3.2,
-          y: arcY + (1 - u * u) * 3.8,
-          value: c === 2 ? 5 : 1,
-          star: c === 2
-        });
-      }
+  function stepSub(hole, b, dda, holeTime, dt, padCd, ctx, ev) {
+    var gAcc = hole.gravity || 22, i;
+    if (b.lipoutCooldown > 0) b.lipoutCooldown = M.max(0, b.lipoutCooldown - dt);
+    for (i = 0; i < padCd.length; i++) if (padCd[i] > 0) padCd[i] = M.max(0, padCd[i] - dt);
 
-      // Mid-sky Hot-Air Balloons (y = 26..118 m)
-      var balCount = hash(idx, s + 25) < 0.78 * course.targetBonus ? 2 : 1;
-      for (var bi = 0; bi < balCount; bi++) {
-        var blx = x0 + 10 + hash(idx * 3 + bi, s + 26) * 32;
-        var bly = (bi === 0 ? 28 : 66) + hash(idx * 3 + bi, s + 27) * 42;
-        var colIdx = Math.floor(hash(idx * 3 + bi, s + 28) * 5);
-        balloons.push({ id: 'bal' + idx + '_' + bi, x: blx, y: bly, r: 3.6, colorIdx: colIdx });
-      }
+    var prevY = b.y, prevG = b.grounded ? sampleGround(hole, b.x, b.z, b.y) : null;
+    var prevSurf = prevG ? prevG.surface : b.surface;
 
-      // Golden Boost Rings (mid-sky, high-sky & stratosphere!)
-      var ringBands = [
-        { minY: 22, span: 36 },
-        { minY: 78, span: 55 },
-        { minY: 160, span: 80 },
-        { minY: 265, span: 95 }
-      ];
-      for (var ri = 0; ri < ringBands.length; ri++) {
-        if (hash(idx * 5 + ri, s + 31) < 0.56 * course.targetBonus) {
-          var rx = x0 + 8 + hash(idx * 5 + ri, s + 32) * 34;
-          var ry = ringBands[ri].minY + hash(idx * 5 + ri, s + 33) * ringBands[ri].span;
-          rings.push({ id: 'rng' + idx + '_' + ri, x: rx, y: ry, r: 3.9 });
-          // Leading sparkle stars through the ring
-          stars.push({ id: 'rs' + idx + '_' + ri + '_a', x: rx - 4.2, y: ry - 0.8, value: 2, star: false });
-          stars.push({ id: 'rs' + idx + '_' + ri + '_b', x: rx + 4.2, y: ry + 1.2, value: 5, star: true });
-        }
+    if (b.grounded && prevG) {
+      var sf = SURF[prevG.surface] || SURF.fairway, sx = prevG.slopeX, sz = prevG.slopeZ, den = 1 + sx * sx + sz * sz;
+      b.vx += (-0.78 * gAcc * sx / den) * dt; b.vz += (-0.78 * gAcc * sz / den) * dt;
+      var spd = M.hypot(b.vx, b.vz);
+      if (spd > 1e-5) {
+        var dec = (sf.drag * spd + sf.coulomb) * dt;
+        if (dec >= spd) { b.vx = 0; b.vz = 0; }
+        else { var k = (spd - dec) / spd; b.vx *= k; b.vz *= k; }
       }
+      b.x += b.vx * dt; b.z += b.vz * dt; b.vy = b.vx * sx + b.vz * sz;
+    } else {
+      b.grounded = false; b.vy -= gAcc * dt;
+      var ad = M.max(0.95, 1 - 0.04 * dt);
+      b.vx *= ad; b.vz *= ad; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    }
 
-      // High-sky & Outer Space Bouncy UFOs!
-      var ufoBands = [
-        { minY: 135, span: 75 },
-        { minY: 240, span: 90 },
-        { minY: 335, span: 120 }
-      ];
-      for (var ui = 0; ui < ufoBands.length; ui++) {
-        if (hash(idx * 7 + ui, s + 41) < 0.62 * course.targetBonus) {
-          var ux = x0 + 10 + hash(idx * 7 + ui, s + 42) * 32;
-          var uy = ufoBands[ui].minY + hash(idx * 7 + ui, s + 43) * ufoBands[ui].span;
-          ufos.push({ id: 'ufo' + idx + '_' + ui, x: ux, y: uy, r: 4.2 });
-        }
-      }
-
-      // High-altitude & Space Star Clusters
-      for (var si = 0; si < 3; si++) {
-        var stx = x0 + 12 + hash(idx * 4 + si, s + 51) * 28;
-        var sty = 95 + si * 115 + hash(idx * 4 + si, s + 52) * 65;
-        for (var k = 0; k < 3; k++) {
-          stars.push({
-            id: 'hs' + idx + '_' + si + '_' + k,
-            x: stx + (k - 1) * 4.5,
-            y: sty + (k === 1 ? 2.4 : 0),
-            value: k === 1 ? 8 : 3,
-            star: true
-          });
-        }
-      }
-
-      // Decorative 3D Scenery for parallax depth (purely deterministic!)
-      // Trees on near & far sides of the fairway
-      for (var ti = 0; ti < 4; ti++) {
-        var trx = x0 + 5 + hash(idx * 7 + ti, s + 60) * 40;
-        var flT = flatAt(trx);
-        if (!flT) {
-          var side = ti % 2 === 0 ? -(4.5 + hash(idx * 7 + ti, s + 61) * 7.5) : (4.2 + hash(idx * 7 + ti, s + 62) * 4.5);
-          scenery.push({
-            kind: hash(idx * 7 + ti, s + 63) > 0.45 ? 'pine' : 'roundTree',
-            x: trx,
-            y: rawHeight(course, trx),
-            z: side,
-            scale: 0.8 + hash(idx * 7 + ti, s + 64) * 0.75
-          });
-        }
-      }
-      // Cute course flag every chunk
-      if (idx % 2 === 0) {
-        var fx = x0 + 24;
-        if (!flatAt(fx)) {
-          scenery.push({ kind: 'flag', x: fx, y: rawHeight(course, fx), z: -3.4, scale: 1 });
-        }
-      }
-      // Fluffy clouds at y = 32..115
-      for (var ci = 0; ci < 3; ci++) {
-        scenery.push({
-          kind: 'cloud',
-          x: x0 + 6 + hash(idx * 5 + ci, s + 70) * 38,
-          y: 34 + hash(idx * 5 + ci, s + 71) * 78,
-          z: -14 - hash(idx * 5 + ci, s + 72) * 18,
-          scale: 0.9 + hash(idx * 5 + ci, s + 73) * 1.1
-        });
-      }
-      // High sky birds / biplanes / blimps (y = 115..205)
-      var skyRoll = hash(idx, s + 80);
-      if (skyRoll < 0.45) {
-        scenery.push({ kind: 'biplane', x: x0 + 20, y: 125 + hash(idx, s + 81) * 65, z: -12 - hash(idx, s + 82) * 10, scale: 1.1 });
-      } else if (skyRoll < 0.78) {
-        scenery.push({ kind: 'blimp', x: x0 + 24, y: 140 + hash(idx, s + 83) * 55, z: -18 - hash(idx, s + 84) * 10, scale: 1.25 });
+    var g = sampleGround(hole, b.x, b.z, b.grounded ? prevY : M.max(prevY, b.y));
+    if (b.grounded) {
+      if (!g) {
+        b.grounded = false;
+        if (prevSurf === 'ramp' && b.vy > 0.8) b.vy = M.max(b.vy * 1.15, 3.2);
       } else {
-        scenery.push({ kind: 'bird', x: x0 + 18, y: 105 + hash(idx, s + 85) * 45, z: -8 - hash(idx, s + 86) * 8, scale: 1.0 });
-      }
-      // Space satellites, asteroids & ringed planets (y = 310..500)
-      if (idx % 2 === 1) {
-        scenery.push({
-          kind: 'satellite',
-          x: x0 + 22,
-          y: 325 + hash(idx, s + 90) * 110,
-          z: -10 - hash(idx, s + 91) * 12,
-          scale: 1.0
-        });
-      }
-      if (idx % 3 === 0) {
-        scenery.push({
-          kind: 'planet',
-          x: x0 + 26,
-          y: 345 + hash(idx, s + 92) * 130,
-          z: -28 - hash(idx, s + 93) * 16,
-          scale: 1.1 + hash(idx, s + 94) * 0.9,
-          colorIdx: Math.floor(hash(idx, s + 95) * 4)
-        });
-      }
-      for (var ai = 0; ai < 2; ai++) {
-        scenery.push({
-          kind: 'asteroid',
-          x: x0 + 10 + hash(idx * 3 + ai, s + 96) * 32,
-          y: 318 + hash(idx * 3 + ai, s + 97) * 140,
-          z: -8 - hash(idx * 3 + ai, s + 98) * 14,
-          scale: 0.7 + hash(idx * 3 + ai, s + 99) * 0.9
-        });
-      }
-    } else if (idx === 0) {
-      // Tee surroundings: inviting sunny meadow trees, starting flag & first coin arc!
-      scenery.push({ kind: 'pine', x: -8, y: rawHeight(course, -8), z: -7.5, scale: 1.25 });
-      scenery.push({ kind: 'roundTree', x: -3, y: rawHeight(course, -3), z: -10, scale: 1.1 });
-      scenery.push({ kind: 'pine', x: 14, y: rawHeight(course, 14), z: -8.5, scale: 1.15 });
-      scenery.push({ kind: 'roundTree', x: 26, y: rawHeight(course, 26), z: -9.5, scale: 1.3 });
-      scenery.push({ kind: 'flag', x: 38, y: rawHeight(course, 38), z: -3.2, scale: 1 });
-      scenery.push({ kind: 'cloud', x: -7, y: 11.4, z: -22, scale: 0.95 });
-      scenery.push({ kind: 'cloud', x: 26, y: 11.8, z: -22, scale: 1.0 });
-      scenery.push({ kind: 'cloud', x: 48, y: 21, z: -24, scale: 1.05 });
-      // Guaranteed first-shot friendly coins & trampoline framed cleanly below top HUD!
-      trampolines.push({ id: 'tr0', x: 38, y: rawHeight(course, 38) + 0.55, r: 2.7 });
-      for (var f0 = 0; f0 < 5; f0++) {
-        var fu = (f0 - 2) / 2;
-        stars.push({ id: 'c0_' + f0, x: 8.5 + f0 * 3.1, y: 7.4 + (1 - fu * fu) * 2.5, value: f0 === 2 ? 3 : 1, star: f0 === 2 });
-      }
-      for (var f1 = 0; f1 < 3; f1++) {
-        stars.push({ id: 'c0b_' + f1, x: 10.5 + f1 * 3.3, y: 4.9 + (f1 === 1 ? 1.5 : 0), value: 1, star: false });
-      }
-      balloons.push({ id: 'bal0_0', x: 24.8, y: 10.6, r: 3.8, colorIdx: 0 });
-      balloons.push({ id: 'bal0_1', x: 48, y: 24, r: 3.8, colorIdx: 1 });
-    }
-
-    var chunk = {
-      idx: idx,
-      flats: flats,
-      trampolines: trampolines,
-      tnts: tnts,
-      balloons: balloons,
-      rings: rings,
-      ufos: ufos,
-      stars: stars,
-      scenery: scenery
-    };
-    course.chunks[idx] = chunk;
-    return chunk;
-  }
-
-  function heightAt(course, x) {
-    var idx = M.floor(x / CHUNK_W);
-    var chunk = buildChunk(course, idx);
-    for (var i = 0; i < chunk.flats.length; i++) {
-      var f = chunk.flats[i];
-      var d = M.abs(x - f.x);
-      if (d <= f.hw) return f.level;
-      if (d < f.hw + 3.0) {
-        var t = (d - f.hw) / 3.0;
-        var st = t * t * (3 - 2 * t);
-        return lerp(f.level, rawHeight(course, x), st);
-      }
-    }
-    return rawHeight(course, x);
-  }
-
-  function slopeAt(course, x) {
-    return (heightAt(course, x + 0.4) - heightAt(course, x - 0.4)) / 0.8;
-  }
-
-  function surfaceAt(course, x) {
-    var idx = M.floor(x / CHUNK_W);
-    var chunk = buildChunk(course, idx);
-    for (var i = 0; i < chunk.flats.length; i++) {
-      var f = chunk.flats[i];
-      if (M.abs(x - f.x) <= f.hw) return f.type;
-    }
-    return 'turf';
-  }
-
-  function features(course, x0, x1) {
-    var c0 = M.max(0, M.floor(x0 / CHUNK_W));
-    var c1 = M.max(c0, M.floor(x1 / CHUNK_W));
-    var out = { flats: [], trampolines: [], tnts: [], balloons: [], rings: [], ufos: [], stars: [], scenery: [] };
-    for (var ci = c0; ci <= c1; ci++) {
-      var ch = buildChunk(course, ci);
-      var k;
-      for (k = 0; k < ch.flats.length; k++) out.flats.push(ch.flats[k]);
-      for (k = 0; k < ch.trampolines.length; k++) out.trampolines.push(ch.trampolines[k]);
-      for (k = 0; k < ch.tnts.length; k++) out.tnts.push(ch.tnts[k]);
-      for (k = 0; k < ch.balloons.length; k++) out.balloons.push(ch.balloons[k]);
-      for (k = 0; k < ch.rings.length; k++) out.rings.push(ch.rings[k]);
-      for (k = 0; k < ch.ufos.length; k++) out.ufos.push(ch.ufos[k]);
-      for (k = 0; k < ch.stars.length; k++) out.stars.push(ch.stars[k]);
-      for (k = 0; k < ch.scenery.length; k++) out.scenery.push(ch.scenery[k]);
-    }
-    return out;
-  }
-
-  function gravityAt(y) {
-    // Ground 17.5 m/s^2 -> High sky 11.5 -> Outer space 6.8 (floaty & epic, always returns!)
-    if (y <= 40) return 17.5;
-    if (y >= 320) return 6.8;
-    var t = (y - 40) / 280;
-    return lerp(17.5, 6.8, t * (2 - t));
-  }
-
-  /* --------------------------------------------------------------- ball */
-  function launch(course, upgrades, angleDeg, power) {
-    var u = normUpgrades(upgrades);
-    var ang = clamp(finite(angleDeg, 45), 18, 72);
-    var pwr = clamp(finite(power, 0.85), 0.15, 1.0);
-    var g = grade(pwr, course);
-    var perfectAng = isPerfectAngle(ang);
-    var baseSpeed = 24 + u.power * 4.2;
-    var pwrFactor = 0.42 + pwr * 0.58;
-    var gradeMult = g === 'perfect' ? 1.22 : g === 'great' ? 1.10 : g === 'good' ? 1.0 : 0.86;
-    var angMult = perfectAng ? 1.08 : 1.0;
-    var speed = baseSpeed * pwrFactor * gradeMult * angMult;
-    var rad = ang * DEG2RAD;
-    var y0 = heightAt(course, 0) + BALL_R + 0.08;
-    var fuelMax = maxFuelOf(u);
-
-    return {
-      x: 0,
-      y: y0,
-      vx: M.cos(rad) * speed,
-      vy: M.sin(rad) * speed,
-      r: BALL_R,
-      spin: 12,
-      mode: 'air',
-      done: false,
-      reason: '',
-      time: 0,
-      maxX: 0,
-      maxY: y0,
-      angle: ang,
-      power: pwr,
-      grade: g,
-      perfectAngle: perfectAng,
-      fuel: fuelMax,
-      maxFuel: fuelMax,
-      boosting: false,
-      diving: false,
-      armed: false,
-      armedPerfect: false,
-      armTimer: 0,
-      bounces: 0,
-      supers: 0,
-      combo: 0,
-      skips: 0,
-      coins: 0,
-      starsCollected: 0,
-      space: false,
-      layerIdx: 0,
-      hitIds: {},
-      coinIds: {},
-      milestonesHit: {},
-      squash: 0
-    };
-  }
-
-  // Predicts upcoming ground impact within maxHorizon seconds while descending.
-  function predictImpact(course, ball, maxHorizon) {
-    if (!ball || ball.done || ball.mode !== 'air' || ball.vy >= -0.5) return null;
-    var horizon = finite(maxHorizon, 0.55);
-    var x = ball.x, y = ball.y, vx = ball.vx, vy = ball.vy;
-    var dt = 1 / 60;
-    for (var t = dt; t <= horizon; t += dt) {
-      var g = gravityAt(y);
-      vy -= g * dt;
-      x += vx * dt;
-      y += vy * dt;
-      var h = heightAt(course, x) + ball.r;
-      if (y <= h) {
-        return { t: t, x: x, y: h, surface: surfaceAt(course, x), perfect: t <= 0.22 };
-      }
-    }
-    return null;
-  }
-
-  // Player invokes Dive / Super-Bounce (via ArrowDown/S, or Space/Click near ground or when fuel empty).
-  function pressDive(course, ball) {
-    if (!ball || ball.done || ball.mode !== 'air') return { type: 'none' };
-    var pred = predictImpact(course, ball, 0.52);
-    if (pred && !ball.armed) {
-      ball.armed = true;
-      ball.armedPerfect = pred.perfect;
-      ball.armTimer = 0.55;
-      ball.diving = true;
-      if (ball.vy > -18) ball.vy -= 6;
-      return { type: 'arm', perfect: pred.perfect, x: pred.x, y: pred.y };
-    }
-    if (!ball.diving) {
-      ball.diving = true;
-      ball.vy = M.min(ball.vy - 15, -18);
-      ball.vx += 3.0;
-      ball.armed = true;
-      ball.armedPerfect = false;
-      ball.armTimer = 0.7;
-      return { type: 'dive', x: ball.x, y: ball.y };
-    }
-    return { type: 'none' };
-  }
-
-  function step(course, ball, upgrades, dt, input) {
-    if (!ball || ball.done) return [];
-    var u = normUpgrades(upgrades);
-    var events = [];
-    var stepDt = clamp(finite(dt, 1 / 60), 0.001, 0.05);
-    var inp = input && typeof input === 'object' ? input : {};
-    var wantBoost = !!inp.boost;
-
-    ball.time += stepDt;
-    ball.boosting = false;
-    if (ball.armTimer > 0) {
-      ball.armTimer -= stepDt;
-      if (ball.armTimer <= 0) { ball.armed = false; ball.armedPerfect = false; }
-    }
-    if (ball.squash > 0) ball.squash = M.max(0, ball.squash - stepDt * 4.5);
-
-    if (ball.mode === 'air') {
-      // Continuous Rocket Boost while held and fuel remains!
-      if (wantBoost && ball.fuel > 0) {
-        var burn = M.min(ball.fuel, stepDt);
-        ball.fuel = M.max(0, ball.fuel - burn);
-        ball.boosting = true;
-        ball.diving = false;
-        var thrustY = 34 + u.fuel * 3.1;
-        var thrustX = 16 + u.fuel * 1.9;
-        ball.vy += thrustY * burn;
-        ball.vx += thrustX * burn;
-        ball.vy = M.min(ball.vy, 68 + u.fuel * 3.2);
-        ball.vx = M.min(ball.vx, 98 + u.power * 3.5);
-        events.push({ type: 'boost', x: ball.x, y: ball.y, fuel: ball.fuel });
-      }
-
-      var grav = gravityAt(ball.y);
-      ball.vy -= grav * stepDt;
-      // Subtle atmospheric drag (almost zero in outer space!)
-      var drag = ball.y > 260 ? 0.008 : lerp(0.055, 0.015, clamp(ball.y / 260, 0, 1));
-      ball.vx *= M.max(0.9, 1 - drag * stepDt);
-      ball.vy *= M.max(0.9, 1 - drag * 0.65 * stepDt);
-
-      ball.x += ball.vx * stepDt;
-      ball.y += ball.vy * stepDt;
-      ball.spin = ball.vx * 0.8;
-
-      // Check interactive targets & pickups in nearby chunks
-      var f = features(course, ball.x - 14, ball.x + 14);
-      var magR = magnetRadius(u);
-      var i, o, dx, dy, dist;
-
-      // 1) Coins & Stars (with magnetic pull!)
-      for (i = 0; i < f.stars.length; i++) {
-        o = f.stars[i];
-        if (ball.coinIds[o.id]) continue;
-        dx = o.x - ball.x;
-        dy = o.y - ball.y;
-        dist = M.hypot(dx, dy);
-        if (dist <= magR) {
-          ball.coinIds[o.id] = true;
-          ball.coins += o.value;
-          if (o.star) ball.starsCollected++;
-          events.push({ type: 'coin', id: o.id, x: o.x, y: o.y, value: o.value, star: !!o.star });
-        }
-      }
-
-      // 2) Trampolines
-      for (i = 0; i < f.trampolines.length; i++) {
-        o = f.trampolines[i];
-        if (ball.hitIds[o.id]) continue;
-        if (M.hypot(ball.x - o.x, ball.y - o.y) <= o.r + ball.r) {
-          ball.hitIds[o.id] = true;
-          ball.vy = M.max(25 + u.bounce * 1.45, M.abs(ball.vy) * 1.1 + 14);
-          ball.vx = M.max(ball.vx * 1.08, ball.vx + 7.5);
-          ball.bounces++;
-          ball.combo++;
-          ball.diving = false;
-          ball.armed = false;
-          ball.squash = 1;
-          events.push({ type: 'trampoline', id: o.id, x: o.x, y: o.y, combo: ball.combo });
-        }
-      }
-
-      // 3) Friendly TNT Boost Crates
-      for (i = 0; i < f.tnts.length; i++) {
-        o = f.tnts[i];
-        if (ball.hitIds[o.id]) continue;
-        if (M.hypot(ball.x - o.x, ball.y - o.y) <= o.r + ball.r) {
-          ball.hitIds[o.id] = true;
-          ball.vy = M.max(30 + u.power * 1.15, ball.vy + 22);
-          ball.vx = M.max(ball.vx * 1.14, ball.vx + 11.5);
-          ball.fuel = M.min(ball.maxFuel, ball.fuel + 0.18);
-          ball.bounces++;
-          ball.combo++;
-          ball.diving = false;
-          ball.squash = 1;
-          events.push({ type: 'tnt', id: o.id, x: o.x, y: o.y, combo: ball.combo });
-        }
-      }
-
-      // 4) Hot-Air Balloons
-      for (i = 0; i < f.balloons.length; i++) {
-        o = f.balloons[i];
-        if (ball.hitIds[o.id]) continue;
-        if (M.hypot(ball.x - o.x, ball.y - o.y) <= o.r + ball.r) {
-          ball.hitIds[o.id] = true;
-          ball.vy = M.max(26 + u.bounce * 1.2, ball.vy + 17);
-          ball.vx = M.max(ball.vx * 1.06, ball.vx + 7.5);
-          ball.coins += 4;
-          ball.bounces++;
-          ball.combo++;
-          ball.diving = false;
-          ball.squash = 0.85;
-          events.push({ type: 'balloon', id: o.id, x: o.x, y: o.y, combo: ball.combo });
-        }
-      }
-
-      // 5) Golden Boost Rings
-      for (i = 0; i < f.rings.length; i++) {
-        o = f.rings[i];
-        if (ball.hitIds[o.id]) continue;
-        if (M.hypot(ball.x - o.x, ball.y - o.y) <= o.r + ball.r) {
-          ball.hitIds[o.id] = true;
-          ball.vx += 13 + u.fuel * 0.95;
-          ball.vy = M.max(ball.vy + 15, 25);
-          ball.fuel = M.min(ball.maxFuel, ball.fuel + 0.30);
-          ball.coins += 6;
-          ball.combo++;
-          ball.diving = false;
-          events.push({ type: 'ring', id: o.id, x: o.x, y: o.y, combo: ball.combo });
-        }
-      }
-
-      // 6) Bouncy UFOs
-      for (i = 0; i < f.ufos.length; i++) {
-        o = f.ufos[i];
-        if (ball.hitIds[o.id]) continue;
-        if (M.hypot(ball.x - o.x, ball.y - o.y) <= o.r + ball.r) {
-          ball.hitIds[o.id] = true;
-          ball.vy = M.max(33 + u.bounce * 1.35, ball.vy + 22);
-          ball.vx += 12.5 + u.power * 0.5;
-          ball.fuel = M.min(ball.maxFuel, ball.fuel + 0.35);
-          ball.coins += 10;
-          ball.bounces++;
-          ball.combo++;
-          ball.diving = false;
-          ball.squash = 1;
-          events.push({ type: 'ufo', id: o.id, x: o.x, y: o.y, combo: ball.combo });
-        }
-      }
-
-      // Ground / Water / Sand collision
-      var groundY = heightAt(course, ball.x) + ball.r;
-      if (ball.y <= groundY) {
-        ball.y = groundY;
-        var surf = surfaceAt(course, ball.x);
-        var impactVy = M.abs(ball.vy);
-
-        if (surf === 'water') {
-          var skipMinVx = 9.5 - u.bounce * 0.5;
-          var maxSkips = 3 + M.floor(u.bounce / 2);
-          if ((ball.vx >= skipMinVx || ball.armed) && ball.skips < maxSkips) {
-            ball.skips++;
-            ball.bounces++;
-            var superW = ball.armed;
-            ball.vy = M.max(superW ? 18 : 11.5, impactVy * (superW ? 0.85 : 0.62) + (superW ? 8 : 5));
-            ball.vx *= superW ? 0.96 : 0.88;
-            if (superW) { ball.supers++; ball.combo++; }
-            ball.armed = false; ball.armedPerfect = false; ball.diving = false;
-            ball.squash = 0.8;
-            events.push({ type: 'skip', x: ball.x, y: ball.y, superBounce: superW });
-          } else {
-            ball.vx = 0; ball.vy = 0; ball.done = true; ball.reason = 'water';
-            events.push({ type: 'splash', x: ball.x, y: ball.y });
-            events.push({ type: 'stop', x: ball.x, y: ball.y, reason: 'water' });
-          }
+        var ty = g.y + BALL_R, drop = prevY - ty;
+        if (prevSurf === 'ramp' && g.surface !== 'ramp' && b.vy > 1.2 && drop >= -0.05) {
+          b.grounded = false; b.vy = M.max(b.vy * 1.15, 3.2); b.y = prevY + b.vy * dt;
+        } else if (drop > 0.22) {
+          b.grounded = false; b.y = prevY + b.vy * dt;
         } else {
-          var isSand = surf === 'sand';
-          var restit = isSand ? (0.40 + u.bounce * 0.024) : M.min(0.84, 0.58 + u.bounce * 0.026);
-          if (ball.armed) {
-            var mult = ball.armedPerfect ? 1.55 : 1.32;
-            ball.vy = M.max(17 + u.bounce * 0.9, impactVy * restit * mult + 6);
-            ball.vx = M.max(ball.vx * 1.05, ball.vx + (ball.armedPerfect ? 6.5 : 3.5));
-            ball.bounces++;
-            ball.supers++;
-            ball.combo++;
-            var wasPerfect = ball.armedPerfect;
-            ball.armed = false; ball.armedPerfect = false; ball.diving = false;
-            ball.squash = 1;
-            events.push({ type: 'super', x: ball.x, y: ball.y, perfect: wasPerfect, combo: ball.combo });
-          } else if (impactVy > (isSand ? 4.2 : 2.8)) {
-            var sl = slopeAt(course, ball.x);
-            ball.vy = impactVy * restit;
-            ball.vx = ball.vx * (isSand ? 0.78 : 0.90) - sl * 2.5;
-            if (ball.vx < 0) ball.vx = 0;
-            ball.bounces++;
-            ball.combo = 0;
-            ball.diving = false;
-            ball.squash = clamp(impactVy / 28, 0.2, 0.9);
-            events.push({ type: 'bounce', x: ball.x, y: ball.y, surface: surf, impact: impactVy });
-          } else {
-            ball.mode = 'roll';
-            ball.vy = 0;
-            ball.diving = false;
-            ball.combo = 0;
-            events.push({ type: 'land', x: ball.x, y: ball.y, surface: surf });
-          }
+          b.y = ty; b.surface = g.surface; b.vy = b.vx * g.slopeX + b.vz * g.slopeZ;
+          if (g.surface === 'sand' && prevSurf !== 'sand' && ev) ev.push({ type: 'sand', x: b.x, y: b.y, z: b.z });
+          if (g.surface === 'water') return { oob: 'water' };
         }
       }
-    } else if (ball.mode === 'roll') {
-      var rSurf = surfaceAt(course, ball.x);
-      var rSlope = slopeAt(course, ball.x);
-      if (rSurf === 'water') {
-        if (ball.vx >= 10 - u.bounce * 0.5 && ball.skips < 3 + M.floor(u.bounce / 2)) {
-          ball.mode = 'air';
-          ball.skips++;
-          ball.vy = 11.5;
-          ball.vx *= 0.88;
-          events.push({ type: 'skip', x: ball.x, y: ball.y, superBounce: false });
-        } else {
-          ball.vx = 0; ball.vy = 0; ball.done = true; ball.reason = 'water';
-          events.push({ type: 'splash', x: ball.x, y: ball.y });
-          events.push({ type: 'stop', x: ball.x, y: ball.y, reason: 'water' });
-        }
-      } else {
-        var fric = rSurf === 'sand' ? 9.5 : M.max(2.6, 5.2 - u.bounce * 0.22);
-        ball.vx -= (fric + rSlope * 10) * stepDt;
-        ball.x += M.max(0, ball.vx) * stepDt;
-        ball.y = heightAt(course, ball.x) + ball.r;
-        ball.spin = ball.vx * 1.4;
-        // Collect ground coins along roll too
-        var rf = features(course, ball.x - 10, ball.x + 10);
-        var rMag = magnetRadius(u);
-        for (var ri2 = 0; ri2 < rf.stars.length; ri2++) {
-          var ro = rf.stars[ri2];
-          if (!ball.coinIds[ro.id] && M.hypot(ro.x - ball.x, ro.y - ball.y) <= rMag) {
-            ball.coinIds[ro.id] = true;
-            ball.coins += ro.value;
-            if (ro.star) ball.starsCollected++;
-            events.push({ type: 'coin', id: ro.id, x: ro.x, y: ro.y, value: ro.value, star: !!ro.star });
-          }
-        }
-        // Check trampolines & TNT even while rolling!
-        for (var rt = 0; rt < rf.trampolines.length; rt++) {
-          var tr = rf.trampolines[rt];
-          if (!ball.hitIds[tr.id] && M.hypot(ball.x - tr.x, ball.y - tr.y) <= tr.r + ball.r) {
-            ball.hitIds[tr.id] = true;
-            ball.mode = 'air';
-            ball.vy = 24 + u.bounce * 1.4;
-            ball.vx = M.max(ball.vx + 8, 18);
-            ball.bounces++;
-            events.push({ type: 'trampoline', id: tr.id, x: tr.x, y: tr.y, combo: 1 });
-          }
-        }
-        if (ball.vx <= 0.35 && ball.mode === 'roll') {
-          ball.vx = 0; ball.vy = 0; ball.done = true; ball.reason = 'rest';
-          events.push({ type: 'stop', x: ball.x, y: ball.y, reason: 'rest' });
-        }
+    } else if (g && b.y - BALL_R <= g.y && prevY - BALL_R >= g.y - 0.35 && b.vy <= 0.5) {
+      if (g.surface === 'water') { b.y = g.y + BALL_R; return { oob: 'water' }; }
+      b.y = g.y + BALL_R; b.surface = g.surface;
+      var lsf = SURF[g.surface] || SURF.fairway, imp = -b.vy;
+      if (g.surface === 'sand' && ev) ev.push({ type: 'sand', x: b.x, y: b.y, z: b.z });
+      if (imp > 2.2) { b.vy = imp * lsf.restit; b.vx *= lsf.bounceKeep; b.vz *= lsf.bounceKeep; }
+      else { b.grounded = true; b.vy = b.vx * g.slopeX + b.vz * g.slopeZ; }
+    } else {
+      resolveDeckSides(b, hole);
+    }
+
+    var emitW = ctx.wallSfxCd <= 0;
+    for (i = 0; i < hole.walls.length; i++) {
+      if (resolveWall(b, hole.walls[i], ev, emitW)) { ctx.bounced = true; if (emitW) { ctx.wallSfxCd = 0.045; emitW = false; } }
+    }
+    for (i = 0; i < hole.bumpers.length; i++) if (resolveBumper(b, hole.bumpers[i], ev)) ctx.bounced = true;
+    for (i = 0; i < hole.gates.length; i++) {
+      var gObj = hole.gates[i];
+      if (resolveGate(b, gObj, getGatePos(gObj, holeTime, dda.gateScale), ev)) ctx.bounced = true;
+    }
+    for (i = 0; i < hole.boostPads.length; i++) {
+      if (padCd[i] > 0) continue;
+      var pad = hole.boostPads[i];
+      if (M.abs(b.x - pad.x) <= pad.w * 0.5 && M.abs(b.z - pad.z) <= pad.d * 0.5 && M.abs((b.y - BALL_R) - pad.y) <= 0.55) {
+        var dl = M.hypot(pad.dirX, pad.dirZ) || 1, ux = pad.dirX / dl, uz = pad.dirZ / dl;
+        var px = -uz, pz = ux, sv = clamp((b.vx * px + b.vz * pz) * 0.25, -2, 2);
+        b.vx = ux * pad.speed + px * sv; b.vz = uz * pad.speed + pz * sv;
+        if (pad.liftY > 0) { b.vy = pad.liftY; b.grounded = false; }
+        padCd[i] = 0.35;
+        if (ev) ev.push({ type: 'boost', x: pad.x, y: pad.y, z: pad.z, liftY: pad.liftY });
       }
     }
 
-    // Track peaks, altitude layer & milestone crossings
-    if (ball.x > ball.maxX) ball.maxX = ball.x;
-    if (ball.y > ball.maxY) ball.maxY = ball.y;
-    var li = layerIndexAt(ball.y);
-    if (li > ball.layerIdx) {
-      ball.layerIdx = li;
-      if (li === LAYERS.length - 1) ball.space = true;
-      events.push({ type: 'layer', index: li, layer: LAYERS[li] });
-    }
-    for (var mi = 0; mi < MILESTONES.length; mi++) {
-      var ms = MILESTONES[mi];
-      if (!ball.milestonesHit[ms.id] && ball.maxX >= ms.dist) {
-        ball.milestonesHit[ms.id] = true;
-        events.push({ type: 'milestone', milestone: ms });
+    b.spinX = b.vz / BALL_R; b.spinZ = -b.vx / BALL_R; b.spinY *= M.max(0, 1 - 2 * dt);
+
+    var cup = hole.cup;
+    if (M.abs((b.y - BALL_R) - cup.y) <= 0.45) {
+      var cdx = cup.x - b.x, cdz = cup.z - b.z, cd = M.hypot(cdx, cdz);
+      var cupR = CUP_R * dda.cupScale, maxCap = 8.4 * dda.cupScale, hSpd = M.hypot(b.vx, b.vz);
+      if (cd < cupR * 1.18 && cd > 1e-4 && hSpd < maxCap * 1.08 && b.lipoutCooldown <= 0) {
+        var pull = (1 - cd / (cupR * 1.18)) * 13.5 * dt;
+        b.vx += (cdx / cd) * pull; b.vz += (cdz / cd) * pull;
+      }
+      if (cd <= cupR * 0.88 && b.lipoutCooldown <= 0) {
+        if (hSpd <= maxCap) {
+          b.x = cup.x; b.y = cup.y - 0.16; b.z = cup.z;
+          b.vx = b.vy = b.vz = 0; b.grounded = true; b.inCup = true;
+          return { cup: true };
+        }
+        var ang = M.atan2(b.vz, b.vx), defl = (cdx * b.vz - cdz * b.vx >= 0 ? 1 : -1) * 0.28;
+        b.vx = M.cos(ang + defl) * hSpd * 0.72; b.vz = M.sin(ang + defl) * hSpd * 0.72;
+        b.vy = M.max(b.vy, 1); b.grounded = false; b.lipoutCooldown = 0.35;
+        if (ev) ev.push({ type: 'lipout', x: cup.x, y: cup.y, z: cup.z, speed: hSpd });
       }
     }
-
-    // Hard safety cap so every shot is guaranteed to terminate!
-    if (!ball.done && ball.time >= MAX_TIME) {
-      ball.y = M.max(ball.y, heightAt(course, ball.x) + ball.r);
-      ball.vx = 0; ball.vy = 0; ball.done = true; ball.reason = 'timeout';
-      events.push({ type: 'stop', x: ball.x, y: ball.y, reason: 'timeout' });
-    }
-
-    return events;
+    return b.y < hole.oobY ? { oob: 'fall' } : null;
   }
 
-  function reward(ball, upgrades, prevMilestones) {
-    var u = normUpgrades(upgrades);
-    var dist = M.floor(finite(ball && ball.maxX, 0));
-    var alt = M.floor(finite(ball && ball.maxY, 0));
-    var distCoins = M.max(3, M.floor(dist * 0.16));
-    var altCoins = M.floor(alt * 0.24);
-    var bounceCoins = (ball && ball.bounces ? ball.bounces * 2 : 0) + (ball && ball.supers ? ball.supers * 5 : 0);
-    var pickupCoins = ball && ball.coins ? ball.coins : 0;
-    var sub = distCoins + altCoins + bounceCoins + pickupCoins;
-    var luckyBonus = M.floor(sub * u.magnet * 0.08);
-    var prev = {};
-    if (Array.isArray(prevMilestones)) {
-      for (var i = 0; i < prevMilestones.length; i++) prev[prevMilestones[i]] = true;
+  function finishStroke(state, events, isOob, oobReason) {
+    var hole = state.hole, b = state.ball;
+    if (isOob) {
+      state.oobCount++; state.strokes++;
+      events.push({ type: 'oob', reason: oobReason, x: b.x, y: b.y, z: b.z });
+      b.x = state.lastSafe.x; b.y = state.lastSafe.y; b.z = state.lastSafe.z;
     }
-    var newMilestones = [];
-    var milestoneBonus = 0;
-    for (var j = 0; j < MILESTONES.length; j++) {
-      var m = MILESTONES[j];
-      if (dist >= m.dist && !prev[m.id]) {
-        newMilestones.push(m);
-        milestoneBonus += m.bonus;
+    var g = sampleGround(hole, b.x, b.z, b.y + 0.3);
+    if (!isOob && g) b.y = g.y + BALL_R;
+    b.vx = b.vy = b.vz = 0; b.grounded = true;
+    b.surface = g ? g.surface : 'fairway';
+    state.strokeTime = 0; state.restTimer = 0;
+    if (state.strokes >= hole.maxStrokes) {
+      state.maxedOut = true; state.phase = 'holed';
+      state.result = scoreHole(state.strokes, hole.par, state.collectedStars.length, true);
+      events.push({ type: 'stop', x: b.x, y: b.y, z: b.z, maxedOut: true });
+    } else {
+      state.phase = 'aim';
+      if (!isOob) {
+        state.aimYaw = M.atan2(hole.cup.z - b.z, hole.cup.x - b.x);
+        events.push({ type: 'stop', x: b.x, y: b.y, z: b.z, maxedOut: false });
       }
     }
-    var stars = 1;
-    if (dist >= 420 || alt >= 115) stars = 2;
-    if (dist >= 1000 || alt >= 310 || (ball && ball.space)) stars = 3;
-    return {
-      dist: dist,
-      alt: alt,
-      distCoins: distCoins,
-      altCoins: altCoins,
-      bounceCoins: bounceCoins,
-      pickupCoins: pickupCoins,
-      luckyBonus: luckyBonus,
-      milestoneBonus: milestoneBonus,
-      newMilestones: newMilestones,
-      total: sub + luckyBonus + milestoneBonus,
-      stars: stars
-    };
+  }
+
+  function step(st, dt) {
+    if (!st) return [];
+    var stepDt = clamp(finite(dt, FIXED_DT), 0.001, 0.05);
+    st.holeTime += stepDt;
+    if (st.phase !== 'rolling') return [];
+
+    var hole = st.hole, b = st.ball, ev = [];
+    st.strokeTime += stepDt;
+    var nSub = clamp(M.max(M.ceil(stepDt * 120), M.ceil((M.max(M.hypot(b.vx, b.vy, b.vz), 8) * stepDt) / (0.30 * BALL_R))), 1, 16);
+    var subDt = stepDt / nSub, ctx = { wallSfxCd: st._wallSfxCd || 0, bounced: false };
+
+    for (var s = 0; s < nSub; s++) {
+      if (ctx.wallSfxCd > 0) ctx.wallSfxCd = M.max(0, ctx.wallSfxCd - subDt);
+      var out = stepSub(hole, b, st.dda, st.holeTime - stepDt + (s + 1) * subDt, subDt, st._padCd, ctx, ev);
+
+      for (var si = 0; si < hole.stars.length; si++) {
+        var o = hole.stars[si];
+        if (st.collectedStars.indexOf(o.id) === -1 && M.hypot(b.x - o.x, b.y - o.y, b.z - o.z) <= 0.95) {
+          st.collectedStars.push(o.id);
+          ev.push({ type: 'star', id: o.id, x: o.x, y: o.y, z: o.z, count: st.collectedStars.length });
+        }
+      }
+      if (out && out.cup) {
+        st.phase = 'holed';
+        st.result = scoreHole(st.strokes, hole.par, st.collectedStars.length, false);
+        ev.push({ type: 'cup', x: hole.cup.x, y: hole.cup.y, z: hole.cup.z, result: st.result });
+        break;
+      }
+      if (out && out.oob) { finishStroke(st, ev, true, out.oob); break; }
+
+      if (b.grounded) {
+        var cg = sampleGround(hole, b.x, b.z, b.y);
+        var sf = cg && SURF[cg.surface] ? SURF[cg.surface] : SURF.fairway;
+        var slAcc = cg ? 0.78 * (hole.gravity || 22) * M.hypot(cg.slopeX, cg.slopeZ) : 0;
+        var hSpd = M.hypot(b.vx, b.vz);
+        st.restTimer = (hSpd < 0.14 && slAcc < sf.coulomb * 0.95) ? st.restTimer + (hSpd < 0.04 ? subDt * 3 : subDt) : 0;
+      } else { st.restTimer = 0; }
+
+      if (st.restTimer >= 0.22 || st.strokeTime >= MAX_STROKE_TIME) {
+        var gEnd = sampleGround(hole, b.x, b.z, b.y + 0.3), bad = !gEnd || gEnd.surface === 'water';
+        finishStroke(st, ev, bad, gEnd ? 'water' : 'fall');
+        if (bad && !st.maxedOut) ev.push({ type: 'stop', x: b.x, y: b.y, z: b.z, maxedOut: false });
+        break;
+      }
+    }
+    st._wallSfxCd = ctx.wallSfxCd;
+    return ev;
+  }
+
+  function predictTrajectory(st, yaw, power, maxPoints) {
+    if (!st) return { points: [], bounced: false, landing: null };
+    var speed = powerToSpeed(clamp(finite(power, 0), 0, 1));
+    if (speed <= 0) return { points: [], bounced: false, landing: null };
+    var hole = st.hole, a = finite(yaw, st.aimYaw);
+    var capPts = clamp(M.round(finite(maxPoints, 24) * (st.dda ? st.dda.previewScale : 1)), 8, 40);
+    var b = { x: st.ball.x, y: st.ball.y, z: st.ball.z, vx: M.cos(a) * speed, vy: 0, vz: M.sin(a) * speed, r: BALL_R, spinX: 0, spinY: 0, spinZ: 0, grounded: true, surface: st.ball.surface, inCup: false, lipoutCooldown: 0 };
+    var g0 = sampleGround(hole, b.x, b.z, b.y);
+    b.vy = g0 ? b.vx * g0.slopeX + b.vz * g0.slopeZ : 0; b.grounded = !!g0;
+
+    var padCd = [], ctx = { wallSfxCd: 0, bounced: false };
+    var pts = [{ x: b.x, y: b.y, z: b.z }], land = null, postB = 0, wasAir = false;
+    var simT = st.holeTime, subDt = 1 / 120, lx = b.x, ly = b.y, lz = b.z;
+
+    for (var i = 0; i < 260 && pts.length < capPts; i++) {
+      simT += subDt;
+      var out = stepSub(hole, b, st.dda, simT, subDt, padCd, ctx, null);
+      if (!b.grounded) wasAir = true;
+      else if (wasAir && !land) { land = { x: b.x, y: b.y - BALL_R, z: b.z, surface: b.surface }; wasAir = false; }
+      if (M.hypot(b.x - lx, b.y - ly, b.z - lz) >= 0.48) {
+        pts.push({ x: b.x, y: b.y, z: b.z }); lx = b.x; ly = b.y; lz = b.z;
+        if (ctx.bounced && ++postB >= 7) break;
+      }
+      if (out && out.cup) { pts.push({ x: hole.cup.x, y: hole.cup.y + 0.05, z: hole.cup.z }); land = { x: hole.cup.x, y: hole.cup.y, z: hole.cup.z, surface: 'green' }; break; }
+      if (out && out.oob) { land = { x: b.x, y: b.y - BALL_R, z: b.z, surface: out.oob === 'water' ? 'water' : 'void' }; break; }
+      if (b.grounded && M.hypot(b.vx, b.vz) < 0.25) { land = { x: b.x, y: b.y - BALL_R, z: b.z, surface: b.surface }; break; }
+    }
+    if (!land && pts.length) {
+      var lp = pts[pts.length - 1], lg = sampleGround(hole, lp.x, lp.z, lp.y);
+      land = { x: lp.x, y: lg ? lg.y : lp.y - BALL_R, z: lp.z, surface: lg ? lg.surface : 'void' };
+    }
+    return { points: pts, bounced: ctx.bounced, landing: land };
   }
 
   var GolfPhysics = {
-    BALL_R: BALL_R,
-    CHUNK_W: CHUNK_W,
-    MAX_TIME: MAX_TIME,
-    SAVE_VERSION: SAVE_VERSION,
-    LAYERS: LAYERS,
-    MILESTONES: MILESTONES,
-    MEDALS: MEDALS,
-    UPGRADES: UPGRADES,
-    SKINS: SKINS,
-    clamp: clamp,
-    lerp: lerp,
-    hash: hash,
-    normUpgrades: normUpgrades,
-    upgradeCost: upgradeCost,
-    sanitizeSave: sanitizeSave,
-    aimAngle: aimAngle,
-    isPerfectAngle: isPerfectAngle,
-    powerValue: powerValue,
-    perfectBand: perfectBand,
-    grade: grade,
-    layerAt: layerAt,
-    layerIndexAt: layerIndexAt,
-    magnetRadius: magnetRadius,
-    maxFuelOf: maxFuelOf,
-    createCourse: createCourse,
-    heightAt: heightAt,
-    slopeAt: slopeAt,
-    surfaceAt: surfaceAt,
-    features: features,
-    gravityAt: gravityAt,
-    launch: launch,
-    predictImpact: predictImpact,
-    pressDive: pressDive,
-    step: step,
-    reward: reward
+    VERSION:VERSION, SAVE_KEY:SAVE_KEY, BALL_R:BALL_R, CUP_R:CUP_R, MAX_POWER_SPEED:MAX_POWER_SPEED,
+    FIXED_DT:FIXED_DT, MAX_STROKE_TIME:MAX_STROKE_TIME, TOTAL_PAR:TOTAL_PAR, ZONES:ZONES, SKINS:SKINS, HOLES:HOLES,
+    clamp:clamp, lerp:lerp, defaultSave:defaultSave, sanitizeSave:sanitizeSave, buySkin:buySkin, selectSkin:selectSkin,
+    sampleGround:sampleGround, getGatePos:getGatePos, powerToSpeed:powerToSpeed, createHoleState:createHoleState,
+    shoot:shoot, step:step, predictTrajectory:predictTrajectory, scoreHole:scoreHole
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = GolfPhysics;

@@ -130,7 +130,7 @@ export const scenarios = {
   'hoop-heads': defaults(['[data-act="cpu"]'], `${g}.state === 'play'`, select(`${g}.info()`, ['time','score','ball','p']), hold('ArrowRight'), '#pauseBtn', `${g}.state === 'pause'`, '#pRestart', `${g}.match.phase === 'intro' && ${g}.match.players.every(p => p.score === 0)`, { ready: `${g}.match.phase === 'play'` }),
   'wacky-soccer': defaults(['#b1p','#bGo'], `${g}.state === 'play'`, `[${g}.match.time,${g}.match.score,${g}.world.players.map(p => [p.x,p.y])]`, hold('Space'), '#bPause', `${g}.state === 'pause'`, '#bRestart', `${g}.match.phase === 'count' && ${g}.match.score.every(n => n === 0)`, { ready: `${g}.match.phase === 'play'` }),
   'pool-party': defaults(['#btnPlay'], `${g}.screen === 'game'`, `[${g}.balls(),${g}.aim,${g}.phase]`, holdUntilChanged('ArrowRight', `${g}.aim`), '#pauseBtn', `${g}.screen === 'pause'`, '#pRestart', `${g}.phase === 'aim' && ${g}.balls().length === 8`, { ready: `${g}.phase === 'aim'` }),
-  'skybound-golf': defaults(['#play'], `document.getElementById('title-screen').hidden && document.getElementById('modal').hidden`, `[${g}.phase,${g}.meters]`, async page => { await click('#game')(page); await page.waitForTimeout(160); await click('#game')(page); }, '#pause', `!document.getElementById('pause-content').hidden && !document.getElementById('modal').hidden`, '#restart', `${g}.phase === 'aim' && ${g}.meters === 0`),
+  'skybound-golf': defaults(['#play'], `document.getElementById('title-screen').hidden && document.getElementById('modal').hidden`, `[${g}.phase,${g}.strokes,${g}.ball&&${g}.ball.x,${g}.ball&&${g}.ball.z,${g}.aimYaw]`, hold('Space', 260), '#pause', `!document.getElementById('pause-content').hidden && !document.getElementById('modal').hidden`, '#pause-restart', `${g}.phase === 'aim' && ${g}.strokes === 0`, { ready: `${g}.phase === 'aim'` }),
   'critter-mart': defaults(['#playBtn'], `${g}.mode === 'play'`, select(`${g}.state()`, ['player','coins','play','served']), hold('ArrowRight'), '#pauseBtn', `${g}.mode === 'pause'`, '#resumeBtn', `${g}.mode === 'play'`, { persistent: true }),
   'pizza-clicker': defaults(['#bPlay'], `${g}.mode === 'play'`, `[${g}.S.pizzas,${g}.S.clicks]`, async page => { await page.mouse.click(840, 405); }, '#bPause', `${g}.mode === 'pause'`, '#bResume', `${g}.mode === 'play'`, { persistent: true }),
   'block-world': defaults(['#playBtn','#modeCrea'], `${g}.G.mode === 'play'`, `[${g}.player.x,${g}.player.y,${g}.G.tod]`, hold('ArrowRight'), '#pausebtn', `${g}.G.mode === 'pause'`, '#resumeBtn', `${g}.G.mode === 'play'`, { persistent: true, startIf: ['true', `${g}.G.mode === 'newworld'`] }),
@@ -492,9 +492,8 @@ export async function performInput(page, slug, {repeat = false} = {}) {
     const legal = page.locator('[data-move]:enabled');
     if (await legal.count()) await legal.first().click();
   } else if (repeat && slug === 'skybound-golf') {
-    // One button: lock angle & swing on the tee, then rocket boost / super bounce in flight.
-    if (['aim', 'power', 'flight'].includes(await evaluate(page, `document.getElementById('ui').dataset.phase`)) &&
-      await evaluate(page, `document.getElementById('modal').hidden`)) await click('#game')(page);
+    if (await evaluate(page, `${g}.phase === 'aim' && document.getElementById('modal').hidden`)) await hold('Space', 320)(page);
+    else if (await evaluate(page, `${g}.phase === 'holed' && !document.getElementById('result-content').hidden`)) await click('#next-hole')(page);
     else await page.waitForTimeout(250);
   } else if (repeat && slug === 'pool-party') {
     if (await evaluate(page,`${g}.phase === 'aim'`)) await hold('Space',650)(page);
