@@ -549,8 +549,10 @@ try {
   })('');
   const precache = {};
   for (const rel of Object.keys(rawPrecache).sort()) precache[rel] = rawPrecache[rel];
-  // Phase-1 CORE precache for fresh installs: portal, shared libraries/fonts, three.js,
-  // and the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
+  // Phase-1 CORE precache for fresh installs: portal, shared libraries/fonts, and
+  // the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
+  // lib/three/three.min.js is deferred to Phase-2 (first right after Tier-2 thumbs,
+  // or fetched and cached on demand if a student opens a 3D game early).
   const coreSet = new Set();
   const addCore = rel => { if (Object.hasOwn(precache, rel)) coreSet.add(rel); };
   addCore('index.html');
@@ -559,7 +561,6 @@ try {
   for (const rel of Object.keys(precache)) {
     if (rel.startsWith('shared/')) addCore(rel);
   }
-  addCore('lib/three/three.min.js');
   const flagshipSlugs = [];
   if (starterGame) flagshipSlugs.push(starterGame.slug);
   for (const g of bentoGames) {
@@ -631,9 +632,12 @@ var VERSION = ${JSON.stringify(VERSION)};
 var FILES = ${JSON.stringify(FILES)};
 var CORE = ${JSON.stringify(core)};
 ${CACHE_SCOPE_SOURCE(null)}
-var CACHE = CACHE_PREFIX + VERSION;
+var CACHE = CACHE_PREFIX + 'store';
 var SCOPE_PATH = new URL(SCOPE).pathname;
 
+function cacheKey(p, h) {
+  return new URL(p, SCOPE).href + '?sg=' + (h || FILES[p]);
+}
 function toRel(url) {
   var u = new URL(url);
   if (u.origin !== location.origin || u.pathname.indexOf(SCOPE_PATH) !== 0) return null;
@@ -645,8 +649,7 @@ function hex(buf) {
   return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
 }
 async function fetchVerified(p) {
-  var url = new URL(p, SCOPE).href;
-  var res = await fetch(url + '?sg=' + FILES[p], { cache: 'no-store' });
+  var res = await fetch(cacheKey(p), { cache: 'no-store' });
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + p);
   var body = await res.arrayBuffer();
   var got = hex(await crypto.subtle.digest('SHA-256', body)).slice(0, 16);
@@ -664,17 +667,19 @@ function waitForForegroundIdle() {
 }
 
 // Phase-2 background trickle after a fresh Phase-1 CORE install: cache Tier-2
-// thumbnails first (concurrency 2), then remaining games sequentially (concurrency 1),
-// yielding whenever a foreground cache miss is in flight, verifying SHA-256 on
-// every entry, and notifying open portal clients when complete.
+// thumbnails first (concurrency 2), then lib/three/three.min.js and remaining
+// games sequentially (concurrency 1), yielding whenever a foreground cache miss
+// is in flight, verifying SHA-256 on every entry, and notifying open portal clients.
 var bgSyncing = null;
 function syncRemaining() {
   if (bgSyncing) return bgSyncing;
-  var all = Object.keys(FILES), thumbs = [], rest = [];
+  var all = Object.keys(FILES), thumbs = [], three = [], rest = [];
   for (var i = 0; i < all.length; i++) {
     if (/\\/thumb\\.svg$/.test(all[i])) thumbs.push(all[i]);
+    else if (all[i] === 'lib/three/three.min.js') three.push(all[i]);
     else rest.push(all[i]);
   }
+  rest = three.concat(rest);
   bgSyncing = (async function () {
     try {
       var cache = await caches.open(CACHE);
@@ -683,11 +688,13 @@ function syncRemaining() {
         var next = 0;
         async function worker() {
           while (next < list.length) {
-            var p = list[next++], url = new URL(p, SCOPE).href;
-            if (await cache.match(url)) continue;
+            var p = list[next++], key = cacheKey(p);
+            var hit = await cache.match(key);
+            if (hit && hit.headers.get('x-sg-hash') === FILES[p]) continue;
             while (activeMisses > 0) await waitForForegroundIdle();
-            if (await cache.match(url)) continue;
-            await cache.put(url, await fetchVerified(p));
+            hit = await cache.match(key);
+            if (hit && hit.headers.get('x-sg-hash') === FILES[p]) continue;
+            await cache.put(key, await fetchVerified(p));
           }
         }
         var workers = [];
@@ -718,8 +725,7 @@ function syncRemaining() {
 // leave the portal claiming that all games are ready. Every writer hashes the
 // bytes before caching them, so the portal's frequent quick checks trust that
 // label instead of re-reading the whole cache from a slow disk; a full check
-// (and Retry's repair) re-hashes every body. The fetch handler still replaces a
-// body that a disk error has made unreadable.
+// (and Retry's repair) re-hashes every body.
 var checkingStatus = null;
 async function offlineStatus(repair, quick) {
   // Tabs can ask together. Share a scan that already provides at least the
@@ -744,13 +750,18 @@ async function offlineStatus(repair, quick) {
     var cache = await caches.open(CACHE), next = 0;
     async function inspect() {
       while (next < paths.length) {
-        var p = paths[next++], url = new URL(p, SCOPE).href;
-        var hit = await cache.match(url), valid = false;
+        var p = paths[next++], key = cacheKey(p);
+        var hit = await cache.match(key), valid = false;
         if (hit && hit.headers.get('x-sg-hash') === FILES[p]) {
-          valid = trustLabel || hex(await crypto.subtle.digest('SHA-256', await hit.arrayBuffer())).slice(0, 16) === FILES[p];
+          if (trustLabel) {
+            valid = true;
+          } else {
+            try { valid = hex(await crypto.subtle.digest('SHA-256', await hit.arrayBuffer())).slice(0, 16) === FILES[p]; }
+            catch (e) { valid = false; }
+          }
         }
         if (!valid && repair) {
-          try { await cache.put(url, await fetchVerified(p)); valid = true; }
+          try { await cache.put(key, await fetchVerified(p)); valid = true; }
           catch (e) { /* Keep the old verified version; a new worker may be needed. */ }
         }
         if (valid) count++;
@@ -808,11 +819,13 @@ function repairCache(cache) {
   var paths = Object.keys(FILES), next = 0;
   async function worker() {
     while (next < paths.length) {
-      var p = paths[next++], url = new URL(p, SCOPE).href;
-      if (await cache.match(url)) continue;
+      var p = paths[next++], key = cacheKey(p);
+      var hit = await cache.match(key);
+      if (hit && hit.headers.get('x-sg-hash') === FILES[p]) continue;
       while (activeMisses > 0) await waitForForegroundIdle();
-      if (await cache.match(url)) continue;
-      await cache.put(url, await fetchVerified(p));
+      hit = await cache.match(key);
+      if (hit && hit.headers.get('x-sg-hash') === FILES[p]) continue;
+      await cache.put(key, await fetchVerified(p));
     }
   }
   // Wait for every worker before ending the event, even if one fetch fails.
@@ -830,7 +843,9 @@ function repairCache(cache) {
 
 // Install: fresh installs verify Phase-1 CORE only and activate fast (Phase-2
 // trickles in activate); upgrades, legacy migrations, and reinstalls strictly
-// verify ALL FILES atomically before taking over, reusing unchanged hashed entries.
+// verify ALL FILES atomically before taking over. Unchanged entries already in
+// the persistent content-addressed store are reused in place (0 fetches, 0 reads,
+// 0 writes); failed upgrades roll back only newly written keys.
 self.addEventListener('install', function (event) {
   event.waitUntil((async function () {
     var cacheExisted = await caches.has(CACHE);
@@ -838,18 +853,23 @@ self.addEventListener('install', function (event) {
     var oldNames = (await caches.keys()).filter(function (k) { return (k.indexOf(CACHE_PREFIX) === 0 || isLegacyCache(k)) && k !== CACHE; });
     var olds = await Promise.all(oldNames.map(function (k) { return caches.open(k); }));
     var paths = (olds.length === 0 && !cacheExisted) ? CORE.slice() : Object.keys(FILES);
-    var next = 0;
+    var written = [], next = 0;
     async function one(p) {
-      var url = new URL(p, SCOPE).href;
-      if (await cache.match(url)) return;
+      var key = cacheKey(p), plainUrl = new URL(p, SCOPE).href;
+      var existing = await cache.match(key);
+      if (existing && existing.headers.get('x-sg-hash') === FILES[p]) return;
       for (var i = 0; i < olds.length; i++) {
-        var hit = await olds[i].match(url);
+        var hit = await olds[i].match(plainUrl);
         if (hit && hit.headers.get('x-sg-hash') === FILES[p]) {
-          var oldHash = hex(await crypto.subtle.digest('SHA-256', await hit.clone().arrayBuffer())).slice(0, 16);
-          if (oldHash === FILES[p]) { await cache.put(url, hit); return; }
+          try {
+            var oldHash = hex(await crypto.subtle.digest('SHA-256', await hit.clone().arrayBuffer())).slice(0, 16);
+            if (oldHash === FILES[p]) { written.push(key); await cache.put(key, hit); return; }
+          } catch (e) { /* unreadable legacy entry: fetch verified copy below */ }
         }
       }
-      await cache.put(url, await fetchVerified(p));
+      var res = await fetchVerified(p);
+      written.push(key);
+      await cache.put(key, res);
     }
     async function worker() { while (next < paths.length) await one(paths[next++]); }
     try {
@@ -858,9 +878,13 @@ self.addEventListener('install', function (event) {
       var failed = results.find(function (result) { return result.status === 'rejected'; });
       if (failed) throw failed.reason;
     } catch (e) {
-      // Delete only a cache owned by this install. A reinstall can share a cache
-      // with a surviving active worker; its verified pages must remain usable.
-      if (!cacheExisted) await caches.delete(CACHE);
+      // Remove brand-new partial caches outright; on upgrades/reinstalls into an
+      // existing store, roll back only the keys newly written by this failed attempt.
+      if (!cacheExisted) {
+        await caches.delete(CACHE);
+      } else if (written.length) {
+        await Promise.all(written.map(function (u) { return cache.delete(u); }));
+      }
       throw e;
     }
     await self.skipWaiting();
@@ -873,6 +897,13 @@ self.addEventListener('activate', function (event) {
     await Promise.all(names.filter(function (k) { return k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE; })
       .map(function (k) { return caches.delete(k); }));
     await cleanLegacyCaches(names);
+    if (await caches.has(CACHE)) {
+      var cache = await caches.open(CACHE);
+      var keep = new Set(Object.keys(FILES).map(function (p) { return cacheKey(p); }));
+      var entries = await cache.keys();
+      await Promise.all(entries.filter(function (req) { return !keep.has(req.url); })
+        .map(function (req) { return cache.delete(req.url); }));
+    }
     await self.clients.claim();
     if (CORE.length < Object.keys(FILES).length) syncRemaining();
   })());
@@ -886,16 +917,14 @@ self.addEventListener('fetch', function (event) {
   if (!rel) return;
   var repairTarget;
   var response = (async function () {
-    var url = new URL(rel, SCOPE).href;
-    // Hold the cache handle before fetching: if an update deletes this version
-    // during recovery, late writes must not reopen its obsolete cache by name.
+    var key = cacheKey(rel);
+    // Hold the cache handle before fetching so recovery writes target the store directly.
     var cache = await caches.open(CACHE);
-    var hit = await cache.match(url);
-    if (hit) {
-      // A damaged disk can keep an entry's headers around an unreadable body.
-      // Chromium drops such an entry after the failed read; download it again.
-      try { return new Response(await hit.arrayBuffer(), { status: hit.status, statusText: hit.statusText, headers: hit.headers }); }
-      catch (e) { /* unreadable: fetch a verified copy below */ }
+    var hit = await cache.match(key);
+    if (hit && hit.headers.get('x-sg-hash') === FILES[rel]) {
+      // Stream directly from CacheStorage without buffering into a JS ArrayBuffer,
+      // preserving Chromium's V8 script bytecode cache and response.url semantics.
+      return hit;
     }
     // Never put newer or stale network bytes into the active version's cache.
     activeMisses++;
@@ -911,7 +940,7 @@ self.addEventListener('fetch', function (event) {
       }
     }
     repairTarget = cache;
-    try { await repairTarget.put(url, res.clone()); } catch (e) { /* storage may be full */ }
+    try { await repairTarget.put(key, res.clone()); } catch (e) { /* storage may be full */ }
     return res;
   })();
   event.respondWith(response);

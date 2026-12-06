@@ -34,8 +34,16 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      build_k: ${{ steps.release_meta.outputs.build_k }}
+      commit_sha: ${{ steps.release_meta.outputs.commit_sha }}
+      commit_title: ${{ steps.release_meta.outputs.commit_title }}
+      pr_url: ${{ steps.release_meta.outputs.pr_url }}
+      games_added: ${{ steps.release_meta.outputs.games_added }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - name: Verify GitHub Pages publishing source
         if: >-
           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
@@ -65,6 +73,44 @@ jobs:
         run: npm run build
         env:
           SG_TELEMETRY_URL: ${{ env.SG_TELEMETRY_ENDPOINT }}
+      - name: Export deploy provenance metadata
+        id: release_meta
+        timeout-minutes: 2
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
+            const sw = fs.readFileSync("_site/sw.js", "utf8");
+            const vMatch = sw.match(/var VERSION = "([0-9a-f]{16})";/);
+            const buildK = vMatch ? vMatch[1] : "";
+            const sha = (process.env.GITHUB_SHA || "").trim().toLowerCase();
+            let rawTitle = "";
+            try {
+              rawTitle = execFileSync("git", ["log", "-1", "--format=%s"], { encoding: "utf8" });
+            } catch {}
+            const fullTitle = rawTitle.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+            const title = fullTitle.slice(0, 120);
+            const prMatch = /\(#(\d+)\)\s*$/.exec(fullTitle);
+            const repo = (process.env.GITHUB_REPOSITORY || "").trim();
+            const prUrl = prMatch && repo ? `https://github.com/${repo}/pull/${prMatch[1]}` : "";
+            let gamesAdded = [];
+            try {
+              execFileSync("git", ["rev-parse", "--verify", "--quiet", "HEAD~1"], { stdio: "ignore" });
+              const diff = execFileSync("git", ["diff", "--name-only", "--diff-filter=A", "HEAD~1", "HEAD", "--", "games/*/index.html"], { encoding: "utf8" });
+              gamesAdded = [...new Set(diff.split(/\r?\n/).map(l => {
+                const m = /^games\/([a-z0-9]+(?:-[a-z0-9]+)*)\/index\.html$/.exec(l.trim());
+                return m ? m[1] : "";
+              }).filter(Boolean))].sort().slice(0, 20);
+            } catch {}
+            const out = [
+              ["build_k", buildK],
+              ["commit_sha", sha],
+              ["commit_title", title],
+              ["pr_url", prUrl],
+              ["games_added", gamesAdded.join(",")]
+            ].map(([k, v]) => `${k}=${v.replace(/[\r\n]+/g, " ")}`).join("\n") + "\n";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+          '
       - name: Check built asset performance budgets
         timeout-minutes: 5
         run: npm run perf:assets -- --report artifacts/asset-budgets.json
@@ -424,3 +470,45 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+      - name: Record deploy provenance in statistics server (best-effort)
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          ADMIN_TOKEN: ${{ secrets.SG_TELEMETRY_ADMIN_TOKEN }}
+          SG_TELEMETRY_URL: ${{ env.SG_TELEMETRY_ENDPOINT }}
+          BUILD_K: ${{ needs.build.outputs.build_k }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          COMMIT_TITLE: ${{ needs.build.outputs.commit_title }}
+          PR_URL: ${{ needs.build.outputs.pr_url }}
+          GAMES_ADDED: ${{ needs.build.outputs.games_added }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -z "$ADMIN_TOKEN" ]; then
+            echo "SG_TELEMETRY_ADMIN_TOKEN is not set; skipping deploy provenance registration."
+            exit 0
+          fi
+          if [ -z "$BUILD_K" ]; then
+            echo "No build token exported; skipping deploy provenance registration."
+            exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            const gamesAdded = (process.env.GAMES_ADDED || "")
+              .split(",").map(s => s.trim()).filter(Boolean).slice(0, 20);
+            const payload = {
+              k: process.env.BUILD_K,
+              commitSha: (process.env.COMMIT_SHA || "").slice(0, 40),
+              ref: (process.env.REF_NAME || "").slice(0, 80),
+              title: (process.env.COMMIT_TITLE || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120),
+              deployedAt: Math.floor(Date.now() / 1000),
+              gamesAdded,
+              prUrl: (process.env.PR_URL || "").slice(0, 200)
+            };
+            fs.writeFileSync("release.json", JSON.stringify(payload));
+          '
+          curl -fsS --retry 2 --max-time 15 -X POST \
+            -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @release.json \
+            "${SG_TELEMETRY_URL%/v1/batch}/v1/admin/releases" >/dev/null
+          echo "Recorded release provenance for build ${BUILD_K}."
