@@ -65,7 +65,7 @@ for (const [slug, game] of Object.entries(GAMES)) {
     await first.page.evaluate(`(${game.start})(window.__game)`);
     await first.page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
-      for (let i = 0; i < 60; i++) window.Kit.stats.frame(30);
+      for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
     });
     await first.page.waitForTimeout(300);
     const light = await canvasOf(first.page, game.canvas);
@@ -95,7 +95,7 @@ test('the way back: the notice\'s button restores full graphics and keeps them',
   await page.evaluate(() => {
     const g = window.__game; g.god(); g.start();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
-    for (let i = 0; i < 60; i++) window.Kit.stats.frame(30);
+    for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
   });
   await page.locator('.sg-gfx-notice button').click();
   assert.equal((await canvasOf(page, 'gl')).width, full.width);

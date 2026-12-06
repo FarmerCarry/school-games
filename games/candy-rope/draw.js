@@ -151,12 +151,14 @@
     } else if (id === 'crown') {
       ctx.beginPath();
       ctx.moveTo(-30, 4); ctx.lineTo(-34, -30); ctx.lineTo(-16, -14); ctx.lineTo(0, -38); ctx.lineTo(16, -14); ctx.lineTo(34, -30); ctx.lineTo(30, 4); ctx.closePath();
-      var g = ctx.createLinearGradient(0, -38, 0, 4); g.addColorStop(0, '#fff3a0'); g.addColorStop(1, '#ffb800');
-      ctx.fillStyle = g; ctx.fill(); ctx.stroke();
+      var cg = crownGrads.get(ctx);
+      if (!cg) { cg = ctx.createLinearGradient(0, -38, 0, 4); cg.addColorStop(0, '#fff3a0'); cg.addColorStop(1, '#ffb800'); crownGrads.set(ctx, cg); }
+      ctx.fillStyle = cg; ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.arc(0, -8, 6, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#29b6ff'; ctx.beginPath(); ctx.moveTo(-18 + 4, -6); ctx.arc(-18, -6, 4, 0, TAU); ctx.moveTo(18 + 4, -6); ctx.arc(18, -6, 4, 0, TAU); ctx.fill();
     }
   }
+  var crownGrads = new WeakMap(), munchGrads = new WeakMap();
 
   /* ------------------------------------------------------------ Munch */
   // m: { t, blink, mouth, mood: 'idle'|'happy'|'sad'|'eat', lookX, lookY, sq, ant, chew, hat, tear }
@@ -189,8 +191,12 @@
     ctx.lineWidth = 4; ctx.strokeStyle = '#1f5510'; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(ax - 3, ay - 4, 3.5, 0, TAU); ctx.fill();
     // body
-    var g = ctx.createRadialGradient(-18, -22, 8, 0, 0, R + 4);
-    g.addColorStop(0, '#b6f07a'); g.addColorStop(0.55, '#6fd13f'); g.addColorStop(1, '#46a824');
+    var g = munchGrads.get(ctx);
+    if (!g) {
+      g = ctx.createRadialGradient(-18, -22, 8, 0, 0, R + 4);
+      g.addColorStop(0, '#b6f07a'); g.addColorStop(0.55, '#6fd13f'); g.addColorStop(1, '#46a824');
+      munchGrads.set(ctx, g);
+    }
     ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU);
     ctx.fillStyle = g; ctx.fill();
     ctx.lineWidth = 5; ctx.strokeStyle = '#1f5510'; ctx.stroke();

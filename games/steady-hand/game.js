@@ -9,11 +9,11 @@
   const bg = $('bg'), bgCtx = bg.getContext('2d', { alpha: false }), canvas = $('game'), ui = $('ui');
   const calm = () => Kit.motion.reduced();
   const clamp = Kit.clamp;
-  let dirty = true, bgSrc = null, shOn = false;
+  let dirty = true, bgSrc = null, bgVer = -1, shOn = false;
   const ptr = { x: W / 2, y: H / 2, inside: false, down: false, l: 0, t: 0, s: 1, r: [], h: 0 };
   const view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: v => {
     ptr.l = parseInt(canvas.style.left) || 0; ptr.t = parseInt(canvas.style.top) || 0; ptr.s = 1 / v.scale;
-    bg.style.cssText = canvas.style.cssText; bg.width = canvas.width; bg.height = canvas.height; bgSrc = null;
+    bg.style.cssText = canvas.style.cssText; bg.width = canvas.width; bg.height = canvas.height; bgSrc = null; bgVer = -1;
     ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')'; dirty = true;
   } });
   const fx = Kit.particles(), shake = Kit.shake();
@@ -59,7 +59,7 @@
   const chip = (id, n) => { qB(id).textContent = String(n); };
   let cursorNow = '';
   const cursor = c => { if (c !== cursorNow) { cursorNow = c; canvas.className = c; } };
-  const wiggle = el => { el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); setTimeout(() => el.classList.remove('wiggle'), 500); };
+  const wiggle = el => { if (el) Kit.retrigger(el, 'wiggle'); };
 
   function toTitle() {
     leaveLevel();
@@ -449,6 +449,7 @@
   function later(t, fn) { timers.push({ t: t, fn: fn }); }
 
   /* ----------------------------------------------------------------- loop */
+  const stepInp = { pts: ptrQ, down: false, press: null, x: null, y: null, door: false, out: false };
   function playStep(dt) {
     const K = Kit.keys, L = world.L;
     if (celebrate > 0) {
@@ -460,8 +461,10 @@
       return;
     }
     // A click (or Space / Enter) opens the doors.
-    SH.step(world, dt, { pts: ptrQ, down: ptr.down, press: pressQ, x: ptr.inside ? ptr.x : null, y: ptr.inside ? ptr.y : null,
-      door: K.anyPressed(KEYS_GO) || !!pressQ, out: outQ });
+    stepInp.pts = ptrQ; stepInp.down = ptr.down; stepInp.press = pressQ;
+    stepInp.x = ptr.inside ? ptr.x : null; stepInp.y = ptr.inside ? ptr.y : null;
+    stepInp.door = K.anyPressed(KEYS_GO) || !!pressQ; stepInp.out = outQ;
+    SH.step(world, dt, stepInp);
     ptrQ.length = 0; pressQ = null; outQ = false;
     handleEvents();
     // The first real drag ends the first lesson's hand.
@@ -541,12 +544,18 @@
     }
     ctx.globalAlpha = 1;
   }
+  const sparkPt = { x: 0, y: 0, k: 1 };
+  const sparkOpt = { col: null, face: '', lx: 0, ly: 0, t: 0, still: false, blink: false, scale: 1 };
   function sparkPos() {
     if (fly) {
       const k = Math.min(1, fly.t / FLY), e = k * k * (3 - 2 * k);
-      return { x: fly.fx + (fly.tx - fly.fx) * e, y: fly.fy + (fly.ty - fly.fy) * e - Math.sin(k * Math.PI) * 90, k: k };
+      sparkPt.x = fly.fx + (fly.tx - fly.fx) * e;
+      sparkPt.y = fly.fy + (fly.ty - fly.fy) * e - Math.sin(k * Math.PI) * 90;
+      sparkPt.k = k;
+      return sparkPt;
     }
-    return { x: world.x, y: world.y, k: 1 };
+    sparkPt.x = world.x; sparkPt.y = world.y; sparkPt.k = 1;
+    return sparkPt;
   }
   function drawSpark(ctx, still) {
     const col = SH.COLORS[save.color], p = sparkPos(), sp = Math.hypot(vx, vy);
@@ -557,25 +566,28 @@
     if (!still && world.held) scale = 1 + Math.min(0.12, sp / 4000);
     if (!still && !world.held && !world.done && !fly) hop = Math.sin(time * 3) * 2;
     if (world.held && !still) A.glow(ctx, p.x, p.y, 50, col.glow, 0.55);
-    A.spark(ctx, p.x, p.y - hop, { col: col, face: face, lx: vx / 300, ly: vy / 300, t: time, still: still, blink: blink > 0 && !world.held, scale: scale });
+    sparkOpt.col = col; sparkOpt.face = face; sparkOpt.lx = vx / 300; sparkOpt.ly = vy / 300;
+    sparkOpt.t = time; sparkOpt.still = still; sparkOpt.blink = blink > 0 && !world.held; sparkOpt.scale = scale;
+    A.spark(ctx, p.x, p.y - hop, sparkOpt);
   }
-  const setBg = src => { if (bgSrc !== src) { bgSrc = src; bgCtx.drawImage(src, 0, 0, bg.width, bg.height); } }, pic = A.pic;
+  const setBg = src => { const v = src && src._v; if (bgSrc !== src || bgVer !== v) { bgSrc = src; bgVer = v; bgCtx.drawImage(src, 0, 0, bg.width, bg.height); } }, pic = A.pic;
   let doorC = null, doorPs = 0, hudC = null, hudKey = '', introC = null, introKey = '';
   function drawWorld(ctx) {
     const L = world.L, still = calm(), t = world.t, ps = pixelScale();
+    let i;
     setBg(A.track(L, ps));
     A.pulses(ctx, L, t);
-    L.cps.forEach((cp, i) => A.lantern(ctx, cp, i <= world.cp, time, still, cpPop[i]));
-    L.coins.forEach((c, i) => { if (!world.coins[i]) A.coin(ctx, c.x, c.y, time, still); });
-    L.carry.forEach((c, i) => { const p = carryIcons[i]; if (p) A.mouseIcon(ctx, p.x, p.y, 0.75 + (still ? 0 : 0.05 * Math.sin(time * 5)), true, '#ffbe3c'); });
-    L.switches.forEach((sw, i) => A.swPad(ctx, sw, world.switches[i], i, time, still, hint && hint.kind === 'sw' && hint.i === i));
-    L.gates.forEach((d, i) => {
+    for (i = 0; i < L.cps.length; i++) A.lantern(ctx, L.cps[i], i <= world.cp, time, still, cpPop[i]);
+    for (i = 0; i < L.coins.length; i++) if (!world.coins[i]) A.coin(ctx, L.coins[i].x, L.coins[i].y, time, still);
+    for (i = 0; i < L.carry.length; i++) { const p = carryIcons[i]; if (p) A.mouseIcon(ctx, p.x, p.y, 0.75 + (still ? 0 : 0.05 * Math.sin(time * 5)), true, '#ffbe3c'); }
+    for (i = 0; i < L.switches.length; i++) A.swPad(ctx, L.switches[i], world.switches[i], i, time, still, hint && hint.kind === 'sw' && hint.i === i);
+    for (i = 0; i < L.gates.length; i++) {
       const a = world.gates[i].a;
-      A.door(ctx, d, a, time, still);
+      A.door(ctx, L.gates[i], a, time, still);
       if (a < 0.5 && doorIcons[i]) doorHint(ctx, doorIcons[i], hint && hint.kind === 'door' && hint.i === i ? 1.25 : 1, still, ps);
-    });
-    L.switches.forEach((sw, i) => A.swDoor(ctx, sw, world.switches[i], i, time, still, swBadges[i]));
-    L.obs.forEach(o => { if (o.k === 'slide') A.slide(ctx, o, t); else if (o.k === 'orb') A.orb(ctx, o, t, still); else A.spin(ctx, o, t); });
+    }
+    for (i = 0; i < L.switches.length; i++) A.swDoor(ctx, L.switches[i], world.switches[i], i, time, still, swBadges[i]);
+    for (i = 0; i < L.obs.length; i++) { const o = L.obs[i]; if (o.k === 'slide') A.slide(ctx, o, t); else if (o.k === 'orb') A.orb(ctx, o, t, still); else A.spin(ctx, o, t); }
     A.bulb(ctx, L.end.x, L.end.y, Math.max(24, L.end.hw * 0.62), L.end.tx, L.end.ty, world.done, time, still);
     drawTrail(ctx, SH.COLORS[save.color]);
     if (coach.on) drawCoach(ctx, still);
@@ -641,10 +653,10 @@
     A.hand(ctx, x, y + 6, press, alpha * 0.95);
   }
   const hudFont = n => '700 ' + n + 'px Fredoka';
+  const measureHud = (ctx, n, s) => (ctx.font = hudFont(n), ctx.measureText(s).width);
   function drawHud(ctx, still, ps) {
     const L = world.L, wd = SH.WORLDS[L.world], mode = L.mode === 'drag' ? 'اضغط واسحب' : 'بلا ضغط', par = '/' + L.par;
-    const mW = (n, s) => (ctx.font = hudFont(n), ctx.measureText(s).width);
-    if (!hudW) hudW = [mW(20, par), mW(34, L.R.name), mW(26, mode)];
+    if (!hudW) hudW = [measureHud(ctx, 20, par), measureHud(ctx, 34, L.R.name), measureHud(ctx, 26, mode)];
     // The pill at the top, read right to left: the level, wall-touch misses (red hazard badge),
     // the coins, and the clock (green while the time star can still be won). Cached between ticks.
     const x0 = 374, w = 532, R = x0 + w, late = world.clock > L.par, tx = R - 384, sec = Math.floor(world.clock);
@@ -730,7 +742,7 @@
   }
 
   const flushPics = () => { hudW = doorC = null; hudKey = introKey = ''; dirty = true; if (screen === 'shop') refreshShop(); };
-  [canvas, bg].forEach(el => el.addEventListener('contextrestored', () => { A.reset(); bgSrc = null; flushPics(); }));
+  [canvas, bg].forEach(el => el.addEventListener('contextrestored', () => { A.reset(); bgSrc = null; bgVer = -1; flushPics(); }));
   if (document.fonts && document.fonts.load) {
     // Text drawn into cached pictures is drawn again once the font is there.
     document.fonts.load('700 40px Fredoka', 'سلك 5').then(flushPics, () => { /* fallback fonts */ });

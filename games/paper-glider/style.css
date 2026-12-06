@@ -103,7 +103,9 @@
   width: 100%;
   background: linear-gradient(90deg, #ff7849, #ffd23f);
   border-radius: 999px;
-  transition: width 0.08s linear;
+  transform-origin: right center;
+  transform: scaleX(1);
+  transition: transform 0.08s linear;
 }
 
 .pg-fuel-fill.boosting {

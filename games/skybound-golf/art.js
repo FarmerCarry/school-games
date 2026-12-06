@@ -873,18 +873,21 @@
       // Background parallax hills (2 warm sunlit depth layers)
       var hillStep = 28;
       var hBase = M.floor((camPos.x - 95) / hillStep);
-      for (var hi = 0; hi < MAX_HILLS; hi++) {
-        var row = hi < 12 ? 0 : 1;
-        var slot = hBase + (hi % 12);
-        var hx = slot * hillStep + (row === 1 ? 14 : 0);
-        var hr = 16 + P.hash(slot, 301 + row) * 13;
-        var hh = (row === 0 ? 8.5 : 13.5) + P.hash(slot, 305 + row) * (row === 0 ? 5.5 : 7.5);
-        var hz = row === 0 ? -26 : -45;
-        setInst(hillInst, hi, hx, -2.5, hz, hr, hh, hr * 0.65, 0, 0, 0);
-        hillInst.setColorAt(hi, C.setHex(row === 0 ? 0x56d468 : 0x62cbb4));
+      if (hBase !== hillInst.userData.lastBase) {
+        hillInst.userData.lastBase = hBase;
+        for (var hi = 0; hi < MAX_HILLS; hi++) {
+          var row = hi < 12 ? 0 : 1;
+          var slot = hBase + (hi % 12);
+          var hx = slot * hillStep + (row === 1 ? 14 : 0);
+          var hr = 16 + P.hash(slot, 301 + row) * 13;
+          var hh = (row === 0 ? 8.5 : 13.5) + P.hash(slot, 305 + row) * (row === 0 ? 5.5 : 7.5);
+          var hz = row === 0 ? -26 : -45;
+          setInst(hillInst, hi, hx, -2.5, hz, hr, hh, hr * 0.65, 0, 0, 0);
+          hillInst.setColorAt(hi, C.setHex(row === 0 ? 0x56d468 : 0x62cbb4));
+        }
+        Kit.webgl.shrinkCount(hillInst, MAX_HILLS);
+        if (hillInst.instanceColor) Kit.webgl.uploadRange(hillInst.instanceColor, MAX_HILLS * 3);
       }
-      hillInst.instanceMatrix.needsUpdate = true;
-      if (hillInst.instanceColor) hillInst.instanceColor.needsUpdate = true;
 
       // Tee flag flutter & Chunky Golfer animation!
       teePennant.rotation.y = calm ? 0 : M.sin(t * 5.2) * 0.28;
@@ -987,9 +990,8 @@
           setInst(trailInst, ti, tp.x, tp.y, -0.1, ts, ts, ts, 0, 0, 0);
           trailInst.setColorAt(ti, C.setHex(tp.boost ? 0xff7b24 : skinObj.trail));
         }
-        trailInst.count = trailPts.length;
-        trailInst.instanceMatrix.needsUpdate = true;
-        if (trailInst.instanceColor) trailInst.instanceColor.needsUpdate = true;
+        Kit.webgl.shrinkCount(trailInst, trailPts.length);
+        if (trailInst.instanceColor) Kit.webgl.uploadRange(trailInst.instanceColor, trailPts.length * 3);
       } else {
         trailInst.count = 0;
       }
@@ -1103,10 +1105,8 @@
           }
         }
       }
-      coinInst.count = cIdx;
-      coinInst.instanceMatrix.needsUpdate = true;
-      bigStarInst.count = bsIdx;
-      bigStarInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(coinInst, cIdx);
+      Kit.webgl.shrinkCount(bigStarInst, bsIdx);
 
       // Scenery Parallax (3-tier Stylized Pines, Multi-puff Leafy Trees, Flags, Fluffy Clouds, Flyers, Space)
       var trIdx = 0, pnIdx = 0, rdIdx = 0, clIdx = 0, flIdx = 0, bpIdx = 0, blpIdx = 0, satIdx = 0, plIdx = 0, astIdx = 0;
@@ -1184,28 +1184,25 @@
           flwIdx++;
         }
       }
-      flowerInst.count = flwIdx;
-      flowerInst.instanceMatrix.needsUpdate = true;
-      if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-      flowerCoreInst.count = flwIdx;
-      flowerCoreInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(flowerInst, flwIdx);
+      if (flwIdx > 0 && flowerInst.instanceColor) Kit.webgl.uploadRange(flowerInst.instanceColor, flwIdx * 3);
+      Kit.webgl.shrinkCount(flowerCoreInst, flwIdx);
 
-      trunkInst.count = trIdx; trunkInst.instanceMatrix.needsUpdate = true;
-      pineInst.count = pnIdx; pineInst.instanceMatrix.needsUpdate = true;
-      pineMidInst.count = pnIdx; pineMidInst.instanceMatrix.needsUpdate = true;
-      pineTopInst.count = pnIdx; pineTopInst.instanceMatrix.needsUpdate = true;
-      roundCrownInst.count = rdIdx; roundCrownInst.instanceMatrix.needsUpdate = true;
-      roundSideInst.count = rdIdx; roundSideInst.instanceMatrix.needsUpdate = true;
-      cloudInst.count = clIdx; cloudInst.instanceMatrix.needsUpdate = true;
-      asteroidInst.count = astIdx; asteroidInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(trunkInst, trIdx);
+      Kit.webgl.shrinkCount(pineInst, pnIdx);
+      Kit.webgl.shrinkCount(pineMidInst, pnIdx);
+      Kit.webgl.shrinkCount(pineTopInst, pnIdx);
+      Kit.webgl.shrinkCount(roundCrownInst, rdIdx);
+      Kit.webgl.shrinkCount(roundSideInst, rdIdx);
+      Kit.webgl.shrinkCount(cloudInst, clIdx);
+      Kit.webgl.shrinkCount(asteroidInst, astIdx);
       while (flIdx < poolFlags.length) poolFlags[flIdx++].visible = false;
       while (bpIdx < poolBiplanes.length) poolBiplanes[bpIdx++].visible = false;
       while (blpIdx < poolBlimps.length) poolBlimps[blpIdx++].visible = false;
       while (satIdx < poolSats.length) poolSats[satIdx++].visible = false;
       while (plIdx < poolPlanets.length) poolPlanets[plIdx++].visible = false;
 
-      shadowInst.count = shIdx;
-      shadowInst.instanceMatrix.needsUpdate = true;
+      Kit.webgl.shrinkCount(shadowInst, shIdx);
 
       // Update Shockwave Rings
       for (i = 0; i < MAX_SHOCKS; i++) {
@@ -1236,9 +1233,8 @@
           ptIdx++;
         }
       }
-      partInst.count = ptIdx;
-      partInst.instanceMatrix.needsUpdate = true;
-      if (partInst.instanceColor) partInst.instanceColor.needsUpdate = true;
+      Kit.webgl.shrinkCount(partInst, ptIdx);
+      if (ptIdx > 0 && partInst.instanceColor) Kit.webgl.uploadRange(partInst.instanceColor, ptIdx * 3);
     }
 
     function project(wx, wy, wz) {

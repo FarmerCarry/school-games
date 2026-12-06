@@ -123,7 +123,7 @@
     el.style.left = M.round(p.x) + 'px';
     el.style.top = M.round(p.y) + 'px';
     popupsEl.appendChild(el);
-    popups.push({ el: el, text: text, x: p.x, y: p.y, life: 0.95, max: 0.95 });
+    popups.push({ el: el, text: text, x: p.x, y: p.y, dy: 0, lastDy: 0, life: 0.95, max: 0.95 });
     if (popups.length > 10) {
       var old = popups.shift();
       if (old.el.parentNode) old.el.parentNode.removeChild(old.el);
@@ -148,8 +148,12 @@
         continue;
       }
       if (!reduced) {
-        p.y -= 52 * dt;
-        p.el.style.top = M.round(p.y) + 'px';
+        p.dy -= 52 * dt;
+        var rdy = M.round(p.dy);
+        if (rdy !== p.lastDy) {
+          p.lastDy = rdy;
+          p.el.style.transform = 'translate(-50%,-50%) translate3d(0,' + rdy + 'px,0)';
+        }
       }
       p.el.style.opacity = String(P.clamp(p.life / (p.max * 0.45), 0, 1));
     }

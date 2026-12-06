@@ -151,12 +151,13 @@ kbd {
 
 /* Score popups and the countdown. */
 #pops { position: absolute; inset: 0; pointer-events: none; }
-.pop {
+#pops > div {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 700; font-size: 34px; color: #fff;
   text-shadow: -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink), 0 5px 0 var(--ink);
-  animation: ah-pop 0.9s ease-out forwards;
+  transform: translate(-50%, -50%);
 }
-.pop.big { font-size: 84px; animation-duration: 1.3s; }
+.pop { animation: ah-pop 0.9s ease-out forwards; }
+.pop.big, #pops > div.big { font-size: 84px; animation-duration: 1.3s; }
 @keyframes ah-pop {
   0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
   18% { transform: translate(-50%, -56%) scale(1.12); opacity: 1; }

@@ -56,8 +56,10 @@
     Kit.keys.reset();
   }
 
+  var dirtyRender = true;
   function setScreen(next) {
     screen = next;
+    dirtyRender = true;
     if (next !== 'title') levelsOpen = false;
     $('scrTitle').hidden = next !== 'title' || levelsOpen;
     $('scrLevels').hidden = !(next === 'title' && levelsOpen);
@@ -90,14 +92,38 @@
     return s;
   }
 
+  var hudEl = {
+    stage: $('hudStage'), score: $('hudScore'), shots: $('hudShots'),
+    shotsWrap: $('hudShotsWrap'), stars: $('hudStars')
+  };
+  var hudPrev = { stageKey: null, score: null, shots: null, low: null, starsKey: null };
   function syncHud() {
-    $('hudStage').textContent = world.mode === 'endless'
-      ? ('اللانهائي · الموجة ' + world.wave)
-      : ('المرحلة ' + world.stage + ' · ' + world.stageName);
-    $('hudScore').textContent = Kit.fmt(world.score);
-    $('hudShots').textContent = String(world.shotsLeft);
-    $('hudShotsWrap').classList.toggle('low', world.shotsLeft <= 1);
-    $('hudStars').textContent = starsText(world.starsGot, Math.max(1, world.stars.length));
+    var stageKey = world.mode === 'endless' ? ('e:' + world.wave) : ('s:' + world.stage);
+    if (hudPrev.stageKey !== stageKey) {
+      hudPrev.stageKey = stageKey;
+      hudEl.stage.textContent = world.mode === 'endless'
+        ? ('اللانهائي · الموجة ' + world.wave)
+        : ('المرحلة ' + world.stage + ' · ' + world.stageName);
+    }
+    if (hudPrev.score !== world.score) {
+      hudPrev.score = world.score;
+      hudEl.score.textContent = Kit.fmt(world.score);
+    }
+    if (hudPrev.shots !== world.shotsLeft) {
+      hudPrev.shots = world.shotsLeft;
+      hudEl.shots.textContent = String(world.shotsLeft);
+    }
+    var low = world.shotsLeft <= 1;
+    if (hudPrev.low !== low) {
+      hudPrev.low = low;
+      hudEl.shotsWrap.classList.toggle('low', low);
+    }
+    var tot = Math.max(1, world.stars.length);
+    var starsKey = world.starsGot + ':' + tot;
+    if (hudPrev.starsKey !== starsKey) {
+      hudPrev.starsKey = starsKey;
+      hudEl.stars.textContent = starsText(world.starsGot, tot);
+    }
   }
 
   function closeRoundEarly() {
@@ -565,11 +591,13 @@
   }
 
   function render() {
+    if (screen === 'pause' && !dirtyRender) return;
+    dirtyRender = false;
     CB.art.draw(ctx, world, { shake: shake, particles: particles, popups: popups, idleSec: idleSec }, screen);
   }
 
-  canvas.addEventListener('contextrestored', function () { view.resize(); render(); });
-  window.addEventListener('resize', function () { render(); });
+  canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
+  window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
   setScreen('title');
   render();
@@ -587,6 +615,7 @@
     step: function (n) {
       var k = n || 1;
       for (var i = 0; i < k; i++) update(1 / 60);
+      dirtyRender = true;
       render();
     },
     point: function (lx, ly) {

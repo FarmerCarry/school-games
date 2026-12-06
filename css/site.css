@@ -206,6 +206,7 @@ body.route-play { --hdr: 48px; }
 .route-play .logo { height: 38px; }
 .route-play .logo-svg { height: 36px; }
 .route-play .tc { display: none; }
+.route-play .logo-word, .route-play .logo-spark path { animation: none; }
 .route-play .surprise {
   height: 34px;
   padding-inline: 10px 13px;
@@ -301,6 +302,7 @@ body.route-play { --hdr: 48px; }
 }
 .app:empty, .app[data-ssg] { min-height: 100vh; }
 .sg-nonhome #app[data-ssg] { visibility: hidden; }
+.sg-has-recent #app[data-ssg] > .starter { display: none; }
 .route-play .app { max-width: none; padding-top: 2px; }
 
 .sec { margin: 14px 0 24px; }
@@ -462,6 +464,7 @@ body.route-play { --hdr: 48px; }
   -webkit-user-drag: none;
 }
 .tile.loaded .art img { opacity: 1; }
+.tile.loaded .art { background: none; }
 .bento-grid .art img { opacity: 1; transition: none; }
 
 /* Fallback art: shown only when the thumbnail can't load. */
@@ -563,7 +566,7 @@ body.route-play { --hdr: 48px; }
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
-  transition: padding-bottom 0.16s ease, background 0.16s ease;
+  transition: transform 0.16s ease, background 0.16s ease;
   pointer-events: none;
 }
 .hero-tile .label {
@@ -576,10 +579,10 @@ body.route-play { --hdr: 48px; }
   font-size: 11.5px;
 }
 .tile:hover .label, .tile:focus-visible .label {
-  padding-bottom: 9px;
+  transform: translateY(-2px);
+  box-shadow: 0 2px 0 rgba(14, 18, 44, 0.98);
   background: linear-gradient(180deg, rgba(16, 20, 48, 0) 0%, rgba(18, 24, 62, 0.82) 38%, rgba(14, 18, 44, 0.98) 100%);
 }
-.hero-tile:hover .label, .hero-tile:focus-visible .label { padding-bottom: 15px; }
 .tile.noimg .label { display: none; }
 
 /* Conditional compact beginner banner (shown only on PCs with no recent history). */

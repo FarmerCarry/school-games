@@ -62,17 +62,33 @@
     $('titleCoins').textContent = Kit.fmt(save.coins);
   }
 
+  var hudEl = { dist: $('hudDist'), coins: $('hudCoins'), zone: $('hudZone'), fuel: $('hudFuel') };
+  var hudPrev = { score: null, coins: null, zone: -1, pct: -1, boosting: null };
   function syncHud() {
-    var z = PG.ZONES[world.zone] || PG.ZONES[0];
-    $('hudDist').textContent = String(world.score);
-    $('hudCoins').textContent = String(world.coinsRun);
-    var zEl = $('hudZone');
-    zEl.textContent = z.icon + ' ' + z.name;
-    zEl.style.borderColor = z.accent;
-    var fuelEl = $('hudFuel');
+    if (hudPrev.score !== world.score) {
+      hudPrev.score = world.score;
+      hudEl.dist.textContent = String(world.score);
+    }
+    if (hudPrev.coins !== world.coinsRun) {
+      hudPrev.coins = world.coinsRun;
+      hudEl.coins.textContent = String(world.coinsRun);
+    }
+    if (hudPrev.zone !== world.zone) {
+      hudPrev.zone = world.zone;
+      var z = PG.ZONES[world.zone] || PG.ZONES[0];
+      hudEl.zone.textContent = z.icon + ' ' + z.name;
+      hudEl.zone.style.borderColor = z.accent;
+    }
     var pct = Math.max(0, Math.min(100, Math.round((world.plane.fuel / Math.max(1, world.plane.maxFuel)) * 100)));
-    fuelEl.style.width = pct + '%';
-    fuelEl.classList.toggle('boosting', world.plane.boosting);
+    if (hudPrev.pct !== pct) {
+      hudPrev.pct = pct;
+      hudEl.fuel.style.transform = 'scaleX(' + (pct / 100) + ')';
+    }
+    var boosting = !!world.plane.boosting;
+    if (hudPrev.boosting !== boosting) {
+      hudPrev.boosting = boosting;
+      hudEl.fuel.classList.toggle('boosting', boosting);
+    }
   }
 
   function startFlight(opts) {

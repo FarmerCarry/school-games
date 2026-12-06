@@ -30,7 +30,7 @@
   if (!Kit || Kit.art) return;
 
   const art = {}, NO = {}, COLORS = [], shadeCache = Object.create(null);
-  const cache = new Map(), tinted = new Map(), listeners = [];
+  const cache = new Map(), tinted = [], listeners = [];
   const fl = { t: 0, ms: 0, color: '#fff', last: -1e15 }, sh = { x: 0, y: 0, trauma: 0 };
   const THEMES = {
     day: ['#8fd4ff', '#fff3c4'],
@@ -39,7 +39,7 @@
     candy: ['#ffd0ea', '#c9f2ff']
   };
   let ready = false, tier = 2, startTier = 2, themeName = 'day';
-  let viewCanvas = null, fitView = null, fitWrapped = false, bucket = 1;
+  let viewCanvas = null, fitView = null, fitWrapped = false, bucket = 1, cachedLineScale = 1, bakeScale = 0;
   let pixels = 0, measureCtx = null, t0 = 0, ema = null, badSince = 0, goodSince = 0, lastUp = -1e15;
   let layerCount = 0, hitUntil = 0, slots = null, rng = 0x6d2b79f5;
 
@@ -105,20 +105,30 @@
     c.width = w; c.height = h;
     return c;
   }
+  const calcLineScale = a => {
+    const s = (W.devicePixelRatio || 1) / (a || 1);
+    return s > 0 && s < 8 ? s : 1;
+  };
   const currentBucket = () => M.round((W.devicePixelRatio || 1) * (fitView?.scale || 1) * 4) / 4 || 1;
-  const clearCache = () => { cache.clear(); tinted.clear(); pixels = 0; };
+  const clearCache = () => { cache.clear(); tinted.length = 0; pixels = 0; };
   const clearTextCache = () => {
     cache.forEach((rec, id) => {
       if (id.startsWith('t:')) { cache.delete(id); pixels -= rec.area; }
     });
   };
-  const syncBucket = () => { const b = currentBucket(); if (b !== bucket) { bucket = b; clearCache(); } };
+  const syncBucket = () => {
+    const b = currentBucket();
+    if (b !== bucket) { bucket = b; clearCache(); }
+    cachedLineScale = calcLineScale(fitView ? (fitView.scale || 1) * (fitView.dpr || 1) : 1);
+  };
   const capPixels = () => tier === 0 ? 8e6 : 16e6;
   function evict() {
     const cap = capPixels();
     while (pixels > cap && cache.size) {
       const first = cache.keys().next().value;
-      pixels -= cache.get(first).area;
+      const rec = cache.get(first);
+      pixels -= rec.area;
+      if (rec.ti != null && tinted[rec.ti] === rec) tinted[rec.ti] = null;
       cache.delete(first);
     }
   }
@@ -132,7 +142,9 @@
     if (c) {
       c.setTransform?.(sc, 0, 0, sc, pad * sc, pad * sc);
       c.lineJoin = c.lineCap = 'round';
-      draw(c, bw, bh);
+      const prevScale = bakeScale;
+      bakeScale = sc;
+      try { draw(c, bw, bh); } finally { bakeScale = prevScale; }
     }
     const rec = { canvas: cnv, w: bw, h: bh, ox: pad, oy: pad, area: cnv.width * cnv.height };
     pixels += rec.area; cache.set(id, rec); evict();
@@ -200,10 +212,11 @@
     ctx.closePath();
   };
   function lineScale(ctx) {
+    if (bakeScale > 0) return calcLineScale(bakeScale);
+    if (fitView && ctx === fitView.ctx) return cachedLineScale;
     let a = 1;
     try { a = ctx.getTransform?.().a || 1; } catch {}
-    const s = (W.devicePixelRatio || 1) / a;
-    return s > 0 && s < 8 ? s : 1;
+    return calcLineScale(a);
   }
   art.outlined = (ctx, fill, lineW) => {
     ctx.fillStyle = fill;
@@ -284,12 +297,14 @@
     else if (kind === 3) { c.rect(cx - 1, 1, 2, h - 2); c.rect(1, cy - 1, w - 2, 2); }
     else c.arc(cx, cy, kind === 4 ? cx * 0.78 : cx * 0.62, 0, TAU);
   }
-  function tintedShape(kind, color) {
-    const id = kind + ':' + color;
-    let hit = tinted.get(id);
+  function tintedShape(kind, ci) {
+    const slot = ci * 5 + kind;
+    let hit = tinted[slot];
     if (!hit) {
-      hit = sprite('pt:' + id, 16, 16, (c, w, h) => { c.fillStyle = color; shapePath(c, kind, w, h); c.fill(); });
-      tinted.set(id, hit);
+      const color = COLORS[ci] || '#fff';
+      hit = sprite('pt:' + slot, 16, 16, (c, w, h) => { c.fillStyle = color; shapePath(c, kind, w, h); c.fill(); });
+      hit.ti = slot;
+      tinted[slot] = hit;
     }
     return hit;
   }
@@ -338,7 +353,7 @@
         for (let i = 0; i < n; i++) {
           const k = i * S, a = buf[k + 5] ? buf[k + 4] / buf[k + 5] : 0;
           if (a <= 0) continue;
-          const spr = tintedShape(buf[k + 7], COLORS[buf[k + 8] | 0] || '#fff');
+          const spr = tintedShape(buf[k + 7] | 0, buf[k + 8] | 0);
           if (!spr.canvas) continue;
           const size = buf[k + 6];
           ctx.globalAlpha = prev * (a > 1 ? 1 : a);
@@ -539,14 +554,20 @@
       ready = true;
       let saved = null;
       try { saved = Kit.store('art').get('tier'); } catch {}
-      startTier = tier = saved === 0 || saved === 1 || saved === 2 ? saved : (weak() || isLight()) ? 1 : 2;
+      const capTier = (weak() || isLight()) ? 1 : 2;
+      tier = saved === 0 || saved === 1 || saved === 2 ? saved : capTier;
+      startTier = M.max(tier, capTier);
       try { Kit.store('art').set('tier', tier); } catch {}
       t0 = perf();
       if (Kit.fit && !fitWrapped) {
         fitWrapped = true;
         const orig = Kit.fit;
-        Kit.fit = function () {
-          const view = orig.apply(this, arguments);
+        Kit.fit = function (canvas, width, height, opts) {
+          const origOnResize = opts?.onResize;
+          const wrappedOpts = Object.assign({}, opts, {
+            onResize: v => { fitView = v; syncBucket(); origOnResize?.(v); }
+          });
+          const view = orig.call(this, canvas, width, height, wrappedOpts);
           fitView = view;
           syncBucket();
           return view;

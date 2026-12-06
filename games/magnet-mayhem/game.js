@@ -84,30 +84,45 @@
     $('titleSkinIco').textContent = MM.SHOP_ITEMS[save.skin].icon;
   }
 
+  var hudEl = {
+    soloBar: $('hudSoloBar'), duoBar: $('hudDuoBar'),
+    duoKo1: $('duoKo1'), duoKo2: $('duoKo2'), duoTimer: $('hudDuoTimer'),
+    score: $('hudScore'), timer: $('hudTimer'), wave: $('hudWave'),
+    orbit: $('hudOrbit'), combo: $('hudCombo'), comboVal: $('hudComboVal')
+  };
+  var hudPrev = {
+    duo: null, ko1: null, ko2: null, secs: null, urgent: null,
+    score: null, wave: null, orbit: null, showCombo: null, combo: null
+  };
   function syncHud() {
-    var duo = world.duo;
-    $('hudSoloBar').hidden = duo;
-    $('hudDuoBar').hidden = !duo;
+    var duo = !!world.duo;
+    if (hudPrev.duo !== duo) {
+      hudPrev.duo = duo;
+      hudEl.soloBar.hidden = duo;
+      hudEl.duoBar.hidden = !duo;
+      hudPrev.secs = null; hudPrev.urgent = null;
+    }
 
     var secs = Math.ceil(world.timeLeft);
     var urgent = world.timeLeft <= 10;
 
     if (duo) {
-      $('duoKo1').textContent = String(world.duoKos[0]);
-      $('duoKo2').textContent = String(world.duoKos[1]);
-      $('hudDuoTimer').textContent = String(secs);
-      $('hudDuoTimer').classList.toggle('urgent', urgent);
-      $('hudCombo').hidden = true;
+      if (hudPrev.ko1 !== world.duoKos[0]) { hudPrev.ko1 = world.duoKos[0]; hudEl.duoKo1.textContent = String(world.duoKos[0]); }
+      if (hudPrev.ko2 !== world.duoKos[1]) { hudPrev.ko2 = world.duoKos[1]; hudEl.duoKo2.textContent = String(world.duoKos[1]); }
+      if (hudPrev.secs !== secs) { hudPrev.secs = secs; hudEl.duoTimer.textContent = String(secs); }
+      if (hudPrev.urgent !== urgent) { hudPrev.urgent = urgent; hudEl.duoTimer.classList.toggle('urgent', urgent); }
+      if (hudPrev.showCombo !== false) { hudPrev.showCombo = false; hudEl.combo.hidden = true; }
     } else {
       var p1 = world.bots[0];
-      $('hudScore').textContent = Kit.fmt(world.score);
-      $('hudTimer').textContent = String(secs);
-      $('hudTimer').classList.toggle('urgent', urgent);
-      $('hudWave').textContent = world.wave + '/5';
-      $('hudOrbit').textContent = String(p1 ? p1.orbitCount : 0);
+      var orb = p1 ? p1.orbitCount : 0;
+      if (hudPrev.score !== world.score) { hudPrev.score = world.score; hudEl.score.textContent = Kit.fmt(world.score); }
+      if (hudPrev.secs !== secs) { hudPrev.secs = secs; hudEl.timer.textContent = String(secs); }
+      if (hudPrev.urgent !== urgent) { hudPrev.urgent = urgent; hudEl.timer.classList.toggle('urgent', urgent); }
+      if (hudPrev.wave !== world.wave) { hudPrev.wave = world.wave; hudEl.wave.textContent = world.wave + '/5'; }
+      if (hudPrev.orbit !== orb) { hudPrev.orbit = orb; hudEl.orbit.textContent = String(orb); }
       var showCombo = world.combo >= 2;
-      $('hudCombo').hidden = !showCombo;
-      if (showCombo) $('hudComboVal').textContent = String(world.combo);
+      if (hudPrev.showCombo !== showCombo) { hudPrev.showCombo = showCombo; hudEl.combo.hidden = !showCombo; }
+      if (showCombo && hudPrev.combo !== world.combo) { hudPrev.combo = world.combo; hudEl.comboVal.textContent = String(world.combo); }
     }
   }
 

@@ -49,10 +49,12 @@
 }
 .prog-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: linear-gradient(90deg, #3ddc84, #ffd23f);
   border-radius: 999px;
-  transition: width 0.12s ease;
+  transform-origin: right center;
+  transform: scaleX(0);
+  transition: transform 0.12s ease;
 }
 .hud-stars { display: flex; gap: 2px; font-size: 22px; color: rgba(255, 255, 255, 0.25); }
 .hud-stars .on { color: #ffd23f; text-shadow: 0 0 8px rgba(255, 210, 63, 0.7); }

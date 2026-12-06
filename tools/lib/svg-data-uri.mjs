@@ -3,7 +3,7 @@
 // also gives the build and release-smoke check the same deterministic encoder.
 const TOKENS = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<(?:[^"'<>]|"[^"]*"|'[^']*')*>/g;
 const CONTENT = new Set(['text', 'tspan', 'textpath', 'style', 'script', 'title', 'desc', 'foreignobject']);
-function compactMarkup(svg) {
+export function compactMarkup(svg) {
   // XML normalizes literal CRLF/CR before parsing; normalize checkout endings.
   svg = svg.replace(/\r\n?/g, '\n');
   if (/<!DOCTYPE/i.test(svg)) return svg; // Leave complex declarations intact.

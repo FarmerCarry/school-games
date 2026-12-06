@@ -13,10 +13,11 @@
   var W = 1280, H = 720;
   var canvas = $('game'), ui = $('ui'), ghostEl = $('ghost'), countEl = $('count');
   var calm = function () { return Kit.motion.reduced(); };
-  var view = null, soft = false, contextLost = false;
+  var view = null, soft = false, contextLost = false, dirtyRender = true, ghostX = -1e9, ghostY = -1e9;
   var fit = Kit.fit(canvas, W, H, { webgl: true, maxDpr: 1.5, onResize: function (v) {
     ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')';
     if (view) view.resize(Math.round(W * v.scale), Math.round(H * v.scale));
+    dirtyRender = true;
   } });
   var ptr = Kit.pointer(fit);
   function sfx(name, a) { var J = Kit.juice; if (J && J[name]) J[name](a); }
@@ -112,12 +113,12 @@
     var p = pops[popAt]; popAt = (popAt + 1) % pops.length;
     clearTimeout(p.timer);
     p.el.textContent = text;
-    p.el.className = 'pop' + (big ? ' big' : '');
+    p.el.className = big ? 'big' : '';
     p.el.style.left = Math.round(Math.max(120, Math.min(W - 120, x))) + 'px';
     p.el.style.top = Math.round(Math.max(90, Math.min(H - 40, y))) + 'px';
     p.el.style.color = color || '#fff';
     p.el.hidden = false;
-    void p.el.offsetWidth;
+    Kit.retrigger(p.el, 'pop');
     p.timer = setTimeout(function () { p.el.hidden = true; }, big ? 1300 : 900);
   }
   function popAtTable(text, x, y, color, big) {
@@ -130,6 +131,7 @@
   /* ------------------------------------------------------------- screens */
   function show(name) {
     screen = name;
+    dirtyRender = true;
     for (var k in SCREENS) $(SCREENS[k]).hidden = k !== name;
     $('hud').hidden = !(name === 'play' || name === 'pause');
     if (name !== 'play') { ghostEl.hidden = true; $('vs').hidden = true; countEl.textContent = ''; }
@@ -211,7 +213,7 @@
       shownScore[s] = n;
       var el = $('score' + s);
       el.textContent = n;
-      if (bump && !calm()) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      if (bump && !calm()) Kit.retrigger(el, 'bump');
       var pips = $('pips' + s).children;
       for (var i = 0; i < pips.length; i++) pips[i].className = i < n ? 'on' : '';
     }
@@ -465,7 +467,7 @@
       $('vs').hidden = left <= 0.6;
       if (n && n !== countShown) {
         countShown = n; countEl.textContent = n;
-        countEl.classList.remove('tick'); void countEl.offsetWidth; countEl.classList.add('tick');
+        Kit.retrigger(countEl, 'tick');
         sfx('countdown', n);
       }
     }
@@ -555,9 +557,11 @@
   /* -------------------------------------------------------------- render */
   function render() {
     if (!view || contextLost) return;
+    if (screen === 'pause' && !dirtyRender) return;
     var now = performance.now(), first = !lastRender, ms = first ? 16 : now - lastRender;
     // Software WebGL: menus redraw at about 15 frames a second so the page stays responsive.
-    if (soft && screen !== 'play' && !first && ms < 62) return;
+    if (soft && screen !== 'play' && !first && !dirtyRender && ms < 62) return;
+    dirtyRender = false;
     lastRender = now;
     view.calm = calm();
     view.update({ w: world, mode: screen === 'title' ? 'title' : screen === 'skins' ? 'skins' : screen === 'result' ? 'result' : 'play', duo: duo(), t: vt, dt: Math.min(0.1, vdt) });
@@ -566,7 +570,11 @@
     if (!ghostEl.hidden && world) {
       var m = world.mallets[0];
       view.project(m.x, m.y - 30, 0.9, tmpProj);
-      ghostEl.style.left = Math.round(tmpProj.x) + 'px'; ghostEl.style.top = Math.round(Math.max(150, tmpProj.y - 20)) + 'px';
+      var gx = Math.round(tmpProj.x), gy = Math.round(Math.max(150, tmpProj.y - 20));
+      if (gx !== ghostX || gy !== ghostY) {
+        ghostX = gx; ghostY = gy;
+        ghostEl.style.transform = 'translate3d(' + gx + 'px,' + gy + 'px,0) translate(-50%,-100%)';
+      }
     }
     if (screen === 'play' && view.frameTime(ms)) fit.resize();
   }
@@ -597,7 +605,7 @@
   Kit.webgl.watchContext(canvas, {
     notice: 'contextNotice',
     onLost: function () { contextLost = true; pause(); },
-    onRestored: function () { contextLost = false; applySkins(); fit.resize(); }
+    onRestored: function () { contextLost = false; dirtyRender = true; applySkins(); fit.resize(); }
   });
   var loop = null;
   toTitle();
@@ -616,7 +624,7 @@
       // Page coordinates of a stage point (1280x720) or of a table point (engine units).
       point: page,
       tablePoint: function (x, y) { view.project(x, y, 0, tmpProj); return page(tmpProj.x, tmpProj.y); },
-      render: function () { lastRender = 0; render(); },
+      render: function () { lastRender = 0; dirtyRender = true; render(); },
       drawCalls: function () { return view.info().calls; }
     };
     view.update({ w: world, mode: 'title', duo: false, t: 0, dt: 0 });

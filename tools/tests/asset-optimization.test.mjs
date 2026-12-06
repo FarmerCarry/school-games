@@ -194,7 +194,7 @@ test('release smoke verifies two-tier thumbnails: Tier-1 embedded and Tier-2 dis
   write('js/telemetry.js', 'window.SGTelemetry={};');
   for (const slug of slugs) {
     write(`games/${slug}/index.html`, `<!doctype html><body>${slug}</body>`);
-    write(`games/${slug}/thumb.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect fill="#4f7cff" width="400" height="400"/><title>${slug}</title></svg>`);
+    write(`games/${slug}/thumb.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">\n  <!-- editable comment -->\n  <rect fill="#4f7cff" width="400" height="400"/>\n  <title>${slug}</title>\n</svg>\n`);
   }
   write('shared/fonts/LICENSE-Test.txt', 'Test font license');
   write('tools/browser.mjs', 'export async function launchChromium() { return { isConnected: () => true, close: async () => {} }; }\n');
@@ -204,12 +204,13 @@ test('release smoke verifies two-tier thumbnails: Tier-1 embedded and Tier-2 dis
   const built = spawnSync(process.execPath, ['tools/build.mjs', '--no-minify'], { cwd: root, encoding: 'utf8', timeout: 30000 });
   assert.equal(built.status, 0, built.stderr);
   // Tier-1 (g1 starter + g2..g10 top 9 hot) are embedded in SSG HTML and NOT copied to disk;
-  // Tier-2 (g11, g12) are copied to _site/games/<slug>/thumb.svg.
+  // Tier-2 (g11, g12) are compacted to _site/games/<slug>/thumb.svg.
   const portal = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
   assert.ok(portal.includes('data-ssg="home"'), 'built portal includes SSG home shell');
   assert.equal(fs.existsSync(path.join(root, '_site/games/g2/thumb.svg')), false, 'Tier-1 thumb stays inlined');
   assert.equal(fs.existsSync(path.join(root, '_site/games/g11/thumb.svg')), true, 'Tier-2 thumb ships on disk');
   assert.equal(fs.existsSync(path.join(root, '_site/games/g12/thumb.svg')), true, 'Tier-2 thumb ships on disk');
+  assert.equal(fs.readFileSync(path.join(root, '_site/games/g11/thumb.svg'), 'utf8').includes('<!--'), false, 'Tier-2 thumb strips XML comments');
   const control = spawnSync(process.execPath, ['tools/check-all.mjs'], { cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, SG_ROOT: '_site' } });
   assert.equal(control.status, 0, control.stderr);
 

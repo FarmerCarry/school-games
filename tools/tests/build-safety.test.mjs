@@ -402,3 +402,23 @@ test('artkit, juice and webgl stay external and versioned, while other shared sc
   f.write('games/demo/index.html', '<!doctype html><html><body><script src="https://example.com/extra.js"></script><script src="game.js"></script></body></html>');
   refused(run(f), /scripts left un-inlined/);
 });
+
+test('portal build injects sg-has-recent guard, strips unused catalog en, puts flagship webp in CORE, and deduplicates SW OWN_FILES', t => {
+  const f = fixture(t);
+  f.write('index.html', '<!doctype html><html><head><title>t</title></head><body><a id="logo"></a><nav id="chips"></nav><main id="app"></main><script src="js/catalog.js"></script><script src="js/site.js"></script><script src="js/offline.js"></script></body></html>');
+  f.write('js/catalog.js', "window.SITE={name:'ألعاب الفسحة',tagline:''};window.CATEGORIES=[{id:'arcade',label:'أركيد',icon:'👾'}];window.GAMES=[{slug:'demo',title:'تجربة',en:'Demo Game',blurb:'وصف',cats:['arcade'],players:'1',color:'#4f7cff',starter:true,inputStyle:'one-button'}];");
+  f.write('games/demo/grip.webp', Buffer.from('RIFFdemoWEBP'));
+  success(run(f));
+  const portal = fs.readFileSync(path.join(f.root, '_site/index.html'), 'utf8');
+  assert.ok(portal.includes('sg-has-recent'), 'SSG head guard prevents returning-visit starter CLS');
+  assert.equal(portal.includes('Demo Game'), false, 'unused English dashboard name (en) is stripped from built portal');
+  assert.ok(portal.includes('تجربة'), 'Arabic title stays intact');
+  const sw = fs.readFileSync(path.join(f.root, '_site/sw.js'), 'utf8');
+  const core = JSON.parse(sw.match(/^var CORE = (.+);$/m)[1]);
+  assert.ok(core.includes('games/demo/grip.webp'), 'flagship starter .webp asset is included in Phase-1 CORE');
+  assert.match(sw, /^var OWN_FILES = Object\.keys\(FILES\);$/m, 'normal sw.js deduplicates OWN_FILES');
+  success(run(f, ['--kill-sw', '--out', '.work/kill']));
+  const killSw = fs.readFileSync(path.join(f.root, '.work/kill/sw.js'), 'utf8');
+  assert.match(killSw, /^var OWN_FILES = \[/m, 'kill-switch sw.js retains explicit OWN_FILES array');
+});
+

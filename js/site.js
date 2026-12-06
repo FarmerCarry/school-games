@@ -1114,6 +1114,13 @@
       side.style.width = wide ? '' : w + 'px';
     }
   }
+  var fitRaf = 0;
+  function scheduleFitStage() {
+    if (fitRaf) return;
+    if (typeof requestAnimationFrame === 'function') {
+      fitRaf = requestAnimationFrame(function () { fitRaf = 0; fitStage(); });
+    } else fitStage();
+  }
 
   /* ------------------------------------------------------------ render */
   var chipsKey = null;
@@ -1203,7 +1210,7 @@
       app.removeAttribute('data-ssg');
       app.innerHTML = html;
     }
-    document.documentElement.classList.remove('sg-nonhome');
+    document.documentElement.classList.remove('sg-nonhome', 'sg-has-recent');
     document.title = title;
     fitStage();
     if (current) {
@@ -1383,16 +1390,22 @@
 
   /* --------------------------------------------- warm up a game on hover */
   // Hovering (or focusing) a tile for a moment fetches that game's page in the background,
-  // so it opens instantly on click. Only over http(s); once the offline cache (sw.js) has
-  // the game this is answered locally and costs nothing.
-  var warmed = Object.create(null), warmTimer = 0;
+  // so it opens instantly on click. Skipped once an offline worker already controls the
+  // page (avoiding needless SW fetch/buffer churn), and capped to avoid DOM accumulation.
+  var warmed = Object.create(null), warmLinks = [], warmTimer = 0, MAX_PREFETCH = 8;
   function warmGame(slug) {
     if (!slug || warmed[slug] || !/^https?:$/.test(location.protocol)) return;
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) return;
     warmed[slug] = true;
     var l = document.createElement('link');
     l.rel = 'prefetch';
     l.href = 'games/' + encodeURIComponent(slug) + '/index.html';
     document.head.appendChild(l);
+    warmLinks.push(l);
+    if (warmLinks.length > MAX_PREFETCH) {
+      var old = warmLinks.shift();
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+    }
   }
   function tileFrom(e) { var t = e.target; return t && t.closest ? t.closest('.tile[data-slug]') : null; }
   function watchTiles() {
@@ -1472,7 +1485,7 @@
     window.addEventListener('message', onGameMessage);
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
-    window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', scheduleFitStage);
     // The reduced-motion choice shared with the games (Kit.motion), else the system setting.
     document.documentElement.setAttribute('data-sg-motion', storedPreference('motion', 'system'));
     setupMute();
@@ -1480,6 +1493,6 @@
     render();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading' && !$('#app')) document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

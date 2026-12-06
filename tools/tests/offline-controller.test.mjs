@@ -640,3 +640,25 @@ test('two-phase background trickle paints preparing progress and re-checks on sg
   await flush(); await flush();
   assert.equal(page.status['data-state'], 'ready');
 });
+
+test('routine quick check while already ready does not flash offlineStatus back to checking', async () => {
+  const active = worker('activated');
+  const page = controller([registration({ active })]);
+  await flush();
+  assert.equal(page.status['data-state'], 'ready');
+  const seenStates = [];
+  const origSet = page.status.setAttribute;
+  page.status.setAttribute = function (name, value) {
+    if (name === 'data-state') seenStates.push(value);
+    return origSet.call(this, name, value);
+  };
+  active.hold = true;
+  page.window.emit('focus');
+  assert.equal(page.status['data-state'], 'ready', 'stays ready without flashing checking');
+  assert.deepEqual(seenStates, []);
+  active.pending.shift()();
+  await flush();
+  assert.equal(page.status['data-state'], 'ready');
+  assert.equal(seenStates.includes('checking'), false);
+});
+

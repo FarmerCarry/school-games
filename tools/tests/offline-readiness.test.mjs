@@ -360,3 +360,61 @@ test('two-phase fresh install verifies CORE only, trickles Tier-2 thumbs first i
   assert.equal(cacheMap.has('sg-v2-' + encodeURIComponent(scope) + '|v2'), false, 'failed upgrade removes its partial cache');
   assert.equal(cacheMap.get(name).entries.size, 7, 'previous complete cache survives untouched');
 });
+
+test('SW_SOURCE deduplicates OWN_FILES and repairCache yields during active foreground misses', async () => {
+  const scope = 'https://games.test/school-games/';
+  const bodies = {
+    'index.html': 'portal',
+    'games/a/index.html': 'game-a',
+    'games/b/index.html': 'game-b',
+    'games/c/index.html': 'game-c'
+  };
+  const files = Object.fromEntries(Object.entries(bodies).map(([p, b]) => [p, hash(b)]));
+  const src = generators.SW_SOURCE('v1', files);
+  assert.match(src, /var OWN_FILES = Object\.keys\(FILES\);/, 'normal SW_SOURCE deduplicates OWN_FILES');
+  assert.doesNotMatch(src, /var OWN_FILES = \[/, 'does not re-serialize path array');
+
+  const name = 'sg-v2-' + encodeURIComponent(scope) + '|v1';
+  const entries = new Map(), handlers = {}, order = [];
+  let holdFg, releaseFg, fgStarted;
+  const fgGate = new Promise(r => { releaseFg = r; });
+  const fgReady = new Promise(r => { fgStarted = r; });
+  const cache = {
+    async match(url) { return entries.get(String(url))?.clone(); },
+    async put(url, res) { entries.set(String(url), res.clone()); }
+  };
+  const context = vm.createContext({
+    URL, Response, Headers, Uint8Array, crypto: crypto.webcrypto,
+    location: { origin: 'https://games.test' },
+    caches: {
+      async has(n) { return n === name; },
+      async keys() { return [name]; },
+      async open() { return cache; },
+      async delete() { return true; }
+    },
+    self: { registration: { scope, async update() {} }, async skipWaiting() {}, addEventListener(t, fn) { handlers[t] = fn; } },
+    async fetch(url) {
+      const p = new URL(url).pathname.slice('/school-games/'.length);
+      order.push(p);
+      if (p === 'games/b/index.html' && !holdFg) { holdFg = true; fgStarted(); await fgGate; }
+      return new Response(bodies[p], { status: 200 });
+    }
+  });
+  vm.runInContext(src, context);
+  // Seed index.html only; trigger miss on games/a to start repairCache, then hold foreground miss on games/b.
+  entries.set(scope + 'index.html', new Response(bodies['index.html'], { headers: { 'x-sg-hash': files['index.html'] } }));
+  const tasks = [];
+  let fgB;
+  handlers.fetch({ request: { method: 'GET', url: scope + 'games/b/index.html' }, respondWith(v) { fgB = v; }, waitUntil(v) { tasks.push(v); } });
+  await fgReady;
+  // Start repairCache directly while activeMisses > 0: it must wait until games/b finishes before fetching games/a or c.
+  const repairP = context.repairCache(cache);
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(order, ['games/b/index.html'], 'repairCache yields while foreground miss is active');
+  releaseFg();
+  await fgB;
+  await Promise.all([repairP, ...tasks]);
+  assert.equal(entries.size, 4, 'all missing entries repaired once foreground clears');
+});
+

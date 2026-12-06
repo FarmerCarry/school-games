@@ -2555,11 +2555,41 @@
 
   /* ========================================================= title hero */
   var heroCtx = el.hero.getContext('2d');
+  var heroLogoCache = { k: 0, gen: 0, words: null };
+  var heroLogoGen = 1;
+  el.hero.addEventListener('contextrestored', function () { heroLogoGen++; frameDirty = true; });
+  function getHeroLogo(k) {
+    if (heroLogoCache.words && heroLogoCache.k === k && heroLogoCache.gen === heroLogoGen) return heroLogoCache;
+    var defs = [['سوق', '#ffcf3f'], ['الحيوانات', '#ff7a59']];
+    var mc = document.createElement('canvas').getContext('2d');
+    mc.font = '700 88px Fredoka, sans-serif'; mc.direction = 'rtl';
+    var out = [], pad = 28, sh = 140;
+    for (var i = 0; i < defs.length; i++) {
+      var wd = defs[i][0], w = mc.measureText(wd).width;
+      var sw = Math.ceil(w + pad * 2);
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.ceil(sw * k));
+      cv.height = Math.max(1, Math.ceil(sh * k));
+      var g = cv.getContext('2d');
+      g.setTransform(cv.width / sw, 0, 0, cv.height / sh, 0, 0);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.font = '700 88px Fredoka, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.direction = 'rtl';
+      g.translate(sw / 2, sh / 2);
+      g.lineWidth = 18; g.strokeStyle = OUT; g.strokeText(wd, 0, 6);
+      g.strokeText(wd, 0, 0);
+      g.fillStyle = defs[i][1]; g.fillText(wd, 0, 0);
+      g.fillStyle = 'rgba(255,255,255,0.3)';
+      g.save(); g.beginPath(); g.rect(-w / 2 - 10, -46, w + 20, 26); g.clip(); g.fillText(wd, 0, 0); g.restore();
+      out.push({ cv: cv, w: w, sw: sw, sh: sh });
+    }
+    heroLogoCache.k = k; heroLogoCache.gen = heroLogoGen; heroLogoCache.words = out;
+    return heroLogoCache;
+  }
   function drawHero() {
     var c = heroCtx, W = 880, H = 268, t = R.t;
-    // backing store matches the on-screen size so the logo stays crisp when the card is scaled up
+    // backing store matches the on-screen size (capped at 1.5 like Kit.fit) so the logo stays crisp
     var ui = parseFloat(document.documentElement.style.getPropertyValue('--ui')) || 1;
-    var k = Math.max(1, Math.min(2.5, ui * (window.devicePixelRatio || 1)));
+    var k = Math.max(1, Math.min(1.5, ui * (window.devicePixelRatio || 1)));
     if (Math.abs(el.hero.width - Math.round(W * k)) > 1) { el.hero.width = Math.round(W * k); el.hero.height = Math.round(H * k); }
     c.setTransform(el.hero.width / W, 0, 0, el.hero.height / H, 0, 0);
     c.clearRect(0, 0, W, H);
@@ -2568,26 +2598,22 @@
     c.save(); c.translate(W / 2, H * 0.62); c.rotate(t * 0.15);
     for (var i = 0; i < 14; i++) { c.rotate(TAU / 14); c.beginPath(); c.moveTo(0, 0); c.lineTo(-40, -520); c.lineTo(40, -520); c.closePath(); c.fillStyle = i % 2 ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)'; c.fill(); }
     c.restore();
-    // logo: two whole Arabic words (never letter by letter, so the letters stay joined).
+    // logo: two pre-baked Arabic words (never letter by letter, so the letters stay joined).
     // RTL: the first word "سوق" sits on the right.
-    var words = [['سوق', '#ffcf3f'], ['الحيوانات', '#ff7a59']];
-    c.font = '700 88px Fredoka, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.direction = 'rtl';
-    var gap = 26, w0 = c.measureText(words[0][0]).width, w1 = c.measureText(words[1][0]).width;
+    var logo = getHeroLogo(k).words;
+    var gap = 26, w0 = logo[0].w, w1 = logo[1].w;
     var total = w0 + gap + w1, xr = W / 2 + total / 2 - 30, y = 84;
-    for (var k = 0; k < words.length; k++) {
-      var wd = words[k][0], cw = k === 0 ? w0 : w1, cx0 = k === 0 ? xr - w0 / 2 : xr - w0 - gap - w1 / 2;
-      var by = Math.sin(t * 3 - k * 1.3) * 6;
-      c.save(); c.translate(cx0, y + by); c.rotate(Math.sin(t * 2 + k * 2) * 0.03);
-      c.lineWidth = 18; c.strokeStyle = OUT; c.strokeText(wd, 0, 6);
-      c.strokeText(wd, 0, 0);
-      c.fillStyle = words[k][1]; c.fillText(wd, 0, 0);
-      c.fillStyle = 'rgba(255,255,255,0.3)'; c.save(); c.beginPath(); c.rect(-cw / 2 - 10, -46, cw + 20, 26); c.clip(); c.fillText(wd, 0, 0); c.restore();
+    for (var wi = 0; wi < logo.length; wi++) {
+      var sp = logo[wi], cx0 = wi === 0 ? xr - w0 / 2 : xr - w0 - gap - w1 / 2;
+      var by = Math.sin(t * 3 - wi * 1.3) * 6;
+      c.save(); c.translate(cx0, y + by); c.rotate(Math.sin(t * 2 + wi * 2) * 0.03);
+      c.drawImage(sp.cv, -sp.sw / 2, -sp.sh / 2, sp.sw, sp.sh);
       c.restore();
     }
     // tagline ribbon
     c.save(); c.translate(W / 2 - 30, 158);
     A.rr(c, -170, -20, 340, 40, 20); c.fillStyle = '#1fb5a8'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 4; c.stroke();
-    c.font = '700 26px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(dir(c, 'ازرع! رتّب! بِع!'), 0, 3);
+    c.font = '700 26px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(dir(c, 'ازرع! رتّب! بِع!'), 0, 3);
     c.restore();
     // mascot with stack
     var mx = W - 110, my = H - 18;
@@ -2685,7 +2711,7 @@
     try {
       document.fonts.load('700 20px Fredoka', 'سوق').catch(function () { /* Use fallback fonts. */ });
       document.fonts.load('700 20px Fredoka', '0').catch(function () { /* Use fallback fonts. */ });
-      document.fonts.ready.then(fitUI);
+      document.fonts.ready.then(function () { heroLogoGen++; frameDirty = true; fitUI(); });
     } catch (e) { /* ignore */ }
   }
 

@@ -432,3 +432,87 @@ test('a built page that loads the kit rewrites ?v= and the review page is not sh
   const worker = readFileSync(path.join(root, '_site/sw.js'), 'utf8');
   assert.ok(worker.includes('"shared/artkit.js"'));
 });
+
+test('art.outlined caches lineScale on fitView, fx evicts tinted slots cleanly, and downgraded sg:art:tier can recover', () => {
+  const clock = { now: 0 };
+  const h = harness({ clock, stored: { 'sg:art:tier': '0' }, nav: { hardwareConcurrency: 8, deviceMemory: 8 } });
+  let transformReads = 0;
+  const ctx = mockCtx({ getTransform: () => { transformReads++; return { a: 1, d: 1 }; } });
+  const canvas = { width: 1, height: 1, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) };
+  h.art.init({ canvas, ctx, mode: '2d' });
+  const view = h.Kit.fit(canvas, 1280, 720);
+  assert.equal(view.ctx, ctx);
+  transformReads = 0;
+  for (let i = 0; i < 10; i++) h.art.outlined(ctx, '#3ddc84', 3);
+  assert.equal(transformReads, 0, 'outlined() uses cached lineScale on fitView.ctx without getTransform()');
+
+  // Downgraded strong PC starts at saved tier 0 but can recover back to tier 1 and 2 on sustained smooth frames.
+  assert.equal(h.art.quality.tier, 0);
+  const feed = (ms, dur) => {
+    let left = dur;
+    while (left > 0) {
+      const step = Math.min(ms, left);
+      clock.now += step;
+      h.art.quality.frame(step);
+      left -= step;
+    }
+  };
+  clock.now = 3100;
+  feed(10, 9000);
+  assert.equal(h.art.quality.tier, 1, 'strong PC recovers from saved tier 0 to tier 1');
+  feed(10, 21000);
+  assert.equal(h.art.quality.tier, 2, 'strong PC recovers all the way to tier 2');
+
+  // Particle tinted sprites rebuild cleanly after cache eviction past 16 MP.
+  const fx = h.art.fx(20);
+  fx.burst(10, 10, { n: 2, shape: 'star', color: '#ff5470', life: 1 });
+  const drawn = [];
+  const dctx = mockCtx({ drawImage: img => drawn.push(img) });
+  fx.draw(dctx);
+  const firstCanvas = drawn[0];
+  assert.ok(firstCanvas);
+  for (let i = 0; i < 17; i++) h.art.sprite('big' + i, 1000, 1000, () => {});
+  drawn.length = 0;
+  fx.draw(dctx);
+  assert.notEqual(drawn[0], firstCanvas, 'evicted particle tinted sprite slot is cleared and re-baked cleanly');
+});
+
+test('art.init() before Kit.fit() refreshes cachedLineScale and bucket after window resize and view.resize()', () => {
+  const h = harness();
+  const winListeners = {};
+  h.window.addEventListener = (type, fn) => { (winListeners[type] ||= []).push(fn); };
+  const emitWin = type => (winListeners[type] || []).forEach(fn => fn());
+  let transformReads = 0, callerResizes = 0;
+  const ctx = mockCtx({ getTransform: () => { transformReads++; return { a: 1, d: 1 }; } });
+  const canvas = { width: 1, height: 1, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) };
+
+  h.art.init({ canvas, ctx, mode: '2d' });
+  const view = h.Kit.fit(canvas, 1280, 720, { onResize: () => { callerResizes++; } });
+  assert.equal(callerResizes, 1);
+
+  h.art.outlined(ctx, '#3ddc84', 3);
+  assert.equal(ctx.lineWidth, 3, 'initial 1x scale keeps lineWidth = 3');
+
+  // Shrink window to half size (640x360 -> scale 0.5, dpr 1 -> cachedLineScale = 2) and emit window resize.
+  h.window.innerWidth = 640; h.window.innerHeight = 360;
+  let spriteDraws = 0;
+  h.art.sprite('rsz', 16, 16, () => { spriteDraws++; });
+  assert.equal(spriteDraws, 1);
+  emitWin('resize');
+  assert.equal(callerResizes, 2, 'caller onResize still runs');
+  h.art.outlined(ctx, '#3ddc84', 3);
+  assert.equal(ctx.lineWidth, 6, 'window resize updates cachedLineScale after Kit.fit updates view.scale');
+  h.art.sprite('rsz', 16, 16, () => { spriteDraws++; });
+  assert.equal(spriteDraws, 2, 'window resize invalidates sprite cache for the new scale bucket');
+
+  // Direct view.resize() at 2x DPR also updates cachedLineScale cleanly without calling getTransform().
+  h.window.innerWidth = 1280; h.window.innerHeight = 720; h.window.devicePixelRatio = 2;
+  view.resize();
+  assert.equal(callerResizes, 3);
+  h.art.outlined(ctx, '#3ddc84', 3);
+  // dpr = 1.5 (Kit.fit cap), scale = 1 -> lineScale = 2 / 1.5 = 4/3 -> lineWidth = 4
+  assert.ok(Math.abs(ctx.lineWidth - 4) < 1e-9, 'direct view.resize() updates cachedLineScale: ' + ctx.lineWidth);
+  assert.equal(transformReads, 0, 'never falls back to ctx.getTransform() on fitView.ctx');
+});
+
+

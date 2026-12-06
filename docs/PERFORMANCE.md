@@ -9,10 +9,10 @@ Measured from `npm run build` with the production statistics endpoint (`SG_TELEM
 | Measurement | Observed bytes | Limit bytes | Notes |
 | --- | ---: | ---: | --- |
 | Portal (`index.html`) | 238,486 | 260,000 | Single file with SSG home shell, inlined CSS/JS/catalog (65 games), and Two-Tier thumbnails (10 Tier-1 SVGs inlined, 54 Tier-2 `thumb.svg` cached externally); `shared/juice.js` kept external |
-| `lib/three/three.min.js` | 667,803 | 750,000 | External r159 UMD bundle, cached once for all 19 3D games |
-| `shared/artkit.js` | 12,370 | 13,000 | External `?v=<hash>` 2D art kit, cached once (9 games) |
+| `lib/three/three.min.js` | 667,803 | 750,000 | External r159 UMD bundle, cached once for all 17 3D games |
+| `shared/artkit.js` | 12,370 | 13,000 | External `?v=<hash>` 2D art kit, cached once (7 games) |
 | `shared/juice.js` | 4,433 | 4,600 | External `?v=<hash>` procedural SFX engine, cached once (portal + 42 games) |
-| `shared/webgl.js` | 8,030 | 8,500 | External `?v=<hash>` school-PC WebGL guardrails, cached once (19 3D games) |
+| `shared/webgl.js` | 8,030 | 8,500 | External `?v=<hash>` school-PC WebGL guardrails, cached once (17 3D games) |
 | Baloo Bhaijaan 2 Arabic 500 | 22,324 | 25,000 | Local WOFF2 subset |
 | Baloo Bhaijaan 2 Arabic 700 | 22,276 | 25,000 | Local WOFF2 subset |
 | Fredoka Latin 500 | 16,248 | 18,500 | Local WOFF2 subset |
@@ -99,3 +99,4 @@ CI enforces deterministic asset budgets (`npm run perf:assets`) as a required ga
 | 27 Nov 2026 | 5 new 2D arcade games (58 games) | 519,163 | 8,207,856 (72) | Added `sandwich-tower`, `bonk-garden`, `cloud-hop`, `ball-storm`, `frog-pinball` |
 | 27 Nov 2026 | Portal/shared/3D cleanup & `juice.js`/`webgl.js` externalized | 508,607 | 8,003,514 (74) | Removed `catalog.js` `tags`/SEO `en`, pruned dead portal/Kit/artkit code, externalized `juice.js` & new `webgl.js`, refactored 18 3D games onto `Kit.webgl` (-10.6 KB portal, -204.3 KB precache) |
 | Dec 2026 | 5 new 2D arcade games (63 games) | 236,034 | 8,248,891 (131) | Added `cannon-buckets`, `crab-volley`, `magnet-mayhem`, `pancake-flip`, `paper-glider` on Two-Tier Thumbnails + SSG portal shell |
+| Dec 2026 | Free Kick Stars 3D & Penalty Cup (65 games) | 238,486 | 8,603,211 (135) | Added `free-kick` (3D WebGL) and `penalty-cup` (2D); 17 WebGL 3D games, 7 `artkit.js` games, 0 asset-budget warnings |

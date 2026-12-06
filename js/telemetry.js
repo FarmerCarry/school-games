@@ -72,8 +72,14 @@
   } catch (e) { ready = false; }
 
   var sess, game = 0, cur = 0, gone = [], closing = [], pend = [], mine = Object.create(null);
-  var hand = Object.create(null), tag = 0, timer = 0, timerAt = 0, busy = 0, busyAt = 0, fly = 0, fails = 0, retryAt = 0, mq = [], temp = false, every = 60;
-  var pw = { lcp: -1, inp: -1, cls: 0, clsOk: 0, fcp: -1, hid: doc.visibilityState === 'hidden' ? 0 : 1 / 0, n: 0, last: '', obs: [] };
+  var hand = Object.create(null), tag = 0, timer = 0, timerAt = 0, busy = 0, busyAt = 0, fly = 0, fails = 0, retryAt = 0, mq = [], temp = false, every = 60, qRaw = null, qCache = null;
+  var pw = {
+    lcp: -1, inp: -1, cls: 0, cw: 0, cw0: -1, cw1: -1, clsOk: 0, fcp: -1,
+    hid: doc.visibilityState === 'hidden' ? 0 : 1 / 0,
+    hAt: doc.visibilityState === 'hidden' ? 0 : -1, hSpan: [],
+    top: [], ic: 0, imap: Object.create(null), rids: [],
+    n: 0, last: '', obs: []
+  };
 
   function now() { return Date.now(); }
   function safe(fn) {
@@ -104,6 +110,41 @@
   function sec(s) { return min(floor((perf.now() - s.t0) / 1000), 604800); }
   function faved(slug) { try { var a = JSON.parse(local('sg:site:favs')); return isArr(a) && a.indexOf(slug) >= 0 ? 1 : 0; } catch (e) { return 0; } }
   function gfxLight() { var v = local('sg:site:gfx-light'); return v === '1' || v === 'true' || v === '"1"' ? 1 : 0; }
+  function pwInHidden(e) {
+    var st = e.startTime, dur = e.duration;
+    if (typeof st !== 'number' || !(st >= 0)) return doc.visibilityState === 'hidden' || pw.hAt >= 0;
+    var end = st + (typeof dur === 'number' && dur > 0 ? dur : 0);
+    if (pw.hAt >= 0) { if (end >= pw.hAt) return true; }
+    else if (doc.visibilityState === 'hidden') return true;
+    for (var i = 0; i < pw.hSpan.length; i++) {
+      var sp = pw.hSpan[i];
+      if (st < sp[1] && end >= sp[0]) return true;
+    }
+    return false;
+  }
+  function pwRecordInp(id, v) {
+    var rec = pw.imap[id];
+    if (rec) {
+      if (v > rec.d) rec.d = v;
+    } else {
+      pw.ic++;
+      rec = { id: id, d: v };
+      pw.imap[id] = rec;
+      pw.rids.push(id);
+      if (pw.rids.length > 64) {
+        var old = pw.rids.shift();
+        if (pw.top.indexOf(pw.imap[old]) < 0) delete pw.imap[old];
+      }
+    }
+    var top = pw.top;
+    if (top.indexOf(rec) < 0 && (top.length < 10 || v > top[top.length - 1].d)) top.push(rec);
+    top.sort(function (a, b) { return b.d - a.d; });
+    if (top.length > 10) {
+      var drop = top.pop();
+      if (pw.rids.indexOf(drop.id) < 0) delete pw.imap[drop.id];
+    }
+    if (top.length) pw.inp = top[min(top.length - 1, floor(pw.ic / 50))].d;
+  }
   function pwTake(type, list) {
     for (var i = 0; i < list.length; i++) {
       var e = list[i], v;
@@ -112,9 +153,15 @@
       } else if (type === 'paint') {
         if (e.name === 'first-contentful-paint' && pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.fcp = v;
       } else if (type === 'layout-shift') {
-        if (!e.hadRecentInput && typeof e.value == 'number' && e.value >= 0 && e.value < 1 / 0) pw.cls += e.value;
+        if (!e.hadRecentInput && typeof e.value == 'number' && e.value >= 0 && e.value < 1 / 0) {
+          var st = typeof e.startTime == 'number' && e.startTime >= 0 ? e.startTime : 0;
+          if (pw.cw0 < 0 || st - pw.cw1 > 1000 || st - pw.cw0 > 5000) { pw.cw0 = st; pw.cw = 0; }
+          pw.cw1 = st;
+          pw.cw += e.value;
+          if (pw.cw > pw.cls) pw.cls = pw.cw;
+        }
       } else if ((type === 'first-input' || e.interactionId > 0) && (v = count(e.duration, 6e4)) !== undefined) {
-        if (doc.visibilityState !== 'hidden' && !(pw.hid >= 0 && (e.startTime >= pw.hid || e.startTime + e.duration >= pw.hid)) && v > pw.inp) pw.inp = v;
+        if (!pwInHidden(e)) pwRecordInp(e.interactionId > 0 ? e.interactionId : -1, v);
       }
     }
   }
@@ -137,14 +184,21 @@
     addObs({ type: 'event', buffered: true, durationThreshold: 40 });
     addObs({ type: 'first-input', buffered: true });
   }
-  // Portal Core Web Vitals + light-mode flag: emitted at most twice per session (initial
-  // once observed, plus final if metrics grew or light mode changed), riding in normal batches.
-  function pwFlush(force) {
-    if (!sess || sess.x >= 2 || pw.n >= 2) return;
+  function pwStop() {
+    for (var i = 0; i < pw.obs.length; i++) {
+      try { pw.obs[i][1].disconnect(); } catch (e) { /* ignore */ }
+    }
+    pw.obs = [];
+  }
+  // Portal Core Web Vitals + light-mode flag: up to twice during the session plus one
+  // final flush on pagehide if metrics grew or light mode changed, riding in normal batches.
+  function pwFlush(force, final) {
+    if (!sess || sess.x >= 2 || pw.n >= (final ? 3 : 2)) { if (final) pwStop(); return; }
     if (!force && !sess.ev.length) return;
     for (var i = 0; i < pw.obs.length; i++) {
       try { pwTake(pw.obs[i][0], pw.obs[i][1].takeRecords()); } catch (e) { /* ignore */ }
     }
+    if (final) pwStop();
     if (pw.fcp < 0) {
       try { pwTake('paint', perf.getEntriesByType('paint')); } catch (e) { /* ignore */ }
     }
@@ -240,27 +294,32 @@
       if (isArr(r)) {
         f.sk = (f.sk || 0) + r[0].length;
         r[0].concat(r[1]).forEach(function (d) { ingest(f, d); });
+        return true;
       }
     } catch (e) { /* gone */ }
+    return false;
   }
   // The frame of the open game was removed: drain any pending round/frame data
-  // synchronously before moving it to gone (where its window may still send for 2 s).
-  function remove() {
+  // synchronously before moving it to gone (where an unsynced window may still send for 2 s).
+  function remove(noGoneOnSync) {
     var f = cur;
-    if (!f) return;
-    pull(1);
+    if (!f) return false;
+    var synced = pull(1);
     cur = 0;
+    if (synced && noGoneOnSync) return true;
     gone.push(f);
     setTimeout(function () { gone = gone.filter(function (x) { return x !== f; }); }, 2000);
+    return synced;
   }
-  // The child left the game: 'gx' waits for the last frame's own last message, 1 s at most.
-  function close() {
-    var v = game;
-    remove();
+  // The child left the game: settle immediately if Kit._flush drained synchronously;
+  // otherwise wait up to 1 s for the removed frame's final postMessage.
+  function close(leaving) {
+    var v = game, hadFrame = !!cur, synced = remove(true);
     if (!v) return;
     game = 0;
     closing.push(v);
-    setTimeout(safe(function () { settle(v); }), 1000);
+    if (!hadFrame || synced) settle(v, leaving);
+    else setTimeout(safe(function () { settle(v); }), 1000);
   }
   function settle(v, leaving) {
     var s = v.s, i = closing.indexOf(v);
@@ -304,14 +363,35 @@
 
   /* ---------------------------------------------------------- delivery */
   // The unsent batches, oldest first: whole entries only, at most 7 days old, at most
-  // 128 KB together. Memory holds them when storage fails.
+  // 128 KB together. Memory holds them when storage fails; raw-string cache avoids
+  // repeated JSON.parse/stringify passes across flush/send/ack cycles.
+  function okEntry(x, cutoff) {
+    var e = x && x.e;
+    return !!e && x.t > cutoff && e.v === 3 && typeof e.b == 'string' && /^[0-9a-f]{16}$/.test(e.b) && isArr(e.ev);
+  }
   function load() {
-    var q = mq, t = now();
-    if (!temp) { try { q = JSON.parse(localStorage.getItem(Q)); } catch (e) { q = mq; } }
-    return fit((isArr(q) ? q : []).filter(function (x) {
-      var e = x && x.e;
-      return !!e && x.t > t - 6048e5 && e.v === 3 && typeof e.b == 'string' && /^[0-9a-f]{16}$/.test(e.b) && isArr(e.ev);
-    }));
+    var cutoff = now() - 6048e5, q;
+    if (temp) {
+      q = mq.filter(function (x) { return okEntry(x, cutoff); });
+      return str(q).length > 131072 ? fit(q) : q;
+    }
+    var raw = null;
+    try { raw = localStorage.getItem(Q); } catch (e) {
+      q = mq.filter(function (x) { return okEntry(x, cutoff); });
+      return str(q).length > 131072 ? fit(q) : q;
+    }
+    if (!raw) { qRaw = null; qCache = []; return []; }
+    if (raw === qRaw && qCache) {
+      var fresh = qCache.filter(function (x) { return x.t > cutoff; });
+      if (fresh.length !== qCache.length) qCache = fresh;
+      return fresh.slice();
+    }
+    try { q = JSON.parse(raw); } catch (e) { q = mq; }
+    q = (isArr(q) ? q : []).filter(function (x) { return okEntry(x, cutoff); });
+    if (raw.length > 131072) q = fit(q);
+    qRaw = raw;
+    qCache = q;
+    return q.slice();
   }
   // The oldest batches go first when the queue passes 128 KB.
   function fit(q) {
@@ -321,11 +401,15 @@
     return q;
   }
   function save(q) {
-    mq = q = fit(q);
+    var s = q.length ? str(q) : '';
+    if (s.length > 131072) { q = fit(q); s = q.length ? str(q) : ''; }
+    mq = q;
     try {
-      if (q.length) localStorage.setItem(Q, str(q)); else localStorage.removeItem(Q);
+      if (q.length) localStorage.setItem(Q, s); else localStorage.removeItem(Q);
+      qRaw = q.length ? s : null;
+      qCache = q.slice();
       temp = false;
-    } catch (e) { temp = true; }
+    } catch (e) { qRaw = null; qCache = null; temp = true; }
   }
   function without(b) { save(load().filter(function (x) { return x.e.b !== b; })); }
   function envelope(s) {
@@ -341,17 +425,18 @@
   // cumulative latency/frame histograms so far of each game still open (optional
   // trailing [il, f] when non-zero, matching gx field order).
   function seal(force) {
-    var out = [];
+    var out = [], tNow = now();
     [game].concat(closing).forEach(function (v) {
-      if (!v || (!force && !v.s.ev.length)) return;
+      if (!v) return;
       var sf = sum(v.f), sil = sum(v.il);
-      if (v.e !== v.pe || sf !== v.pf || sil !== v.pil) {
-        v.pe = v.e; v.pf = sf; v.pil = sil;
-        var ev = ['gp', sec(v.s), v.n, v.g, min(v.e, 216e5)];
-        if (sf || sil) ev.push(capped(v.il, 1e5), capped(v.f, 1e7));
-        if (!v.s.at) { v.s.at = now(); pend.push(v.s); }
-        v.s.ev.push(ev);
-      }
+      var dirty = v.e !== v.pe || sf !== v.pf || sil !== v.pil;
+      var due = v.gpAt && tNow - v.gpAt >= every * 1000 - 50;
+      if (!dirty || (!force && !v.s.ev.length && !due)) return;
+      v.pe = v.e; v.pf = sf; v.pil = sil; v.gpAt = 0;
+      var ev = ['gp', sec(v.s), v.n, v.g, min(v.e, 216e5)];
+      if (sf || sil) ev.push(capped(v.il, 1e5), capped(v.f, 1e7));
+      if (!v.s.at) { v.s.at = tNow; pend.push(v.s); }
+      v.s.ev.push(ev);
     });
     pwFlush(force);
     pend.forEach(function (s) {
@@ -410,7 +495,10 @@
       if (!handed(y.e.b)) return x = y;
       wait = wait || hand[y.e.b] + 6e4 - now();
     });
-    if (!x) return wait && arm(wait);
+    if (!x) {
+      if (!wait && game && game.gpAt) wait = Math.max(0, game.gpAt + every * 1000 - now());
+      return wait && arm(wait);
+    }
     // A request with no answer after a minute no longer holds the queue back: its batch
     // goes again (the server keeps it once), with no new event needed to wake the sender.
     if (busy && now() - busyAt < 6e4) return arm(busyAt + 6e4 - now());
@@ -478,7 +566,7 @@
       tag = 0;
       // A game still waiting for its last message closes first: 'gx' never follows the next 'go'.
       closing.slice().forEach(function (v) { settle(v); });
-      game = { g: slug, s: sess, n: sess.vn = min(sess.vn + 1, 9999), k: 0, e: 0, pe: 0, pf: 0, pil: 0, tu: 0, il: zeros(6), f: zeros(4) };
+      game = { g: slug, s: sess, n: sess.vn = min(sess.vn + 1, 9999), k: 0, e: 0, pe: 0, pf: 0, pil: 0, gpAt: 0, tu: 0, il: zeros(6), f: zeros(4) };
       sess.o++;
       // Prior opens of this game on this PC (sg:site:plays, anonymous per-PC counter,
       // 0 when unseen or storage is blocked). Keeps the wire version 3 shape.
@@ -506,7 +594,7 @@
       rec(cur.v.s, ['er', cur.v.n, cur.v.g, k, s]);
     }),
     gone: hook(remove),
-    close: hook(close),
+    close: hook(function () { close(0); }),
     // A message that passed site.js's origin check: only sg:telemetry v2 counts.
     msg: hook(function (win, d) {
       var f = cur && cur.w === win ? cur : 0;
@@ -528,6 +616,10 @@
     add(v.il, hist(d.il, 6, 1e5));
     add(v.f, hist(d.f, 4, 2e4));
     if (isArr(d.ev)) d.ev.slice(0, 64).forEach(function (x) { round(v, x); });
+    if (f === cur && v === game && (v.e !== v.pe || sum(v.f) !== v.pf || sum(v.il) !== v.pil)) {
+      if (!v.gpAt) v.gpAt = now();
+      arm(every * 1000);
+    }
     // The last frame of a closed game has said its last word.
     if (f !== cur && v.last === f) settle(v);
   }
@@ -547,8 +639,17 @@
       s: (forced && TM_SRC[forced]) ? forced : (m[1] || m[3] || (m[2] ? 'related' : m[4] ? 'category' : a.querySelector('.hot') ? 'featured' : 'catalog')) };
   }), true);
   doc.addEventListener('visibilitychange', safe(function () {
-    if (!doc.hidden) return;
-    if (pw.hid === 1 / 0) pw.hid = perf.now();
+    var pt = perf.now();
+    if (!doc.hidden) {
+      if (pw.hAt >= 0) {
+        pw.hSpan.push([pw.hAt, pt]);
+        if (pw.hSpan.length > 64) pw.hSpan.shift();
+        pw.hAt = -1;
+      }
+      return;
+    }
+    if (pw.hid === 1 / 0) pw.hid = pt;
+    if (pw.hAt < 0) pw.hAt = pt;
     if (cur && !cur.r) cur.vis = 0;
     pull(0);
     beacon();
@@ -558,8 +659,8 @@
   addEventListener('pagehide', safe(function (e) {
     if (!e.persisted) {
       pull(1);
-      pwFlush(1);
-      close();
+      pwFlush(1, 1);
+      close(1);
       closing.slice().forEach(function (v) { settle(v, 1); });
       end(sess);
     } else pull(0);

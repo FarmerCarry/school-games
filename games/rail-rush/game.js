@@ -189,6 +189,7 @@
   var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, alpha: false, noGL: { callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
+  var pace = Kit.webgl.pacer(renderer, { software: wgl.software });
   var UI_PR = Kit.webgl.pixelRatio({ low: LQ });
   function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx, low: LQ }); }
   var PR = wgl.ratio;
@@ -1246,12 +1247,14 @@
     lastT = now;
     var playing = S.mode === 'play' || S.mode === 'intro';
     dynRes(now, playing && !S.hold);
-    // A paused world only needs another frame after a visible change. Keep the
-    // frame clocks current so resuming does not count idle time as slow play.
+    // A paused world or settled shop/missions screen only needs another frame after a visible change.
     if (S.mode === 'paused') {
       if (!renderDirty) return;
       rdt = 0;
+    } else if (S.mode === 'title' && !renderDirty && ((S.menu === 'shop' && S.cheer <= 0 && Math.abs(camPos.z - 4.6) < 0.05) || S.menu === 'missions')) {
+      return;
     }
+    if (!renderDirty && !pace.mayDraw(now, playing)) return;
     renderDirty = false;
     var a = playing ? alpha : 1;
     var pDr = S.prevPD + (S.pD - S.prevPD) * a;
@@ -1439,6 +1442,7 @@
     clouds.rotation.y += rdt * 0.004;
 
     renderer.render(scene, camera);
+    pace.markDrawn();
     renderHUD();
   }
 
@@ -1895,6 +1899,7 @@
     makePortraits();
     S.menu = 'shop';
     preview = null;
+    renderDirty = true;
     show('shop');
     renderShop();
   }
@@ -1902,10 +1907,12 @@
     S.menu = 'title';
     runner.setOutfit(outfitById(save.outfit));
     runner.board.visible = false;
+    renderDirty = true;
     refreshTitle();
     show('title');
   }
   function renderShop() {
+    renderDirty = true;
     $('sCoins').textContent = Kit.fmt(save.coins);
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-tab') === shopTab); });
     var html = '';
@@ -2053,8 +2060,8 @@
   });
   $('shopBody').addEventListener('click', shopClick);
   document.querySelectorAll('.sg-btn').forEach(function (b) { b.addEventListener('mouseenter', function () { sfx.hover(); }); });
-  function openMissions() { S.menu = 'missions'; refreshMissionsScreen(); show('missions'); }
-  function closeMissions() { S.menu = 'title'; refreshTitle(); show('title'); }
+  function openMissions() { S.menu = 'missions'; renderDirty = true; refreshMissionsScreen(); show('missions'); }
+  function closeMissions() { S.menu = 'title'; renderDirty = true; refreshTitle(); show('title'); }
 
   /* ----------------------------------------------------- boot */
   if (document.fonts && document.fonts.status !== 'loaded' && document.fonts.ready) {

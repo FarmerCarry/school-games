@@ -17,6 +17,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Single source of truth for the school's anonymous play statistics endpoint
+  # (docs/TELEMETRY.md): the school's Cloudflare Worker unless overridden by the
+  # SG_TELEMETRY_URL repository variable. Passed as SG_TELEMETRY_URL only to the
+  # build and deploy steps so test fixtures calling tools/build.mjs never inherit it.
+  SG_TELEMETRY_ENDPOINT: ${{ vars.SG_TELEMETRY_URL || 'https://school-games-telemetry.services-agreement137.workers.dev/v1/batch' }}
+
 jobs:
   build:
     name: Build fast site and check budgets
@@ -57,10 +64,7 @@ jobs:
         timeout-minutes: 10
         run: npm run build
         env:
-          # The address of the school's anonymous play statistics server (docs/TELEMETRY.md):
-          # the school's Cloudflare Worker, unless the SG_TELEMETRY_URL repository variable
-          # names another server.
-          SG_TELEMETRY_URL: ${{ vars.SG_TELEMETRY_URL || 'https://school-games-telemetry.services-agreement137.workers.dev/v1/batch' }}
+          SG_TELEMETRY_URL: ${{ env.SG_TELEMETRY_ENDPOINT }}
       - name: Check built asset performance budgets
         timeout-minutes: 5
         run: npm run perf:assets -- --report artifacts/asset-budgets.json
@@ -247,6 +251,13 @@ jobs:
         shard: ['1/4', '2/4', '3/4', '4/4']
     steps:
       - uses: actions/checkout@v5
+      - name: Check out statistics server schema for contract tests (best-effort)
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: FarmerCarry/school-games-telemetry
+          path: .work/telemetry-server
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -267,12 +278,15 @@ jobs:
         if: matrix.target == 'source'
         timeout-minutes: 30
         run: node tools/ci-run.mjs node tools/test-suite.mjs browser --shard=${{ matrix.shard }}
+        env:
+          SG_SERVER_SCHEMA: .work/telemetry-server/schema.mjs
       - name: Test optimized gameplay and portal suite (${{ matrix.shard }})
         if: matrix.target == 'built'
         timeout-minutes: 30
         run: node tools/ci-run.mjs node tools/test-suite.mjs browser --shard=${{ matrix.shard }}
         env:
           SG_ROOT: _site
+          SG_SERVER_SCHEMA: .work/telemetry-server/schema.mjs
 
   perf-info:
     name: Software runtime performance (informational)
@@ -296,10 +310,12 @@ jobs:
         with:
           name: site-build
           path: _site
-      - name: Collect asset budget headroom report
+      - name: Download asset budget headroom report
         continue-on-error: true
-        timeout-minutes: 3
-        run: npm run perf:assets -- --report artifacts/asset-budgets.json
+        uses: actions/download-artifact@v6
+        with:
+          name: asset-performance-budgets
+          path: artifacts
       - name: Measure software-rendered startup and active frames (informational)
         continue-on-error: true
         timeout-minutes: 14
@@ -342,7 +358,7 @@ jobs:
       - name: Build the fast site
         run: npm run build
         env:
-          SG_TELEMETRY_URL: ${{ vars.SG_TELEMETRY_URL || 'https://school-games-telemetry.services-agreement137.workers.dev/v1/batch' }}
+          SG_TELEMETRY_URL: ${{ env.SG_TELEMETRY_ENDPOINT }}
       # Test the teachers' offline download (README) as they get it: unzipped on Windows.
       # tools/tests/offline-download.test.mjs proves it holds the built files byte for byte.
       - name: Unzip the offline download
@@ -382,22 +398,29 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check that the statistics server accepts wire version 3
-        # The portal sends wire version 3. A server that does not accept it answers those
-        # batches with 400, and the PCs drop them for good, so the site is published only
-        # once the server's /v1/health says it accepts 3 (docs/TELEMETRY.md "Turning it on").
+      - name: Check that the statistics server accepts wire version 3 and schema 7
+        # The portal sends wire version 3 with schema-7 Portal CWV (pw) and error
+        # subcategory (er) fields. A server that does not accept wire 3 answers those
+        # batches with 400 (PCs drop them for good), and an older schema drops CWV and
+        # error-subcategory metrics, so the site is published only once /v1/health says
+        # it accepts 3 and reports schema >= 7 (docs/TELEMETRY.md "Turning it on").
         timeout-minutes: 3
         env:
-          SG_TELEMETRY_URL: ${{ vars.SG_TELEMETRY_URL || 'https://school-games-telemetry.services-agreement137.workers.dev/v1/batch' }}
+          SG_TELEMETRY_URL: ${{ env.SG_TELEMETRY_ENDPOINT }}
         run: |
           curl -fsS --retry 3 --max-time 20 "${SG_TELEMETRY_URL%/v1/batch}/v1/health" -o health.json
           node -e '
-            const a = JSON.parse(require("fs").readFileSync("health.json", "utf8")).accepts;
+            const h = JSON.parse(require("fs").readFileSync("health.json", "utf8"));
+            const a = h.accepts;
             if (!Array.isArray(a) || !a.includes(3)) {
               console.error("The statistics server does not accept wire version 3 yet; deploy it first (docs/TELEMETRY.md).");
               process.exit(1);
             }
-            console.log("The statistics server accepts wire versions " + a.join(", ") + ".");'
+            if (!Number.isInteger(h.schema) || h.schema < 7) {
+              console.error("The statistics server reports schema " + h.schema + " (need >= 7); deploy it first (docs/TELEMETRY.md).");
+              process.exit(1);
+            }
+            console.log("The statistics server accepts wire versions " + a.join(", ") + " (schema " + h.schema + ").");'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

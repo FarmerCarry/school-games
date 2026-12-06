@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { launchChromium } from './browser.mjs';
 import { startTestServer } from './test-server.mjs';
 import { PLAYTEST_BROWSER_ARGS, runPlaytest } from './playtest.mjs';
-import { svgDataUri } from './lib/svg-data-uri.mjs';
+import { svgDataUri, compactMarkup } from './lib/svg-data-uri.mjs';
 import { SENDER, networkUse, splitSender } from './lib/network-rules.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -135,7 +135,7 @@ async function main() {
         } else {
           const builtThumb = path.join(ROOT, 'games', g.slug, 'thumb.svg');
           if (!fs.existsSync(builtThumb)) add(g.slug, 'missing built Tier-2 thumb.svg');
-          else if (!fs.existsSync(source) || !fs.readFileSync(builtThumb).equals(fs.readFileSync(source))) {
+          else if (!fs.existsSync(source) || fs.readFileSync(builtThumb, 'utf8') !== compactMarkup(fs.readFileSync(source, 'utf8'))) {
             add(g.slug, 'built Tier-2 thumb.svg does not match its source');
           }
         }

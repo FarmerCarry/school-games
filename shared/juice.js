@@ -29,18 +29,27 @@
   'use strict';
   var W = window, Kit = W.Kit, kit = Kit && Kit.audio;
   if (Kit ? Kit.juice : W.Juice) return;
-  var own = null, master = null, up = false, quiet = false, bus = null, buf = null, last = {}, ends = [];
+  var own = null, master = null, up = false, quiet = false, gestured = false, bus = null, buf = null, last = {}, ends = [], mRaw, mVal = false;
   var C, T, P, L; // context, start time, pitch factor and length of the voice being built
   var WAVES = ['sine', 'triangle'], FILTERS = ['lowpass', 'highpass', 'bandpass'];
   var J = {};
 
   function num(x, lo, hi, fallback) { return typeof x === 'number' && x === x ? x < lo ? lo : x > hi ? hi : x : fallback; }
   // The portal's own stored switch: sg:site:muted.
-  function site(key) { try { return !!JSON.parse(W.localStorage.getItem('sg:site:' + key)); } catch (e) { return false; } }
-  function muted() { return quiet || (kit ? kit.muted : site('muted')); }
+  function siteMuted() {
+    try {
+      var r = W.localStorage.getItem('sg:site:muted');
+      if (r === mRaw) return mVal;
+      mRaw = r; mVal = false;
+      return mVal = !!JSON.parse(r);
+    } catch (e) { return false; }
+  }
+  function muted() { return quiet || (kit ? kit.muted : siteMuted()); }
 
-  // Portal only: an own context on the first gesture, resumed by later ones.
-  function unlock() {
+  // Portal only: an own context on the first unmuted gesture, resumed by later ones.
+  function unlock(force) {
+    gestured = true;
+    if (force !== 1 && !own && muted()) return;
     var AC = W.AudioContext || W.webkitAudioContext;
     try {
       if (!own && AC) {
@@ -64,8 +73,10 @@
   // The context to play in, or null before the first gesture or while muted.
   // The bus, limiter and noise buffer are made once per context.
   function live() {
+    if (muted()) return null;
+    if (!kit && !own && gestured) unlock(1);
     var c = kit ? kit.ctx : own;
-    if (!c || muted()) return null;
+    if (!c) return null;
     if (!up) paint();
     if (!bus || bus.context !== c) {
       var limit = c.createDynamicsCompressor(), n = c.sampleRate, data;

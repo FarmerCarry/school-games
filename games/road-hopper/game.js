@@ -71,9 +71,10 @@
   // Light graphics (Kit.gfx) for PCs that can't keep it smooth: no antialiasing from the
   // next start, and from the moment it turns on fewer pixels.
   var gfx = Kit.gfx('road-hopper', { apply: applyGfx });
-  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, noGL: true });
+  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, noGL: { callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
+  var pace = Kit.webgl.pacer(renderer, { software: wgl.software });
   function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx }); }
   var basePR = wgl.ratio;
   renderer.shadowMap.enabled = false;
@@ -972,7 +973,8 @@
   function render() {
     var now = performance.now(), rdt = Math.min(0.05, (now - lastR) / 1000);
     lastR = now;
-    if (state === 'paused' && !redraw && !conf.length) return;
+    if ((state === 'paused' || state === 'chars' || state === 'machine') && !redraw && !conf.length && !warmDraw) return;
+    if (!redraw && !warmDraw && !pace.mayDraw(now, state === 'play' || state === 'dying')) return;
     redraw = false;
     dynRes(now, state === 'play');
     if (decoDirty) rebuildDeco();
@@ -981,6 +983,7 @@
     applyCamera();
     updateShadows();
     renderer.render(scene, cam);
+    pace.markDrawn();
     if (warmDraw) { warmDraw = false; scene.remove(warmGroup); warmGroup = null; }
     drawConfetti(rdt);
     if (state === 'title') placeCharpick();
@@ -1265,7 +1268,7 @@
     if (thumbCache[id]) return thumbCache[id];
     try {
       if (!tR) {
-        tR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        tR = new THREE.WebGLRenderer({ antialias: !wgl.software, alpha: true, preserveDrawingBuffer: true });
         tR.setPixelRatio(1); tR.setSize(200, 200);
         tScene = new THREE.Scene();
         tScene.add(new THREE.HemisphereLight(0xffffff, 0x8890b0, 1.7));
@@ -1349,7 +1352,7 @@
   }
 
   /* ------------------------------------------------------- characters */
-  function openChars(from) { prevScreen = from; state = 'chars'; renderChars(); showScreen('chars'); S.click(); }
+  function openChars(from) { prevScreen = from; state = 'chars'; redraw = true; renderChars(); showScreen('chars'); S.click(); }
   function lockHint(c) {
     if (c.src === 'score') return 'صل إلى 100 نقطة';
     if (c.src === 'splash') return 'اسقط في الماء 10 مرات';
@@ -1375,6 +1378,7 @@
     save.owned.forEach(function (id) { save.seen[id] = 1; });
     persist();
     state = prevScreen === 'over' ? 'over' : 'title';
+    redraw = true;
     showScreen(state);
     if (state === 'title') refreshTitle();
     S.click();
@@ -1384,7 +1388,7 @@
   var pulling = false, lastPrize = null;
   function machineLeft() { return CHARS.filter(function (c) { return c.src === 'machine' && !has(c.id); }); }
   function openMachine(from) {
-    prevScreen = from; state = 'machine';
+    prevScreen = from; state = 'machine'; redraw = true;
     $('mReveal').hidden = true; $('gBall').className = 'g-ball';
     refreshMachine(); showScreen('machine'); S.click();
   }
@@ -1427,6 +1431,7 @@
   function closeMachine() {
     if (pulling) return;
     state = prevScreen === 'over' ? 'over' : 'title';
+    redraw = true;
     showScreen(state);
     if (state === 'title') refreshTitle();
     else $('oMachine').hidden = !(save.coins >= 100 && machineLeft().length);

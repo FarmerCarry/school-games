@@ -130,11 +130,13 @@
     startRace(i);
   }
   function play() {
+    if (!view) return;
     J.select();
     // A first visit goes straight into the first race.
     if (!ER.totalStars(save)) startRace(0); else toMap();
   }
   function toggleDuo() {
+    if (!view) return;
     save.duo = !save.duo; persist();
     J.toggle(save.duo);
     refreshChips();
@@ -143,7 +145,7 @@
   }
 
   /* ------------------------------------------------------------ skins */
-  function openSkins() { J.select(); preview.r = save.runner; preview.e = save.egg; preview.row = 0; refreshSkins(); setScreen('skins'); showDemo(ER.nextTrack(save), true); }
+  function openSkins() { if (!view) return; J.select(); preview.r = save.runner; preview.e = save.egg; preview.row = 0; refreshSkins(); setScreen('skins'); showDemo(ER.nextTrack(save), true); }
   function refreshSkins() {
     [['pickRunner', ER.RUNNERS, preview.r, save.ownR], ['pickEgg', ER.EGGS, preview.e, save.ownE]].forEach(function (row, k) {
       var el = $(row[0]), item = row[1][row[2]], owned = row[3].indexOf(row[2]) >= 0, buy = el.querySelector('.buy');
@@ -538,9 +540,13 @@
   function render() {
     if (!view || contextLost) return;
     var now = performance.now();
-    if (screen === 'pause' && !dirty) return;
-    // A software renderer rests between menu frames so the page stays responsive.
-    if (software && screen !== 'play' && now - lastDraw < 90) return;
+    if (screen === 'pause') {
+      if (!dirty) return;
+    } else {
+      // A software renderer rests between menu frames so the page stays responsive.
+      if (software && screen !== 'play' && now - lastDraw < 90) return;
+      if (view.mayDraw && !view.mayDraw(now, screen === 'play')) return;
+    }
     if (screen === 'play' && lastFrame && view.frameTime(now - lastFrame)) fit.resize();
     lastFrame = now; lastDraw = now;
     var dt = M.max(0, M.min(0.1, time - viewTime));
@@ -605,7 +611,9 @@
     onRestored: function () { contextLost = false; dirty = true; fit.resize(); }
   });
   var loop = null;
-  try {
+  refreshChips();
+  setScreen('title');
+  Kit.webgl.boot(function () {
     view = ER.createView(canvas, { software: software });
     view.onSplat = function (i) { if (race && race.runners[i] && race.runners[i].human) { crack(); } };
     fit.resize();
@@ -619,11 +627,13 @@
     };
     loop = Kit.loop(update, render);
     Kit.ready();
-  } catch (error) {
-    if (loop) loop.stop();
-    for (var k in SCREENS) $(SCREENS[k]).hidden = true;
-    $('hud').hidden = true;
-    $('scrError').hidden = false;
-    Kit.fail(error);
-  }
+  }, {
+    onError: function (error) {
+      if (loop) loop.stop();
+      for (var k in SCREENS) $(SCREENS[k]).hidden = true;
+      $('hud').hidden = true;
+      $('scrError').hidden = false;
+      Kit.fail(error);
+    }
+  });
 })();
