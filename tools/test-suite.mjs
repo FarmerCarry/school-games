@@ -75,6 +75,7 @@ export const SHARED_TESTS = new Set([
   'steady-hand-engine.test.mjs',
   'telemetry-rules.test.mjs',
   'telemetry-unit.test.mjs',
+  'three-exports.test.mjs',
   'thumb-encoding.test.mjs',
   'toy-castle-engine.test.mjs',
   'typing-test-engine.test.mjs',

@@ -77,18 +77,24 @@ function build(name, ...args) {
   return { dir, version, files, count: Object.keys(files).length };
 }
 const cachePrefix = scope => 'sg-v2-' + encodeURIComponent(scope) + '|';
-const cacheName = (scope, build) => cachePrefix(scope) + build.version;
+const cacheName = scope => cachePrefix(scope) + 'store';
+const cacheKey = (scope, file, hash) => new URL(file, scope).href + '?sg=' + hash;
 async function state(inspector, scope, countNames = []) {
   return inspector.evaluate(async ({ scope, countNames }) => {
     const reg = await navigator.serviceWorker.getRegistration(scope);
     const names = (await caches.keys()).filter(name => name.startsWith('sg-'));
     const counts = {};
+    const keys = {};
     // Opening a deleted cache recreates it. Cleanup observers must only list
     // names; count entries only in the specific caches expected to remain live.
     for (const name of countNames) {
-      if (names.includes(name)) counts[name] = (await (await caches.open(name)).keys()).length;
+      if (names.includes(name)) {
+        const list = (await (await caches.open(name)).keys()).map(req => req.url);
+        counts[name] = list.length;
+        keys[name] = list;
+      }
     }
-    return { active: reg?.scope === scope && !!reg.active, caches: names, counts };
+    return { active: reg?.scope === scope && !!reg.active, caches: names, counts, keys };
   }, { scope, countNames });
 }
 async function waitFor(predicate, message, timeout = 30000) {
@@ -100,10 +106,13 @@ async function waitFor(predicate, message, timeout = 30000) {
   throw new Error('Timed out: ' + message);
 }
 async function installed(inspector, scope, build) {
-  const name = cacheName(scope, build);
+  const name = cacheName(scope);
+  const expected = Object.entries(build.files).map(([file, hash]) => cacheKey(scope, file, hash)).sort();
   await waitFor(async () => {
     const s = await state(inspector, scope, [name]);
-    return s.active && s.counts[name] === build.count;
+    if (!s.active || s.counts[name] !== build.count) return false;
+    const actual = [...(s.keys[name] || [])].sort();
+    return actual.length === expected.length && actual.every((url, i) => url === expected[i]);
   }, 'install ' + scope);
 }
 async function update(inspector, scope) {
@@ -257,7 +266,7 @@ try {
     await context.setOffline(true);
     await inspector.evaluate(async ({ name, url }) => {
       await (await caches.open(name)).delete(url);
-    }, { name: cacheName(origin + BASE, v1), url: origin + BASE + 'games/merge-2048/index.html' });
+    }, { name: cacheName(origin + BASE), url: cacheKey(origin + BASE, 'games/merge-2048/index.html', v1.files['games/merge-2048/index.html']) });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => document.getElementById('offlineStatus')?.dataset.state === 'unavailable');
     assert.equal(await page.locator('#offlineRetry').isVisible(), true, 'incomplete cache offers a retry');
@@ -275,7 +284,7 @@ try {
 
     // Clearing CacheStorage alone does not unregister a worker or cause an
     // unchanged sw.js to install again. An online visit must repair every file.
-    await inspector.evaluate(name => caches.delete(name), cacheName(origin + BASE, v1));
+    await inspector.evaluate(name => caches.delete(name), cacheName(origin + BASE));
     check((await state(inspector, origin + BASE)).active, 'cache loss leaves the existing worker registered');
     await page.reload({ waitUntil: 'load' });
     await installed(inspector, origin + BASE, v1);
@@ -289,9 +298,10 @@ try {
     // A surviving worker must not serve or cache bytes from another version
     // when a missing resource is fetched from a stale or newly deployed server.
     const missingGame = origin + BASE + 'games/merge-2048/index.html';
+    const missingKey = cacheKey(origin + BASE, 'games/merge-2048/index.html', v1.files['games/merge-2048/index.html']);
     await inspector.evaluate(async ({ name, url }) => {
       await (await caches.open(name)).delete(url);
-    }, { name: cacheName(origin + BASE, v1), url: missingGame });
+    }, { name: cacheName(origin + BASE), url: missingKey });
     stalePath = BASE + 'games/merge-2048/index.html';
     const servedStale = await page.evaluate(async url => {
       try { await fetch(url); return true; } catch { return false; }
@@ -299,7 +309,7 @@ try {
     check(!servedStale, 'cache repair rejects stale network bytes instead of serving a mixed version');
     const cachedStale = await inspector.evaluate(async ({ name, url }) => {
       return !!(await (await caches.open(name)).match(url));
-    }, { name: cacheName(origin + BASE, v1), url: missingGame });
+    }, { name: cacheName(origin + BASE), url: missingKey });
     check(!cachedStale, 'rejected repair bytes never enter the active cache');
     stalePath = null;
     check(await page.evaluate(async url => (await fetch(url)).ok, missingGame), 'a failed cache repair can retry with verified server bytes');
@@ -318,7 +328,16 @@ try {
     await installed(inspector, origin + BASE, v2);
     const downloads = hits.filter(url => url.includes('?sg='));
     check(downloads.length === 2 && downloads.some(url => url.startsWith(BASE + 'games/merge-2048/index.html?')) && downloads.some(url => url.startsWith(BASE + 'index.html?')), 'update downloads only the changed game and portal build identity');
-    check(!(await state(inspector, origin + BASE)).caches.includes(cacheName(origin + BASE, v1)), 'update removes only its old scoped cache');
+    const afterV2 = await state(inspector, origin + BASE, [cacheName(origin + BASE)]);
+    const v2Keys = new Set(afterV2.keys[cacheName(origin + BASE)] || []);
+    check(
+      afterV2.caches.filter(n => n.startsWith(cachePrefix(origin + BASE))).length === 1 &&
+      !v2Keys.has(cacheKey(origin + BASE, 'games/merge-2048/index.html', v1.files['games/merge-2048/index.html'])) &&
+      !v2Keys.has(cacheKey(origin + BASE, 'index.html', v1.files['index.html'])) &&
+      v2Keys.has(cacheKey(origin + BASE, 'games/merge-2048/index.html', v2.files['games/merge-2048/index.html'])) &&
+      v2Keys.has(cacheKey(origin + BASE, 'index.html', v2.files['index.html'])),
+      'update prunes obsolete v1 keys from the single scoped store and retains v2 keys'
+    );
     await otherTab.waitForFunction(version => window.SG_OFFLINE_VERSION === version && document.getElementById('offlineStatus')?.dataset.state === 'ready', v2.version);
     check(await otherTab.evaluate(() => !window.updateTabSentinel), 'idle home tab reloads automatically into the verified upgrade');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -336,8 +355,16 @@ try {
     mounts.set(BASE, v3.dir);
     stalePath = BASE + 'games/merge-2048/index.html';
     check(await update(inspector, origin + BASE) === 'redundant', 'stale server bytes cause the new worker to fail installation');
-    const afterStale = await state(inspector, origin + BASE, [cacheName(origin + BASE, v2)]);
-    check(!afterStale.caches.includes(cacheName(origin + BASE, v3)) && afterStale.counts[cacheName(origin + BASE, v2)] === v2.count, 'failed update removes its partial cache and retains the previous complete version');
+    const afterStale = await state(inspector, origin + BASE, [cacheName(origin + BASE)]);
+    const afterStaleKeys = [...(afterStale.keys[cacheName(origin + BASE)] || [])].sort();
+    const expectedV2Keys = Object.entries(v2.files).map(([file, h]) => cacheKey(origin + BASE, file, h)).sort();
+    check(
+      afterStaleKeys.length === expectedV2Keys.length &&
+      afterStaleKeys.every((url, i) => url === expectedV2Keys[i]) &&
+      !afterStaleKeys.includes(cacheKey(origin + BASE, 'index.html', v3.files['index.html'])) &&
+      !afterStaleKeys.includes(cacheKey(origin + BASE, 'games/merge-2048/index.html', v3.files['games/merge-2048/index.html'])),
+      'failed update rolls back its partial keys and retains the previous complete version'
+    );
     await page.evaluate(() => { window.failedUpgradeSentinel = 'same-doc'; window.dispatchEvent(new Event('focus')); });
     await page.waitForFunction(() => document.getElementById('offlineStatus').dataset.state === 'ready');
     check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && window.failedUpgradeSentinel === 'same-doc', v2.version), 'failed upgrade never reloads into the incomplete version');
@@ -403,7 +430,7 @@ try {
     await recoveryPage.goto(recoveryScope);
     await installed(inspector, recoveryScope, v1);
     mounts.set(recoveryBase, v4.dir);
-    await inspector.evaluate(name => caches.delete(name), cacheName(recoveryScope, v1));
+    await inspector.evaluate(name => caches.delete(name), cacheName(recoveryScope));
     // The old worker may reject this navigation while the replacement installs.
     // Its failed-fetch path must request that update without help from the page.
     await recoveryPage.reload({ waitUntil: 'load' }).catch(() => {});
@@ -427,21 +454,21 @@ try {
   await a.goto(scopeA); await installed(inspector, scopeA, v1);
   await b.goto(scopeB); await installed(inspector, scopeB, v1);
   await offlineReload(context, [a, b]);
-  const both = await state(inspector, scopeA, [cacheName(scopeA, v1), cacheName(scopeB, v1)]);
-  check(both.counts[cacheName(scopeA, v1)] === v1.count && both.counts[cacheName(scopeB, v1)] === v1.count, 'same-version mounts have independent complete offline caches');
+  const both = await state(inspector, scopeA, [cacheName(scopeA), cacheName(scopeB)]);
+  check(both.counts[cacheName(scopeA)] === v1.count && both.counts[cacheName(scopeB)] === v1.count, 'same-version mounts have independent complete offline caches');
   mounts.set('/a/-child/', v2.dir);
   await update(inspector, scopeB); await installed(inspector, scopeB, v2);
   await b.waitForFunction(version => window.SG_OFFLINE_VERSION === version && document.getElementById('offlineStatus')?.dataset.state === 'ready', v2.version);
   await offlineReload(context, [a, b]);
-  check((await state(inspector, scopeA, [cacheName(scopeA, v1)])).counts[cacheName(scopeA, v1)] === v1.count, 'updating one mount preserves the other mount offline');
+  check((await state(inspector, scopeA, [cacheName(scopeA)])).counts[cacheName(scopeA)] === v1.count, 'updating one mount preserves the other mount offline');
   mounts.set('/a/', v2.dir);
   await update(inspector, scopeA); await installed(inspector, scopeA, v2);
   await a.waitForFunction(version => window.SG_OFFLINE_VERSION === version && document.getElementById('offlineStatus')?.dataset.state === 'ready', v2.version);
   await offlineReload(context, [a, b]);
-  check((await state(inspector, scopeB, [cacheName(scopeB, v2)])).counts[cacheName(scopeB, v2)] === v2.count, 'updating a parent mount preserves its hyphen-prefixed child offline');
+  check((await state(inspector, scopeB, [cacheName(scopeB)])).counts[cacheName(scopeB)] === v2.count, 'updating a parent mount preserves its hyphen-prefixed child offline');
   await kill(inspector, a, scopeA, killBuild);
   await offlineReload(context, [b]);
-  check((await state(inspector, scopeB, [cacheName(scopeB, v2)])).counts[cacheName(scopeB, v2)] === v2.count, 'killing one mount preserves the other mount offline');
+  check((await state(inspector, scopeB, [cacheName(scopeB)])).counts[cacheName(scopeB)] === v2.count, 'killing one mount preserves the other mount offline');
 
   // Old cache names contained only a build hash. Seed one shared legacy cache with
   // two nested scopes and prove migration/cleanup never consume the other mount.
