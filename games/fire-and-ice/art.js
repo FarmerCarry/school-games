@@ -74,12 +74,13 @@
     }
   ];
 
-  FI.createView = function (canvas) {
+  FI.createView = function (canvas, opts) {
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true });
-    var software = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var gfx = opts && opts.gfx;
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, gfx: gfx });
+    var software = wgl.software, renderer = wgl.renderer;
 
     var scene = new T.Scene();
     var camera = new T.PerspectiveCamera(30, 16 / 9, 1, 130);
@@ -943,6 +944,70 @@
     scene.add(levelGroup);
     var disposables = [];
 
+    // Reusable vertex-colored mesh merger for static level props & 1-draw-call crates
+    var nonIdxCache = new Map();
+    function nonIdx(g) {
+      var ng = nonIdxCache.get(g);
+      if (!ng) { ng = g.index ? g.toNonIndexed() : g; nonIdxCache.set(g, ng); }
+      return ng;
+    }
+    function PropBuilder() { this.p = []; this.n = []; this.c = []; }
+    PropBuilder.prototype.add = function (geo, hex, x, y, z, sx, sy, sz, rx, ry, rz) {
+      var g = nonIdx(geo), pos = g.attributes.position, nor = g.attributes.normal, cnt = pos.count;
+      E1.set(rx || 0, ry || 0, rz || 0);
+      Q1.setFromEuler(E1);
+      V1.set(x || 0, y || 0, z || 0);
+      S1.set(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz);
+      M4.compose(V1, Q1, S1);
+      var nm = new T.Matrix3().getNormalMatrix(M4);
+      C1.setHex(hex);
+      var tv = new T.Vector3(), tn = new T.Vector3();
+      for (var i = 0; i < cnt; i++) {
+        tv.fromBufferAttribute(pos, i).applyMatrix4(M4);
+        tn.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+        this.p.push(tv.x, tv.y, tv.z);
+        this.n.push(tn.x, tn.y, tn.z);
+        this.c.push(C1.r, C1.g, C1.b);
+      }
+    };
+    PropBuilder.prototype.geometry = function () {
+      var g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
+      g.computeBoundingSphere();
+      return g;
+    };
+
+    var crateGeoCache = {};
+    function getCrateGeo(bw, bh) {
+      var key = bw.toFixed(3) + 'x' + bh.toFixed(3);
+      if (crateGeoCache[key]) return crateGeoCache[key];
+      var pb = new PropBuilder();
+      pb.add(GEO.box, 0xb97c42, 0, 0, 0, bw, bh, 0.96);
+      pb.add(GEO.box, 0x7c4c24, 0, bh * 0.41, 0, bw + 0.03, 0.13, 1.02);
+      pb.add(GEO.box, 0x7c4c24, 0, -bh * 0.41, 0, bw + 0.03, 0.13, 1.02);
+      pb.add(GEO.box, 0x7c4c24, -bw * 0.41, 0, 0, 0.13, bh, 1.02);
+      pb.add(GEO.box, 0x7c4c24, bw * 0.41, 0, 0, 0.13, bh, 1.02);
+      pb.add(GEO.box, 0x7c4c24, 0, 0, 0.49, bw * 0.96, 0.12, 0.06, 0, 0, Math.PI / 4);
+      pb.add(GEO.box, 0xf2bc4b, 0, 0, 0.50, 0.18, 0.18, 0.10);
+      return (crateGeoCache[key] = pb.geometry());
+    }
+
+    // Pooled InstancedMeshes for spinning Ruby & Sapphire gems (2N draw calls -> 3)
+    var MAX_GEMS = 32;
+    function mkGemInst(mat) {
+      var m = new T.InstancedMesh(GEO.octa, mat, MAX_GEMS);
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.count = 0;
+      scene.add(m);
+      return m;
+    }
+    var gemRubyInst = mkGemInst(MAT.ruby);
+    var gemSaphInst = mkGemInst(MAT.sapphire);
+    var gemCoreInst = mkGemInst(MAT.gemCore);
+
     var levelObjs = {
       pools: [],
       gooBubbles: [],
@@ -961,6 +1026,7 @@
         try { disposables[i].dispose(); } catch (e) { /* ignore */ }
       }
       disposables = [];
+      gemRubyInst.count = gemSaphInst.count = gemCoreInst.count = 0;
       levelObjs = {
         pools: [],
         gooBubbles: [],
@@ -1116,36 +1182,21 @@
       levelObjs.doors.fire = buildDoorMesh(w.doors.fire, 'fire', theme);
       levelObjs.doors.ice = buildDoorMesh(w.doors.ice, 'ice', theme);
 
-      // 4. Ornate Wall Torch Sconces + Hanging Sanctuary Braziers
+      // 4. Ornate Wall Torch Sconces + Hanging Sanctuary Braziers (static fixtures merged into 1 draw call)
+      var staticProps = new PropBuilder();
       function addSconce(wx, wy, wz, phase, hanging) {
-        var tg = new T.Group();
-        tg.position.set(wx, wy, wz);
         if (hanging) {
           var chainH = Math.max(0.6, (halfH - 1.0) - (wy + 0.35));
-          var chain = new T.Mesh(GEO.cyl, MAT.iron);
-          chain.scale.set(0.06, chainH, 0.06);
-          chain.position.set(0, 0.35 + chainH / 2, 0.12);
-          var bowl = new T.Mesh(GEO.cyl, MAT.brass);
-          bowl.scale.set(0.56, 0.22, 0.56);
-          bowl.position.set(0, 0.04, 0.14);
-          var rim2 = new T.Mesh(GEO.torus, MAT.iron);
-          rim2.rotation.x = Math.PI / 2;
-          rim2.scale.set(0.82, 0.82, 0.65);
-          rim2.position.set(0, 0.15, 0.14);
-          tg.add(chain, bowl, rim2);
+          staticProps.add(GEO.cyl, 0x4a3d3b, wx, wy + 0.35 + chainH / 2, wz + 0.12, 0.06, chainH, 0.06);
+          staticProps.add(GEO.cyl, 0xf2bc4b, wx, wy + 0.04, wz + 0.14, 0.56, 0.22, 0.56);
+          staticProps.add(GEO.torus, 0x4a3d3b, wx, wy + 0.15, wz + 0.14, 0.82, 0.82, 0.65, Math.PI / 2, 0, 0);
         } else {
-          var plate = new T.Mesh(GEO.box, MAT.iron);
-          plate.scale.set(0.32, 0.56, 0.08);
-          plate.position.set(0, -0.10, -0.02);
-          var holder = new T.Mesh(GEO.cyl, MAT.iron);
-          holder.scale.set(0.14, 0.52, 0.14);
-          holder.rotation.x = 0.28;
-          holder.position.set(0, -0.16, 0.08);
-          var cup = new T.Mesh(GEO.cyl, MAT.brass);
-          cup.scale.set(0.30, 0.14, 0.30);
-          cup.position.set(0, 0.08, 0.14);
-          tg.add(plate, holder, cup);
+          staticProps.add(GEO.box, 0x4a3d3b, wx, wy - 0.10, wz - 0.02, 0.32, 0.56, 0.08);
+          staticProps.add(GEO.cyl, 0x4a3d3b, wx, wy - 0.16, wz + 0.08, 0.14, 0.52, 0.14, 0.28, 0, 0);
+          staticProps.add(GEO.cyl, 0xf2bc4b, wx, wy + 0.08, wz + 0.14, 0.30, 0.14, 0.30);
         }
+        var tg = new T.Group();
+        tg.position.set(wx, wy, wz);
         var fOut = new T.Mesh(GEO.cone, MAT.torchOut);
         fOut.scale.set(0.32, 0.54, 0.32);
         fOut.position.set(0, 0.36, 0.14);
@@ -1174,47 +1225,17 @@
         if (clearBay) addSconce(bcx + 0.5 - halfW, halfH - 5.2, -1.24, 5.1 + bzi * 2.7, true);
       }
 
-      // 5. Spinning 3D Ruby & Sapphire Gems
+      // 5. Spinning 3D Ruby & Sapphire Gems (rendered via 3 pooled InstancedMeshes)
       for (var gi = 0; gi < w.gems.length; gi++) {
         var gm = w.gems[gi];
-        var gg = new T.Group();
-        gg.position.set(toX(gm.x), toY(gm.y), 0.18);
-        var gemMesh = new T.Mesh(GEO.octa, gm.kind === 'fire' ? MAT.ruby : MAT.sapphire);
-        gemMesh.scale.set(0.95, 1.32, 0.95);
-        var sparkle = new T.Mesh(GEO.octa, MAT.gemCore);
-        sparkle.scale.set(0.45, 0.65, 0.45);
-        gg.add(gemMesh, sparkle);
-        levelGroup.add(gg);
-        levelObjs.gems.push({ group: gg, gem: gemMesh, baseY: gg.position.y, phase: gi * 1.41 });
+        levelObjs.gems.push({ x: toX(gm.x), baseY: toY(gm.y), phase: gi * 1.41, kind: gm.kind });
       }
 
-      // 6. Pushable 3D Wooden Temple Crates
+      // 6. Pushable 3D Wooden Temple Crates (merged 7 sub-meshes -> 1 draw call per crate)
       for (var bi2 = 0; bi2 < w.boxes.length; bi2++) {
         var bxObj = w.boxes[bi2];
         var bw = bxObj.w / FI.T, bh = bxObj.h / FI.T;
-        var cg = new T.Group();
-        var body = new T.Mesh(GEO.box, MAT.wood);
-        body.scale.set(bw, bh, 0.96);
-        // Dark timber frame trim
-        var barT = new T.Mesh(GEO.box, MAT.woodDark);
-        barT.scale.set(bw + 0.03, 0.13, 1.02);
-        barT.position.y = bh * 0.41;
-        var barB = barT.clone();
-        barB.position.y = -bh * 0.41;
-        var barL = new T.Mesh(GEO.box, MAT.woodDark);
-        barL.scale.set(0.13, bh, 1.02);
-        barL.position.x = -bw * 0.41;
-        var barR = barL.clone();
-        barR.position.x = bw * 0.41;
-        // Diagonal cross plank on front
-        var diag = new T.Mesh(GEO.box, MAT.woodDark);
-        diag.scale.set(bw * 0.96, 0.12, 0.06);
-        diag.position.z = 0.49;
-        diag.rotation.z = Math.PI / 4;
-        var stud = new T.Mesh(GEO.box, MAT.brass);
-        stud.scale.set(0.18, 0.18, 0.10);
-        stud.position.z = 0.50;
-        cg.add(body, barT, barB, barL, barR, diag, stud);
+        var cg = new T.Mesh(getCrateGeo(bw, bh), MAT.stoneStatic);
         levelGroup.add(cg);
 
         var cShad = new T.Mesh(GEO.disc, MAT.shadow);
@@ -1224,16 +1245,12 @@
         levelObjs.boxes.push({ group: cg, shadow: cShad });
       }
 
-      // 7. 3D Levers (color-coded by channel)
+      // 7. 3D Levers (static bases merged into staticProps; color-coded pivot animated)
       for (var li = 0; li < w.levers.length; li++) {
-        var lv = w.levers[li];
-        var lg = new T.Group();
-        lg.position.set(toX(lv.x), toY(lv.y), -0.14);
-        var base = new T.Mesh(GEO.box, MAT.leverBase);
-        base.scale.set(0.68, 0.18, 0.44);
-        base.position.y = 0.09;
+        var lv = w.levers[li], lvx = toX(lv.x), lvy = toY(lv.y);
+        staticProps.add(GEO.box, 0x695a54, lvx, lvy + 0.09, -0.14, 0.68, 0.18, 0.44);
         var pivot = new T.Group();
-        pivot.position.y = 0.15;
+        pivot.position.set(lvx, lvy + 0.15, -0.14);
         var stick = new T.Mesh(GEO.cyl, MAT.iron);
         stick.scale.set(0.10, 0.62, 0.10);
         stick.position.y = 0.30;
@@ -1241,32 +1258,27 @@
         orb.scale.set(0.30, 0.30, 0.30);
         orb.position.y = 0.64;
         pivot.add(stick, orb);
-        lg.add(base, pivot);
-        levelGroup.add(lg);
+        levelGroup.add(pivot);
         levelObjs.levers.push({ pivot: pivot, angle: lv.on ? -0.62 : 0.62 });
       }
 
-      // 8. 3D Pressure Buttons (color-coded by channel)
+      // 8. 3D Pressure Buttons (static collars merged into staticProps; pad depresses)
       for (var bti = 0; bti < w.buttons.length; bti++) {
-        var bt = w.buttons[bti];
-        var bg2 = new T.Group();
-        bg2.position.set(toX(bt.x + bt.w / 2), toY(bt.y + bt.h), 0.02);
-        var collar = new T.Mesh(GEO.box, MAT.btnBase);
-        collar.scale.set(0.92, 0.12, 0.78);
-        collar.position.y = 0.06;
+        var bt = w.buttons[bti], btx = toX(bt.x + bt.w / 2), bty = toY(bt.y + bt.h);
+        staticProps.add(GEO.box, 0x554846, btx, bty + 0.06, 0.02, 0.92, 0.12, 0.78);
         var pad = new T.Mesh(GEO.box, MAT.ch[bt.ch % 3]);
         pad.scale.set(0.76, 0.18, 0.62);
-        pad.position.y = 0.17;
-        bg2.add(collar, pad);
-        levelGroup.add(bg2);
-        levelObjs.buttons.push({ pad: pad, lift: 1 });
+        pad.position.set(btx, bty + 0.17, 0.02);
+        levelGroup.add(pad);
+        levelObjs.buttons.push({ pad: pad, baseY: bty, lift: 1 });
       }
 
-      // 9. Moving Bridges / Lifts / Gates + Rail Guides (clamped cleanly inside walls)
+      // 9. Moving Bridges / Lifts / Gates + Merged Static Rail Guides
       for (var pi2 = 0; pi2 < w.platforms.length; pi2++) {
         var pl = w.platforms[pi2];
         var pw = pl.w / FI.T, ph = pl.h / FI.T;
         var trimMat = pl.ch >= 0 ? MAT.ch[pl.ch % 3] : MAT.autoTrim;
+        var trimHex = pl.ch >= 0 ? CH_COLORS[pl.ch % 3] : AUTO_COLOR;
 
         var x0c = Math.max(-halfW + 1.1, Math.min(halfW - 1.1, toX(pl.x0 + pl.w / 2)));
         var y0c = Math.max(-halfH + 1.1, Math.min(halfH - 1.1, toY(pl.y0 + pl.h / 2)));
@@ -1275,18 +1287,9 @@
         var rdx = x1c - x0c, rdy = y1c - y0c;
         var rlen = Math.sqrt(rdx * rdx + rdy * rdy);
         if (rlen > 0.2) {
-          var rail = new T.Mesh(GEO.box, MAT.rail);
-          rail.scale.set(rlen, 0.14, 0.12);
-          rail.position.set((x0c + x1c) / 2, (y0c + y1c) / 2, -0.82);
-          rail.rotation.z = Math.atan2(rdy, rdx);
-          levelGroup.add(rail);
-          var dot0 = new T.Mesh(GEO.cyl, trimMat);
-          dot0.rotation.x = Math.PI / 2;
-          dot0.scale.set(0.24, 0.14, 0.24);
-          dot0.position.set(x0c, y0c, -0.78);
-          var dot1 = dot0.clone();
-          dot1.position.set(x1c, y1c, -0.78);
-          levelGroup.add(dot0, dot1);
+          staticProps.add(GEO.box, 0x3a2d2b, (x0c + x1c) / 2, (y0c + y1c) / 2, -0.82, rlen, 0.14, 0.12, 0, 0, Math.atan2(rdy, rdx));
+          staticProps.add(GEO.cyl, trimHex, x0c, y0c, -0.78, 0.24, 0.14, 0.24, Math.PI / 2, 0, 0);
+          staticProps.add(GEO.cyl, trimHex, x1c, y1c, -0.78, 0.24, 0.14, 0.24, Math.PI / 2, 0, 0);
         }
 
         // Chunky 3D stone & glowing channel-trimmed platform slab
@@ -1303,6 +1306,12 @@
         pg.position.set(toX(pl.x + pl.w / 2), toY(pl.y + pl.h / 2), -0.02);
         levelGroup.add(pg);
         levelObjs.platforms.push({ group: pg, w: pw, h: ph });
+      }
+
+      if (staticProps.p.length) {
+        var propsGeo = staticProps.geometry();
+        disposables.push(propsGeo);
+        levelGroup.add(new T.Mesh(propsGeo, MAT.stoneStatic));
       }
 
       syncDynamic(w, 0, { solo: false, activeHero: 'fire', mode: 'play' });
@@ -1422,19 +1431,33 @@
         if (!bto) continue;
         var tgtL = bt.down ? 0.25 : 1.0;
         bto.lift += (tgtL - bto.lift) * Math.min(1, dt * 16 + (dt === 0 ? 1 : 0));
-        bto.pad.position.y = 0.09 + bto.lift * 0.08;
+        bto.pad.position.y = bto.baseY + 0.09 + bto.lift * 0.08;
       }
 
-      // Gems spin & hover
+      // Gems spin & hover (3 pooled InstancedMeshes updated via Kit.webgl.shrinkCount)
+      var nr = 0, ns = 0, nc = 0;
       for (var gi = 0; gi < w.gems.length; gi++) {
         var gm = w.gems[gi], go = levelObjs.gems[gi];
-        if (!go) continue;
-        go.group.visible = !gm.got;
-        if (!gm.got && !view.calm) {
-          go.group.position.y = go.baseY + Math.sin(animT * 3.4 + go.phase) * 0.11;
-          go.gem.rotation.y = animT * 2.1 + go.phase;
+        if (!go || gm.got) continue;
+        var gy = go.baseY + (view.calm ? 0 : Math.sin(animT * 3.4 + go.phase) * 0.11);
+        var ry = view.calm ? 0 : animT * 2.1 + go.phase;
+        V1.set(go.x, gy, 0.18);
+        E1.set(0, ry, 0);
+        Q1.setFromEuler(E1);
+        S1.set(0.95, 1.32, 0.95);
+        M4.compose(V1, Q1, S1);
+        if (go.kind === 'fire') { if (nr < MAX_GEMS) gemRubyInst.setMatrixAt(nr++, M4); }
+        else { if (ns < MAX_GEMS) gemSaphInst.setMatrixAt(ns++, M4); }
+        if (nc < MAX_GEMS) {
+          E1.set(0, 0, 0); Q1.setFromEuler(E1);
+          S1.set(0.45, 0.65, 0.45);
+          M4.compose(V1, Q1, S1);
+          gemCoreInst.setMatrixAt(nc++, M4);
         }
       }
+      Kit.webgl.shrinkCount(gemRubyInst, nr);
+      Kit.webgl.shrinkCount(gemSaphInst, ns);
+      Kit.webgl.shrinkCount(gemCoreInst, nc);
 
       // Exit Doors activation glow
       var dk = ['fire', 'ice'];
@@ -1547,16 +1570,8 @@
       pace.markDrawn();
     };
 
-    var slowCount = 0;
-    view.frameTime = function (ms) {
-      if (ms > 28) slowCount++; else slowCount = Math.max(0, slowCount - 0.5);
-      if (slowCount > 90 && ratio > 0.75) {
-        ratio = Math.max(0.75, ratio - 0.25);
-        renderer.setPixelRatio(ratio);
-        slowCount = 0;
-        return true;
-      }
-      return false;
+    view.applyGfx = function () {
+      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: software }));
     };
 
     view.whenDrawn = pace.whenDrawn;

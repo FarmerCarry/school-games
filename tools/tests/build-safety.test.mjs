@@ -346,12 +346,14 @@ test('SG_TELEMETRY_URL reaches the portal only, is checked first, and changes no
   noTemporaryOutput(f);
 });
 
-test('artkit, juice and webgl stay external and versioned, while other shared scripts inline and remote scripts fail', t => {
+test('artkit, gfx, juice and webgl stay external and versioned, while other shared scripts inline and remote scripts fail', t => {
   const f = fixture(t);
   const artSrc = 'window.Kit=window.Kit||{};window.Kit.art={marker:"ARTKIT_MARKER_9f3"};\n';
+  const gfxSrc = 'window.Kit=window.Kit||{};window.Kit.gfx={marker:"GFX_MARKER_2b8"};\n';
   const juiceSrc = 'window.Juice={marker:"JUICE_MARKER_7a2"};\n';
   const webglSrc = 'window.Kit=window.Kit||{};window.Kit.webgl={marker:"WEBGL_MARKER_4c1"};\n';
   f.write('shared/artkit.js', artSrc);
+  f.write('shared/gfx.js', gfxSrc);
   f.write('shared/juice.js', juiceSrc);
   f.write('shared/webgl.js', webglSrc);
   f.write('shared/nope.js', 'window.nope = true;\n');
@@ -361,6 +363,7 @@ test('artkit, juice and webgl stay external and versioned, while other shared sc
     '<script src="js/site.js"></script><script src="js/offline.js"></script></body></html>');
   f.write('games/demo/index.html', '<!doctype html><html><body>' +
     '<script src="../../shared/artkit.js"></script>' +
+    '<script src="../../shared/gfx.js"></script>' +
     '<script src="../../shared/juice.js"></script>' +
     '<script src="../../shared/webgl.js"></script>' +
     '<script src="../../lib/three/three.min.js"></script>' +
@@ -371,6 +374,7 @@ test('artkit, juice and webgl stay external and versioned, while other shared sc
   const worker = fs.readFileSync(path.join(f.root, '_site/sw.js'), 'utf8');
   for (const [rel, src, marker] of [
     ['shared/artkit.js', artSrc, 'ARTKIT_MARKER_9f3'],
+    ['shared/gfx.js', gfxSrc, 'GFX_MARKER_2b8'],
     ['shared/juice.js', juiceSrc, 'JUICE_MARKER_7a2'],
     ['shared/webgl.js', webglSrc, 'WEBGL_MARKER_4c1']
   ]) {
@@ -391,7 +395,7 @@ test('artkit, juice and webgl stay external and versioned, while other shared sc
   assert.equal(fs.existsSync(path.join(f.root, '_site/artkit-demo.html')), false);
   success(run(f, ['--kill-sw', '--out', '.work/kill']));
   const killSw = fs.readFileSync(path.join(f.root, '.work/kill/sw.js'), 'utf8');
-  for (const rel of ['shared/artkit.js', 'shared/juice.js', 'shared/webgl.js']) {
+  for (const rel of ['shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js']) {
     assert.ok(killSw.includes('"' + rel + '"'), rel + ' is in kill-sw OWN_FILES');
   }
   f.write('games/demo/index.html', '<!doctype html><html><body><script src="../../shared/nope.js"></script><script src="game.js"></script></body></html>');
@@ -403,22 +407,37 @@ test('artkit, juice and webgl stay external and versioned, while other shared sc
   refused(run(f), /scripts left un-inlined/);
 });
 
-test('portal build injects sg-has-recent guard, strips unused catalog en, puts flagship webp in CORE, and deduplicates SW OWN_FILES', t => {
+test('portal build splits catalog details, removes SSG dead fallback DOM/handlers, puts details & flagship webp in CORE, and deduplicates SW OWN_FILES', t => {
   const f = fixture(t);
   f.write('index.html', '<!doctype html><html><head><title>t</title></head><body><a id="logo"></a><nav id="chips"></nav><main id="app"></main><script src="js/catalog.js"></script><script src="js/site.js"></script><script src="js/offline.js"></script></body></html>');
-  f.write('js/catalog.js', "window.SITE={name:'ألعاب الفسحة',tagline:''};window.CATEGORIES=[{id:'arcade',label:'أركيد',icon:'👾'}];window.GAMES=[{slug:'demo',title:'تجربة',en:'Demo Game',blurb:'وصف',cats:['arcade'],players:'1',color:'#4f7cff',starter:true,inputStyle:'one-button'}];");
+  f.write('js/catalog.js', "window.SITE={name:'ألعاب الفسحة',tagline:''};window.CATEGORIES=[{id:'arcade',label:'أركيد',icon:'👾'}];window.GAMES=[{slug:'demo',title:'تجربة',en:'Demo Game',blurb:'وصف اللعبة',tip:'نصيحة',controls:[{keys:['مسافة'],action:'قفز'}],cats:['arcade'],players:'1',color:'#4f7cff',starter:true,inputStyle:'one-button'}];");
   f.write('games/demo/grip.webp', Buffer.from('RIFFdemoWEBP'));
   success(run(f));
   const portal = fs.readFileSync(path.join(f.root, '_site/index.html'), 'utf8');
   assert.ok(portal.includes('sg-has-recent'), 'SSG head guard prevents returning-visit starter CLS');
   assert.equal(portal.includes('Demo Game'), false, 'unused English dashboard name (en) is stripped from built portal');
+  assert.equal(portal.includes('وصف اللعبة'), false, 'play-page blurb is split out of built portal HTML');
+  assert.equal(portal.includes('نصيحة'), false, 'play-page tip is split out of built portal HTML');
+  assert.equal(portal.includes('class="fb"'), false, 'SSG bento tiles omit dead fallback .fb DOM');
+  assert.equal(/\bon(?:load|error)=/i.test(portal), false, 'SSG portal omits inline onload/onerror attributes');
   assert.ok(portal.includes('تجربة'), 'Arabic title stays intact');
+  const detailsPath = path.join(f.root, '_site/js/catalog-details.js');
+  assert.equal(fs.existsSync(detailsPath), true, 'js/catalog-details.js is emitted alongside the portal');
+  const details = fs.readFileSync(detailsPath, 'utf8');
+  const detailsVer = crypto.createHash('sha256').update(details).digest('hex').slice(0, 8);
+  assert.ok(portal.includes('window.SG_CATALOG_DETAILS_URL="js/catalog-details.js?v=' + detailsVer + '";'), 'portal receives versioned catalog details URL');
+  assert.ok(details.includes('وصف اللعبة') && details.includes('نصيحة') && details.includes('قفز'), 'catalog details carries blurb, tip, and controls');
+  assert.equal(details.includes('Demo Game'), false, 'unused en stays out of catalog details too');
   const sw = fs.readFileSync(path.join(f.root, '_site/sw.js'), 'utf8');
+  const files = JSON.parse(sw.match(/^var FILES = (.+);$/m)[1]);
   const core = JSON.parse(sw.match(/^var CORE = (.+);$/m)[1]);
+  assert.ok(Object.hasOwn(files, 'js/catalog-details.js'), 'catalog details is precached in FILES');
+  assert.ok(core.includes('js/catalog-details.js'), 'catalog details is included in Phase-1 CORE');
   assert.ok(core.includes('games/demo/grip.webp'), 'flagship starter .webp asset is included in Phase-1 CORE');
   assert.match(sw, /^var OWN_FILES = Object\.keys\(FILES\);$/m, 'normal sw.js deduplicates OWN_FILES');
   success(run(f, ['--kill-sw', '--out', '.work/kill']));
   const killSw = fs.readFileSync(path.join(f.root, '.work/kill/sw.js'), 'utf8');
   assert.match(killSw, /^var OWN_FILES = \[/m, 'kill-switch sw.js retains explicit OWN_FILES array');
+  assert.ok(killSw.includes('"js/catalog-details.js"'), 'kill-switch OWN_FILES includes js/catalog-details.js');
 });
 

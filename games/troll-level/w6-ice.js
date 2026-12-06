@@ -464,8 +464,7 @@
     msg: 'أنا بنقو! الفرامل تعمل... ربما!',
     hint: 'على الجليد تنزلق بعيدًا! لا تحاول التوقف... اقفز فوق الشوكة مبكرًا.',
     map: room().f(4, 13, 26, 13, '~').s(2, 12, 'P').s(21, 12, '1').s(28, 12, 'D').done(),
-    script: function (L) { L.onX(17.5, function () { L.sp(1).pop(); }); },
-    sol: 'R90 RJ20 R200'
+    script: function (L) { L.onX(17.5, function () { L.sp(1).pop(); }); }
   });
 
   // 6-2: the door hops back over your head while you slide toward the spikes.
@@ -481,8 +480,7 @@
         // up fast, so a jump at the door never catches it mid-hop: only braking wins
         L.doorTo(d, 26, 8, 24, 0, function () { B.slide(L, d, 17, 8, 14, function () { B.slide(L, d, 17, 12, 14); }); });
       });
-    },
-    sol: 'R138 L200'
+    }
   });
 
   // 6-3: land on the ice island holding right and you slide off; wait for the bus.
@@ -501,8 +499,7 @@
       var a = L.bus('a');
       var go = function () { a.move(7, 0, 7, 1, function () { a.move(-7, 0, 7, 1, go); }); };
       go();
-    },
-    sol: 'R43 RJ20 R16 L10 _140 R45 _110 R100'
+    }
   });
 
   // 6-4: a 6-wide pit: only an ice run-up jump gets across.
@@ -514,8 +511,7 @@
       var b = room();
       pit(b, 16, 21);
       return b.f(1, 13, 15, 13, '~').s(15, 12, 'P').s(27, 12, 'D').done();
-    })(),
-    sol: 'L30 R55 RJ20 R100'
+    })()
   });
 
   // 6-5: level 25's patience bridge, on ice: letting go glides you into the pit.
@@ -536,8 +532,7 @@
         still = L.grounded() && Math.abs(L.world.p.vx) < 20 && L.px() > 5 ? still + 1 : 0;
         if (still > 90) { a.show(); L.world.reveal(a); L.msg('حسنًا... جسر للصبورين!'); }
       });
-    },
-    sol: 'R25 _200 R300'
+    }
   });
 
   // 6-6: kick the slab into the trench, ride it down, jump off its end.
@@ -553,8 +548,7 @@
     script: function (L) {
       var a = L.cube('a', { dir: 1 });
       L.when(function () { return a.ox > 0; }, function () { L.msg('وداعًا!'); });
-    },
-    sol: 'R108 RJ20 R100'
+    }
   });
 
   // 6-7: the door is behind you, too high: kick the cube left to make a step.
@@ -567,8 +561,7 @@
       pit(b, 20, 24);
       return b.f(1, 10, 3, 12, '#').s(13, 12, 'a').s(8, 12, 'P').s(2, 9, 'D').done();
     })(),
-    script: function (L) { L.cube('a', { home: true }); },
-    sol: 'R20 RJ20 R20 L120 LJ20 L30 LJ20 L60'
+    script: function (L) { L.cube('a', { home: true }); }
   });
 
   // 6-8: after two levels of kicking, the cube carries the door: don't kick it!
@@ -585,8 +578,7 @@
     script: function (L) {
       var a = L.cube('a', { home: true });
       L.when(function () { return a.ox > 0; }, function () { L.msg('وداعًا يا باب!'); });
-    },
-    sol: 'R76 RJ20 R60'
+    }
   });
 
   // 6-9: the pistons of level 16, until the floor freezes behind the first one:
@@ -619,8 +611,7 @@
       };
       lazy('b', 15); lazy('c', 23);
       L.onX(10.5, function () { L.freeze(11, 13, 30, 13); L.msg('تجميييد!'); });
-    },
-    sol: 'R20 _80 R52 L8 _30 R10 _30 R12 _70 R35 _10 L10 _40 R14 _60 R14 _70 R100'
+    }
   });
 
   // 6-10: the snowball chases you over the slab and the long ice jump.
@@ -640,8 +631,7 @@
       L.cube('a', { dir: 1 });
       var s = L.snowball({ x: -1.5, y: 10, speed: 4, r: 40, active: false });
       L.onX(3, function () { L.wake(s); L.msg('اهرب! هههه'); });
-    },
-    sol: 'R78 RJ20 R40 RJ20 R100'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم الجليد', n: LEVELS.length, theme: 'ice', bg: '#8fdcff', bg2: '#a9e6ff', ink: '#0d2b52', ink2: '#2a4a78', accent: '#ffffff' }, LEVELS);

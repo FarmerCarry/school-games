@@ -69,52 +69,47 @@
   if (!arenaUnlocked(save.arena)) save.arena = 0;
 
   /* ============================================================ sound */
-  var A = Kit.audio;
+  var A = Kit.audio, lastWarnS = -1;
   // Sound design notes: no raw square waves (they buzz and click on laptop speakers), no
   // bright noise bursts (a 6 kHz noise tail on big captures used to hiss), and bigger
   // captures get a deeper, heavier "whomp" so they *feel* bigger instead of just longer.
-  var lastWarnS = -1;
+  function tn(f, to, tp, d, v, dl, at) { A.tone({ freq: f, to: to, type: tp || 'triangle', dur: d, vol: v, delay: dl || 0, attack: at }); }
+  function seq(ns, d, v, step, dl) { for (var i = 0; i < ns.length; i++) tn(ns[i], 0, 'triangle', d, v, (dl || 0) + i * step); }
   var S = {
-    leave: function () { A.tone({ freq: 380, to: 620, type: 'sine', dur: 0.1, vol: 0.09 }); },
+    leave: function () { tn(380, 620, 'sine', 0.1, 0.09); },
     capture: function (g) {
-      var n = g > 900 ? 6 : g > 350 ? 5 : g > 120 ? 4 : g > 30 ? 3 : 2;
-      var big = Math.min(1, g / 900);
-      A.tone({ freq: 260, to: 1000, type: 'sine', dur: 0.12, vol: 0.24 });
+      var n = g > 900 ? 6 : g > 350 ? 5 : g > 120 ? 4 : g > 30 ? 3 : 2, big = Math.min(1, g / 900);
+      tn(260, 1000, 'sine', 0.12, 0.24);
       var notes = [523, 659, 784, 1047, 1319, 1568];
-      for (var i = 0; i < n; i++) A.tone({ freq: notes[i], type: 'triangle', dur: 0.14 + (i === n - 1 ? 0.12 : 0), vol: 0.13 + big * 0.04, delay: 0.05 + i * 0.055 });
+      for (var i = 0; i < n; i++) tn(notes[i], 0, 'triangle', 0.14 + (i === n - 1 ? 0.12 : 0), 0.13 + big * 0.04, 0.05 + i * 0.055);
       if (n >= 4) {
-        // soft low "whomp" + a sparkle an octave up for the big ones
-        A.tone({ freq: 150, to: 55, type: 'sine', dur: 0.3 + big * 0.2, vol: 0.2 + big * 0.18, attack: 0.01 });
-        A.tone({ freq: notes[n - 1] * 2, type: 'sine', dur: 0.25, vol: 0.05 + big * 0.04, delay: 0.08 + n * 0.055 });
+        tn(150, 55, 'sine', 0.3 + big * 0.2, 0.2 + big * 0.18, 0, 0.01);
+        tn(notes[n - 1] * 2, 0, 'sine', 0.25, 0.05 + big * 0.04, 0.08 + n * 0.055);
       }
     },
     kill: function () {
-      A.tone({ freq: 240, to: 70, type: 'triangle', dur: 0.22, vol: 0.4 });
+      tn(240, 70, 'triangle', 0.22, 0.4);
       A.noise({ dur: 0.16, vol: 0.2, filter: 1500, to: 250 });
-      A.tone({ freq: 880, type: 'triangle', dur: 0.08, vol: 0.16, delay: 0.14 });
-      A.tone({ freq: 1320, type: 'triangle', dur: 0.18, vol: 0.16, delay: 0.2 });
+      tn(880, 0, 'triangle', 0.08, 0.16, 0.14); tn(1320, 0, 'triangle', 0.18, 0.16, 0.2);
     },
-    poof: function (v) { A.noise({ dur: 0.25, vol: 0.16 * v, filter: 1200, to: 200 }); A.tone({ freq: 500, to: 150, type: 'sine', dur: 0.18, vol: 0.12 * v }); },
-    die: function () {
-      A.noise({ dur: 0.4, vol: 0.34, filter: 1500, to: 100 });
-      [440, 370, 311, 262].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.2, vol: 0.25, delay: 0.15 + i * 0.13 }); });
-    },
+    poof: function (v) { A.noise({ dur: 0.25, vol: 0.16 * v, filter: 1200, to: 200 }); tn(500, 150, 'sine', 0.18, 0.12 * v); },
+    die: function () { A.noise({ dur: 0.4, vol: 0.34, filter: 1500, to: 100 }); seq([440, 370, 311, 262], 0.2, 0.25, 0.13, 0.15); },
     // danger beeps: soft two-note triangle "uh-oh", never faster than 2.5 per second
     warn: function () {
       var t = A.ctx ? A.ctx.currentTime : 0;
       if (t - lastWarnS < 0.38) return;
       lastWarnS = t;
-      A.tone({ freq: 880, type: 'triangle', dur: 0.07, vol: 0.09 }); A.tone({ freq: 660, type: 'triangle', dur: 0.08, vol: 0.09, delay: 0.08 });
+      tn(880, 0, 'triangle', 0.07, 0.09); tn(660, 0, 'triangle', 0.08, 0.09, 0.08);
     },
-    tick: function () { A.tone({ freq: 1175, type: 'triangle', dur: 0.06, vol: 0.12 }); },
-    milestone: function () { [659, 784, 988, 1319].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.12, vol: 0.17, delay: i * 0.07 }); }); },
-    star: function (i) { A.tone({ freq: [784, 988, 1319][i] || 988, type: 'triangle', dur: 0.3, vol: 0.28 }); A.tone({ freq: ([784, 988, 1319][i] || 988) * 1.5, type: 'sine', dur: 0.3, vol: 0.12, delay: 0.06 }); },
-    click: function () { A.tone({ freq: 620, to: 880, type: 'triangle', dur: 0.06, vol: 0.16 }); },
-    start: function () { [392, 523, 659, 784].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.12, vol: 0.2, delay: i * 0.08 }); }); },
+    tick: function () { tn(1175, 0, 'triangle', 0.06, 0.12); },
+    milestone: function () { seq([659, 784, 988, 1319], 0.12, 0.17, 0.07); },
+    star: function (i) { var f = [784, 988, 1319][i] || 988; tn(f, 0, 'triangle', 0.3, 0.28); tn(f * 1.5, 0, 'sine', 0.3, 0.12, 0.06); },
+    click: function () { tn(620, 880, 'triangle', 0.06, 0.16); },
+    start: function () { seq([392, 523, 659, 784], 0.12, 0.2, 0.08); },
     win: function () { Kit.sfx.win(); },
     lose: function () { Kit.sfx.lose(); },
-    unlock: function () { [784, 988, 1175, 1568].forEach(function (f, i) { A.tone({ freq: f, type: 'triangle', dur: 0.16, vol: 0.2, delay: 0.4 + i * 0.09 }); }); },
-    nope: function () { A.tone({ freq: 220, to: 150, type: 'triangle', dur: 0.14, vol: 0.2 }); }
+    unlock: function () { seq([784, 988, 1175, 1568], 0.16, 0.2, 0.09, 0.4); },
+    nope: function () { tn(220, 150, 'triangle', 0.14, 0.2); }
   };
 
   /* ============================================================ textures */
@@ -164,7 +159,7 @@
   function showCell(c, id, flash) {
     shown[c] = id; flashing[c] = flash;
     var x = c % N, y = (c / N) | 0;
-    miniU[c] = id ? Art.baseOf(skins[id], x, y) : 0;
+    miniU[c] = id ? Art.uOf(skins[id], x, y).base : 0;
     for (var yy = Math.max(0, y - 1); yy <= Math.min(N - 1, y + 1); yy++) {
       for (var xx = Math.max(0, x - 1); xx <= Math.min(N - 1, x + 1); xx++) {
         var k = yy * N + xx;
@@ -201,7 +196,7 @@
       for (var px = 0; px < TEX; px++) {
         var idx = py * TEX + px, q = CORNER[idx], o = cq[q], sk = o && skins[o];
         if (!sk) { topU[row + px] = 0; shU[row + px] = 0; continue; }
-        var di = DIAG_I[idx], do1 = DIAG_O[idx], rim;
+        var U = Art.uOf(sk, x, y), di = DIAG_I[idx], do1 = DIAG_O[idx], rim;
         if (q < 4) {
           // filled inner fillet inside another/empty cell: only the diagonal edge is an outer border
           rim = di > 0 && id !== o;
@@ -213,8 +208,8 @@
           rim = topB || botB || lftB || rgtB || (do1 > 0 && cq[do1 - 1] !== o);
         }
         var gloss = !rim && q === 4 && ((py <= 2 && up !== o && !(px < 4 ? ul === o : ur === o)) || (px + py === 5 && cq[0] !== o));
-        topU[row + px] = fl && o === id ? Art.flashOf(sk, x, y) : rim ? Art.rimOf(sk, x, y) : gloss ? Art.glossOf(sk, x, y) : Art.texel(sk, x, y, px >> 1, py >> 1);
-        shU[row + px] = Art.shadeOf(sk, x, y);
+        topU[row + px] = fl && o === id ? U.flash : rim ? U.rim : gloss ? U.gloss : Art.texel(sk, x, y, px >> 1, py >> 1);
+        shU[row + px] = U.shade;
       }
     }
     markDirty(x, y);
@@ -837,28 +832,10 @@
     if (!player.alive || !player.trail.length) { homeDir = null; return; }
     if (homeT > 0) return;
     homeT = 0.12;
-    var hc = nearestHome(player, 90);
+    var hc = PG.nearestOwn(world, player, 90);
     if (hc < 0) { homeDir = null; return; }
     if (!homeDir) homeDir = { x: 0, y: 0 };
     homeDir.x = (hc % N) + 0.5; homeDir.y = ((hc / N) | 0) + 0.5;
-  }
-  // allocation-free ring search for the closest own (non-trail) cell
-  function nearestHome(a, maxR) {
-    var own = world.owner, tr = world.trail, id = a.id, cx = a.cx, cy = a.cy;
-    for (var r = 1; r <= maxR; r++) {
-      var best = -1, bd = 1e9;
-      for (var k = -r; k <= r; k++) {
-        for (var j = 0; j < 4; j++) {
-          var x = j === 0 || j === 1 ? cx + k : (j === 2 ? cx - r : cx + r);
-          var y = j === 0 ? cy - r : j === 1 ? cy + r : cy + k;
-          if (x < 0 || y < 0 || x >= N || y >= N) continue;
-          var c = y * N + x;
-          if (own[c] === id && !tr[c]) { var d = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (d < bd) { bd = d; best = c; } }
-        }
-      }
-      if (best >= 0) return best;
-    }
-    return -1;
   }
 
   function updateCamera(dt) {
@@ -1225,7 +1202,7 @@
         (open ? '<div class="astars">' + starSvg(st[0]) + starSvg(st[1]) + starSvg(st[2]) + '</div>' :
           '<div class="alk">' + LOCK_SVG + '<span>نجمتان في الساحة ' + i + '</span></div>') + '</div>';
       b.addEventListener('click', function (e) {
-        if (!open) { S.nope(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+        if (!open) { S.nope(); Kit.retrigger(b, 'shake'); return; }
         S.click();
         if (arenaIdx !== i) { arenaIdx = i; save.arena = i; persist(); toTitle(); }
         if (e.detail > 0) b.blur();
@@ -1442,8 +1419,8 @@
     if (n < 0 || n >= PG.ARENAS.length) return;
     if (!arenaUnlocked(n)) {
       S.nope();
-      var cards = document.querySelectorAll('.arena'); var c = cards[n];
-      if (c) { c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); }
+      var c = document.querySelectorAll('.arena')[n];
+      if (c) Kit.retrigger(c, 'shake');
       return;
     }
     S.click(); arenaIdx = n; save.arena = n; persist(); toTitle();
@@ -1500,8 +1477,7 @@
     die: function () { if (player && player.alive) { player.shield = false; world.pending.push({ v: player.id, k: 0, r: 'self' }); world.resolve(); } },
     unlockArenas: function () { save.stars.forEach(function (s) { s[0] = s[1] = 1; }); persist(); },
     reset: function () { store.remove('save'); location.reload(); },
-    sfx: S,
-    fps: 0
+    sfx: S
   };
 
   /* ============================================================ boot */

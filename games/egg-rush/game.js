@@ -8,7 +8,8 @@
   var canvas = $('gl'), ui = $('ui');
   var calm = function () { return Kit.motion.reduced(); };
   var software = ER.softwareGL();
-  var view = null, contextLost = false, dirty = true, lastFrame = 0, lastDraw = 0;
+  var view = null, contextLost = false, dirty = true, lastDraw = 0;
+  var gfx = Kit.gfx('egg-rush', { apply: function () { if (view) { view.applyGfx(); fit.resize(); dirty = true; } } });
   var fit = Kit.fit(canvas, W, H, { webgl: true, maxDpr: 1.5, onResize: function (v) {
     ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')';
     if (view) view.resize(M.round(W * v.scale), M.round(H * v.scale));
@@ -547,8 +548,7 @@
       if (software && screen !== 'play' && now - lastDraw < 90) return;
       if (view.mayDraw && !view.mayDraw(now, screen === 'play')) return;
     }
-    if (screen === 'play' && lastFrame && view.frameTime(now - lastFrame)) fit.resize();
-    lastFrame = now; lastDraw = now;
+    lastDraw = now;
     var dt = M.max(0, M.min(0.1, time - viewTime));
     viewTime = time;
     view.calm = calm();
@@ -614,7 +614,7 @@
   refreshChips();
   setScreen('title');
   Kit.webgl.boot(function () {
-    view = ER.createView(canvas, { software: software });
+    view = ER.createView(canvas, { software: software, gfx: gfx });
     view.onSplat = function (i) { if (race && race.runners[i] && race.runners[i].human) { crack(); } };
     fit.resize();
     toTitle();

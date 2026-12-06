@@ -259,7 +259,7 @@ try {
     check(true, 'portal announces readiness only after verifying the complete cache');
     check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && !document.getElementById('offlineUpdate'), v1.version), 'genuine first install has matching page/worker identity and no manual update banner');
     await page.evaluate(() => { window.unchangedSentinel = 'same-doc'; window.dispatchEvent(new Event('focus')); });
-    await page.waitForFunction(() => document.getElementById('offlineStatus').dataset.state === 'ready');
+    await page.waitForFunction(() => document.getElementById('offlineStatus').dataset.state === 'ready' && !document.getElementById('offlineRetry').disabled);
     check(await page.evaluate(() => window.unchangedSentinel === 'same-doc'), 'unchanged verified worker does not reload');
     // A registered worker is insufficient: an evicted file invalidates the UI
     // readiness claim even while the current portal remains open and usable.
@@ -366,7 +366,7 @@ try {
       'failed update rolls back its partial keys and retains the previous complete version'
     );
     await page.evaluate(() => { window.failedUpgradeSentinel = 'same-doc'; window.dispatchEvent(new Event('focus')); });
-    await page.waitForFunction(() => document.getElementById('offlineStatus').dataset.state === 'ready');
+    await page.waitForFunction(() => document.getElementById('offlineStatus').dataset.state === 'ready' && !document.getElementById('offlineRetry').disabled);
     check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && window.failedUpgradeSentinel === 'same-doc', v2.version), 'failed upgrade never reloads into the incomplete version');
     stalePath = null;
 

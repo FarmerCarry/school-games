@@ -538,8 +538,7 @@
         still = L.grounded() && Math.abs(L.world.p.vx) < 20 ? still + 1 : 0;
         if (still > 120) { a.show(); L.world.reveal(a); L.msg('حسنًا... جسر للشجعان!'); }
       });
-    },
-    sol: 'R55 L2 _200 R300'
+    }
   });
 
   // 11-2: haunted stones over spikes, and a fake "boo" behind you halfway.
@@ -555,8 +554,7 @@
     })(),
     script: function (L) {
       L.when(function () { return L.on('&') && L.px() > 16; }, function () { L.sfx('boo'); L.shake(4); L.msg('انظر خلفك! بسرعة!'); });
-    },
-    sol: 'R54 RJ20 R16 RJ20 R16 RJ20 R20 RJ20 R300'
+    }
   });
 
   // 11-3: one ghost behind you, one in front: you can only look one way.
@@ -571,8 +569,7 @@
     })(),
     script: function (L) {
       L.when(function () { return Math.abs(L.world.p.vx) > 0 && L.t() > 2.2; }, function () { L.wakeGhost(L.ghosts[0]); L.wakeGhost(L.ghosts[1]); });
-    },
-    sol: 'R60 RJ20 R30 RJ20 R300'
+    }
   });
 
   // 11-4: no way over the spikes, but the shy door comes to you if you turn your back.
@@ -585,8 +582,7 @@
       var b = room();
       return b.f(17, 3, 30, 9, '#').f(18, 10, 24, 10, 'v').f(18, 12, 24, 12, '^').s(2, 12, 'P').s(27, 12, 'D').done();
     })(),
-    script: function (L) { L.haunt(L.door, 5); },
-    sol: 'R60 L2 _400'
+    script: function (L) { L.haunt(L.door, 5); }
   });
 
   // 11-5: lights out over level 6's crumbling bridge, with a spike you only see late.
@@ -605,8 +601,7 @@
         lightsOut(L);
         L.after(2, function () { L.msg('لا يوجد شبح هنا... ربما'); });
       });
-    },
-    sol: 'R40 _60 R120 RJ20 R300'
+    }
   });
 
   // 11-6: the haunted raft: call it with your back, then ride it facing the ghost.
@@ -622,8 +617,7 @@
     script: function (L) {
       L.haunt('a', 4);
       L.when(function () { return L.on('a'); }, function () { L.wakeGhost(L.ghosts[0]); });
-    },
-    sol: 'R20 L2 _150 R30 L2 _150 R200'
+    }
   });
 
   // 11-7: three doors; turn your back for a moment and the two ghosts in costume move.
@@ -638,8 +632,7 @@
       // too); until they move they are just doors
       L.when(function () { return L.t() > 2.2; }, function () { a.active = b.active = true; });
       L.when(function () { return a.moved || b.moved; }, function () { L.sfx('boo'); L.msg('بوو! خدعناك!'); });
-    },
-    sol: 'R30 _110 L2 _40 R27 RJ20 R25 RJ20 R300'
+    }
   });
 
   // 11-8: level 10's pillars: reversed controls, and a ghost arriving while you wait.
@@ -663,8 +656,7 @@
         L.when(function () { return L.world.revT <= 0; }, function () { mid.move(0, -3, 6); });
       });
       L.when(function () { return L.grounded() && L.px() >= 21 && L.px() < 24; }, function () { L.reverse(2.5); });
-    },
-    sol: 'R45 RJ20 R14 _20 R2 _150 R10 RJ20 R20 RJ20 R10 _20 R2 _170 R10 RJ20 R300'
+    }
   });
 
   // 11-9: darkness, a ghost behind you and haunted stones that fade when you look back.
@@ -682,8 +674,7 @@
       L.onX(3, function () { lightsOut(L); });
       // it pops out only 3 tiles behind you, so it waits a moment before it drifts
       L.when(function () { return L.px() >= 4 && L.t() > 2.2; }, function () { L.wakeGhost(gh, 0.6); });
-    },
-    sol: 'R50 RJ20 R16 RJ20 R16 RJ20 R10 L2 _60 R10 RJ20 R300'
+    }
   });
 
   // 11-10: Bubo's mansion: every ghost trick, then the giant host holding the real door.
@@ -710,8 +701,7 @@
       L.when(function () { return L.px() >= 15; }, function () { a.active = b.active = true; });
       // Bubo stirs as soon as you are past both doors (sooner, a back turned at the start would bring his door over everything)
       L.when(function () { return L.px() > b.x / L.T + 0.5; }, function () { bubo.active = true; L.msg('لن تأخذ بابي! هيهي'); });
-    },
-    sol: 'R4 RJ20 R18 RJ20 R18 RJ20 R4 L2 _20 R10 RJ20 R19 RJ20 R10 L2 _200'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم الأشباح', n: LEVELS.length, theme: 'haunt', bg: '#d38cff', bg2: '#dea6ff', ink: '#24123a', ink2: '#43285f', accent: '#ffffff' }, LEVELS);

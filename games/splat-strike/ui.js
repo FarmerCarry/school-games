@@ -59,20 +59,24 @@
   var canvas = $('gl'), uiEl = $('ui');
   Kit.muteButton().setAttribute('aria-label', 'الصوت: تشغيل / إيقاف');
   uiEl.style.fontSize = (16 * Math.min(window.innerWidth / 1280, window.innerHeight / 720)).toFixed(2) + 'px';
+  var applyGfxFn = null;
+  var gfx = Kit.gfx('splat-strike', { apply: function () { if (applyGfxFn) applyGfxFn(); } });
   function boot3D() {
   var LQ = /[?&]lq\b/.test(location.search);
   var soft = Kit.webgl.isSoftware();
   // anti-aliasing is fixed for the life of the context, so judge it by the widest the canvas can get:
   // the portal's fullscreen button grows this same canvas from the small frame to the whole screen
   var maxW = Math.max(window.innerWidth, (window.screen && window.screen.width) || 0);
-  var aa = !soft && (save.set.qual === 'high' || (save.set.qual === 'auto' && !LQ && !save.set.aaOff && maxW * Math.min(window.devicePixelRatio || 1, 1.25) <= 1600));
-  function basePR() { return Kit.webgl.pixelRatio({ low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25 }); }
-  var wgl = Kit.webgl.createRenderer(canvas, { antialias: aa, low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25, noGL: { hide: 'title', callFail: true } });
+  var aa = !soft && (save.set.qual === 'high' || (save.set.qual === 'auto' && !LQ && !gfx.light && !save.set.aaOff && maxW * Math.min(window.devicePixelRatio || 1, 1.25) <= 1600));
+  function basePR() { return Kit.webgl.pixelRatio({ gfx: save.set.qual === 'auto' ? gfx : null, low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25 }); }
+  var wgl = Kit.webgl.createRenderer(canvas, { antialias: aa, gfx: save.set.qual === 'auto' ? gfx : null, low: LQ, max: save.set.qual === 'low' ? 0.8 : 1.25, noGL: { hide: 'title', callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
+  var pace = Kit.webgl.pacer(renderer, { software: soft });
   renderer.autoClear = false;
   renderer.info.autoReset = false;
   var PR = wgl.ratio;
+  applyGfxFn = function () { PR = basePR(); renderer.setPixelRatio(PR); layout(); };
   var camera = G.camera = new T.PerspectiveCamera(save.set.fov, 16 / 9, 0.05, 400);
   camera.rotation.order = 'YXZ';
 
@@ -193,7 +197,7 @@
   // frame. The box is measured (Chrome snaps its border to whole pixels); while the HUD is hidden, 9.22em
   // (the 9.5em box minus its border) stands in until the next match start measures it.
   function sizeMinimap() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2), box = H$.mm.getBoundingClientRect().width;
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5), box = H$.mm.getBoundingClientRect().width;
     var mm = Math.max(64, box > 0 ? Math.round(box * dpr) : Math.ceil(9.22 * fs * dpr));
     if (mm !== H$.mm.width) { H$.mm.width = H$.mm.height = mm; mmT = 0; if (mmBg) buildMinimap(); }
   }
@@ -470,7 +474,7 @@
     if (own.indexOf(id) < 0) {
       // first click tries it on, second click buys it
       if (lPreview !== lTab + ':' + id) { lPreview = lTab + ':' + id; sfx.click(); previewDoll(lTab, id); renderLocker(); return; }
-      if (save.coins < it.price) { sfx.deny(); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); $('lTip').textContent = 'تحتاج ' + (it.price - save.coins) + ' عملة أخرى. العب مباراة لتربحها!'; return; }
+      if (save.coins < it.price) { sfx.deny(); Kit.retrigger(c, 'shake'); $('lTip').textContent = 'تحتاج ' + (it.price - save.coins) + ' عملة أخرى. العب مباراة لتربحها!'; return; }
       save.coins -= it.price; own.push(id); sfx.buy();
     } else sfx.click();
     lPreview = '';
@@ -499,7 +503,7 @@
   $('sQual').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     sfx.click(); save.set.qual = b.getAttribute('data-v'); save.set.aaOff = false;
-    PR = basePR(); dres.ratio = PR; dres.min = PR * 0.6; renderer.setPixelRatio(PR); layout();
+    applyGfxFn();
     $('sNote').textContent = 'تنعيم الحواف يتغير بعد إعادة فتح اللعبة.';
     refreshSettings();
   });
@@ -1341,12 +1345,16 @@
     }
     podCam.updateMatrixWorld();
     renderer.render(podScene, podCam);
-    // name tags above the podium places
+    // name tags above the podium places (GPU transform avoids per-frame layout invalidation)
     if (podTagEls) {
       for (var j = 0; j < podTagEls.length; j++) {
         var el = podTagEls[j], di = +el.getAttribute('data-i');
         PV.set(POD_X[di], POD_Y[di] + 2.25, 0).project(podCam);
-        el.style.left = ((PV.x * 0.5 + 0.5) * W) + 'px'; el.style.top = ((-PV.y * 0.5 + 0.5) * H) + 'px';
+        var px = Math.round((PV.x * 0.5 + 0.5) * W), py = Math.round((-PV.y * 0.5 + 0.5) * H);
+        if (px !== el._tx || py !== el._ty) {
+          el._tx = px; el._ty = py;
+          el.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0) translate(-50%,-100%)';
+        }
       }
     }
   }
@@ -1393,6 +1401,8 @@
     var t0 = performance.now(), dt = Math.min(0.1, (t0 - lastR) / 1000); lastR = t0;
     var still = UI.state === 'play' && UI.paused && setEl.hidden;
     if (still && stillDrawn) return;
+    var playing = UI.state === 'play' && (!UI.paused || !setEl.hidden);
+    if (!still && !pace.mayDraw(t0, playing)) return;
     stillDrawn = still;
     renderer.info.reset();
     renderer.clear();
@@ -1418,33 +1428,9 @@
         renderer.render(showScene, showCam);
       }
     }
-    dynRes(t0, UI.state === 'play' && !UI.paused);
+    pace.markDrawn();
     var ft = performance.now() - t0;
     perf.ren += ft; perf.frames++;
-  }
-
-  // Safety net for weak integrated graphics (auto quality only): if play runs clearly below
-  // ~45 fps for a few seconds, render fewer pixels (never below 60 percent). Very slow frames count too
-  // (clamped to 250 ms). If it is still slow at the floor, suggest «منخفضة» once and start the next visit
-  // without anti-aliasing (the biggest fill-rate cost; it can only change on reload).
-  var dres = { ratio: PR, min: PR * 0.6, buf: new Float32Array(120), sorted: new Float32Array(120), n: 0, last: 0, bad: 0, told: false };
-  function dynRes(now, playing) {
-    if (!playing || save.set.qual !== 'auto' || navigator.webdriver) { dres.last = 0; dres.n = 0; return; }
-    if (dres.last) { var d = now - dres.last; if (d > 0) dres.buf[dres.n++] = d < 250 ? d : 250; }
-    dres.last = now;
-    if (dres.n < 120) return;
-    dres.n = 0;
-    dres.sorted.set(dres.buf); dres.sorted.sort();
-    var med = dres.sorted[60];
-    dres.bad = med > 22 ? dres.bad + 1 : 0;
-    if (dres.bad < 2) return;
-    dres.bad = 0;
-    if (dres.ratio > dres.min + 0.01) { dres.ratio = Math.max(dres.min, dres.ratio * 0.85); renderer.setPixelRatio(dres.ratio); layout(); }
-    else if (!dres.told) {
-      dres.told = true;
-      if (!save.set.aaOff) { save.set.aaOff = true; persist(); }
-      hint('الجهاز بطيء قليلًا: اختر الجودة «منخفضة» من الإعدادات', 6);
-    }
   }
 
   /* ================================================================ BOOT */
@@ -1511,16 +1497,6 @@
     endNow: function () { G.matchT = G.limit; },
     simulate: function (sec, o) { return G.simulate(sec, o); },
     lockNow: function () { requestLock(); return typeof canvas.requestPointerLock; },
-    // renders n frames back to back and reports CPU time per frame + draw calls
-    bench: function (n, noGL) {
-      n = n || 120; UI.noGL = !!noGL;
-      var heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0;
-      var u0 = perf.upd, r0 = perf.ren, t0 = performance.now();
-      for (var i = 0; i < n; i++) { update(1 / 60); render(1); }
-      var ms = performance.now() - t0; UI.noGL = false;
-      var heap1 = performance.memory ? performance.memory.usedJSHeapSize : 0;
-      return { frames: n, msPerFrame: +(ms / n).toFixed(2), updateMs: +((perf.upd - u0) / n).toFixed(2), renderMs: +((perf.ren - r0) / n).toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, heapKB: Math.round((heap1 - heap0) / 1024), programs: renderer.info.programs.length };
-    },
     get perf() { return { updMs: perf.upd, renMs: perf.ren, frames: perf.frames }; },
     buy: function (kind, id) { var own = kind === 'colors' ? save.ownC : kind === 'hats' ? save.ownH : save.ownS; if (own.indexOf(id) < 0) own.push(id); if (kind === 'colors') save.color = id; else if (kind === 'hats') save.hat = id; else save.skin = id; persist(); refreshDoll(); return true; },
     give: function (n) { save.coins += n; persist(); refreshTitle(); return save.coins; },

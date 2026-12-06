@@ -139,7 +139,8 @@ test('play keeps controls visible, offers keyboard-operable help and limits reco
   await page.goto(url + '#/play/connect-four');
   await page.waitForFunction(() => {
     const stage = document.querySelector('#stage'), frame = stage?.querySelector('iframe');
-    return stage && !stage.classList.contains('loading') && frame?.contentWindow?.Kit && frame.contentDocument.readyState === 'complete';
+    return stage && !stage.classList.contains('loading') && frame?.contentWindow?.Kit && frame.contentDocument.readyState === 'complete' &&
+      document.querySelectorAll('.controls .ctl-list li').length > 0;
   });
   const help = page.locator('details.help');
   assert.equal(await help.getAttribute('open'), null, 'long help starts collapsed');

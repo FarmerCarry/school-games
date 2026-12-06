@@ -159,7 +159,7 @@ test('the fast build ships itself as one school-games/ folder in a ZIP that the 
   }
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(repo, 'js/catalog.js'), 'utf8'), sandbox);
-  for (const file of ['index.html', 'sw.js', 'favicon.svg', 'manifest.webmanifest', 'lib/three/three.min.js', 'lib/three/LICENSE',
+  for (const file of ['index.html', 'js/catalog-details.js', 'shared/gfx.js', 'sw.js', 'favicon.svg', 'manifest.webmanifest', 'lib/three/three.min.js', 'lib/three/LICENSE',
     ...sandbox.window.GAMES.map(game => 'games/' + game.slug + '/index.html')]) {
     assert.ok(names.includes(file), 'the folder has ' + file);
   }
@@ -172,6 +172,8 @@ test('the fast build ships itself as one school-games/ folder in a ZIP that the 
   const worker = fs.readFileSync(path.join(out, 'sw.js'), 'utf8');
   const precache = JSON.parse(worker.match(/^var FILES = (.+);$/m)[1]);
   assert.ok(Object.hasOwn(precache, 'index.html'));
+  assert.ok(Object.hasOwn(precache, 'js/catalog-details.js'), 'catalog details is precached');
+  assert.ok(Object.hasOwn(precache, 'shared/gfx.js'), 'shared/gfx.js is precached');
   for (const slug of catalogSlugs()) {
     assert.ok(Object.hasOwn(precache, 'games/' + slug + '/index.html'), slug + ' is precached');
   }

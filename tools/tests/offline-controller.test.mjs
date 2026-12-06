@@ -655,10 +655,12 @@ test('routine quick check while already ready does not flash offlineStatus back 
   active.hold = true;
   page.window.emit('focus');
   assert.equal(page.status['data-state'], 'ready', 'stays ready without flashing checking');
+  assert.equal(page.retry.disabled, true, 'retry.disabled signals an in-flight silent check');
   assert.deepEqual(seenStates, []);
   active.pending.shift()();
   await flush();
   assert.equal(page.status['data-state'], 'ready');
+  assert.equal(page.retry.disabled, false, 'retry.disabled clears once the silent check completes');
   assert.equal(seenStates.includes('checking'), false);
 });
 

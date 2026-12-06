@@ -86,94 +86,85 @@
   // a coin streak walks up and back down a pentatonic scale (one octave), so long coin lines
   // stay musical instead of climbing into shrill territory and sitting there
   var COIN_LADDER = [0, 2, 4, 7, 9, 12, 14, 12, 9, 7, 4, 2];
+  function run(fn) { return function (a) { var c = ctx(); if (c) fn(c, D(c), c.currentTime, a); }; }
+  function arp(c, d, t, ns, step, dur, vol, type, lp) {
+    for (var i = 0; i < ns.length; i++) voice(c, d, t + i * step, { f: mtof(ns[i]), dur: dur, vol: vol, type: type || 'triangle', lp: lp });
+  }
   var S = {
-    click: function () { var c = ctx(); if (!c) return; voice(c, D(c), c.currentTime, { f: 880, to: 1250, dur: 0.06, vol: 0.13, type: 'triangle' }); },
-    hover: function () { var c = ctx(); if (!c) return; voice(c, D(c), c.currentTime, { f: 1200, dur: 0.03, vol: 0.035, type: 'sine' }); },
-    jump: function (big) {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    click: run(function (c, d, t) { voice(c, d, t, { f: 880, to: 1250, dur: 0.06, vol: 0.13, type: 'triangle' }); }),
+    hover: run(function (c, d, t) { voice(c, d, t, { f: 1200, dur: 0.03, vol: 0.035, type: 'sine' }); }),
+    jump: run(function (c, d, t, big) {
       voice(c, d, t, { f: big ? 200 : 290, to: big ? 1050 : 720, dur: big ? 0.3 : 0.17, vol: 0.2, type: 'triangle', lp: 2400 });
       if (big) voice(c, d, t + 0.04, { f: 400, to: 1600, dur: 0.24, vol: 0.06, type: 'sine' });
       nz(c, d, t, { bp: 900, to: 2600, q: 0.9, dur: big ? 0.26 : 0.14, vol: 0.07 });
-    },
-    land: function (hard) {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    land: run(function (c, d, t, hard) {
       voice(c, d, t, { f: hard ? 180 : 140, to: 60, dur: 0.1, vol: hard ? 0.3 : 0.2, type: 'triangle' });
       nz(c, d, t, { lp: 900, dur: 0.08, vol: 0.1 });
-    },
-    roll: function () { var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c); nz(c, d, t, { lp: 1500, to: 280, dur: 0.3, vol: 0.18 }); voice(c, d, t, { f: 400, to: 150, dur: 0.16, vol: 0.1, type: 'triangle' }); },
-    swipe: function (dir) { var c = ctx(); if (!c) return; var t = c.currentTime; nz(c, D(c), t, { bp: dir < 0 ? 950 : 1150, to: dir < 0 ? 380 : 460, q: 1.3, dur: 0.14, vol: 0.24 }); },
-    coin: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
-      if (t - lastCoin < 0.45) coinStreak = (coinStreak + 1) % COIN_LADDER.length; else coinStreak = 0;
+    }),
+    roll: run(function (c, d, t) { nz(c, d, t, { lp: 1500, to: 280, dur: 0.3, vol: 0.18 }); voice(c, d, t, { f: 400, to: 150, dur: 0.16, vol: 0.1, type: 'triangle' }); }),
+    swipe: run(function (c, d, t, dir) { nz(c, d, t, { bp: dir < 0 ? 950 : 1150, to: dir < 0 ? 380 : 460, q: 1.3, dur: 0.14, vol: 0.24 }); }),
+    coin: run(function (c, d, t) {
+      coinStreak = t - lastCoin < 0.45 ? (coinStreak + 1) % COIN_LADDER.length : 0;
       lastCoin = t;
       var base = 76 + COIN_LADDER[coinStreak];
       bell(c, d, t, mtof(base), 0.1, 0.12);
       bell(c, d, t + 0.055, mtof(base + 7), 0.22, 0.13);
-    },
-    power: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
-      [60, 64, 67, 72, 76, 79, 84].forEach(function (n, i) { voice(c, d, t + i * 0.045, { f: mtof(n), dur: 0.16, vol: 0.11, type: 'triangle' }); voice(c, d, t + i * 0.045, { f: mtof(n), dur: 0.1, vol: 0.035, type: 'square', lp: 2500 }); });
+    }),
+    power: run(function (c, d, t) {
+      var ns = [60, 64, 67, 72, 76, 79, 84];
+      arp(c, d, t, ns, 0.045, 0.16, 0.11); arp(c, d, t, ns, 0.045, 0.1, 0.035, 'square', 2500);
       bell(c, d, t + 0.32, mtof(96), 0.4, 0.06);
       nz(c, d, t, { bp: 5000, q: 0.7, dur: 0.4, vol: 0.04 });
-    },
-    powerEnd: function () { var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c); [79, 72, 67].forEach(function (n, i) { voice(c, d, t + i * 0.07, { f: mtof(n), dur: 0.12, vol: 0.09, type: 'triangle' }); }); },
-    stumble: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    powerEnd: run(function (c, d, t) { arp(c, d, t, [79, 72, 67], 0.07, 0.12, 0.09); }),
+    stumble: run(function (c, d, t) {
       voice(c, d, t, { f: 520, to: 180, dur: 0.22, vol: 0.2, type: 'square', lp: 1600 });
       nz(c, d, t, { lp: 1500, to: 200, dur: 0.2, vol: 0.25 });
       voice(c, d, t + 0.25, { f: 880, dur: 0.1, vol: 0.13, type: 'triangle' });
       voice(c, d, t + 0.4, { f: 880, dur: 0.1, vol: 0.13, type: 'triangle' });
-    },
-    crash: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    crash: run(function (c, d, t) {
       nz(c, d, t, { lp: 2200, to: 80, dur: 0.5, vol: 0.45 });
       voice(c, d, t, { f: 180, to: 50, dur: 0.35, vol: 0.35, type: 'sawtooth', lp: 900 });
       // cartoon "boing" + slide whistle down
       voice(c, d, t + 0.12, { f: 300, to: 900, slide: 0.08, dur: 0.3, vol: 0.14, type: 'sine' });
       voice(c, d, t + 0.4, { f: 1400, to: 220, dur: 0.7, vol: 0.12, type: 'sine' });
-    },
-    horn: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    horn: run(function (c, d, t) {
       [0, 0.32].forEach(function (dl) {
         voice(c, d, t + dl, { f: 311, dur: 0.26, vol: 0.08, type: 'sawtooth', lp: 1300, att: 0.03 });
         voice(c, d, t + dl, { f: 392, dur: 0.26, vol: 0.08, type: 'sawtooth', lp: 1300, att: 0.03 });
       });
-    },
-    boardOn: function () { var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c); voice(c, d, t, { f: 200, to: 1200, dur: 0.35, vol: 0.14, type: 'sawtooth', lp: 2400 }); nz(c, d, t, { bp: 1500, to: 4000, dur: 0.35, vol: 0.1 }); bell(c, d, t + 0.3, mtof(88), 0.3, 0.07); },
-    boardBreak: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    boardOn: run(function (c, d, t) { voice(c, d, t, { f: 200, to: 1200, dur: 0.35, vol: 0.14, type: 'sawtooth', lp: 2400 }); nz(c, d, t, { bp: 1500, to: 4000, dur: 0.35, vol: 0.1 }); bell(c, d, t + 0.3, mtof(88), 0.3, 0.07); }),
+    boardBreak: run(function (c, d, t) {
       nz(c, d, t, { bp: 2400, q: 0.6, to: 900, dur: 0.3, vol: 0.28 });
       voice(c, d, t, { f: 170, to: 60, dur: 0.18, vol: 0.22, type: 'triangle' });
-      [96, 91, 84, 79].forEach(function (n, i) { voice(c, d, t + i * 0.04, { f: mtof(n), dur: 0.12, vol: 0.08, type: 'triangle' }); });
-    },
-    buy: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+      arp(c, d, t, [96, 91, 84, 79], 0.04, 0.12, 0.08);
+    }),
+    buy: run(function (c, d, t) {
       nz(c, d, t, { bp: 6000, q: 0.8, dur: 0.15, vol: 0.06 });
       [84, 88, 91, 96].forEach(function (n, i) { bell(c, d, t + 0.05 + i * 0.06, mtof(n), 0.22, 0.1); });
-    },
-    deny: function () { var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c); voice(c, d, t, { f: 220, dur: 0.12, vol: 0.14, type: 'square', lp: 1000 }); voice(c, d, t + 0.13, { f: 180, dur: 0.18, vol: 0.14, type: 'square', lp: 1000 }); },
-    mission: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    deny: run(function (c, d, t) { voice(c, d, t, { f: 220, dur: 0.12, vol: 0.14, type: 'square', lp: 1000 }); voice(c, d, t + 0.13, { f: 180, dur: 0.18, vol: 0.14, type: 'square', lp: 1000 }); }),
+    mission: run(function (c, d, t) {
       [72, 76, 79, 84].forEach(function (n, i) { voice(c, d, t + i * 0.08, { f: mtof(n), dur: 0.2, vol: 0.12, type: 'triangle' }); bell(c, d, t + i * 0.08, mtof(n + 12), 0.14, 0.035); });
-    },
-    newBest: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
-      [67, 72, 76, 79, 84, 79, 84, 88].forEach(function (n, i) { voice(c, d, t + i * 0.09, { f: mtof(n), dur: 0.22, vol: 0.12, type: 'triangle' }); voice(c, d, t + i * 0.09, { f: mtof(n), dur: 0.16, vol: 0.04, type: 'square', lp: 3000 }); });
+    }),
+    newBest: run(function (c, d, t) {
+      var ns = [67, 72, 76, 79, 84, 79, 84, 88];
+      arp(c, d, t, ns, 0.09, 0.22, 0.12); arp(c, d, t, ns, 0.09, 0.16, 0.04, 'square', 3000);
       bell(c, d, t + 0.72, mtof(96), 0.6, 0.07);
       nz(c, d, t + 0.7, { bp: 7000, q: 0.7, dur: 0.6, vol: 0.05 });
-    },
-    gameOver: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
-      [67, 64, 60, 55].forEach(function (n, i) { voice(c, d, t + i * 0.13, { f: mtof(n), dur: 0.22, vol: 0.13, type: 'triangle' }); });
-    },
-    countTick: function (i) { var c = ctx(); if (!c) return; voice(c, D(c), c.currentTime, { f: mtof(79 + (i % 12)), dur: 0.05, vol: 0.06, type: 'triangle' }); },
-    mystery: function () {
-      var c = ctx(); if (!c) return; var t = c.currentTime, d = D(c);
+    }),
+    gameOver: run(function (c, d, t) { arp(c, d, t, [67, 64, 60, 55], 0.13, 0.22, 0.13); }),
+    countTick: run(function (c, d, t, i) { voice(c, d, t, { f: mtof(79 + (i % 12)), dur: 0.05, vol: 0.06, type: 'triangle' }); }),
+    mystery: run(function (c, d, t) {
       for (var i = 0; i < 10; i++) voice(c, d, t + i * 0.035, { f: mtof(79 + (i * 5) % 12), dur: 0.06, vol: 0.07, type: 'triangle' });
       bell(c, d, t + 0.38, mtof(96), 0.4, 0.1);
-    },
-    edge: function () { var c = ctx(); if (!c) return; voice(c, D(c), c.currentTime, { f: 130, to: 90, dur: 0.08, vol: 0.16, type: 'triangle' }); },
-    close: function () { var c = ctx(); if (!c) return; var t = c.currentTime; nz(c, D(c), t, { bp: 700, to: 2400, q: 1.5, dur: 0.35, vol: 0.2 }); }
+    }),
+    edge: run(function (c, d, t) { voice(c, d, t, { f: 130, to: 90, dur: 0.08, vol: 0.16, type: 'triangle' }); }),
+    close: run(function (c, d, t) { nz(c, d, t, { bp: 700, to: 2400, q: 1.5, dur: 0.35, vol: 0.2 }); })
   };
   RR.sfx = S;
 })();

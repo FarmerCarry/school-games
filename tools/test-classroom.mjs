@@ -292,6 +292,7 @@ try {
         await page.waitForFunction(() => document.querySelectorAll('a[data-slug]').length >= 31);
         assert.ok(await page.locator('a[data-slug]').count() >= 31, 'catalog renders from a file URL');
         await page.locator('a[data-slug="tic-tac-toe"]').first().click();
+        await page.waitForFunction(() => document.querySelectorAll('.controls .ctl-list li').length >= 2);
         const element = await page.locator('#stage iframe').elementHandle();
         assert.ok(element, 'portal creates its game iframe');
         const frame = await element.contentFrame();

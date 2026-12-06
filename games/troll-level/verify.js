@@ -19,6 +19,7 @@ vm.createContext(ctx);
 // drawing, controller), so every world file is checked as soon as the page loads it.
 const scripts = [...fs.readFileSync(path.join(dir, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"/g)]
   .map(m => m[1]).filter(f => !f.includes('/') && !['art.js', 'game.js'].includes(f));
+if (!scripts.includes('solutions.js')) scripts.push('solutions.js');
 scripts.forEach(f => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f }));
 const E = ctx.TrollEngine, LV = ctx.TrollLevels.LEVELS, SOL = ctx.TrollSolutions;
 const solution = i => LV[i].sol || SOL[i];

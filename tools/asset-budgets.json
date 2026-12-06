@@ -70,8 +70,10 @@
   },
   "threeBytes": 540000,
   "artBytes": 13000,
+  "gfxBytes": 3000,
   "juiceBytes": 4600,
   "webglBytes": 8500,
+  "catalogDetailsBytes": 42000,
   "fontBytes": {
     "baloo-bhaijaan-2-arabic-500-normal.woff2": 25000,
     "baloo-bhaijaan-2-arabic-700-normal.woff2": 25000,

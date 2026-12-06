@@ -440,3 +440,35 @@ test('SSG home hydrates in place without replacing bento hero nodes, deep links 
   assert.deepEqual(await errPage.evaluate(() => window.__tmFails), [['x', 'webgl']]);
 });
 
+test('home DOM diet omits dead .fb nodes and inline image handlers, lazily creates .fb on error, and hydrates Surprise blurb', async t => {
+  const page = await pageFor(t);
+  await page.route('**/games/air-hockey/thumb.svg', route => route.abort());
+  await page.goto(origin);
+  await page.waitForFunction(() => document.querySelectorAll('.catalog-grid .tile').length > 20);
+  await page.waitForFunction(() => document.querySelector('.bento-grid .hero-tile')?.classList.contains('loaded'));
+  assert.equal(await page.locator('#app img[onload], #app img[onerror], #surpriseModal img[onerror]').count(), 0, 'no inline onload/onerror attributes on portal images');
+  assert.equal(await page.locator('.bento-grid .tile .fb').count(), 0, 'loaded bento tiles mount zero dead .fb nodes');
+
+  // Scroll broken Tier-2 thumbnail into view -> capture-phase error listener adds .noimg and creates .fb lazily.
+  const brokenTile = page.locator('.catalog-grid .tile[data-slug="air-hockey"]');
+  await brokenTile.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => {
+    const tile = document.querySelector('.catalog-grid .tile[data-slug="air-hockey"]');
+    return tile && tile.classList.contains('noimg') && !tile.querySelector('img') && !!tile.querySelector('.fb .fb-title');
+  });
+  const fbInfo = await brokenTile.evaluate(tile => ({
+    emoji: tile.querySelector('.fb-emoji')?.textContent || '',
+    title: tile.querySelector('.fb-title')?.textContent || '',
+    fbs: tile.style.getPropertyValue('--fbs')
+  }));
+  assert.ok(fbInfo.emoji.length > 0, 'lazy fallback includes category emoji');
+  assert.equal(fbInfo.title, 'هوكي الهواء', 'lazy fallback includes game title');
+  assert.match(fbInfo.fbs, /cqw$/, 'lazy fallback computes --fbs sizing on error only');
+
+  // Opening Surprise modal lazily populates .roulette-blurb from catalog-details.js in built mode.
+  await page.locator('#surprise').click();
+  await page.locator('#surprisePlay:not([disabled])').waitFor();
+  await page.waitForFunction(() => (document.querySelector('#surpriseModal .roulette-blurb')?.textContent || '').trim().length > 0);
+  assert.ok((await page.locator('#surpriseModal .roulette-blurb').textContent()).trim().length > 0, 'Surprise modal shows game blurb');
+});
+

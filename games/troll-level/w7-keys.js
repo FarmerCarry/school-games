@@ -578,8 +578,7 @@
       var b = room();
       pit(b, 23, 24).f(23, 13, 24, 13, '%');
       return b.s(2, 12, 'P').s(13, 10, 'K').s(28, 12, 'L').done();
-    })(),
-    sol: 'R70 RJ20 R66 RJ20 R120'
+    })()
   });
 
   // 7-2: the easy key on the floor has teeth.
@@ -587,8 +586,7 @@
     name: 'مفتاح بأسنان', msg: 'مفتاحان! خذ الأسهل طبعًا!',
     hint: 'المفتاح السهل له أسنان! اقفز فوقه وخذ المفتاح العالي.',
     map: room().f(15, 11, 17, 12, '#').s(2, 12, 'P').s(9, 12, 'K').s(16, 10, 'K').s(28, 12, 'L').done(),
-    script: function (L) { L.keyFake(L.key(1)); },
-    sol: 'R41 RJ20 R40 RJ20 R200'
+    script: function (L) { L.keyFake(L.key(1)); }
   });
 
   // 7-3: the key runs away, over a spike pit, into the far corner. The door is at the start.
@@ -608,8 +606,7 @@
           L.keyTo(k, 21, 12, 10, 0, function () { L.keyTo(k, 30, 12, 10); }, 1.5);
         });
       });
-    },
-    sol: 'R122 RJ20 R130 L76 LJ20 L300'
+    }
   });
 
   // 7-4: the host says take the key... but the long bridge is a lock.
@@ -621,16 +618,14 @@
       var b = room();
       pit(b, 13, 20).f(13, 13, 20, 13, '%');
       return b.s(2, 12, 'P').s(8, 12, 'K').s(28, 12, 'D').done();
-    })(),
-    sol: 'R33 RJ20 R300'
+    })()
   });
 
   // 7-5: the open door bites; its key floats right above it.
   LEVELS.push({
     name: 'الباب المفتوح', msg: 'هذا الباب مفتوح! تفضّل!',
     hint: 'الباب المفتوح مزيف! اقفز فوقه وخذ المفتاح الذي فوقه.',
-    map: room().s(2, 12, 'P').s(12, 12, 'E').s(12, 10, 'K').s(28, 12, 'L').done(),
-    sol: 'R64 RJ20 R300'
+    map: room().s(2, 12, 'P').s(12, 12, 'E').s(12, 10, 'K').s(28, 12, 'L').done()
   });
 
   // 7-6: the lock pillar holds up the ceiling. Open it, step back, climb the slab.
@@ -646,8 +641,7 @@
       var a = L.g('a'), b = L.lock('b');
       // it shakes for 0.6 s: time to turn back once you know
       L.when(function () { return !b.active; }, function () { a.drop(0.6, true); });
-    },
-    sol: 'R140 L30 _60 R10 RJ20 R30 RJ20 R200'
+    }
   });
 
   // 7-7: two keys for two locks, and a lock floor that eats one.
@@ -660,8 +654,7 @@
       return b.s(2, 12, 'P').s(4, 12, 'K').s(10, 10, 'K').s(28, 12, 'L').done();
     })(),
     // the wall is on the way, so the HUD shows two key slots from the start
-    script: function (L) { L.need(L.lock('w'), 1); },
-    sol: 'R46 RJ20 R28 RJ20 R300'
+    script: function (L) { L.need(L.lock('w'), 1); }
   });
 
   // 7-8: the key is frozen in a world 6 ice cube. Kicked right it drops into the
@@ -692,8 +685,7 @@
       k.back = 1;
       L.when(function () { return k.gone; }, function () { L.msg('هههه! انكسر المفتاح!'); });
       L.when(function () { return !!k.m; }, function () { L.msg('ماذا؟! كيف عرفت؟!'); });
-    },
-    sol: 'R12 RJ20 R22 RJ20 R20 L50 _30 L40 RJ20 R65 RJ20 R300'
+    }
   });
 
   // 7-9: a gift key... but the steps over the pit are locks. Bump the lock floating
@@ -706,8 +698,7 @@
       pit(b, 15, 22).f(17, 12, 18, 12, '%').f(20, 10, 21, 10, '%').f(23, 8, 30, 12, '#');
       return b.s(2, 12, 'P').s(9, 9, '%').s(27, 7, 'D').done();
     })(),
-    script: function (L) { L.give(1); },
-    sol: 'R40 RJ20 R35 RJ20 R12 RJ20 R10 RJ20 R200'
+    script: function (L) { L.give(1); }
   });
 
   // 7-10: the castle finale. Two keys, a fake one, a guard saw, and the door flies home.
@@ -734,8 +725,7 @@
         });
         L.msg('نسيت شيئًا؟');
       });
-    },
-    sol: 'R8 RJ20 R24 RJ20 R44 RJ20 R64 L44 LJ20 L10 LJ20 L22 LJ20 L18 LJ20 L100'
+    }
   });
 
   LV.addWorld({ name: 'عالم المفاتيح', n: 10, theme: 'castle', bg: '#ff9e7a', bg2: '#ffb396', ink: '#3a1636', ink2: '#5a2c52', accent: '#ffffff' }, LEVELS);

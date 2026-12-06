@@ -467,11 +467,11 @@ body.route-play { --hdr: 48px; }
 .tile.loaded .art { background: none; }
 .bento-grid .art img { opacity: 1; transition: none; }
 
-/* Fallback art: shown only when the thumbnail can't load. */
+/* Fallback art: created lazily only when the thumbnail can't load. */
 .fb {
   position: absolute;
   inset: 0;
-  display: none;
+  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -479,7 +479,6 @@ body.route-play { --hdr: 48px; }
   padding: 8%;
   text-align: center;
 }
-.tile.noimg .fb { display: flex; }
 .fb-emoji {
   font-size: 50px;
   font-size: 36cqw;

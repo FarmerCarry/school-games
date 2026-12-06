@@ -186,12 +186,12 @@
   function applyGfx() { if (applyGfxFn) applyGfxFn(); }
 
   Kit.webgl.boot(function boot3D() {
-  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, alpha: false, noGL: { callFail: true } });
+  var wgl = Kit.webgl.createRenderer(canvas, { gfx: gfx, low: LQ, softRatio: 0.65, alpha: false, noGL: { callFail: true } });
   if (!wgl) return;
   var renderer = wgl.renderer;
   var pace = Kit.webgl.pacer(renderer, { software: wgl.software });
   var UI_PR = Kit.webgl.pixelRatio({ low: LQ });
-  function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx, low: LQ }); }
+  function glRatio() { return Kit.webgl.pixelRatio({ gfx: gfx, low: LQ, softRatio: 0.65 }); }
   var PR = wgl.ratio;
   applyGfxFn = function () {
     PR = glRatio();
@@ -201,21 +201,21 @@
   };
   var scene = new T.Scene();
   var camera = new T.PerspectiveCamera(60, 16 / 9, 0.1, 900);
-  scene.fog = new T.Fog(0xd6ecff, 70, 200);
+  scene.fog = new T.Fog(0xd6ecff, 65, 185);
 
-  var matWorld = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  var matWorld = new T.MeshLambertMaterial({ vertexColors: true });
   var matWin = new T.MeshBasicMaterial({ vertexColors: true, color: 0x8fb5e0 });
   var hemi = new T.HemisphereLight(0xe6f4ff, 0xc2a27c, 2.1);
   var sun = new T.DirectionalLight(0xfff3dc, 2.3);
   sun.position.set(-0.45, 1, 0.6);
   scene.add(hemi, sun);
 
-  // sky dome
+  // sky dome (drawn after opaque world/skyline/clouds so early-Z skips covered pixels)
   var skyU = {
     top: { value: new T.Color() }, mid: { value: new T.Color() }, hor: { value: new T.Color() },
     sunCol: { value: new T.Color() }, sunDir: { value: new T.Vector3(0.35, 0.28, -1).normalize() }
   };
-  var sky = new T.Mesh(new T.SphereGeometry(600, 32, 16), new T.ShaderMaterial({
+  var sky = new T.Mesh(new T.SphereGeometry(600, 16, 10), new T.ShaderMaterial({
     uniforms: skyU, side: T.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: [
@@ -229,7 +229,7 @@
       '}'
     ].join('\n')
   }));
-  sky.renderOrder = -10;
+  sky.renderOrder = 2;
   var skyGroup = new T.Group();
   skyGroup.add(sky);
   // Placeholder vertex-coloured geometry keeps cloudMat/skylineMat compiled at boot while
@@ -242,9 +242,11 @@
   }
   var cloudMat = new T.MeshBasicMaterial({ vertexColors: true, fog: false });
   var clouds = new T.Mesh(tinyColorGeo(), cloudMat);
+  clouds.renderOrder = 1;
   skyGroup.add(clouds);
   var skylineMat = new T.MeshBasicMaterial({ vertexColors: true, fog: false, color: 0xb9c6ea });
   var skyline = new T.Mesh(tinyColorGeo(), skylineMat);
+  skyline.renderOrder = 1;
   skyGroup.add(skyline);
   scene.add(skyGroup);
 
@@ -282,25 +284,38 @@
   }
 
   /* ---------------------------------------------------------- chunks */
-  var CH = RR.CHUNK, NCH = 8, ZONE_LEN = 1000;
-  var chunkGeos = [];
+  var CH = RR.CHUNK, NCH = 6, ZONE_LEN = 1000;
+  var chunkGeos = [], zoneQueued = [], maxChunkVar = (wgl.software || gfx.light) ? 3 : 5;
+  var idleScheduled = false;
   // Build only 1 chunk of zone 0 synchronously so frame 1 is instant; clouds, skyline,
-  // tunnel, extra zone-0 chunk variants, train cars and later zones build in idle ticks.
+  // tunnel, extra zone-0 chunk variants and train cars build in idle ticks. Later zones
+  // (1000 m / 2000 m) queue lazily as the runner approaches so early runs stay stall-free.
   var idleJobs = [
     function () { var old = clouds.geometry; clouds.geometry = RR.buildClouds(); old.dispose(); renderDirty = true; },
     function () { var old = skyline.geometry; skyline.geometry = RR.buildSkyline(); old.dispose(); renderDirty = true; }
   ];
-  for (var zn = 0; zn < RR.ZONES.length; zn++) {
-    chunkGeos.push([]);
-    for (var cv = 0; cv < 5; cv++) {
-      if (zn === 0 && cv === 0) chunkGeos[zn].push(RR.buildChunk(1, 0));
-      else idleJobs.push((function (z, v) { return function () { chunkGeos[z].push(RR.buildChunk(v + 1, z)); }; })(zn, cv));
+  for (var zn = 0; zn < RR.ZONES.length; zn++) { chunkGeos.push([]); zoneQueued.push(false); }
+  chunkGeos[0].push(RR.buildChunk(1, 0));
+  zoneQueued[0] = true;
+  for (var cv = 1; cv < maxChunkVar; cv++) {
+    idleJobs.push((function (v) { return function () { chunkGeos[0].push(RR.buildChunk(v + 1, 0)); }; })(cv));
+  }
+  function queueZone(z) {
+    if (zoneQueued[z]) return;
+    zoneQueued[z] = true;
+    for (var v = 0; v < maxChunkVar; v++) {
+      idleJobs.push((function (zi, vi) { return function () { chunkGeos[zi].push(RR.buildChunk(vi + 1, zi)); }; })(z, v));
     }
+    if (!idleScheduled) { idleScheduled = true; setTimeout(runIdleJobs, 80); }
   }
   function runIdleJobs() {
-    var t0 = performance.now();
-    while (idleJobs.length && performance.now() - t0 < 10) idleJobs.shift()();
-    if (idleJobs.length) setTimeout(runIdleJobs, 16);
+    idleScheduled = false;
+    var playing = S.mode === 'play' || S.mode === 'intro';
+    if (idleJobs.length) {
+      var t0 = performance.now();
+      do { idleJobs.shift()(); } while (!playing && idleJobs.length && performance.now() - t0 < 8);
+    }
+    if (idleJobs.length) { idleScheduled = true; setTimeout(runIdleJobs, playing ? 120 : 24); }
   }
   function zoneAt(d) { return d < 0 ? 0 : Math.floor(d / ZONE_LEN) % RR.ZONES.length; }
   function chunkGeo(d0) {
@@ -318,16 +333,18 @@
   function resetChunks() {
     for (var i = 0; i < NCH; i++) {
       var c = chunks[i];
-      c.d0 = (i - 2) * CH;
+      c.d0 = (i - 1) * CH;
       var g = chunkGeo(c.d0);
       c.m.geometry = g.main; c.w.geometry = g.win;
     }
   }
   function updateChunks() {
+    if (S.pD > 650 && !zoneQueued[1]) queueZone(1);
+    if (S.pD > 1650 && !zoneQueued[2]) queueZone(2);
     for (var i = 0; i < NCH; i++) {
       var c = chunks[i];
-      if (c.d0 + CH < S.pD - 60) {
-        c.d0 += NCH * CH;
+      if (c.d0 + CH < S.pD - 12) {
+        while (c.d0 + CH < S.pD - 12) c.d0 += NCH * CH;
         var g = chunkGeo(c.d0);
         c.m.geometry = g.main; c.w.geometry = g.win;
       }
@@ -479,11 +496,11 @@
   var MAX_COINS = 320;
   var coinGeo = (function () {
     var b = new RR.Builder();
-    var c12 = new T.CylinderGeometry(0.5, 0.5, 1, 12).toNonIndexed();
-    c12.computeBoundingBox();
-    b.add(c12, '#f0a500', 0, 0, 0, 0.9, 0.12, 0.9, Math.PI / 2, 0, 0);
-    b.add(c12, '#ffd84d', 0, 0, 0, 0.62, 0.17, 0.62, Math.PI / 2, 0, 0);
-    b.add(RR.GEO.box, '#fff6c9', 0, 0, 0, 0.09, 0.34, 0.2);
+    var c8 = new T.CylinderGeometry(0.5, 0.5, 1, 8).toNonIndexed();
+    c8.computeVertexNormals();
+    c8.computeBoundingBox();
+    b.add(c8, '#ffd23f', 0, 0, 0, 0.88, 0.14, 0.88, Math.PI / 2, 0, 0);
+    b.add(RR.GEO.box, '#fff6c9', 0, 0, 0, 0.1, 0.36, 0.19);
     return b.geometry();
   })();
   var coinMat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x7a4f00, emissiveIntensity: 0.6 });
@@ -1269,23 +1286,29 @@
       if (!ob.active) continue;
       var od0 = ob.moving ? ob.pd0 + (ob.d0 - ob.pd0) * a : ob.d0;
       for (var k = 0; k < ob.meshes.length; k++) {
-        var mm = ob.meshes[k];
-        mm.m.position.set(ob.x, 0, pDr - (od0 + mm.off));
+        var mm = ob.meshes[k], mz = pDr - (od0 + mm.off);
+        var vis = mz > -198 && mz < 16;
+        mm.m.visible = vis;
+        if (vis) mm.m.position.set(ob.x, 0, mz);
       }
       if (ob.glow) {
-        ob.glow.position.set(ob.x, 1.0, pDr - od0 + 0.4);
-        var gs = 3.2 + Math.sin(S.t * 18) * 0.3;
-        ob.glow.scale.set(gs * 1.3, gs * 0.7, 1);
+        var gz = pDr - od0 + 0.4;
+        ob.glow.visible = gz > -195 && gz < 12;
+        if (ob.glow.visible) {
+          ob.glow.position.set(ob.x, 1.0, gz);
+          var gs = 3.2 + Math.sin(S.t * 18) * 0.3;
+          ob.glow.scale.set(gs * 1.3, gs * 0.7, 1);
+        }
       }
     }
     // coins
-    var spin = S.t * 3.2, n = 0, movers = null;
+    var spin = S.t * 3.2, n = 0, ns = 0, movers = null, shNear = (wgl.software || gfx.light) ? -35 : -90;
     moversBuf.length = 0;
     for (var mo = 0; mo < obstacles.length; mo++) if (obstacles[mo].moving && obstacles[mo].active) moversBuf.push(obstacles[mo]);
     if (moversBuf.length) movers = moversBuf;
     for (var ci2 = 0; ci2 < coins.length; ci2++) {
       var co = coins[ci2], z = pDr - co.d;
-      if (z < -220 || z > 12) continue;
+      if (z < -160 || z > 8) continue;
       if (movers && hiddenByTrain(co, movers)) continue;
       var cy = co.y + Math.sin(S.t * 4 + co.ph) * 0.08;
       dummy.position.set(co.x, cy, z);
@@ -1293,17 +1316,19 @@
       var sc = co.mag ? 0.8 : 1;
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
-      coinMesh.setMatrixAt(n, dummy.matrix);
-      var cgy = co.y > 2.6 ? TOP + 0.035 : 0.165;
-      var css = clamp(0.92 - Math.max(0, cy - cgy) * 0.1, 0.35, 0.92) * sc;
-      dummy.position.set(co.x, cgy, z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(css, 1, css * 1.15);
-      dummy.updateMatrix();
-      coinShMesh.setMatrixAt(n++, dummy.matrix);
+      coinMesh.setMatrixAt(n++, dummy.matrix);
+      if (z > shNear) {
+        var cgy = co.y > 2.6 ? TOP + 0.035 : 0.165;
+        var css = clamp(0.92 - Math.max(0, cy - cgy) * 0.1, 0.35, 0.92) * sc;
+        dummy.position.set(co.x, cgy, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(css, 1, css * 1.15);
+        dummy.updateMatrix();
+        coinShMesh.setMatrixAt(ns++, dummy.matrix);
+      }
     }
     Kit.webgl.shrinkCount(coinMesh, n);
-    Kit.webgl.shrinkCount(coinShMesh, n);
+    Kit.webgl.shrinkCount(coinShMesh, ns);
     // pickups
     for (var p = 0; p < pickups.length; p++) {
       var pk = pickups[p];
@@ -1677,6 +1702,7 @@
     S.runStart = 0; S.score = 0; S.groundY = 0; S.speed = 0;
     refreshTitle();
     show('title');
+    renderDirty = true;
     Kit.keys.reset();
   }
   function startRun() {
@@ -1699,6 +1725,7 @@
     Kit.keys.reset();
     actions.length = 0;
     hudCache = {};
+    renderDirty = true;
     renderHUD();
   }
   var pausedFrom = 'play';
@@ -1831,17 +1858,26 @@
     pScene.fog = new T.Fog(0xffffff, 1e5, 2e5);
     pScene.add(new T.HemisphereLight(0xffffff, 0x8899bb, 2.4));
     var pl = new T.DirectionalLight(0xffffff, 2.2); pl.position.set(0.6, 1, 1.2); pScene.add(pl);
-    var pr = RR.createRunner();
-    pScene.add(pr.root);
     var pCam = new T.PerspectiveCamera(30, 1, 0.1, 20);
     // every portrait goes into one tile of an atlas so we only read the GPU back once
     var jobs = [];
     RR.OUTFITS.forEach(function (o) { jobs.push({ b: 'outfits', o: o }); });
     RR.BOARDS.forEach(function (b) { jobs.push({ b: 'boards', o: b }); });
     var cols = 8, rows = Math.ceil(jobs.length / cols);
-    var SZ = Math.max(48, Math.min(160, Math.floor(W / cols), Math.floor(H / rows)));
+    var maxSz = (wgl.software || gfx.light) ? 96 : 160;
+    var SZ = Math.max(48, Math.min(maxSz, Math.floor(W / cols), Math.floor(H / rows)));
     var oldClear = new T.Color(); renderer.getClearColor(oldClear);
     var oldAlpha = renderer.getClearAlpha();
+    // Temporarily reparent the merged runner so we allocate zero duplicate rigs and link zero new shaders.
+    var prevOutfit = runner.outfit || outfitById(save.outfit);
+    var prevBoardVis = runner.board.visible, prevRootVis = runner.root.visible;
+    var prevPos = runner.root.position.clone(), prevRot = runner.root.rotation.clone(), prevScale = runner.root.scale.clone();
+    var prevPivotX = runner.pivot.rotation.x;
+    pScene.add(runner.root);
+    runner.root.visible = true;
+    runner.root.position.set(0, 0, 0);
+    runner.root.scale.set(1, 1, 1);
+    runner.pivot.rotation.x = 0;
     // a failure part way must not leave the main view clipped to one tile
     try {
       renderer.setClearColor(0x000000, 1);
@@ -1851,15 +1887,15 @@
         renderer.setViewport(tx / dpr, ty / dpr, SZ / dpr, SZ / dpr);
         renderer.setScissor(tx / dpr, ty / dpr, SZ / dpr, SZ / dpr);
         renderer.clear();
-        pr.root.children.forEach(function (c) { c.visible = j.b === 'boards' ? c === pr.board : c !== pr.board; });
+        runner.root.children.forEach(function (c) { c.visible = j.b === 'boards' ? c === runner.board : c !== runner.board; });
         if (j.b === 'outfits') {
-          pr.setOutfit(j.o);
-          pr.root.rotation.set(0, Math.PI + 0.35, 0);
-          pr.animate({ mode: 'idle', phase: 0, dt: 1, vy: 0, time: 0.4, snap: true });
+          runner.setOutfit(j.o);
+          runner.root.rotation.set(0, Math.PI + 0.35, 0);
+          runner.animate({ mode: 'idle', phase: 0, dt: 1, vy: 0, time: 0.4, snap: true });
           pCam.position.set(0, 1.25, 4.6); pCam.lookAt(0, 0.95, 0);
         } else {
-          pr.setBoard(j.o);
-          pr.root.rotation.set(0.5, 0.7, 0.25);
+          runner.setBoard(j.o);
+          runner.root.rotation.set(0.5, 0.7, 0.25);
           pCam.position.set(0, 1.7, 3.5); pCam.lookAt(0, 0.1, 0);
         }
         renderer.render(pScene, pCam);
@@ -1869,9 +1905,9 @@
       atlas.width = cols * SZ; atlas.height = rows * SZ;
       var ag = atlas.getContext('2d', { willReadFrequently: true });
       ag.drawImage(renderer.domElement, 0, H - rows * SZ, cols * SZ, rows * SZ, 0, 0, cols * SZ, rows * SZ);
-      var img = ag.getImageData(0, 0, atlas.width, atlas.height), d = img.data;
-      for (var p = 0; p < d.length; p += 4) {
-        if (d[p] === 0 && d[p + 1] === 0 && d[p + 2] === 0) d[p + 3] = 0;
+      var img = ag.getImageData(0, 0, atlas.width, atlas.height), u32 = new Uint32Array(img.data.buffer);
+      for (var p = 0; p < u32.length; p++) {
+        if ((u32[p] & 0x00ffffff) === 0) u32[p] = 0;
       }
       ag.putImageData(img, 0, 0);
       jobs.forEach(function (j, i) {
@@ -1883,6 +1919,15 @@
       });
       portraits = made;
     } finally {
+      scene.add(runner.root);
+      runner.root.children.forEach(function (c) { c.visible = c === runner.board ? prevBoardVis : true; });
+      runner.setOutfit(prevOutfit);
+      runner.setBoard(boardById(save.board));
+      runner.root.visible = prevRootVis;
+      runner.root.position.copy(prevPos);
+      runner.root.rotation.copy(prevRot);
+      runner.root.scale.copy(prevScale);
+      runner.pivot.rotation.x = prevPivotX;
       renderer.setScissorTest(false);
       renderer.setClearColor(oldClear, oldAlpha);
       renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
@@ -2091,11 +2136,11 @@
     set god(v) { S.god = !!v; }, get god() { return S.god; },
     set auto(v) { S.auto = !!v; }, get auto() { return S.auto; },
     set autoDelay(v) { S.autoDelay = +v || 0; delayed.length = 0; },
-    skip: function (m) { S.pD += m; S.prevPD = S.pD; gen.pending = false; gen.d = Math.max(gen.d, S.pD + 20); for (var i = obstacles.length - 1; i >= 0; i--) { if (obstacles[i].d0 < S.pD + 15) { freeOb(obstacles[i]); obstacles.splice(i, 1); } } generate(); },
-    power: function (k) { if (k === 'mystery') return; POW[k] = powerDur(k); if (k === 'board') runner.board.visible = true; },
+    skip: function (m) { S.pD += m; S.prevPD = S.pD; gen.pending = false; gen.d = Math.max(gen.d, S.pD + 20); for (var i = obstacles.length - 1; i >= 0; i--) { if (obstacles[i].d0 < S.pD + 15) { freeOb(obstacles[i]); obstacles.splice(i, 1); } } generate(); renderDirty = true; },
+    power: function (k) { if (k === 'mystery') return; POW[k] = powerDur(k); if (k === 'board') runner.board.visible = true; renderDirty = true; },
     give: function (n) { save.coins += n; persist(); refreshTitle(); },
-    crash: function () { crash('bonk'); },
-    stumble: function () { stumble(); },
+    crash: function () { crash('bonk'); renderDirty = true; },
+    stumble: function () { stumble(); renderDirty = true; },
     act: function (a) { actions.push(a); },
     // run n seconds of game time synchronously (no rendering) - for automated tests
     sim: function (sec) {
@@ -2106,7 +2151,7 @@
       }
       return { info: S.crashInfo, stumbles: S.stumbles, mode: S.mode, dist: Math.floor(run.dist || 0), reason: S.reason, speed: +S.speed.toFixed(1), coins: run.coins, jumps: run.jumps, rolls: run.rolls, dodge: run.dodge, roof: Math.floor(run.roof), obstacles: obstacles.length, coinsActive: coins.length, pool: meshPool.length };
     },
-    restart: function () { S.hold = false; startRun(); return S.mode; },
+    restart: function () { S.hold = false; startRun(); renderDirty = true; return S.mode; },
     set hold(v) { S.hold = !!v; }, get hold() { return S.hold; },
     force: function (id) { gen.force = id; },
     near: function (kind) { for (var i = 0; i < obstacles.length; i++) { var o = obstacles[i]; if (o.kind === kind || (kind === 'moving' && o.moving)) return { d: +(o.d0 - S.pD).toFixed(1), lane: o.lane, active: o.active }; } return null; },
@@ -2115,8 +2160,9 @@
   };
   Kit.lifecycle({ pause: pause, reset: function () { swipe.on = false; } });
   Kit.ready();
+  idleScheduled = true;
   setTimeout(runIdleJobs, 50);
-  setTimeout(function () { if (!portraits && S.mode !== 'play' && S.mode !== 'intro') makePortraits(); }, 1200);
+  setTimeout(function () { if (!portraits && S.mode === 'title') makePortraits(); }, 1200);
   });
 })();
 
