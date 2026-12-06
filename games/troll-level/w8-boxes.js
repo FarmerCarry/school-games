@@ -416,8 +416,7 @@
     script: function (L) {
       L.box(7, 9, 'coin', { msg: 'مجرد عملة!' });
       L.box(15, 9, 'door', { msg: 'وجدت الباب!' });
-    },
-    sol: 'R50 RJ20 R30 _20 J10 _40 L10 LJ20 L10 _10 R15 RJ20 R60'
+    }
   });
 
   // 8-2: the box falls after the hit: bonk it on the run, then use it as a step.
@@ -426,8 +425,7 @@
     msg: 'الباب عالٍ جدًا... مستحيل!',
     hint: 'الصندوق يسقط بعد الضربة! اضربه وأنت تركض، ثم اصعد عليه.',
     map: room().f(21, 10, 30, 12, '#').s(18, 9, '?').s(27, 9, 'D').s(2, 12, 'P').done(),
-    script: function (L) { L.box(18, 9, 'fall', { msg: 'سأنزل!' }); },
-    sol: 'R118 RJ20 R60 L4 LJ8 L4 _20 R4 RJ20 R60'
+    script: function (L) { L.box(18, 9, 'fall', { msg: 'سأنزل!' }); }
   });
 
   // 8-3: the sparkles on the floor lie; the one up in the air is a hidden box.
@@ -440,8 +438,7 @@
       pit(b, 12, 17);
       return b.f(12, 13, 17, 13, '!').s(13, 11, '0').s(2, 12, 'P').s(27, 12, 'D').done();
     })(),
-    script: function (L) { L.fakeSparkle(12, 17, 13); },
-    sol: 'R64 RJ20 R6 RJ20 R100'
+    script: function (L) { L.fakeSparkle(12, 17, 13); }
   });
 
   // 8-4: the spring box runs away from you: herd it to the ledge.
@@ -454,8 +451,7 @@
       b.f(1, 8, 4, 12, '#').f(24, 3, 30, 3, '#').f(24, 4, 30, 4, 'v');
       return b.s(13, 10, '?').s(2, 7, 'D').s(8, 12, 'P').done();
     })(),
-    script: function (L) { L.box(13, 10, 'spring', { shy: 3 }); },
-    sol: 'R60 _10 J10 _30 L20 _5 J10 _30 L35 J10 _30 L30 LJ20 L100 R30'
+    script: function (L) { L.box(13, 10, 'spring', { shy: 3 }); }
   });
 
   // 8-5: three boxes: a saw, a spring and a bite. They sit on row 10, below the
@@ -469,8 +465,7 @@
       L.box(16, 10, 'saw', { msg: 'منشار! اهرب!' });
       L.box(20, 10, 'spring', { msg: 'نطّاطة!' });
       L.box(23, 10, 'bite', { msg: 'عضّة!' });
-    },
-    sol: 'R144 _20 J20 _10 R150'
+    }
   });
 
   // 8-6: a key in each box (world 7's keys). It hops out onto the floor 2 tiles on,
@@ -498,8 +493,7 @@
       L.box(14, 10, hop(L.key(0)), { msg: 'مفتاح!' });
       L.box(23, 10, hop(L.key(1)), { msg: 'مفتاح!' });
       L.when(function () { return !lock.active; }, function () { L.msg('أوبس!'); });
-    },
-    sol: 'R167 J20 _30 R100'
+    }
   });
 
   // 8-7: the box flips gravity: walk on the ceiling to the hanging door.
@@ -512,8 +506,7 @@
       hole(b, 20, 24);
       return b.f(22, 3, 23, 3, 'v').s(8, 10, '?').s(28, 3, 'D').s(2, 12, 'P').done();
     })(),
-    script: function (L) { L.box(8, 10, 'flip', { msg: 'انقلاب!' }); },
-    sol: 'R45 J20 _60 R102 RJ20 R300'
+    script: function (L) { L.box(8, 10, 'flip', { msg: 'انقلاب!' }); }
   });
 
   // 8-8: the moon box (hit it again for more moon), and ten boxes that end the moon,
@@ -529,8 +522,7 @@
     script: function (L) {
       L.box(5, 9, 'moon', { repeat: true, msg: 'أهلًا بك على القمر!' });
       for (var x = 12; x <= 21; x++) L.box(x, 6, 'grav', { msg: 'انتهى القمر!' });
-    },
-    sol: 'R20 J20 _80 R61 RJ14 R200'
+    }
   });
 
   // 8-9: level 5 again, with boxes overhead that are out of reach anyway.
@@ -545,8 +537,7 @@
       b.f(13, 13, 14, 16, '#').f(18, 13, 19, 16, '#');
       return b.s(13, 8, '?').s(14, 8, '?').s(18, 8, '?').s(19, 8, '?').s(25, 9, '?').s(2, 12, 'P').s(28, 12, 'D').done();
     })(),
-    script: function (L) { L.box(25, 9, 'coin', { msg: 'لا يوجد فخ!' }); },
-    sol: 'R54 RJ20 R16 RJ20 R16 RJ20 R300'
+    script: function (L) { L.box(25, 9, 'coin', { msg: 'لا يوجد فخ!' }); }
   });
 
   // 8-10: the King Box: hit 1 wakes a saw, hit 2 raises the stairs, hit 3 drops the King.
@@ -565,8 +556,7 @@
     })(),
     script: function (L) {
       L.box(9, 9, ['saw', 'stairs', 'fall'], { size: 2, speed: 3, stairs: 'abcde', msg: ['آخ! منشاري!', 'درج سحري!', 'غضبت!'] });
-    },
-    sol: 'R55 J10 _30 J10 _30 R20 RJ20 _10 RJ20 _10 RJ14 _30 R16 RJ20 R24 RJ20 R100'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم الألعاب', n: LEVELS.length, theme: 'toys', bg: '#ffd84d', bg2: '#ffe47f', ink: '#2e1a52', ink2: '#4a3478', accent: '#ffffff' }, LEVELS);

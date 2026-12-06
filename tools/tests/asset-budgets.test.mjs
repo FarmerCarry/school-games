@@ -224,3 +224,27 @@ test('assets at >=98% of budget emit headroom warnings without failing the check
   assert.equal(report.warnings[0].pct, 100);
   assert.equal(report.warnings[1].headroomBytes, 2);
 });
+
+test('external shared/gfx.js and js/catalog-details.js require reviewed budgets and FILES membership', t => {
+  const f = fixture(t);
+  for (const [key, metricName, file] of [
+    ['gfxBytes', 'shared:gfx', 'shared/gfx.js'],
+    ['catalogDetailsBytes', 'portal:catalog-details', 'js/catalog-details.js']
+  ]) {
+    f.write(file, Buffer.alloc(60, 97));
+    f.manifest[file] = hash;
+    f.saveManifest();
+    rejected(f, file + ' without explicit budget must fail');
+    f.config[key] = 80;
+    f.saveConfig();
+    const ok = run(f);
+    assert.equal(ok.passed, true, ok.failures.join('\n'));
+    assert.equal(metricFor(ok, file).name, metricName);
+    assert.equal(metricFor(ok, file).bytes, 60);
+    delete f.manifest[file];
+    f.saveManifest();
+    rejected(f, file + ' missing from FILES must fail');
+    f.manifest[file] = hash;
+    f.saveManifest();
+  }
+});

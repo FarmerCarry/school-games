@@ -97,11 +97,12 @@ kbd.wide { min-width: 96px; font-size: 24px; }
 .buy.cant { background: #b8bdd3; color: #fff; cursor: not-allowed; }
 
 /* ------------------------------------------------ pause + result */
-.card { display: flex; flex-direction: column; align-items: center; gap: 30px; padding: 40px 60px; border-radius: 46px; background: rgba(255, 255, 255, .94); outline: 6px solid #1c2250; box-shadow: 0 12px 0 #1c2250; }
+.card, .rcard { display: flex; flex-direction: column; align-items: center; border-radius: 46px; background: rgba(255, 255, 255, .94); outline: 6px solid #1c2250; box-shadow: 0 12px 0 #1c2250; }
+.card { gap: 30px; padding: 40px 60px; }
 .card .row, .rcard .row { display: flex; gap: 40px; align-items: center; }
 .card.msg { font-size: 36px; color: #1c2250; max-width: 760px; text-align: center; font-weight: 700; }
 #scrResult { display: flex; align-items: center; justify-content: center; }
-.rcard { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 26px 70px 34px; border-radius: 46px; background: rgba(255, 255, 255, .94); outline: 6px solid #1c2250; box-shadow: 0 12px 0 #1c2250; animation: sg-pop .35s ease-out; }
+.rcard { gap: 16px; padding: 26px 70px 34px; animation: sg-pop .35s ease-out; }
 .rcard h2 { margin: 0; font-size: 76px; color: #ffd23f; -webkit-text-stroke: 10px #1c2250; paint-order: stroke fill; text-shadow: 0 7px 0 #1c2250; }
 .stars { display: flex; gap: 22px; direction: ltr; }
 .stars .st { display: flex; flex-direction: column; align-items: center; }

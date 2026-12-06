@@ -36,18 +36,39 @@
     return g;
   }
 
+  function flatGeo(g) {
+    var ng = g.index ? g.toNonIndexed() : g;
+    ng.computeVertexNormals();
+    ng.computeBoundingBox();
+    return ng;
+  }
+  function box5Geo(box) {
+    var pos = box.attributes.position, nor = box.attributes.normal, p = [], n = [];
+    for (var i = 0; i < pos.count; i += 3) {
+      if (nor.getY(i) < -0.5) continue;
+      for (var k = 0; k < 3; k++) {
+        p.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+        n.push(nor.getX(i + k), nor.getY(i + k), nor.getZ(i + k));
+      }
+    }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+    g.boundingBox = box.boundingBox.clone();
+    return g;
+  }
+
   var GEO = {
-    box: new T.BoxGeometry(1, 1, 1).toNonIndexed(),
-    cyl6: new T.CylinderGeometry(0.5, 0.5, 1, 6).toNonIndexed(),
-    cyl10: new T.CylinderGeometry(0.5, 0.5, 1, 10).toNonIndexed(),
-    cone4: new T.ConeGeometry(0.5, 1, 4).toNonIndexed(),
-    cone6: new T.ConeGeometry(0.5, 1, 6).toNonIndexed(),
-    ico: new T.IcosahedronGeometry(0.5, 0),
-    ico1: new T.IcosahedronGeometry(0.5, 1),
-    plane: new T.PlaneGeometry(1, 1).toNonIndexed(),
-    wedge: wedgeGeo()
+    box: flatGeo(new T.BoxGeometry(1, 1, 1)),
+    cyl6: flatGeo(new T.CylinderGeometry(0.5, 0.5, 1, 6)),
+    cone4: flatGeo(new T.ConeGeometry(0.5, 1, 4)),
+    cone6: flatGeo(new T.ConeGeometry(0.5, 1, 6)),
+    ico: flatGeo(new T.IcosahedronGeometry(0.5, 0)),
+    ico1: flatGeo(new T.IcosahedronGeometry(0.5, 1)),
+    plane: flatGeo(new T.PlaneGeometry(1, 1)),
+    wedge: flatGeo(wedgeGeo())
   };
-  Object.keys(GEO).forEach(function (k) { GEO[k].computeBoundingBox(); });
+  GEO.box5 = box5Geo(GEO.box);
   RR.GEO = GEO;
 
   var _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(),
@@ -79,6 +100,10 @@
   // Box with bottom at y (easier to stack).
   Builder.prototype.box = function (color, x, y, z, w, h, d, grad, rx, ry, rz) {
     return this.add(GEO.box, color, x, y + h / 2, z, w, h, d, rx, ry, rz, grad);
+  };
+  // Ground-resting box without buried bottom face (-16.7% vertices).
+  Builder.prototype.gbox = function (color, x, y, z, w, h, d, grad) {
+    return this.add(GEO.box5, color, x, y + h / 2, z, w, h, d, 0, 0, 0, grad);
   };
   Builder.prototype.geometry = function () {
     var g = new T.BufferGeometry();
@@ -118,36 +143,36 @@
     function pick(a) { return a[Math.floor(r() * a.length)]; }
 
     // Track bed + three tracks
-    b.box('#b7a592', 0, -0.4, 0, 9.4, 0.4, L);
+    b.gbox('#b7a592', 0, -0.4, 0, 9.4, 0.4, L);
     for (var li = -1; li <= 1; li++) {
       var lx = li * LANE;
-      b.box('#a18d79', lx, 0, 0, 2.5, 0.05, L);
-      for (var s = 0; s < 20; s++) b.box('#8a5a3c', lx, 0.05, -hz + 1.0 + s * 2.0, 2.05, 0.1, 0.42);
-      b.box('#6f7480', lx - 0.62, 0.05, 0, 0.22, 0.06, L);
-      b.box('#6f7480', lx + 0.62, 0.05, 0, 0.22, 0.06, L);
-      b.box('#dfe6ee', lx - 0.62, 0.11, 0, 0.12, 0.1, L);
-      b.box('#dfe6ee', lx + 0.62, 0.11, 0, 0.12, 0.1, L);
+      b.gbox('#a18d79', lx, 0, 0, 2.5, 0.05, L);
+      for (var s = 0; s < 14; s++) b.gbox('#8a5a3c', lx, 0.05, -hz + 1.4 + s * (L / 14), 2.05, 0.1, 0.42);
+      b.gbox('#6f7480', lx - 0.62, 0.05, 0, 0.22, 0.06, L);
+      b.gbox('#6f7480', lx + 0.62, 0.05, 0, 0.22, 0.06, L);
+      b.gbox('#dfe6ee', lx - 0.62, 0.11, 0, 0.12, 0.1, L);
+      b.gbox('#dfe6ee', lx + 0.62, 0.11, 0, 0.12, 0.1, L);
     }
     var fenceKind = r() < 0.5 ? 0 : 1;
     [-1, 1].forEach(function (side) {
       // platform
-      b.box('#efe2cf', side * 6.05, -0.4, 0, 2.9, 0.9, L, 0.85);
-      b.box('#ffcf3a', side * 4.75, 0.5, 0, 0.3, 0.02, L);
+      b.gbox('#efe2cf', side * 6.05, -0.4, 0, 2.9, 0.9, L, 0.85);
+      b.gbox('#ffcf3a', side * 4.75, 0.5, 0, 0.3, 0.02, L);
       // grass strip
-      b.box(Z.grass, side * 9.6, -0.4, 0, 4.6, 0.75, L);
+      b.gbox(Z.grass, side * 9.6, -0.4, 0, 4.6, 0.75, L);
       // wall or fence at the back of the platform
       if (fenceKind === 0) {
-        b.box('#e07a5f', side * 7.55, 0.5, 0, 0.35, 0.9, L, 0.8);
-        b.box('#f4d6c6', side * 7.55, 1.4, 0, 0.5, 0.12, L);
+        b.gbox('#e07a5f', side * 7.55, 0.5, 0, 0.35, 0.9, L, 0.8);
+        b.gbox('#f4d6c6', side * 7.55, 1.4, 0, 0.5, 0.12, L);
       } else {
-        for (var f = 0; f < 8; f++) b.box('#5c6b8a', side * 7.55, 0.5, -hz + 2.5 + f * 5, 0.14, 1.3, 0.14);
+        for (var f = 0; f < 8; f++) b.gbox('#5c6b8a', side * 7.55, 0.5, -hz + 2.5 + f * 5, 0.14, 1.3, 0.14);
         b.box('#8ea0c4', side * 7.55, 1.55, 0, 0.08, 0.1, L);
         b.box('#8ea0c4', side * 7.55, 1.05, 0, 0.08, 0.1, L);
       }
       // lamp posts
       for (var lp = 0; lp < 2; lp++) {
         var lz = -hz + 10 + lp * 20;
-        b.box('#4a5568', side * 6.4, 0.5, lz, 0.16, 4.2, 0.16);
+        b.gbox('#4a5568', side * 6.4, 0.5, lz, 0.16, 4.2, 0.16);
         b.box('#4a5568', side * 5.95, 4.6, lz, 1.0, 0.12, 0.14);
         w.box('#fff3c4', side * 5.55, 4.4, lz, 0.4, 0.2, 0.3);
       }
@@ -158,7 +183,7 @@
       while (tz < hz - 2) {
         if (r() < 0.7) {
           var th = R(1.4, 2.2), ts = R(1.8, 2.8);
-          b.box('#8b5a3c', side * R(8.6, 10.2), 0.35, tz, 0.3, th, 0.3);
+          b.gbox('#8b5a3c', side * R(8.6, 10.2), 0.35, tz, 0.3, th, 0.3);
           b.add(GEO.ico, pick(['#3fbf5f', '#56d364', '#2fa84f', '#7ed957']), side * R(8.6, 10.2), 0.35 + th + ts * 0.3, tz, ts, ts * 1.1, ts, 0, r() * 3, 0, 0.75);
         }
         tz += R(5, 9);
@@ -171,14 +196,14 @@
         var bd = R(9, 15), bh = R(7, 26);
         var x0 = 12.1, cx = side * (x0 + bd / 2), cz = z - bw / 2;
         var col = pick(BUILD_COLORS);
-        b.box(col, cx, 0, cz, bd, bh, bw, 0.72);
-        b.box(pick(['#ffffff', '#3d405b', '#f2cc8f', '#e5e5e5']), cx, bh, cz, bd + 0.5, 0.45, bw + 0.5);
+        b.gbox(col, cx, 0, cz, bd, bh, bw, 0.72);
+        b.gbox(pick(['#ffffff', '#3d405b', '#f2cc8f', '#e5e5e5']), cx, bh, cz, bd + 0.5, 0.45, bw + 0.5);
         // ground floor shop band + striped awning
         if (r() < 0.7) {
-          b.box('#3d405b', side * (x0 - 0.02), 0, cz, 0.1, 2.6, bw - 1);
+          b.gbox('#3d405b', side * (x0 - 0.02), 0, cz, 0.1, 2.6, bw - 1);
           w.box('#ffe9a8', side * (x0 - 0.08), 0.75, cz, 0.04, 1.35, bw - 2.2);
           var aw = pick(['#ef476f', '#118ab2', '#06d6a0', '#ffd166', '#ff7a1a']);
-          var segs = Math.max(4, Math.floor((bw - 0.6) / 1.1)), sw = (bw - 0.6) / segs;
+          var segs = Math.max(3, Math.floor((bw - 0.6) / 1.7)), sw = (bw - 0.6) / segs;
           for (var si = 0; si < segs; si++) {
             b.box(si % 2 ? '#ffffff' : aw, side * (x0 - 0.65), 2.7, cz - (bw - 0.6) / 2 + (si + 0.5) * sw, 1.35, 0.2, sw, 0, 0, 0, side * 0.26);
           }
@@ -187,15 +212,15 @@
         if (r() < 0.5) {
           var wx = cx + R(-1.8, 1.8), wz2 = cz + R(-1.5, 1.5);
           [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]].forEach(function (lg) {
-            b.box('#6b4423', wx + lg[0], bh + 0.45, wz2 + lg[1], 0.18, 1.2, 0.18);
+            b.gbox('#6b4423', wx + lg[0], bh + 0.45, wz2 + lg[1], 0.18, 1.2, 0.18);
           });
-          b.add(GEO.cyl10, '#c08b5c', wx, bh + 2.55, wz2, 1.9, 1.9, 1.9, 0, 0, 0, 0.8);
-          b.add(GEO.cyl10, '#495057', wx, bh + 2.15, wz2, 1.96, 0.12, 1.96);
-          b.add(GEO.cyl10, '#495057', wx, bh + 2.95, wz2, 1.96, 0.12, 1.96);
+          b.add(GEO.cyl6, '#c08b5c', wx, bh + 2.55, wz2, 1.9, 1.9, 1.9, 0, 0, 0, 0.8);
+          b.add(GEO.cyl6, '#495057', wx, bh + 2.15, wz2, 1.96, 0.12, 1.96);
+          b.add(GEO.cyl6, '#495057', wx, bh + 2.95, wz2, 1.96, 0.12, 1.96);
           b.add(GEO.cone6, '#7f5539', wx, bh + 4.05, wz2, 2.35, 1.1, 2.35);
         } else if (r() < 0.6) {
-          b.box('#adb5bd', cx + R(-2, 2), bh + 0.45, cz + R(-2, 2), 1.6, 1.0, 1.4);
-          b.box('#adb5bd', cx + R(-2, 2), bh + 0.45, cz + R(-2, 2), 1.2, 0.8, 1.2);
+          b.gbox('#adb5bd', cx + R(-2, 2), bh + 0.45, cz + R(-2, 2), 1.6, 1.0, 1.4);
+          b.gbox('#adb5bd', cx + R(-2, 2), bh + 0.45, cz + R(-2, 2), 1.2, 0.8, 1.2);
         }
         // windows on the track-facing side and the front face
         var cols = Math.max(1, Math.floor((bw - 1.5) / 2.2)), rows = Math.max(1, Math.floor((bh - 3.5) / 2.6));
@@ -225,21 +250,21 @@
         if (z2 - tw < -hz) tw = z2 + hz;
         if (tw < 6) break;
         var tcx = side * R(31, 38), tcz = z2 - tw / 2;
-        b.box(pick(['#a0c4ff', '#bdb2ff', '#ffc6ff', '#caffbf', '#fdffb6', '#9bf6ff', '#ffd6a5']), tcx, 0, tcz, tdp, tht, tw, 0.65);
+        b.gbox(pick(['#a0c4ff', '#bdb2ff', '#ffc6ff', '#caffbf', '#fdffb6', '#9bf6ff', '#ffd6a5']), tcx, 0, tcz, tdp, tht, tw, 0.65);
         for (var tr = 0; tr < Math.floor((tht - 4) / 3.2); tr++) {
           w.add(GEO.plane, r() < 0.35 ? '#8c97b5' : '#e9eefc', tcx, 4 + tr * 3.2, z2 + 0.03, tdp - 2, 1.1, 1);
         }
         z2 -= tw + R(1, 6);
       }
       // far ground
-      b.box('#8fd46e', side * 32, -0.4, 0, 40, 0.8, L);
+      b.gbox('#8fd46e', side * 32, -0.4, 0, 40, 0.8, L);
     });
     // catenary gantry
     if (r() < 0.7) {
       var gz = R(-12, 12);
       var gc = pick(Z.gantry);
-      b.box('#56627a', -4.25, 0.5, gz, 0.35, 9.4, 0.35);
-      b.box('#56627a', 4.25, 0.5, gz, 0.35, 9.4, 0.35);
+      b.gbox('#56627a', -4.25, 0.5, gz, 0.35, 9.4, 0.35);
+      b.gbox('#56627a', 4.25, 0.5, gz, 0.35, 9.4, 0.35);
       b.box(gc, 0, 9.5, gz, 9.2, 0.5, 0.5);
       b.box('#2b2d42', -1.5, 9.1, gz, 0.4, 0.4, 0.25);
       w.box('#7dff9b', -1.5, 9.15, gz + 0.14, 0.24, 0.24, 0.02);
@@ -387,22 +412,21 @@
     b.box('#2a2434', 0, 0.155, 0, 2.52, 0.02, 10.3);
     // bogies and wheels
     [-3.3, 3.3].forEach(function (bz) {
-      b.box('#3a3f4b', 0, 0.12, bz, 1.9, 0.45, 2.4);
+      b.gbox('#3a3f4b', 0, 0.12, bz, 1.9, 0.45, 2.4);
       [-0.55, 0.55].forEach(function (wz) {
         [-1, 1].forEach(function (sx) {
           b.add(GEO.cyl6, '#2b2d42', sx * 0.92, 0.36, bz + wz, 0.6, 0.18, 0.6, 0, 0, Math.PI / 2);
-          b.add(GEO.cyl6, '#c0c7d1', sx * 1.02, 0.36, bz + wz, 0.22, 0.04, 0.22, 0, 0, Math.PI / 2);
         });
       });
     });
     if (kind === 'cargo') {
       var cc = CONTAINER_COLORS[styleIdx % CONTAINER_COLORS.length];
-      b.box('#4a4f5c', 0, 0.55, 0, 2.3, 0.35, 10);
-      b.box(cc, 0, 0.9, 0, 2.26, 2.1, 9.7, 0.7);
-      for (var k = 0; k < 15; k++) {
-        var rz = -4.55 + k * 0.65;
-        b.box(cc, -1.15, 0.95, rz, 0.06, 2.0, 0.16, 0.6);
-        b.box(cc, 1.15, 0.95, rz, 0.06, 2.0, 0.16, 0.6);
+      b.gbox('#4a4f5c', 0, 0.55, 0, 2.3, 0.35, 10);
+      b.gbox(cc, 0, 0.9, 0, 2.26, 2.1, 9.7, 0.7);
+      for (var k = 0; k < 8; k++) {
+        var rz = -4.2 + k * 1.2;
+        b.gbox(cc, -1.15, 0.95, rz, 0.06, 2.0, 0.22, 0.6);
+        b.gbox(cc, 1.15, 0.95, rz, 0.06, 2.0, 0.22, 0.6);
       }
       b.box('#ffffff', 0, 2.3, 4.86, 1.9, 0.18, 0.02);
       b.box('#2b2d42', -0.4, 1.0, 4.86, 0.06, 1.9, 0.03);
@@ -531,7 +555,7 @@
       var n = 4 + Math.floor(r() * 4), sz = 10 + r() * 10;
       for (var k = 0; k < n; k++) {
         var s = sz * (0.6 + r() * 0.6);
-        b.add(GEO.ico1, '#ffffff', cx + (k - n / 2) * sz * 0.55 + r() * 4, cy + r() * sz * 0.3, cz + r() * 6, s * 1.4, s, s, 0, r() * 3, 0, 0.82);
+        b.add(GEO.ico, '#ffffff', cx + (k - n / 2) * sz * 0.55 + r() * 4, cy + r() * sz * 0.3, cz + r() * 6, s * 1.4, s, s, 0, r() * 3, 0, 0.82);
       }
     }
     return b.geometry();
@@ -844,156 +868,225 @@
   ];
 
   /* --------------------------------------------------------- runner */
-  RR.createRunner = function () {
-    var slots = ['skin', 'hood', 'hood2', 'pants', 'shoes', 'sole', 'cap', 'brim', 'hair', 'acc', 'acc2'];
-    var M = {};
-    slots.forEach(function (k) { M[k] = new T.MeshLambertMaterial({ color: 0xffffff }); });
-    M.eye = new T.MeshBasicMaterial({ color: '#1b1b2f' });
-    M.white = new T.MeshBasicMaterial({ color: '#ffffff' });
-    M.mouth = new T.MeshBasicMaterial({ color: '#7a1f2b' });
-    M.cheek = new T.MeshBasicMaterial({ color: '#ffa4ae' });
-    M.glow = new T.MeshBasicMaterial({ color: '#3ad1ff' });
-    M.flame = new T.MeshBasicMaterial({ color: '#ffb000' });
-    M.bubble = new T.MeshLambertMaterial({ color: '#cfefff', transparent: true, opacity: 0.35, depthWrite: false });
-    var BOX = new T.BoxGeometry(1, 1, 1), SPH = new T.SphereGeometry(0.5, 16, 12), CYL = new T.CylinderGeometry(0.5, 0.5, 1, 12),
-      CONE = new T.ConeGeometry(0.5, 1, 6), DOME = new T.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-      RING = new T.CylinderGeometry(0.5, 0.5, 1, 16, 1, true);
+  function smoothGeo(g) {
+    var ng = g.index ? g.toNonIndexed() : g;
+    ng.computeBoundingBox();
+    return ng;
+  }
+  var RGEO = null;
+  function getRGeo() {
+    if (RGEO) return RGEO;
+    RGEO = {
+      box: GEO.box,
+      sph: smoothGeo(new T.SphereGeometry(0.5, 10, 8)),
+      sphS: smoothGeo(new T.SphereGeometry(0.5, 6, 5)),
+      cyl: smoothGeo(new T.CylinderGeometry(0.5, 0.5, 1, 8)),
+      cone: GEO.cone6,
+      dome: smoothGeo(new T.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)),
+      ring: smoothGeo(new T.CylinderGeometry(0.5, 0.5, 1, 12, 1, true))
+    };
+    return RGEO;
+  }
+  var outfitCache = {}, boardCache = {};
+  function buildOutfitGeos(o) {
+    if (outfitCache[o.id]) return outfitCache[o.id];
+    var G = getRGeo(), c = o.c, acc = o.acc, has = function (k) { return acc.indexOf(k) >= 0; }, b, slots;
+    function begin() { b = new Builder(); slots = {}; }
+    function a(geo, col, x, y, z, sx, sy, sz, rx, ry, rz, slot) {
+      var s0 = b.c.length;
+      b.add(geo, col, x, y, z, sx, sy, sz, rx, ry, rz);
+      if (slot) (slots[slot] || (slots[slot] = [])).push([s0, b.c.length]);
+    }
+    function ab(col, x, y, z, sx, sy, sz, slot) { a(G.box, col, x, y, z, sx, sy, sz, 0, 0, 0, slot); }
+    function done() { var g = b.geometry(); g._slots = slots; return g; }
 
-    function part(geo, mat, parent, x, y, z, sx, sy, sz) {
+    // hips
+    begin(); ab(c.pants, 0, 0.02, 0, 0.44, 0.2, 0.27, 'pants');
+    var hips = done();
+    // torso + static torso accessories
+    begin();
+    ab(c.hood, 0, 0.26, 0, 0.52, 0.5, 0.32, 'hood');
+    ab(c.hood2, 0, 0.03, 0, 0.54, 0.08, 0.34);
+    ab(c.hood2, 0, 0.15, -0.165, 0.3, 0.12, 0.03);
+    ab(c.hood2, 0, 0.44, 0.17, 0.36, 0.18, 0.1);
+    if (has('backpack')) { ab(c.acc, 0, 0.24, 0.24, 0.4, 0.44, 0.2); ab(c.acc2, 0, 0.36, 0.35, 0.36, 0.14, 0.04, 'acc2'); ab(c.acc2, 0, 0.14, 0.35, 0.2, 0.12, 0.04, 'acc2'); }
+    if (has('spikes')) {
+      [[0.62, 0.23, 0.18], [0.42, 0.25, 0.2], [0.22, 0.2, 0.19], [1, 0.18, 0.25]].forEach(function (s) { a(G.cone, c.acc, 0, s[0], s[1] - 0.02, s[2], 0.26, s[2], Math.PI / 2 - 0.3); });
+      a(G.cone, c.acc2, 0, -0.08, 0.36, 0.22, 0.55, 0.22, Math.PI / 2 + 0.5, 0, 0, 'acc2');
+    }
+    if (has('tank')) { a(G.cyl, c.acc, -0.1, 0.26, 0.24, 0.18, 0.46, 0.18); a(G.cyl, c.acc, 0.1, 0.26, 0.24, 0.18, 0.46, 0.18); ab(c.acc2, 0, 0.26, 0.26, 0.36, 0.08, 0.2, 'acc2'); }
+    var torso = done();
+    // head (lit parts)
+    begin();
+    a(G.cyl, c.skin, 0, 0.04, 0, 0.14, 0.1, 0.14);
+    a(G.sph, c.skin, 0, 0.3, 0, 0.56, 0.54, 0.53);
+    if (!has('helmet')) a(G.sph, c.hair, 0, 0.33, 0.05, 0.58, 0.5, 0.51);
+    a(G.sphS, c.skin, -0.28, 0.28, 0.02, 0.09, 0.13, 0.09);
+    a(G.sphS, c.skin, 0.28, 0.28, 0.02, 0.09, 0.13, 0.09);
+    if (has('cap')) {
+      a(G.dome, c.cap, 0, 0.4, 0.01, 0.62, 0.48, 0.6);
+      a(G.box, c.brim, 0, 0.4, -0.36, 0.46, 0.045, 0.32, -0.18);
+      a(G.sphS, c.brim, 0, 0.64, 0.01, 0.07, 0.05, 0.07);
+      ab(c.brim, 0, 0.46, 0.29, 0.18, 0.06, 0.04);
+    }
+    if (has('phones')) {
+      ab(c.acc, 0, 0.66, 0, 0.64, 0.06, 0.1); ab(c.acc, -0.31, 0.5, 0, 0.06, 0.3, 0.1); ab(c.acc, 0.31, 0.5, 0, 0.06, 0.3, 0.1);
+      a(G.cyl, c.acc2, -0.32, 0.3, 0, 0.24, 0.1, 0.24, 0, 0, Math.PI / 2, 'acc2');
+      a(G.cyl, c.acc2, 0.32, 0.3, 0, 0.24, 0.1, 0.24, 0, 0, Math.PI / 2, 'acc2');
+    }
+    if (has('antenna')) a(G.cyl, c.acc2, 0, 0.7, 0, 0.04, 0.3, 0.04, 0, 0, 0, 'acc2');
+    if (has('band')) a(G.ring, c.acc, 0, 0.42, 0, 0.6, 0.09, 0.57);
+    if (has('helmet')) a(G.ring, c.acc2, 0, -0.04, 0, 0.5, 0.1, 0.5, 0, 0, 0, 'acc2');
+    if (has('crown')) {
+      a(G.ring, c.acc, 0, 0.56, 0, 0.44, 0.14, 0.44);
+      for (var ci = 0; ci < 5; ci++) { var ca = ci / 5 * Math.PI * 2; a(G.cone, c.acc, Math.sin(ca) * 0.2, 0.69, Math.cos(ca) * 0.2, 0.08, 0.14, 0.08); }
+      a(G.sphS, c.acc2, 0, 0.58, -0.22, 0.07, 0.07, 0.04, 0, 0, 0, 'acc2');
+    }
+    var headLit = done();
+    // head (unlit face + visor)
+    begin();
+    for (var s = -1; s <= 1; s += 2) {
+      a(G.sphS, '#1b1b2f', s * 0.1, 0.31, -0.242, 0.09, 0.13, 0.055);
+      a(G.sphS, '#ffffff', s * 0.1 - 0.02, 0.34, -0.265, 0.03, 0.04, 0.02);
+      a(G.sphS, '#ffa4ae', s * 0.145, 0.23, -0.242, 0.064, 0.036, 0.018);
+    }
+    ab('#7a1f2b', 0, 0.19, -0.265, 0.09, 0.03, 0.02);
+    if (has('visor')) ab(o.id === 'robo' ? '#3ad1ff' : '#ffffff', 0, 0.31, -0.24, 0.5, 0.12, 0.08);
+    var headUnlit = done();
+    // arm, thigh, shin (each shared L/R)
+    begin(); ab(c.hood, 0, -0.19, 0, 0.15, 0.42, 0.16, 'hood'); ab(c.hood2, 0, -0.39, 0, 0.165, 0.06, 0.175); a(G.sphS, c.skin, 0, -0.47, 0, 0.17, 0.17, 0.17);
+    var arm = done();
+    begin(); ab(c.pants, 0, -0.16, 0, 0.18, 0.34, 0.2, 'pants');
+    var thigh = done();
+    begin(); ab(c.pants, 0, -0.14, 0, 0.16, 0.28, 0.18, 'pants'); ab(c.shoes, 0, -0.29, -0.05, 0.21, 0.14, 0.34, 'shoes'); ab(c.sole, 0, -0.355, -0.05, 0.22, 0.05, 0.35);
+    var shin = done();
+    return (outfitCache[o.id] = { hips: hips, torso: torso, headLit: headLit, headUnlit: headUnlit, arm: arm, thigh: thigh, shin: shin });
+  }
+  function buildBoardGeo(bd) {
+    if (boardCache[bd.id]) return boardCache[bd.id];
+    var G = getRGeo(), b = new Builder();
+    b.add(G.box, bd.under, 0, -0.03, 0, 0.66, 0.05, 1.3);
+    b.add(G.box, bd.deck, 0, 0.02, 0, 0.66, 0.07, 1.3);
+    b.add(G.cyl, bd.deck, 0, 0.02, -0.65, 0.66, 0.07, 0.66);
+    b.add(G.cyl, bd.deck, 0, 0.02, 0.65, 0.66, 0.07, 0.66);
+    b.add(G.box, bd.stripe, 0, 0.06, 0, 0.14, 0.02, 1.85);
+    return (boardCache[bd.id] = b.geometry());
+  }
+  function tintSlots(geo, map) {
+    var slots = geo._slots, attr = geo.attributes.color;
+    if (!slots || !attr) return;
+    var arr = attr.array, dirty = false;
+    for (var k in map) {
+      var list = slots[k];
+      if (!list) continue;
+      var c = map[k];
+      for (var i = 0; i < list.length; i++) {
+        for (var j = list[i][0], e = list[i][1]; j < e; j += 3) { arr[j] = c.r; arr[j + 1] = c.g; arr[j + 2] = c.b; }
+      }
+      dirty = true;
+    }
+    if (dirty) attr.needsUpdate = true;
+  }
+
+  RR.createRunner = function () {
+    var G = getRGeo();
+    var litMat = new T.MeshLambertMaterial({ vertexColors: true });
+    var unlitMat = new T.MeshBasicMaterial({ vertexColors: true });
+    var M = {
+      lit: litMat,
+      unlit: unlitMat,
+      acc: new T.MeshLambertMaterial({ color: '#ffffff' }),
+      acc2: new T.MeshLambertMaterial({ color: '#ffffff' }),
+      glow: new T.MeshBasicMaterial({ color: '#3ad1ff' }),
+      flame: new T.MeshBasicMaterial({ color: '#ffb000' }),
+      bubble: new T.MeshLambertMaterial({ color: '#cfefff', transparent: true, opacity: 0.35, depthWrite: false })
+    };
+    var emptyG = buildOutfitGeos(RR.OUTFITS[0]);
+    function group(parent, x, y, z) { var g = new T.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+    function mesh(geo, mat, parent, x, y, z, sx, sy, sz) {
       var m = new T.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.scale.set(sx, sy, sz);
+      if (x || y || z) m.position.set(x || 0, y || 0, z || 0);
+      if (sx != null) m.scale.set(sx, sy, sz);
       parent.add(m);
       return m;
     }
-    function group(parent, x, y, z) { var g = new T.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
     var root = new T.Group();
     var boardG = group(root, 0, 0, 0);
     var pivot = group(root, 0, 0.55, 0);
     var body = group(pivot, 0, -0.55, 0);
     var hips = group(body, 0, 0.66, 0);
-    part(BOX, M.pants, hips, 0, 0.02, 0, 0.44, 0.2, 0.27);
+    var hipsM = mesh(emptyG.hips, litMat, hips);
     var torso = group(hips, 0, 0.08, 0);
-    part(BOX, M.hood, torso, 0, 0.26, 0, 0.52, 0.5, 0.32);
-    part(BOX, M.hood2, torso, 0, 0.03, 0, 0.54, 0.08, 0.34);
-    part(BOX, M.hood2, torso, 0, 0.15, -0.165, 0.3, 0.12, 0.03);
-    part(BOX, M.hood2, torso, 0, 0.44, 0.17, 0.36, 0.18, 0.1);
+    var torsoM = mesh(emptyG.torso, litMat, torso);
     var headG = group(torso, 0, 0.5, 0);
-    part(CYL, M.skin, headG, 0, 0.04, 0, 0.14, 0.1, 0.14);
-    part(SPH, M.skin, headG, 0, 0.3, 0, 0.56, 0.54, 0.53);
-    var hair = part(SPH, M.hair, headG, 0, 0.33, 0.05, 0.58, 0.5, 0.51);
-    part(SPH, M.skin, headG, -0.28, 0.28, 0.02, 0.09, 0.13, 0.09);
-    part(SPH, M.skin, headG, 0.28, 0.28, 0.02, 0.09, 0.13, 0.09);
-    var eyes = group(headG, 0, 0, 0);
-    [-1, 1].forEach(function (s) {
-      part(SPH, M.eye, eyes, s * 0.1, 0.31, -0.242, 0.09, 0.13, 0.055);
-      part(SPH, M.white, eyes, s * 0.1 - 0.02, 0.34, -0.265, 0.03, 0.04, 0.02);
-      part(SPH, M.cheek, eyes, s * 0.145, 0.23, -0.242, 0.064, 0.036, 0.018);
-    });
-    part(BOX, M.mouth, eyes, 0, 0.19, -0.265, 0.09, 0.03, 0.02);
-    // accessories
+    var headLitM = mesh(emptyG.headLit, litMat, headG);
+    var headUnlitM = mesh(emptyG.headUnlit, unlitMat, headG);
+
+    // Animated accessories kept as lightweight separate meshes (pre-attached so boot compiles all shaders)
     var A = {};
-    A.cap = group(headG, 0, 0.4, 0);
-    part(DOME, M.cap, A.cap, 0, 0, 0.01, 0.62, 0.48, 0.6);
-    part(BOX, M.brim, A.cap, 0, 0.0, -0.36, 0.46, 0.045, 0.32).rotation.x = -0.18;
-    part(SPH, M.brim, A.cap, 0, 0.24, 0.01, 0.07, 0.05, 0.07);
-    part(BOX, M.brim, A.cap, 0, 0.06, 0.29, 0.18, 0.06, 0.04);
-    A.backpack = group(torso, 0, 0.24, 0.2);
-    part(BOX, M.acc, A.backpack, 0, 0, 0.04, 0.4, 0.44, 0.2);
-    part(BOX, M.acc2, A.backpack, 0, 0.12, 0.15, 0.36, 0.14, 0.04);
-    part(BOX, M.acc2, A.backpack, 0, -0.1, 0.15, 0.2, 0.12, 0.04);
-    A.phones = group(headG, 0, 0.3, 0);
-    part(BOX, M.acc, A.phones, 0, 0.36, 0, 0.64, 0.06, 0.1);
-    part(BOX, M.acc, A.phones, -0.31, 0.2, 0, 0.06, 0.3, 0.1);
-    part(BOX, M.acc, A.phones, 0.31, 0.2, 0, 0.06, 0.3, 0.1);
-    part(CYL, M.acc2, A.phones, -0.32, 0, 0, 0.24, 0.1, 0.24).rotation.z = Math.PI / 2;
-    part(CYL, M.acc2, A.phones, 0.32, 0, 0, 0.24, 0.1, 0.24).rotation.z = Math.PI / 2;
-    A.spikes = group(torso, 0, 0, 0);
-    [[0.62, 0.23, 0.18], [0.42, 0.25, 0.2], [0.22, 0.2, 0.19], [0.92, 0.18, 0.25]].forEach(function (s, i) {
-      var sp = part(CONE, M.acc, A.spikes, 0, s[0] + (i === 3 ? 0.08 : 0), s[1] - 0.02, s[2], 0.26, s[2]);
-      sp.rotation.x = Math.PI / 2 - 0.3;
-    });
-    var tail = part(CONE, M.acc2, A.spikes, 0, -0.08, 0.36, 0.22, 0.55, 0.22);
-    tail.rotation.x = Math.PI / 2 + 0.5;
     A.antenna = group(headG, 0, 0.6, 0);
-    part(CYL, M.acc2, A.antenna, 0, 0.1, 0, 0.04, 0.3, 0.04);
-    var antBall = part(SPH, M.glow, A.antenna, 0, 0.28, 0, 0.12, 0.12, 0.12);
-    A.visor = group(headG, 0, 0, 0);
-    part(BOX, M.glow, A.visor, 0, 0.31, -0.24, 0.5, 0.12, 0.08);
+    var antBall = mesh(G.sphS, M.glow, A.antenna, 0, 0.28, 0, 0.12, 0.12, 0.12);
     A.band = group(headG, 0, 0.42, 0);
-    part(RING, M.acc, A.band, 0, 0, 0, 0.6, 0.09, 0.57);
-    var tails = [part(BOX, M.acc, A.band, -0.06, -0.02, 0.4, 0.06, 0.05, 0.36), part(BOX, M.acc, A.band, 0.07, -0.06, 0.38, 0.06, 0.05, 0.3)];
+    var tails = [mesh(G.box, M.acc, A.band, -0.06, -0.02, 0.4, 0.06, 0.05, 0.36), mesh(G.box, M.acc, A.band, 0.07, -0.06, 0.38, 0.06, 0.05, 0.3)];
     A.helmet = group(headG, 0, 0.3, 0);
-    part(SPH, M.bubble, A.helmet, 0, 0.02, 0, 0.86, 0.86, 0.86);
-    part(RING, M.acc2, A.helmet, 0, -0.34, 0, 0.5, 0.1, 0.5);
-    A.tank = group(torso, 0, 0.26, 0.24);
-    part(CYL, M.acc, A.tank, -0.1, 0, 0, 0.18, 0.46, 0.18);
-    part(CYL, M.acc, A.tank, 0.1, 0, 0, 0.18, 0.46, 0.18);
-    part(BOX, M.acc2, A.tank, 0, 0.0, 0.02, 0.36, 0.08, 0.2);
-    A.crown = group(headG, 0, 0.56, 0);
-    part(RING, M.acc, A.crown, 0, 0, 0, 0.44, 0.14, 0.44);
-    for (var ci = 0; ci < 5; ci++) {
-      var ca = ci / 5 * Math.PI * 2;
-      part(CONE, M.acc, A.crown, Math.sin(ca) * 0.2, 0.13, Math.cos(ca) * 0.2, 0.08, 0.14, 0.08);
-    }
-    part(SPH, M.acc2, A.crown, 0, 0.02, -0.22, 0.07, 0.07, 0.04);
+    mesh(G.sph, M.bubble, A.helmet, 0, 0.02, 0, 0.86, 0.86, 0.86);
     A.cape = group(torso, 0, 0.5, 0.17);
-    part(BOX, M.acc2, A.cape, 0, -0.34, 0.02, 0.5, 0.72, 0.03);
-    A.flames = group(torso, 0, 0, 0);
-    [[-0.2, 0.52, 0.12], [0.2, 0.52, 0.12], [0, 0.4, 0.2]].forEach(function (f) {
-      var fl = part(CONE, M.flame, A.flames, f[0], f[1], f[2], 0.14, 0.34, 0.14);
-      fl.rotation.x = 0.5;
-    });
-    // arms
+    mesh(G.box, M.acc2, A.cape, 0, -0.34, 0.02, 0.5, 0.72, 0.03);
+    var flB = new Builder();
+    [[-0.2, 0.52, 0.12], [0.2, 0.52, 0.12], [0, 0.4, 0.2]].forEach(function (f) { flB.add(G.cone, '#ffffff', f[0], f[1], f[2], 0.14, 0.34, 0.14, 0.5, 0, 0); });
+    A.flames = mesh(flB.geometry(), M.flame, torso);
+
     function arm(side) {
       var p = group(torso, side * 0.33, 0.44, 0);
-      part(BOX, M.hood, p, 0, -0.19, 0, 0.15, 0.42, 0.16);
-      part(BOX, M.hood2, p, 0, -0.39, 0, 0.165, 0.06, 0.175);
-      part(SPH, M.skin, p, 0, -0.47, 0, 0.17, 0.17, 0.17);
+      p.mesh = mesh(emptyG.arm, litMat, p);
       return p;
     }
     function leg(side) {
       var p = group(hips, side * 0.12, 0, 0);
-      part(BOX, M.pants, p, 0, -0.16, 0, 0.18, 0.34, 0.2);
+      p.thigh = mesh(emptyG.thigh, litMat, p);
       var knee = group(p, 0, -0.32, 0);
-      part(BOX, M.pants, knee, 0, -0.14, 0, 0.16, 0.28, 0.18);
-      part(BOX, M.shoes, knee, 0, -0.29, -0.05, 0.21, 0.14, 0.34);
-      part(BOX, M.sole, knee, 0, -0.355, -0.05, 0.22, 0.05, 0.35);
+      knee.mesh = mesh(emptyG.shin, litMat, knee);
       p.knee = knee;
       return p;
     }
     var armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
 
-    // hoverboard
-    var boardMats = { deck: new T.MeshLambertMaterial(), stripe: new T.MeshLambertMaterial(), under: new T.MeshLambertMaterial(), glow: new T.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending }) };
+    // hoverboard: 1 merged deck mesh + 1 additive glow quad
+    var boardGlowMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending });
     var board = group(boardG, 0, 0.18, 0);
-    part(BOX, boardMats.under, board, 0, -0.03, 0, 0.66, 0.05, 1.3);
-    part(BOX, boardMats.deck, board, 0, 0.02, 0, 0.66, 0.07, 1.3);
-    part(CYL, boardMats.deck, board, 0, 0.02, -0.65, 0.66, 0.07, 0.66);
-    part(CYL, boardMats.deck, board, 0, 0.02, 0.65, 0.66, 0.07, 0.66);
-    part(BOX, boardMats.stripe, board, 0, 0.06, 0, 0.14, 0.02, 1.85);
-    var glowPlane = part(new T.PlaneGeometry(1, 1), boardMats.glow, board, 0, -0.1, 0, 0.9, 2.1, 1);
+    var boardDeckM = mesh(buildBoardGeo(RR.BOARDS[0]), litMat, board);
+    var glowPlane = mesh(new T.PlaneGeometry(1, 1), boardGlowMat, board, 0, -0.1, 0, 0.9, 2.1, 1);
     glowPlane.rotation.x = -Math.PI / 2;
     boardG.visible = false;
 
+    var rbMap = { hood: new T.Color(), pants: new T.Color(), acc2: new T.Color(), shoes: new T.Color() };
+    var rbGeos = [];
+
     var runner = {
-      root: root, pivot: pivot, body: body, hips: hips, torso: torso, head: headG, hair: hair,
+      root: root, pivot: pivot, body: body, hips: hips, torso: torso, head: headG,
       armL: armL, armR: armR, legL: legL, legR: legR, acc: A, mats: M, board: boardG, boardInner: board,
       outfit: null, t: 0,
       pose: { thL: 0, thR: 0, shL: 0, shR: 0, arL: 0, arR: 0, azL: 0, azR: 0, tor: 0, head: 0, bodyY: 0, legZ: 0 },
       setOutfit: function (o) {
         this.outfit = o;
-        slots.forEach(function (k) { M[k].color.set(o.c[k]); });
-        Object.keys(A).forEach(function (k) { A[k].visible = o.acc.indexOf(k) >= 0; });
-        hair.visible = !(o.acc.indexOf('helmet') >= 0);
+        var g = buildOutfitGeos(o);
+        hipsM.geometry = g.hips;
+        torsoM.geometry = g.torso;
+        headLitM.geometry = g.headLit;
+        headUnlitM.geometry = g.headUnlit;
+        armL.mesh.geometry = armR.mesh.geometry = g.arm;
+        legL.thigh.geometry = legR.thigh.geometry = g.thigh;
+        legL.knee.mesh.geometry = legR.knee.mesh.geometry = g.shin;
+        rbGeos = [g.hips, g.torso, g.headLit, g.arm, g.thigh, g.shin];
+        M.acc.color.set(o.c.acc);
+        M.acc2.color.set(o.c.acc2);
         M.glow.color.set(o.id === 'robo' ? '#3ad1ff' : '#ffffff');
+        Object.keys(A).forEach(function (k) { A[k].visible = o.acc.indexOf(k) >= 0; });
       },
       setBoard: function (bd) {
-        boardMats.deck.color.set(bd.deck);
-        boardMats.stripe.color.set(bd.stripe);
-        boardMats.under.color.set(bd.under);
-        boardMats.glow.color.set(bd.glow);
+        boardDeckM.geometry = buildBoardGeo(bd);
+        boardGlowMat.color.set(bd.glow);
       },
       // Called every frame with the animation state.
       // st: { mode:'run'|'air'|'roll'|'idle'|'crash'|'stumble'|'board', phase, dt, vy, rollT, lean, time }
@@ -1060,10 +1153,12 @@
         if (A.antenna.visible) antBall.material.color.setHSL(0.52, 1, 0.5 + 0.2 * Math.sin(t * 6));
         if (A.flames.visible) M.flame.color.setHSL(0.08 + 0.04 * Math.sin(t * 20), 1, 0.55);
         if (this.outfit && this.outfit.rainbow) {
-          M.hood.color.setHSL((t * 0.15) % 1, 0.85, 0.6);
-          M.pants.color.setHSL((t * 0.15 + 0.5) % 1, 0.75, 0.5);
-          M.acc2.color.setHSL((t * 0.15 + 0.25) % 1, 0.9, 0.6);
-          M.shoes.color.setHSL((t * 0.15 + 0.75) % 1, 0.9, 0.65);
+          rbMap.hood.setHSL((t * 0.15) % 1, 0.85, 0.6);
+          rbMap.pants.setHSL((t * 0.15 + 0.5) % 1, 0.75, 0.5);
+          rbMap.acc2.setHSL((t * 0.15 + 0.25) % 1, 0.9, 0.6);
+          rbMap.shoes.setHSL((t * 0.15 + 0.75) % 1, 0.9, 0.65);
+          M.acc2.color.copy(rbMap.acc2);
+          for (var gi = 0; gi < rbGeos.length; gi++) tintSlots(rbGeos[gi], rbMap);
         }
       }
     };
@@ -1072,27 +1167,30 @@
 
   /* ------------------------------------------------------ patrol bot */
   RR.createBot = function () {
-    var g = new T.Group();
-    var white = new T.MeshLambertMaterial({ color: '#f1f5ff' }), blue = new T.MeshLambertMaterial({ color: '#3a86ff' }),
-      dark = new T.MeshBasicMaterial({ color: '#1b1f3b' }), eye = new T.MeshBasicMaterial({ color: '#6ff7ff' }),
+    var G = getRGeo(), g = new T.Group();
+    var dark = new T.MeshBasicMaterial({ color: '#1b1f3b' }), eye = new T.MeshBasicMaterial({ color: '#6ff7ff' }),
       red = new T.MeshBasicMaterial({ color: '#ff3b3b' }), blu = new T.MeshBasicMaterial({ color: '#3a86ff' });
-    var SPH = new T.SphereGeometry(0.5, 16, 12), BOX = new T.BoxGeometry(1, 1, 1);
-    function p(geo, m, x, y, z, sx, sy, sz) { var ms = new T.Mesh(geo, m); ms.position.set(x, y, z); ms.scale.set(sx, sy, sz); g.add(ms); return ms; }
-    p(SPH, white, 0, 0, 0, 0.9, 0.85, 0.9);
-    p(SPH, blue, 0, -0.08, 0, 0.94, 0.3, 0.94);
-    p(SPH, dark, 0, 0.1, -0.3, 0.62, 0.34, 0.4);
-    var e1 = p(SPH, eye, -0.13, 0.12, -0.48, 0.12, 0.14, 0.05), e2 = p(SPH, eye, 0.13, 0.12, -0.48, 0.12, 0.14, 0.05);
-    var sL = p(BOX, red, -0.1, 0.47, 0, 0.18, 0.14, 0.2), sR = p(BOX, blu, 0.1, 0.47, 0, 0.18, 0.14, 0.2);
-    p(BOX, blue, -0.52, 0, 0, 0.26, 0.08, 0.5);
-    p(BOX, blue, 0.52, 0, 0, 0.26, 0.08, 0.5);
+    // Merge static lit body (white shell, blue belt, side wings) into 1 draw call.
+    var bb = new Builder();
+    bb.add(G.sph, '#f1f5ff', 0, 0, 0, 0.9, 0.85, 0.9);
+    bb.add(G.sph, '#3a86ff', 0, -0.08, 0, 0.94, 0.3, 0.94);
+    bb.add(G.box, '#3a86ff', -0.52, 0, 0, 0.26, 0.08, 0.5);
+    bb.add(G.box, '#3a86ff', 0.52, 0, 0, 0.26, 0.08, 0.5);
+    g.add(new T.Mesh(bb.geometry(), new T.MeshLambertMaterial({ vertexColors: true })));
+    var visor = new T.Mesh(G.sph, dark); visor.position.set(0, 0.1, -0.3); visor.scale.set(0.62, 0.34, 0.4); g.add(visor);
+    var eb = new Builder();
+    eb.add(G.sphS, '#ffffff', -0.13, 0, 0, 0.12, 1, 0.05);
+    eb.add(G.sphS, '#ffffff', 0.13, 0, 0, 0.12, 1, 0.05);
+    var eyesM = new T.Mesh(eb.geometry(), eye); eyesM.position.set(0, 0.12, -0.48); g.add(eyesM);
+    var sL = new T.Mesh(G.box, red); sL.position.set(-0.1, 0.47, 0); sL.scale.set(0.18, 0.14, 0.2); g.add(sL);
+    var sR = new T.Mesh(G.box, blu); sR.position.set(0.1, 0.47, 0); sR.scale.set(0.18, 0.14, 0.2); g.add(sR);
     g.visible = false;
     return {
       root: g,
       animate: function (t) {
         var on = Math.floor(t * 8) % 2;
         sL.material = on ? red : dark; sR.material = on ? dark : blu;
-        var bl = (t % 3) < 0.12 ? 0.2 : 1;
-        e1.scale.y = e2.scale.y = 0.14 * bl;
+        eyesM.scale.y = 0.14 * ((t % 3) < 0.12 ? 0.2 : 1);
       }
     };
   };

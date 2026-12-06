@@ -35,8 +35,10 @@ function assetPath(root, file, directory = false) {
 }
 
 const OPTIONAL_SHARED = [
+  ['gfxBytes', 'shared:gfx', 'shared/gfx.js'],
   ['juiceBytes', 'shared:juice', 'shared/juice.js'],
-  ['webglBytes', 'shared:webgl', 'shared/webgl.js']
+  ['webglBytes', 'shared:webgl', 'shared/webgl.js'],
+  ['catalogDetailsBytes', 'portal:catalog-details', 'js/catalog-details.js']
 ];
 
 function validateConfig(config) {

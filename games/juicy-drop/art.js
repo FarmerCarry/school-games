@@ -216,8 +216,9 @@
     if (!T) throw new Error('three.js is unavailable');
     var info = Kit.webgl.probe();
     if (!info.ok) throw new Error('WebGL is unavailable');
-    var wgl = Kit.webgl.createRenderer(canvas, { software: info.software });
-    var soft = wgl.software, lowFx = soft || wgl.light, renderer = wgl.renderer, ratio = wgl.ratio;
+    var gfx = opts && opts.gfx;
+    var wgl = Kit.webgl.createRenderer(canvas, { software: info.software, gfx: gfx });
+    var soft = wgl.software, lowFx = soft || wgl.light, renderer = wgl.renderer;
     renderer.setClearColor(0xffe7bd, 1);
     var scene = new T.Scene(), camera = new T.PerspectiveCamera(33, 16 / 9, 0.5, 140);
     scene.fog = new T.Fog(0xffe4bc, 38, 90);
@@ -357,18 +358,10 @@
     /* ---------------------------------------------------------- the jar */
     var jar = new T.Group();
     scene.add(jar);
-    var glassMat = lowFx
-      ? new T.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.30, depthWrite: false })
-      : new T.MeshPhongMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.32, shininess: 120, specular: 0xffffff, depthWrite: false });
-    var backMat = lowFx
-      ? new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, depthWrite: false })
-      : new T.MeshPhongMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.3, shininess: 60, depthWrite: false });
-    var frontMat = lowFx
-      ? new T.MeshBasicMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, depthWrite: false })
-      : new T.MeshPhongMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, shininess: 150, specular: 0xffffff, depthWrite: false });
-    var baseMat = lowFx
-      ? new T.MeshLambertMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6 })
-      : new T.MeshPhongMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6, shininess: 120, specular: 0xffffff });
+    var glassMat = new T.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.30, depthWrite: false });
+    var backMat = new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.29, depthWrite: false });
+    var frontMat = new T.MeshBasicMaterial({ color: 0xeefaff, transparent: true, opacity: 0.07, depthWrite: false });
+    var baseMat = new T.MeshLambertMaterial({ color: 0xbfeeff, transparent: true, opacity: 0.6 });
     var base = new T.Mesh(new T.BoxGeometry(E.JW + 0.5, 0.36, DEPTH + 0.5), baseMat);
     base.position.set(0, -0.18, 0);
     var back = new T.Mesh(new T.PlaneGeometry(E.JW, E.JH), backMat);
@@ -457,9 +450,8 @@
       disc.position.set(0, 0, -0.10);
       var innerRing = new T.Mesh(new T.RingGeometry(1.16, 1.32, 36), new T.MeshBasicMaterial({ color: 0xffe2a3, fog: false }));
       innerRing.position.set(0, 0, -0.06);
-      var glass = new T.Mesh(new T.SphereGeometry(1.26, lowFx ? 16 : 22, lowFx ? 10 : 14), lowFx
-        ? new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false })
-        : new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, shininess: 140, specular: 0xffffff, depthWrite: false }));
+      var glass = new T.Mesh(new T.SphereGeometry(1.26, lowFx ? 16 : 22, lowFx ? 10 : 14),
+        new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }));
       glass.position.set(0, 0, 0.22);
       glass.renderOrder = 9;
       bubble.add(sh, rimOuter, disc, innerRing, glass);
@@ -484,17 +476,13 @@
       seed = 11 + lv * 7;
       PATTERN[lv](g, 256, 128);
       var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = lowFx ? 1 : 2;
-      var mat = lowFx
-        ? new T.MeshLambertMaterial({ map: tex })
-        : new T.MeshPhongMaterial({ map: tex, shininess: 70, specular: 0x5a5a5a });
+      var mat = new T.MeshLambertMaterial({ map: tex });
       bodies.push(instanced(bodyGeometry(T, lv, lowFx), mat, NCAP));
     });
     var capGeo = capGeometry(T, 1.03, lowFx);
     for (var fk = 0; fk < FACE_KINDS; fk++) {
       var fTex = faceTexture(T, fk, lowFx);
-      var fMat = lowFx
-        ? new T.MeshLambertMaterial({ map: fTex, transparent: false, alphaTest: 0.45 })
-        : new T.MeshPhongMaterial({ map: fTex, transparent: false, alphaTest: 0.45, shininess: 70, specular: 0x5a5a5a });
+      var fMat = new T.MeshLambertMaterial({ map: fTex, transparent: false, alphaTest: 0.45 });
       faces.push(instanced(capGeo, fMat, 160));
     }
     (function () {
@@ -800,8 +788,14 @@
         for (var id in springs) if (!alive[id]) delete springs[id];
       }
     };
+    var pace = Kit.webgl.pacer(renderer, { software: soft });
+    view.mayDraw = pace.mayDraw;
+    view.whenDrawn = pace.whenDrawn;
+    view.applyGfx = function () {
+      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: soft }));
+    };
     view.clearFx = function () { P.n = 0; FX.length = 0; ghosts.length = 0; springs = {}; };
-    view.render = function () { renderer.render(scene, camera); };
+    view.render = function () { renderer.render(scene, camera); pace.markDrawn(); };
     view.resize = function (w, h) {
       renderer.setSize(Math.max(1, w), Math.max(1, h), false);
       camera.aspect = Math.max(1, w) / Math.max(1, h); camera.updateProjectionMatrix();
@@ -822,13 +816,6 @@
       V2.copy(V).sub(camera.position);
       var k = -camera.position.z / V2.z;
       return camera.position.x + V2.x * k + HALF;
-    };
-    // Weak PCs: fewer pixels when frames come slowly (never more than 1.5).
-    var slow = 0;
-    view.frameTime = function (ms) {
-      if (ms > 28) slow++; else slow = Math.max(0, slow - 0.5);
-      if (slow > 90 && ratio > 0.6) { ratio = Math.max(0.6, ratio - 0.25); renderer.setPixelRatio(ratio); slow = 0; return true; }
-      return false;
     };
     view.info = function () { return renderer.info.render; };
     view.particleCount = function () { return P.n; };

@@ -528,10 +528,8 @@
     }
     var playing = (mode === 'play');
     if (!dirty && !view.mayDraw(performance.now(), playing)) return;
-    var t0 = performance.now();
     view.render();
     dirty = false;
-    if (playing) view.frameTime(performance.now() - t0);
   }
 
   /* --------------------------------------------------- DOM events */
@@ -759,9 +757,10 @@
   }
 
   /* --------------------------------------------------- bootstrap */
+  var gfx = Kit.gfx('fire-and-ice', { apply: function () { if (view) { view.applyGfx(); resizeView(); } } });
   function boot() {
     try {
-      view = FI.createView(canvas);
+      view = FI.createView(canvas, { gfx: gfx });
     } catch (err) {
       titleScreen.hidden = true;
       hud.hidden = true;

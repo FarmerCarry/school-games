@@ -7,12 +7,13 @@
   'use strict';
   var MC = window.MagicCrayon;
 
-  MC.createView = function (canvas) {
+  MC.createView = function (canvas, opts) {
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true });
-    var software = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var gfx = opts && opts.gfx;
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, gfx: gfx });
+    var software = wgl.software, renderer = wgl.renderer;
 
     var scene = new T.Scene();
     var camera = new T.PerspectiveCamera(34, 16 / 9, 0.5, 140);
@@ -922,119 +923,116 @@
     // Vivid, saturated waxy crayon shading baked into vertex colors so colors pop brightly!
     var strokeMaterial = new T.MeshBasicMaterial({ vertexColors: true });
     var builtStrokeMeshes = {}; // id -> { mesh, ptCount }
-    var activeMesh = null;
-    var activePtCount = 0;
+    var TUBE_RADIAL = 10;
+    var TUBE_CA = new Float32Array(TUBE_RADIAL), TUBE_SA = new Float32Array(TUBE_RADIAL);
+    for (var rk = 0; rk < TUBE_RADIAL; rk++) {
+      var rang = (rk / TUBE_RADIAL) * Math.PI * 2;
+      TUBE_CA[rk] = Math.cos(rang);
+      TUBE_SA[rk] = Math.sin(rang);
+    }
+    var activeCapSegs = 256;
+    var activeGeo = null, activeMesh = null, activePtCount = 0, activeType = -1;
+    function tubeVertCount(segs) { return (segs * TUBE_RADIAL * 2 + TUBE_RADIAL * 2) * 3; }
 
-    // Builds ONE merged smooth 3D tube geometry with rounded dome endcaps & waxy pattern bands
-    function buildCrayonTubeGeometry(pts, type) {
-      var radial = 10;
+    function ensureActiveMesh(segs) {
+      if (activeMesh && segs <= activeCapSegs) return;
+      while (segs > activeCapSegs) activeCapSegs *= 2;
+      var maxVerts = tubeVertCount(activeCapSegs);
+      if (activeMesh) { strokesGroup.remove(activeMesh); activeGeo.dispose(); }
+      activeGeo = new T.BufferGeometry();
+      var posAttr = new T.BufferAttribute(new Float32Array(maxVerts * 3), 3);
+      var colAttr = new T.BufferAttribute(new Float32Array(maxVerts * 3), 3);
+      posAttr.setUsage(T.DynamicDrawUsage);
+      colAttr.setUsage(T.DynamicDrawUsage);
+      activeGeo.setAttribute('position', posAttr);
+      activeGeo.setAttribute('color', colAttr);
+      activeGeo.setDrawRange(0, 0);
+      activeMesh = new T.Mesh(activeGeo, strokeMaterial);
+      activeMesh.frustumCulled = false;
+      activeMesh.visible = false;
+      strokesGroup.add(activeMesh);
+    }
+    ensureActiveMesh(activeCapSegs);
+
+    // Writes smooth 3D crayon tube vertices (position + baked shaded color; MeshBasicMaterial needs no normal)
+    function writeCrayonTube(pts, type, pos, col) {
+      var radial = TUBE_RADIAL;
       var R = MC.STROKE_R + 0.04;
       var cr = MC.CRAYONS[type] || MC.CRAYONS[0];
       C1.setHex(cr.hex);
       C2.setHex(cr.accent);
 
-      // Precompute cumulative distance and smooth 2D normals at each point
       var nPts = pts.length;
-      var cum = [0];
-      var norms = [];
-      for (var i = 1; i < nPts; i++) {
+      var cum = new Float32Array(nPts);
+      var nxA = new Float32Array(nPts), nyA = new Float32Array(nPts), txA = new Float32Array(nPts), tyA = new Float32Array(nPts);
+      var i;
+      for (i = 1; i < nPts; i++) {
         var dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
-        cum.push(cum[i - 1] + Math.sqrt(dx * dx + dy * dy));
+        cum[i] = cum[i - 1] + Math.sqrt(dx * dx + dy * dy);
       }
       for (i = 0; i < nPts; i++) {
-        var p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(nPts - 1, i + 1)];
+        var p0 = pts[i > 0 ? i - 1 : 0], p1 = pts[i < nPts - 1 ? i + 1 : nPts - 1];
         var tx = p1[0] - p0[0], ty = p1[1] - p0[1];
         var tl = Math.sqrt(tx * tx + ty * ty) || 1;
-        norms.push([-ty / tl, tx / tl, tx / tl, ty / tl]); // [nx, ny, tx, ty]
+        nxA[i] = -ty / tl; nyA[i] = tx / tl; txA[i] = tx / tl; tyA[i] = ty / tl;
       }
 
-      var segs = nPts - 1;
-      var bodyTris = segs * radial * 2;
-      var capTris = radial * 2; // start + end dome caps
-      var totalVerts = (bodyTris + capTris) * 3;
-      var pos = new Float32Array(totalVerts * 3);
-      var nor = new Float32Array(totalVerts * 3);
-      var col = new Float32Array(totalVerts * 3);
-      var o = 0;
-
-      function pushV(x, y, z, nx, ny, nz, r, g, b) {
-        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
-        nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
-        col[o] = r; col[o + 1] = g; col[o + 2] = b;
+      var segs = nPts - 1, o = 0;
+      function emit(idx, k) {
+        var ca = TUBE_CA[k], sa = TUBE_SA[k];
+        var nx = nxA[idx] * ca, ny = nyA[idx] * ca, nz = sa;
+        pos[o] = toX(pts[idx][0]) + nx * R;
+        pos[o + 1] = toY(pts[idx][1]) + ny * R;
+        pos[o + 2] = nz * R;
+        var distAlong = cum[idx], mix = 0;
+        if (type === 0) mix = ny > 0.55 ? 0.45 : 0.0;
+        else if (type === 1) mix = (Math.floor(distAlong * 2.2) % 2 === 0) ? 0.85 : 0.0;
+        else mix = ((distAlong * 1.9) % 1) < 0.34 ? 0.88 : 0.0;
+        var shade = Math.min(1.18, Math.max(0.68, 0.84 + ny * 0.24 + nz * 0.16));
+        col[o] = Math.min(1, (C1.r + (C2.r - C1.r) * mix) * shade);
+        col[o + 1] = Math.min(1, (C1.g + (C2.g - C1.g) * mix) * shade);
+        col[o + 2] = Math.min(1, (C1.b + (C2.b - C1.b) * mix) * shade);
+        o += 3;
+      }
+      function emitTip(x, y) {
+        pos[o] = x; pos[o + 1] = y; pos[o + 2] = 0;
+        col[o] = C1.r; col[o + 1] = C1.g; col[o + 2] = C1.b;
         o += 3;
       }
 
-      function ringColor(distAlong, nx, ny, nz) {
-        var mix = 0;
-        if (type === 0) {
-          mix = ny > 0.55 ? 0.45 : 0.0;
-        } else if (type === 1) {
-          mix = (Math.floor(distAlong * 2.2) % 2 === 0) ? 0.85 : 0.0;
-        } else {
-          mix = ((distAlong * 1.9) % 1) < 0.34 ? 0.88 : 0.0;
-        }
-        // Soft glossy 3D cylindrical lighting from top-front
-        var shade = Math.min(1.18, Math.max(0.68, 0.84 + ny * 0.24 + nz * 0.16));
-        return [
-          Math.min(1, (C1.r + (C2.r - C1.r) * mix) * shade),
-          Math.min(1, (C1.g + (C2.g - C1.g) * mix) * shade),
-          Math.min(1, (C1.b + (C2.b - C1.b) * mix) * shade)
-        ];
-      }
-
-      function ringPoint(idx, k) {
-        var ang = (k / radial) * Math.PI * 2;
-        var ca = Math.cos(ang), sa = Math.sin(ang);
-        var nm = norms[idx];
-        var nx = nm[0] * ca, ny = nm[1] * ca, nz = sa;
-        var x = toX(pts[idx][0]) + nx * R;
-        var y = toY(pts[idx][1]) + ny * R;
-        var z = nz * R;
-        var c = ringColor(cum[idx], nx, ny, nz);
-        return [x, y, z, nx, ny, nz, c[0], c[1], c[2]];
-      }
-
+      var k, k1;
       for (i = 0; i < segs; i++) {
-        for (var k = 0; k < radial; k++) {
-          var k1 = (k + 1) % radial;
-          var a = ringPoint(i, k);
-          var b = ringPoint(i + 1, k);
-          var c = ringPoint(i + 1, k1);
-          var d = ringPoint(i, k1);
-          pushV(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
-          pushV(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]);
-          pushV(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
-          pushV(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
-          pushV(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
-          pushV(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]);
+        for (k = 0; k < radial; k++) {
+          k1 = (k + 1) % radial;
+          emit(i, k); emit(i + 1, k); emit(i + 1, k1);
+          emit(i, k); emit(i + 1, k1); emit(i, k1);
         }
       }
-
       // Rounded crayon endcaps
-      var startTipX = toX(pts[0][0]) - norms[0][2] * R * 0.9;
-      var startTipY = toY(pts[0][1]) - norms[0][3] * R * 0.9;
+      var startTipX = toX(pts[0][0]) - txA[0] * R * 0.9;
+      var startTipY = toY(pts[0][1]) - tyA[0] * R * 0.9;
       for (k = 0; k < radial; k++) {
-        var k1s = (k + 1) % radial;
-        var pA = ringPoint(0, k1s), pB = ringPoint(0, k);
-        pushV(startTipX, startTipY, 0, -norms[0][2], -norms[0][3], 0, C1.r, C1.g, C1.b);
-        pushV(pA[0], pA[1], pA[2], pA[3], pA[4], pA[5], pA[6], pA[7], pA[8]);
-        pushV(pB[0], pB[1], pB[2], pB[3], pB[4], pB[5], pB[6], pB[7], pB[8]);
+        k1 = (k + 1) % radial;
+        emitTip(startTipX, startTipY); emit(0, k1); emit(0, k);
       }
-
       var last = nPts - 1;
-      var endTipX = toX(pts[last][0]) + norms[last][2] * R * 0.9;
-      var endTipY = toY(pts[last][1]) + norms[last][3] * R * 0.9;
+      var endTipX = toX(pts[last][0]) + txA[last] * R * 0.9;
+      var endTipY = toY(pts[last][1]) + tyA[last] * R * 0.9;
       for (k = 0; k < radial; k++) {
-        var k1e = (k + 1) % radial;
-        var qA = ringPoint(last, k), qB = ringPoint(last, k1e);
-        pushV(endTipX, endTipY, 0, norms[last][2], norms[last][3], 0, C1.r, C1.g, C1.b);
-        pushV(qA[0], qA[1], qA[2], qA[3], qA[4], qA[5], qA[6], qA[7], qA[8]);
-        pushV(qB[0], qB[1], qB[2], qB[3], qB[4], qB[5], qB[6], qB[7], qB[8]);
+        k1 = (k + 1) % radial;
+        emitTip(endTipX, endTipY); emit(last, k); emit(last, k1);
       }
+      return o / 3;
+    }
 
+    // Builds ONE merged smooth 3D tube geometry for a committed stroke
+    function buildCrayonTubeGeometry(pts, type) {
+      var totalVerts = tubeVertCount(pts.length - 1);
+      var pos = new Float32Array(totalVerts * 3);
+      var col = new Float32Array(totalVerts * 3);
+      writeCrayonTube(pts, type, pos, col);
       var geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       geo.computeBoundingSphere();
       return geo;
@@ -1048,10 +1046,10 @@
         }
         builtStrokeMeshes = {};
         if (activeMesh) {
-          strokesGroup.remove(activeMesh);
-          activeMesh.geometry.dispose();
-          activeMesh = null;
+          activeMesh.visible = false;
+          activeGeo.setDrawRange(0, 0);
           activePtCount = 0;
+          activeType = -1;
         }
       }
 
@@ -1078,23 +1076,25 @@
         }
       }
 
-      // Live active stroke preview
+      // Live active stroke preview: update pre-allocated dynamic buffer via Kit.webgl.uploadRange
       var act = world.activeStroke;
       if (act && act.pts.length >= 2) {
-        if (!activeMesh || activePtCount !== act.pts.length) {
-          if (activeMesh) {
-            strokesGroup.remove(activeMesh);
-            activeMesh.geometry.dispose();
-          }
-          activeMesh = new T.Mesh(buildCrayonTubeGeometry(act.pts, act.type), strokeMaterial);
-          strokesGroup.add(activeMesh);
+        if (!activeMesh.visible || activePtCount !== act.pts.length || activeType !== act.type) {
+          ensureActiveMesh(act.pts.length - 1);
+          var posAttr = activeGeo.attributes.position, colAttr = activeGeo.attributes.color;
+          var nVerts = writeCrayonTube(act.pts, act.type, posAttr.array, colAttr.array);
+          Kit.webgl.uploadRange(posAttr, nVerts * 3);
+          Kit.webgl.uploadRange(colAttr, nVerts * 3);
+          activeGeo.setDrawRange(0, nVerts);
+          activeMesh.visible = true;
           activePtCount = act.pts.length;
+          activeType = act.type;
         }
-      } else if (activeMesh) {
-        strokesGroup.remove(activeMesh);
-        activeMesh.geometry.dispose();
-        activeMesh = null;
+      } else if (activeMesh && activeMesh.visible) {
+        activeMesh.visible = false;
+        activeGeo.setDrawRange(0, 0);
         activePtCount = 0;
+        activeType = -1;
       }
     }
 
@@ -1494,16 +1494,8 @@
       pace.markDrawn();
     };
 
-    var slowCount = 0;
-    view.frameTime = function (ms) {
-      if (ms > 28) slowCount++; else slowCount = Math.max(0, slowCount - 0.5);
-      if (slowCount > 90 && ratio > 0.75) {
-        ratio = Math.max(0.75, ratio - 0.25);
-        renderer.setPixelRatio(ratio);
-        slowCount = 0;
-        return true;
-      }
-      return false;
+    view.applyGfx = function () {
+      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: software }));
     };
 
     view.whenDrawn = pace.whenDrawn;

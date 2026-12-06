@@ -379,8 +379,7 @@
       b.f(21, 4, 28, 4, '#').f(21, 9, 28, 9, '#').f(21, 4, 21, 9, '#').f(28, 4, 28, 9, '#');
       b.f(20, 12, 30, 12, '^');
       return b.f(12, 11, 13, 11, '(').s(22, 8, ')').s(26, 8, 'D').s(2, 12, 'P').done();
-    })(),
-    sol: 'R80 RJ20 R60'
+    })()
   });
 
   // 9-2: holding right after the wall portal sends you straight back in.
@@ -393,8 +392,7 @@
       var n = 0;
       L.onWarp(function () { if (++n === 4) L.msg('هاها! أنت في حلقة سحرية!'); });
       L.when(L.zone(17, 0, 28, 20), function () { L.sp(1).pop(); });
-    },
-    sol: 'R103 L15 LJ20 L80'
+    }
   });
 
   // 9-3: the shy floor drops you into a portal; you fall into the box between
@@ -413,8 +411,7 @@
       L.when(function () { return L.on('a'); }, function () { a.drop(0.05); });
       // the portal swallows the floor
       L.when(function () { return a.oy >= L.T; }, function () { a.hide(); });
-    },
-    sol: 'R80 L60'
+    }
   });
 
   // 9-4: a floor hole and a ceiling portal make an endless fall past two ledges,
@@ -431,8 +428,7 @@
     script: function (L) {
       var n = 0;
       L.onWarp(function () { if (++n === 3) L.msg('وييييي! إلى الأبد!'); });
-    },
-    sol: 'R190 L40'
+    }
   });
 
   // 9-5: walk into the well and the portal only hops you; fall in from high up
@@ -454,8 +450,7 @@
         if (v < 800 && !weak) { weak = true; L.msg('ضعيف!'); }
         if (v >= 800 && !strong) { strong = true; L.msg('كلما سقطت من أعلى طرت أعلى!'); }
       });
-    },
-    sol: 'R10 RJ20 R4 _20 RJ20 R4 _20 RJ20 R4 _20 R160'
+    }
   });
 
   // 9-6: after the title card the exit hops between the door ledge and the spikes.
@@ -473,8 +468,7 @@
         L.msg('أين سأفتحها الآن؟');
         L.portal(')').hop([[26, 6], [18, 6]], 1.2, function (i) { if (!i) L.sfx('ding'); });
       });
-    },
-    sol: 'R60 _100 R100'
+    }
   });
 
   // 9-7: the wizard swaps the two pairs once, as you come near.
@@ -492,8 +486,7 @@
     })(),
     script: function (L) {
       L.onX(7, function () { L.relink('(', '{'); L.msg('أبرا كادابرا!'); });
-    },
-    sol: 'R40 RJ20 R100'
+    }
   });
 
   // 9-8: the door is fenced off; the side walls' portals wrap the room. A saw
@@ -510,8 +503,7 @@
     script: function (L) {
       var s = L.saw({ x: 9.5, y: -1, mode: 'chase', speed: 5.4, active: false });
       L.when(function () { return L.t() > 2.2 && Math.abs(L.px() - 9.5) > 0.2; }, function () { L.wake(s); L.msg('المنشار جائع!'); });
-    },
-    sol: 'R130 RJ20 R100'
+    }
   });
 
   // 9-9: the door runs into a pit portal and loops down column 24 for ever.
@@ -530,8 +522,7 @@
         L.msg('حاول أن تمسكني!');
         L.doorTo(d, 24, 11, 12, 0, function () { L.fallDoor(d); });
       });
-    },
-    sol: 'R140 RJ20 R14 _100'
+    }
   });
 
   // 9-10: the ping-pong, the fling, and a fake door that sends you home.
@@ -563,8 +554,7 @@
         L.after(0.3, function () { B.slide(L, d, 4, 12, 30); });
         L.after(1.6, function () { L.msg('لحظة... هذا الباب حقيقي؟'); });
       };
-    },
-    sol: 'R40 _20 L10 LJ20 L5 _10 LJ20 L5 _10 LJ20 L5 _10 L100 _80 R40'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم البوابات', n: LEVELS.length, theme: 'tower', bg: '#5aa2ff', bg2: '#74b2ff', ink: '#0f1a40', ink2: '#2a3c78', accent: '#ffffff' }, LEVELS);

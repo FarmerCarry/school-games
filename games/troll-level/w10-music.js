@@ -426,8 +426,7 @@
       pit(b, 12, 21);
       return b.f(9, 11, 9, 12, '[').f(12, 13, 21, 13, ']').s(15, 12, '1').s(2, 12, 'P').s(27, 12, 'D').done();
     })(),
-    script: function (L) { L.tint(L.sp(1), 'red'); },
-    sol: 'R50 RJ14 R150'
+    script: function (L) { L.tint(L.sp(1), 'red'); }
   });
 
   // 10-2: two jumps: the first fills in the blue platform, the second the red floor.
@@ -439,8 +438,7 @@
       var b = room();
       pit(b, 11, 30);
       return b.f(13, 11, 14, 11, ']').f(17, 13, 30, 13, '[').s(2, 12, 'P').s(27, 12, 'D').done();
-    })(),
-    sol: 'R60 RJ20 R20 RJ20 R120'
+    })()
   });
 
   // 10-3: ghost stairs: jump toward the dashed step and your jump makes it solid. The
@@ -450,8 +448,7 @@
     msg: 'درج سهل... اصعد!',
     hint: 'اقفز نحو الدرجة الباهتة! قفزتك تجعلها صلبة.',
     map: room().s(8, 12, '[').f(9, 11, 11, 12, ']').f(12, 9, 14, 12, '[').f(15, 7, 17, 12, ']').f(18, 5, 30, 12, '#')
-      .s(2, 12, 'P').s(27, 4, 'D').done(),
-    sol: 'R40 RJ20 R10 RJ20 R14 RJ20 R16 RJ20 R160'
+      .s(2, 12, 'P').s(27, 4, 'D').done()
   });
 
   // 10-4: the spring throws you over the wall, but springs never swap the colours.
@@ -463,8 +460,7 @@
       var b = room();
       pit(b, 15, 22);
       return b.s(13, 12, 'J').f(14, 8, 14, 12, '[').f(15, 13, 22, 13, ']').s(2, 12, 'P').s(28, 12, 'D').done();
-    })(),
-    sol: 'R50 RJ20 R200'
+    })()
   });
 
   // 10-5: stand in a ghost layer and jump straight up: it turns solid under you.
@@ -473,8 +469,7 @@
     msg: 'الباب فوق البرج. بلا درج!',
     hint: 'قف داخل الطبقة الباهتة واقفز عاليًا: ستصبح صلبة تحت قدميك!',
     map: room().f(14, 11, 16, 12, ']').f(14, 9, 16, 10, '[').f(14, 7, 16, 8, ']').f(14, 5, 16, 6, '[').f(17, 5, 30, 12, '#')
-      .s(2, 12, 'P').s(15, 4, 'D').done(),
-    sol: 'R104 _20 J24 _30 J24 _30 J24 _30 J24 _40'
+      .s(2, 12, 'P').s(15, 4, 'D').done()
   });
 
   // 10-6: the door stands on a red island: jump to it and it fades. Hop once first.
@@ -486,8 +481,7 @@
       var b = room();
       pit(b, 12, 20);
       return b.f(15, 12, 16, 12, '[').s(15, 11, 'D').s(2, 12, 'P').done();
-    })(),
-    sol: 'R20 RJ20 R30 RJ20 R60'
+    })()
   });
 
   // 10-7: pistons are coloured blocks too: jump in front of one and it turns into a ghost.
@@ -499,8 +493,7 @@
     script: function (L) {
       L.tint('a', 'red'); L.tint('b', 'blue'); L.tint('c', 'red');
       L.when(function () { return L.t() > 2.2 || L.px() > 4; }, function () { stamp(L, 'a', 0); stamp(L, 'b', 0.3); stamp(L, 'c', 0.6); });
-    },
-    sol: 'R50 RJ20 R30 RJ20 R30 RJ20 R100'
+    }
   });
 
   // 10-8: the metronome plays: the colours swap every 1.5 s and jumps don't count.
@@ -524,8 +517,7 @@
       L.tempo(1.5, 3);
       L.when(function () { return L.t() > 2.2; }, function () { L.msg('تكتوك يعزف الآن!'); });
       L.when(function () { return L.t() > 2.2 && L.world.p.jumping; }, function () { L.msg('قفزك لا يبدّل شيئًا هنا!'); });
-    },
-    sol: 'R15 _165 R56 _34 R60 _30 R120'
+    }
   });
 
   // 10-9: a saw chases you over red and blue bridges: every jump brings the next one.
@@ -543,8 +535,7 @@
       var s = L.saw({ x: -1, y: 9, mode: 'chase', speed: 5.2, active: false });
       // it wakes with a buzz, not a message, so the level's message stays up
       L.onX(5, function () { L.wake(s); });
-    },
-    sol: 'R30 RJ20 R18 RJ20 R18 RJ20 R18 RJ20 R18 RJ20 R18 RJ20 R60'
+    }
   });
 
   // 10-10: ghost stairs, the King's drum roll (a forced swap), pistons, the island door.
@@ -570,8 +561,7 @@
         for (var i = 0; i < 5; i++) L.after(i * 0.2, function () { L.shake(2); });
         L.after(1, function () { L.swap(); L.sfx('crash'); L.msg('الملك: دوري!'); L.shake(6); });
       });
-    },
-    sol: 'R11 RJ20 R8 RJ20 R15 _119 R48 RJ20 R16 _20 J10 _30 R28 RJ20 R20'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم الموسيقى', n: LEVELS.length, theme: 'music', bg: '#6ff0b0', bg2: '#8ff5c4', ink: '#0e3330', ink2: '#23524a', accent: '#ffffff' }, LEVELS);

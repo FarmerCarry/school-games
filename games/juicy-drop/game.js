@@ -13,7 +13,8 @@
   var SCREENS = { title: 'scrTitle', pause: 'scrPause', result: 'scrResult', skins: 'scrSkins' };
 
   var view = null, world = null, demo = null, screen = 'title', contextLost = false, dirty = true;
-  var clock = 0, viewClock = 0, lastFrame = 0, menuAcc = 0;
+  var clock = 0, viewClock = 0;
+  var gfx = Kit.gfx('juicy-drop', { apply: function () { if (view) { view.applyGfx(); fit.resize(); dirty = true; } } });
   var heldPop = 1, mouseAim = false, lastMouse = null, idle = 0, ghostOn = false;
   var overT = 0, popQueue = [], popT = 0, result = null, runToastBest = false, runTop = -1;
   var dangerTick = 0, landSound = 0, starTimers = [];
@@ -144,7 +145,7 @@
     if (!world || screen !== 'play') return;
     if (!E.blast(world)) { J.error(); wiggle($('btnBlast')); }
   }
-  function wiggle(el) { el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); }
+  function wiggle(el) { Kit.retrigger(el, 'wiggle'); }
 
   var K = Kit.keys;
   function keysPlay(dt) {
@@ -184,7 +185,8 @@
   function toast(html) {
     var t = $('toast');
     t.innerHTML = html; t.hidden = false;
-    t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+    t.style.animation = 'none';
+    requestAnimationFrame(function () { t.style.animation = ''; });
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.hidden = true; }, 1800);
   }
@@ -466,10 +468,7 @@
     if (!view || contextLost) return;
     if (screen === 'pause' && !dirty) return;
     var now = performance.now();
-    // Software graphics: the menus only need a calm picture, not 60 frames a second.
-    if (view.soft && screen !== 'play' && screen !== 'over' && lastFrame && now - lastFrame < 60 && !dirty) return;
-    if (screen === 'play' && lastFrame && view.frameTime(now - lastFrame)) fit.resize();
-    lastFrame = now;
+    if (!dirty && view.mayDraw && !view.mayDraw(now, screen === 'play' || screen === 'over')) return;
     view.calm = calm();
     var S = frameState();
     viewClock = clock;
@@ -509,7 +508,7 @@
   var loop = null;
   newDemo(); show('title'); paintTitle();
   Kit.webgl.boot(function () {
-    view = JDArt.createView(canvas, { skin: save.skin });
+    view = JDArt.createView(canvas, { skin: save.skin, gfx: gfx });
     view.calm = calm();
     fit.resize();
     window.__game = {

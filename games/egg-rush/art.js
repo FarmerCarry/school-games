@@ -19,8 +19,9 @@
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
     opts = opts || {};
-    var wgl = Kit.webgl.createRenderer(canvas, { software: !!opts.software });
-    var software = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var gfx = opts.gfx;
+    var wgl = Kit.webgl.createRenderer(canvas, { software: !!opts.software, gfx: gfx });
+    var software = wgl.software, renderer = wgl.renderer;
     renderer.setScissorTest(false);
     var scene = new T.Scene();
     scene.fog = new T.Fog(0xd5f0ff, 45, 150);
@@ -965,11 +966,8 @@
     };
     view.snap = function () { snapCam = true; };
     view.shake = function (p) { shaker.add(p); };
-    var slow = 0;
-    view.frameTime = function (ms) {
-      if (ms > 28) slow++; else slow = M.max(0, slow - 0.5);
-      if (slow > 90 && ratio > 0.6) { ratio = M.max(0.6, ratio - 0.25); renderer.setPixelRatio(ratio); slow = 0; return true; }
-      return false;
+    view.applyGfx = function () {
+      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: software }));
     };
     view.info = function () { return renderer.info.render; };
     view.particleCount = function () { return pLive; };

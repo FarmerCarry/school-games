@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { clickControl } from '../ui-input.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
+const solutionsSource = fs.readFileSync(path.join(repo, 'games/troll-level/solutions.js'), 'utf8');
 let browser, server;
 
 before(async () => {
@@ -27,6 +29,7 @@ async function game(t, options = {}) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
+  await page.addInitScript(solutionsSource);
   await page.addInitScript(() => {
     let kit;
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {

@@ -608,9 +608,6 @@
     if (screen === 'pause' && !dirty) return;
     var now = performance.now();
     if (!view.mayDraw(now, screen === 'play')) return;
-    if (screen === 'play' && lastRenderMs && view.frameTime(now - lastRenderMs)) {
-      layout();
-    }
     var dt = lastRenderMs ? Math.min(0.05, (now - lastRenderMs) / 1000) : 1 / 60;
     lastRenderMs = now;
 
@@ -768,9 +765,10 @@
     }
   }
 
+  var gfx = Kit.gfx('magic-crayon', { apply: function () { if (view) { view.applyGfx(); layout(); } } });
   function start3D() {
     try {
-      view = MC.createView(canvas);
+      view = MC.createView(canvas, { gfx: gfx });
       view.calm = Kit.motion.reduced();
       layout();
       setupTitleShowcase();

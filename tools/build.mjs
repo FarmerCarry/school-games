@@ -10,8 +10,9 @@
  * GitHub's 10-minute cache expires, a separate check with the server), so the build cuts
  * the number of files a page needs:
  *   - each game becomes ONE html file: its CSS/JS plus shared/kit.js and shared/game.css are
- *     minified and inlined. Fonts, three.js and shared/{artkit,juice,webgl}.js stay shared files (cached once).
- *   - the portal becomes one html file with its CSS, JS, the catalog and all thumbnails inlined.
+ *     minified and inlined. Fonts, three.js and shared/{artkit,gfx,juice,webgl}.js stay shared files (cached once).
+ *   - the portal becomes one html file with its CSS, JS, storefront catalog and Tier-1 thumbnails inlined,
+ *     plus a versioned external js/catalog-details.js for play-page controls/blurbs/tips.
  *   - sw.js: an offline cache. After the first visit the whole site is stored on the PC, pages
  *     open without asking the server, and it still works if the internet drops. Each build
  *     changes sw.js, so PCs download only the files that changed.
@@ -247,11 +248,11 @@ function cssFor(file, htmlDir) {
 }
 
 /* Inline every local stylesheet and script of an html page.
- * three.js and the shared opt-in libraries (artkit, juice, webgl) stay external
+ * three.js and the shared opt-in libraries (artkit, gfx, juice, webgl) stay external
  * (one shared download cached once with ?v=<hash>, not duplicated per game).
  * tools/artkit-demo.html is a review page and is not shipped. */
-const EXTERNAL_SHARED = ['shared/artkit.js', 'shared/juice.js', 'shared/webgl.js'];
-const EXTERNAL_SHARED_RE = /(?:^|\/)(?:lib\/three\/|shared\/(?:artkit|juice|webgl)\.js(?:\?[^"]*)?$)/i;
+const EXTERNAL_SHARED = ['shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js'];
+const EXTERNAL_SHARED_RE = /(?:^|\/)(?:lib\/three\/|shared\/(?:artkit|gfx|juice|webgl)\.js(?:\?[^"]*)?$)/i;
 const sharedBuilt = new Map();
 const sharedVersion = new Map();
 function loadExternalShared() {
@@ -289,7 +290,7 @@ function inlinePage(htmlFile, extra) {
     if (ver) html = html.replace(new RegExp('(\\bsrc="(?:\\.\\.\\/)*' + escaped + ')(?:\\?[^"]*)?"', 'gi'), '$1?v=' + ver + '"');
     if (new RegExp(escaped).test(html) && !sharedBuilt.has(rel)) throw new Error(htmlFile + ': ' + rel + ' is missing');
   }
-  const left = html.match(/<script\b[^>]*\bsrc="(?!(?:\.\.\/)*(?:lib\/three\/|shared\/(?:artkit|juice|webgl)\.js(?:\?[^"]*)?))[^"]+"/gi);
+  const left = html.match(/<script\b[^>]*\bsrc="(?!(?:\.\.\/)*(?:lib\/three\/|shared\/(?:artkit|gfx|juice|webgl)\.js(?:\?[^"]*)?))[^"]+"/gi);
   if (left) throw new Error(`${htmlFile}: scripts left un-inlined: ${left.join(', ')}`);
   return html;
 }
@@ -329,14 +330,6 @@ function ssgDeepen(hex, t) {
   const n = parseInt(h.slice(0, 6), 16);
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], navy = [28, 22, 80];
   return 'rgb(' + c.map((v, i) => Math.round(v + (navy[i] - v) * t)).join(',') + ')';
-}
-function ssgFbSize(title) {
-  let longest = 0;
-  for (const w of title.split(/\s+/)) longest = Math.max(longest, w.length);
-  const n = title.length;
-  let s = n <= 8 ? 15 : n <= 12 ? 13.5 : n <= 16 ? 12 : 10.5;
-  s = Math.min(s, 80 / Math.max(1, longest * 0.55));
-  return Math.max(8, Math.round(s * 10) / 10);
 }
 function ssgLogoSVG(name) {
   const tw = name === 'ألعاب الفسحة' ? 204 : Math.round(name.length * 36 * 0.5);
@@ -391,10 +384,7 @@ function canRenderPortalSsg(html, visibleGames) {
 }
 function applyPortalSsg(portal, catWindow, tier1Thumbs, bentoGames, starterGame) {
   const siteName = String((catWindow.SITE && catWindow.SITE.name) || 'ألعاب الفسحة');
-  const catById = Object.create(null);
-  for (const c of (Array.isArray(catWindow.CATEGORIES) ? catWindow.CATEGORIES : [])) if (c && c.id) catById[c.id] = c;
   const isMulti = g => /[2-9]/.test(String(g.players || ''));
-  const catEmoji = g => { const c = catById[(Array.isArray(g.cats) ? g.cats[0] : '')]; return (c && c.icon) || '🎮'; };
   const durationLabel = g => Array.isArray(g.roundMinutes)
     ? 'حوالي \u2066' + g.roundMinutes[0] + '–' + g.roundMinutes[1] + '\u2069 ' + (g.roundMinutes[1] >= 3 && g.roundMinutes[1] <= 10 ? 'دقائق' : 'دقيقة') + ' للجولة'
     : 'لعب مفتوح';
@@ -410,7 +400,7 @@ function applyPortalSsg(portal, catWindow, tier1Thumbs, bentoGames, starterGame)
     const x = norm(g);
     const thumbAttr = tier1Thumbs[x.slug] ? ' data-ssg-thumb="' + ssgEsc(x.slug) + '"' : '';
     return '<a class="starter" href="#/play/' + encodeURIComponent(x.slug) + '" data-slug="' + ssgEsc(x.slug) + '">' +
-      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbFor(x.slug) + '"' + thumbAttr + ' alt="" loading="eager" decoding="async" draggable="false" onerror="this.style.display=\'none\'"></span>' +
+      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbFor(x.slug) + '"' + thumbAttr + ' alt="" loading="eager" decoding="async" draggable="false"></span>' +
       '<span class="starter-copy"><b>أول مرة مع الفأرة؟</b> <span class="starter-age">🖱️ \u20665–7\u2069 سنوات</span> <span class="starter-sep" aria-hidden="true">·</span> <span class="starter-game">' + ssgEsc(x.title) + '</span> <span class="starter-hint">✨ بلا خسارة وبلا وقت · 11 عالمًا</span></span>' +
       SSG_STARTER_ART +
       '<span class="starter-go">ابدأ الآن ▶</span></a>';
@@ -429,12 +419,9 @@ function applyPortalSsg(portal, catWindow, tier1Thumbs, bentoGames, starterGame)
     const imgAttrs = hero ? ' loading="eager" fetchpriority="high" decoding="sync"' : ' loading="eager" decoding="async"';
     const thumbAttr = tier1Thumbs[g.slug] ? ' data-ssg-thumb="' + ssgEsc(g.slug) + '"' : '';
     const anchor = '<a class="' + tileCls + '" href="#/play/' + encodeURIComponent(g.slug) + '" data-slug="' + ssgEsc(g.slug) + '" title="' + ssgEsc(tip) + '"' +
-      ' style="--c:' + g.color + ';--c2:' + ssgDeepen(g.color, 0.45) + ';--fbs:' + ssgFbSize(g.title) + 'cqw" aria-label="' + ssgEsc(g.title) + '">' +
+      ' style="--c:' + g.color + ';--c2:' + ssgDeepen(g.color, 0.45) + '" aria-label="' + ssgEsc(g.title) + '">' +
       '<span class="art">' +
-        '<span class="fb" aria-hidden="true"><span class="fb-emoji">' + catEmoji(g) + '</span><span class="fb-title">' + ssgEsc(g.title) + '</span></span>' +
-        '<img src="' + thumbFor(g.slug) + '"' + thumbAttr + ' alt=""' + imgAttrs + ' draggable="false"' +
-        ' onload="this.parentNode.parentNode.classList.add(\'loaded\')"' +
-        ' onerror="this.parentNode.parentNode.classList.add(\'noimg\');this.parentNode.removeChild(this)">' +
+        '<img src="' + thumbFor(g.slug) + '"' + thumbAttr + ' alt=""' + imgAttrs + ' draggable="false">' +
       '</span>' +
       (badges ? '<span class="badges">' + badges + '</span>' : '') +
       '<span class="label" aria-hidden="true">' + ssgEsc(g.title) + '</span>' +
@@ -508,17 +495,53 @@ try {
   for (const [slug, uri] of Object.entries(tier1Thumbs)) {
     if (!ssgEmbeddedSlugs.has(slug)) scriptThumbs[slug] = uri;
   }
+  // Split play-page-only fields (`controls`, `blurb`, `tip`) out of the built portal
+  // into a compact external `js/catalog-details.js?v=<hash>` (precached in SW CORE and
+  // zipped for file://) and drop unused dashboard titles (`en`); source js/catalog.js
+  // stays intact for source mode, tests, and telemetry-dashboard sync.
+  const coreGames = [];
+  const catalogDetails = Object.create(null);
+  for (const g of allGames) {
+    const core = {};
+    let blurb = '', tip = '', controls = null;
+    for (const [k, v] of Object.entries(g)) {
+      if (k === 'en') continue;
+      if (k === 'controls') controls = Array.isArray(v) ? v : [];
+      else if (k === 'blurb') blurb = String(v || '');
+      else if (k === 'tip') tip = String(v || '');
+      else core[k] = v;
+    }
+    coreGames.push(core);
+    if ((controls && controls.length) || blurb || tip) {
+      const rows = controls ? controls.map(r => [r.keys, r.action]) : [];
+      catalogDetails[g.slug] = tip ? [rows, blurb, tip] : [rows, blurb];
+    }
+  }
+  let coreCatalogCode = '';
+  if (cat.window.SITE !== undefined) coreCatalogCode += 'window.SITE=' + JSON.stringify(cat.window.SITE) + ';';
+  if (cat.window.CATEGORIES !== undefined) coreCatalogCode += 'window.CATEGORIES=' + JSON.stringify(cat.window.CATEGORIES) + ';';
+  coreCatalogCode += 'window.GAMES=' + JSON.stringify(coreGames) + ';';
+  if (MINIFY) {
+    coreCatalogCode = esbuild.transformSync(coreCatalogCode, { loader: 'js', minify: true, target: 'chrome100', legalComments: 'none', charset: 'utf8' }).code;
+  }
+  coreCatalogCode = coreCatalogCode.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+  let detailsUrl = '';
+  if (Object.keys(catalogDetails).length > 0) {
+    const detailsCode = 'window.SG_CATALOG_DETAILS=' + JSON.stringify(catalogDetails) + ';';
+    const detailsVer = crypto.createHash('sha256').update(detailsCode).digest('hex').slice(0, 8);
+    write('js/catalog-details.js', detailsCode);
+    detailsUrl = 'js/catalog-details.js?v=' + detailsVer;
+  }
   const before = {
-    'js/site.js': 'window.SG_THUMBS=' + JSON.stringify(scriptThumbs).replace(/<\//g, '<\\/') + ';',
+    'js/site.js': 'window.SG_THUMBS=' + JSON.stringify(scriptThumbs).replace(/<\//g, '<\\/') + ';' +
+      (detailsUrl ? '\nwindow.SG_CATALOG_DETAILS_URL=' + JSON.stringify(detailsUrl) + ';' : ''),
     'js/offline.js': 'window.SG_OFFLINE_BUILD=true;'
   };
   // The statistics sender's address: the portal only, never a kill-switch build.
   const telemetry = TELEMETRY_URL && !KILL_SW ? 'window.SG_TELEMETRY={url:' + JSON.stringify(TELEMETRY_URL) + '};' : '';
   if (telemetry) before['js/telemetry.js'] = telemetry;
-  // Strip unused English dashboard titles (`en`) from the built portal catalog;
-  // source js/catalog.js keeps them for telemetry-dashboard sync.
   const transform = {
-    'js/catalog.js': code => code.replace(/,\s*en\s*:\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g, '')
+    'js/catalog.js': () => coreCatalogCode
   };
   let portal = inlinePage(path.join(ROOT, 'index.html'), { before, transform, skip: KILL_SW ? ['js/offline.js'] : [] });
   if (telemetry && !portal.includes(telemetry)) throw new Error('SG_TELEMETRY_URL is set, but index.html does not load js/telemetry.js');
@@ -549,8 +572,8 @@ try {
   })('');
   const precache = {};
   for (const rel of Object.keys(rawPrecache).sort()) precache[rel] = rawPrecache[rel];
-  // Phase-1 CORE precache for fresh installs: portal, shared libraries/fonts, and
-  // the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
+  // Phase-1 CORE precache for fresh installs: portal, catalog details, shared libraries/fonts,
+  // and the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
   // lib/three/three.min.js is deferred to Phase-2 (first right after Tier-2 thumbs,
   // or fetched and cached on demand if a student opens a 3D game early).
   const coreSet = new Set();
@@ -558,6 +581,7 @@ try {
   addCore('index.html');
   addCore('favicon.svg');
   addCore('manifest.webmanifest');
+  addCore('js/catalog-details.js');
   for (const rel of Object.keys(precache)) {
     if (rel.startsWith('shared/')) addCore(rel);
   }

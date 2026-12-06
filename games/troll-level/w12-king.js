@@ -702,8 +702,7 @@
       };
       L.after(L.attempt ? 1 : 2.4, speak);
       L.when(function () { return L.onWord(); }, function () { L.msg('ماذا؟! لا تمشِ على كلامي!'); });
-    },
-    sol: 'R50 _100 RJ20 R140'
+    }
   });
 
   // 12-2: a tiny 'no' is no bridge. Bonk his throne and he rants for 12 tiles.
@@ -730,8 +729,7 @@
         rant = L.say('توقف عن ضرب كرسيّي يا مزعج!!!', 11, 11);
         if (n === 1) L.msg('آي! كرسيّي!');
       });
-    },
-    sol: 'R30 _20 J12 R26 RJ20 R140'
+    }
   });
 
   // 12-3: three heavy words fall one after another and stack into stairs. He runs
@@ -752,8 +750,7 @@
           L.after(k * 1.5, function () { L.say(text, 20 + k, 5, { style: 'heavy' }); });
         });
       });
-    },
-    sol: 'R120 _300 R10 RJ20 R10 RJ20 R10 RJ20 R10 RJ20 R60'
+    }
   });
 
   // 12-4: three chatty bubbles over a hole. Land on one and the next one shouts.
@@ -782,8 +779,7 @@
         }
         if (L.grounded() && !L.onWord()) last = null;
       });
-    },
-    sol: 'R46 RJ20 _100 RJ20 R8 _100 RJ20 R8 _60 RJ20 R100'
+    }
   });
 
   // 12-5: the title card stays in the room... then falls across the spike pit
@@ -802,8 +798,7 @@
       var card = L.card(12, 7, 8);
       L.onX(6, function () { L.fall(card, 0.6, true); L.msg('أوه! العنوان ثقيل!'); });
       L.when(function () { return L.onWord(card) && card.landed; }, function () { L.msg('انزل عن اسمي!'); });
-    },
-    sol: 'R40 _80 R16 RJ20 R200'
+    }
   });
 
   // 12-6: for once the hint bar is there from the start... and it lies.
@@ -813,8 +808,7 @@
     fakeHint: 'الباب الأقرب هو الحقيقي',
     hint: 'التلميح الأول كان كذبة! الباب البعيد هو الحقيقي... صدّقني هذه المرة.',
     map: room().f(27, 7, 30, 7, '#').s(29, 6, 'U').s(2, 12, 'P').s(12, 12, 'E').s(26, 12, 'D').done(),
-    script: function (L) { if (L.attempt === 1) L.msg('هاها! صدّقت التلميح؟'); },
-    sol: 'R64 RJ20 R200'
+    script: function (L) { if (L.attempt === 1) L.msg('هاها! صدّقت التلميح؟'); }
   });
 
   // 12-7: the death counter leaves the HUD to be a bridge: 1 tile longer per death.
@@ -834,8 +828,7 @@
       L.when(function () { return L.px() >= 3.5 && (L.attempt || L.t() > 2.2); }, function () {
         L.pill(10, 13); L.msg('سقطاتك تبني الجسر!');
       });
-    },
-    sol: 'R54 _120 R26 RJ20 R100'
+    }
   });
 
   // 12-8: level 1 again (orange, same title)... but its floor remembers you.
@@ -854,8 +847,7 @@
       // the floor past the spike drops as soon as you are over it, but only while
       // the spike is out (so a hop off it cannot escape)
       L.when(function () { return L.px() > 21.5 && sp.isOut(); }, function () { L.g('a').drop(0); L.msg('المرحلة تتذكرك!'); });
-    },
-    sol: 'R138 _120 R200'
+    }
   });
 
   // 12-9: the fake door plays the win screen... then the heavy panel falls on you.
@@ -874,8 +866,7 @@
         // the door vanishes as the panel drops, so it is never painted over the panel
         L.after(1.2, function () { L.msg('هاها! صدّقت؟'); L.fall(panel, 0.5); L.poof(e); });
       };
-    },
-    sol: 'R175 L80 _60 R10 RJ20 R10 RJ20 R14 RJ20 R10 RJ20 R60'
+    }
   });
 
   // 12-10: the King's last stand, in three phases with real checkpoints: his
@@ -937,8 +928,7 @@
       L.when(function () { return L.cp() >= 2 && L.px() > 21 && L.py() < 8; }, function () {
         L.doorTo(L.door, 29, 4, 9, 0, function () { L.msg('لا... أنا متعب. ادخل.'); });
       });
-    },
-    sol: 'R26 RJ20 R4 _10 RJ20 R4 _7 R14 RJ20 R10 _7 R76 _7 J12 _19 J12 _7 L30 _30 RJ12 R26 _7 J8 _7 L14 LJ20 L10 _11 LJ20 L14 _7 L20 LJ20 L10 _7 L20 LJ20 L10 _7 L60 _154 R60 RJ20 R10 _20 R18 RJ20 R16 _40 R10 RJ20 R60'
+    }
   });
 
   root.TrollLevels.addWorld({ name: 'عالم الملك الماكر', n: LEVELS.length, theme: 'royal', bg: '#ff6b7a', bg2: '#ff8892', ink: '#2a0f1a', ink2: '#4b2434', accent: '#ffffff' }, LEVELS);

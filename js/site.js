@@ -147,6 +147,55 @@
   });
   var CAT_BY_ID = Object.create(null);
   ALL_CATS.forEach(function (c) { if (c && c.id) CAT_BY_ID[c.id] = c; });
+  // Built portal splits play-page metadata (controls, blurb, tip) into a versioned
+  // external script loaded lazily via classic <script> (works on https:// and file://).
+  var detailsUrl = typeof window.SG_CATALOG_DETAILS_URL === 'string' ? window.SG_CATALOG_DETAILS_URL : '';
+  var detailsLoaded = !detailsUrl || !!window.SG_CATALOG_DETAILS;
+  var detailsLoading = false;
+  var detailsWaiters = [];
+  function applyCatalogDetails(map) {
+    if (!map || typeof map !== 'object') return;
+    Object.keys(map).forEach(function (slug) {
+      var g = BY_SLUG[slug], d = map[slug];
+      if (!g || !d) return;
+      if (Array.isArray(d)) {
+        g.controls = (Array.isArray(d[0]) ? d[0] : []).map(function (r) { return { keys: r[0], action: r[1] }; });
+        if (d[1]) g.blurb = d[1];
+        if (d[2]) g.tip = d[2];
+      } else {
+        if (Array.isArray(d.controls)) g.controls = d.controls;
+        if (d.blurb) g.blurb = d.blurb;
+        if (d.tip) g.tip = d.tip;
+      }
+    });
+  }
+  if (window.SG_CATALOG_DETAILS) applyCatalogDetails(window.SG_CATALOG_DETAILS);
+  function flushDetailWaiters() {
+    var list = detailsWaiters;
+    detailsWaiters = [];
+    list.forEach(function (fn) { try { fn(); } catch (e) { /* ignore */ } });
+  }
+  function ensureCatalogDetails(cb) {
+    if (detailsLoaded) { if (cb) cb(); return; }
+    if (cb) detailsWaiters.push(cb);
+    if (detailsLoading) return;
+    detailsLoading = true;
+    var s = document.createElement('script');
+    s.async = true;
+    s.onload = function () {
+      detailsLoading = false;
+      detailsLoaded = true;
+      applyCatalogDetails(window.SG_CATALOG_DETAILS);
+      flushDetailWaiters();
+    };
+    s.onerror = function () {
+      detailsLoading = false;
+      if (s.parentNode) s.parentNode.removeChild(s);
+      flushDetailWaiters();
+    };
+    s.src = detailsUrl;
+    (document.head || document.documentElement).appendChild(s);
+  }
   // White labels on these colors meet WCAG AA (>= 4.5:1) for normal-size text.
   var CAT_COLORS = ['#a74200', '#b71c4a', '#6940bd', '#0e7540', '#0064a8', '#ae2566', '#806000', '#08776d'];
   // Consolidated 1-row storefront category groups (all 11 catalog category IDs still resolve directly).
@@ -417,6 +466,38 @@
       if (!current) attachLazyObserver($('#app'));
     }, { once: true });
   }
+  function markImgLoad(img) {
+    var art = img && img.parentNode, tile = art && art.parentNode;
+    if (tile && tile.classList && tile.classList.contains('tile')) tile.classList.add('loaded');
+  }
+  function markImgError(img) {
+    if (!img || !img.parentNode) return;
+    var art = img.parentNode, tile = art.parentNode;
+    if (tile && tile.classList && tile.classList.contains('tile')) {
+      tile.classList.add('noimg');
+      art.removeChild(img);
+      if (!$('.fb', art)) {
+        var g = BY_SLUG[tile.getAttribute('data-slug')];
+        var title = (g && g.title) || tile.getAttribute('aria-label') || '';
+        tile.style.setProperty('--fbs', fbSize(title) + 'cqw');
+        var fb = document.createElement('span');
+        fb.className = 'fb';
+        fb.setAttribute('aria-hidden', 'true');
+        var em = document.createElement('span');
+        em.className = 'fb-emoji';
+        em.textContent = g ? catEmoji(g) : '🎮';
+        var tt = document.createElement('span');
+        tt.className = 'fb-title';
+        tt.textContent = title;
+        fb.appendChild(em);
+        fb.appendChild(tt);
+        art.appendChild(fb);
+      }
+      return;
+    }
+    if (art.classList && art.classList.contains('next-art')) art.removeChild(img);
+    else img.style.display = 'none';
+  }
   function tileHTML(g, opts) {
     opts = opts || {};
     var badges = '', tip = g.title + ' · ' + durationLabel(g) + ' · ' + (INPUT_LABELS[g.inputStyle] || '');
@@ -435,12 +516,9 @@
       ? ' loading="eager" fetchpriority="high" decoding="sync"'
       : ' loading="' + loadMode + '" decoding="async"';
     var anchor = '<a class="' + tileCls + '" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '" title="' + esc(tip) + '"' +
-      ' style="--c:' + g.color + ';--c2:' + deepen(g.color, 0.45) + ';--fbs:' + fbSize(g.title) + 'cqw" aria-label="' + esc(g.title) + '">' +
+      ' style="--c:' + g.color + ';--c2:' + deepen(g.color, 0.45) + '" aria-label="' + esc(g.title) + '">' +
       '<span class="art">' +
-        '<span class="fb" aria-hidden="true"><span class="fb-emoji">' + catEmoji(g) + '</span><span class="fb-title">' + esc(g.title) + '</span></span>' +
-        '<img src="' + thumbSrc(g.slug) + '" alt=""' + imgAttrs + ' draggable="false"' +
-        ' onload="this.parentNode.parentNode.classList.add(\'loaded\')"' +
-        ' onerror="this.parentNode.parentNode.classList.add(\'noimg\');this.parentNode.removeChild(this)">' +
+        '<img src="' + thumbSrc(g.slug) + '" alt=""' + imgAttrs + ' draggable="false">' +
       '</span>' +
       (badges ? '<span class="badges">' + badges + '</span>' : '') +
       '<span class="label" aria-hidden="true">' + esc(g.title) + '</span>' +
@@ -554,7 +632,7 @@
   function starterCard(g) {
     if (!g) return '';
     return '<a class="starter" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '">' +
-      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbSrc(g.slug) + '" alt="" loading="eager" decoding="async" draggable="false" onerror="this.style.display=\'none\'"></span>' +
+      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbSrc(g.slug) + '" alt="" loading="eager" decoding="async" draggable="false"></span>' +
       '<span class="starter-copy"><b>' + T.starterTitle + '</b> <span class="starter-age">🖱️ ' + T.starterAge + '</span> <span class="starter-sep" aria-hidden="true">·</span> <span class="starter-game">' + esc(g.title) + '</span> <span class="starter-hint">' + T.starterHint + '</span></span>' +
       STARTER_ART +
       '<span class="starter-go">' + T.starterGo + ' ▶</span></a>';
@@ -670,7 +748,7 @@
     var cls = 'kc' + (mouse ? ' mouse' : '') + (s.length > 2 && !mouse ? ' wide' : '');
     return '<kbd class="' + cls + '" dir="' + (ar ? 'rtl' : 'ltr') + '">' + (mouse ? '<span class="kc-ico" aria-hidden="true">🖱️</span>' : '') + '<span>' + esc(s) + '</span></kbd>';
   }
-  function controlsHTML(g, meta) {
+  function controlsBodyHTML(g, pending) {
     var CAP = 4;
     var extra = g.controls.length > CAP;
     var rows = g.controls.map(function (c, idx) {
@@ -679,9 +757,42 @@
       return '<li' + (idx >= CAP ? ' class="ctl-extra"' : '') + '><span class="keys" dir="ltr">' + keys + '</span><span class="act">' + esc(c.action || '') + '</span></li>';
     }).join('');
     var moreBtn = extra ? '<button type="button" class="ctl-more" id="ctlMore" aria-expanded="false">' + T.controlsMore(g.controls.length) + '</button>' : '';
-    return '<div class="card controls">' + (meta ? '<div class="pb-meta">' + meta + '</div>' : '') + '<h3>🎮 ' + T.controls + '</h3>' +
-      (rows ? '<ul class="ctl-list' + (extra ? ' ctl-collapsed' : '') + '" id="ctlList">' + rows + '</ul>' + moreBtn : '<p class="muted">' + T.controlsNone + '</p>') +
-      '<p class="exit-hint">' + T.tip1 + ' ' + T.exitHint + '</p></div>';
+    var list = rows ? '<ul class="ctl-list' + (extra ? ' ctl-collapsed' : '') + '" id="ctlList">' + rows + '</ul>' + moreBtn
+      : (pending ? '' : '<p class="muted">' + T.controlsNone + '</p>');
+    return '<h3>🎮 ' + T.controls + '</h3>' + list + '<p class="exit-hint">' + T.tip1 + ' ' + T.exitHint + '</p>';
+  }
+  function controlsHTML(g, meta) {
+    return '<div class="card controls">' + (meta ? '<div class="pb-meta">' + meta + '</div>' : '') +
+      '<div id="ctlBody">' + controlsBodyHTML(g, !detailsLoaded) + '</div></div>';
+  }
+  function helpBodyHTML(g) {
+    return (g.blurb ? '<p>' + esc(g.blurb) + '</p>' : '') + '<p>' + T.tip2 + '</p><p>' + (g.tip || T.tip3) + '</p>';
+  }
+  function wireControlsMore() {
+    var ctlMore = $('#ctlMore');
+    if (!ctlMore) return;
+    ctlMore.addEventListener('click', function () {
+      var list = $('#ctlList');
+      if (!list) return;
+      var collapsed = list.classList.toggle('ctl-collapsed');
+      var total = list.children.length;
+      ctlMore.setAttribute('aria-expanded', String(!collapsed));
+      ctlMore.textContent = collapsed ? T.controlsMore(total) : T.controlsLess;
+    });
+  }
+  function hydratePlayDetails(slug) {
+    if (current !== slug) return;
+    var g = BY_SLUG[slug];
+    if (!g) return;
+    var ctlBody = $('#ctlBody');
+    if (ctlBody) { ctlBody.innerHTML = controlsBodyHTML(g, false); wireControlsMore(); }
+    var helpBody = $('#helpBody');
+    if (helpBody) helpBody.innerHTML = helpBodyHTML(g);
+    var stage = $('#stage'), sl = stage && $('.stage-loading', stage);
+    if (sl && stage.classList.contains('loading') && !$('.stage-cue', sl)) {
+      var cue = loadingCueHTML(g);
+      if (cue) sl.insertAdjacentHTML('beforeend', cue);
+    }
   }
   function loadingCueHTML(g) {
     var first = g.controls && g.controls[0];
@@ -694,6 +805,7 @@
   function renderPlay(route) {
     var g = BY_SLUG[route.slug];
     if (!g) return notFound(T.noGame);
+    ensureCatalogDetails();
     var fav = isFav(g.slug);
     var cats = g.cats.filter(function (id) { return CAT_BY_ID[id]; }).map(function (id) {
       var c = CAT_BY_ID[id];
@@ -723,7 +835,7 @@
           '<div class="stage-wrap" id="stageWrap">' +
             '<div class="stage loading" id="stage" style="--c:' + g.color + '">' +
               '<div class="stage-loading" role="status">' +
-                '<div class="stage-art-wrap">' + (playThumb ? '<img class="stage-thumb" src="' + playThumb + '" alt="" decoding="async" draggable="false" onerror="this.style.display=\'none\'">' : '') + '<svg class="stage-spin" aria-hidden="true" viewBox="0 0 64 64" width="44" height="44">' + iconSVG() + '</svg></div>' +
+                '<div class="stage-art-wrap">' + (playThumb ? '<img class="stage-thumb" src="' + playThumb + '" alt="" decoding="async" draggable="false">' : '') + '<svg class="stage-spin" aria-hidden="true" viewBox="0 0 64 64" width="44" height="44">' + iconSVG() + '</svg></div>' +
                 '<span class="stage-load-title">' + T.loading + esc(g.title) + '…</span>' +
                 loadingCueHTML(g) +
               '</div>' +
@@ -745,7 +857,7 @@
           controlsHTML(g, pl + cats) +
           railHTML +
           '<details class="card help"><summary>💡 ' + T.help + '</summary>' +
-            (g.blurb ? '<p>' + esc(g.blurb) + '</p>' : '') + '<p>' + T.tip2 + '</p><p>' + (g.tip || T.tip3) + '</p></details>' +
+            '<div id="helpBody">' + helpBodyHTML(g) + '</div></details>' +
         '</aside>' +
       '</div>' +
       sectionHTML('💖', T.more, gridHTML(relatedPool, 'recommendations', { favBtn: false, tmSrc: 'related' }));
@@ -878,7 +990,7 @@
   }
   function nextCardHTML(o) {
     return '<a class="next-go" href="#/play/' + enc(o.slug) + '" data-next="' + esc(o.slug) + '" style="--c:' + o.color + '">' +
-        '<span class="next-art"><img src="' + thumbSrc(o.slug) + '" alt="" decoding="async" draggable="false" onerror="this.parentNode.removeChild(this)"></span>' +
+        '<span class="next-art"><img src="' + thumbSrc(o.slug) + '" alt="" decoding="async" draggable="false"></span>' +
         '<span class="next-copy"><small>' + T.nextTitle + '</small><b>' + esc(o.title) + '</b></span>' +
         '<span class="next-btn" aria-hidden="true">' + T.nextGo + ' ▶</span>' +
       '</a>' +
@@ -1061,17 +1173,8 @@
       // After a mouse click the keys go back to the game (so Space doesn't press this button again).
       if (e.detail) activateGame();
     });
-    var ctlMore = $('#ctlMore');
-    if (ctlMore) {
-      ctlMore.addEventListener('click', function () {
-        var list = $('#ctlList');
-        if (!list) return;
-        var collapsed = list.classList.toggle('ctl-collapsed');
-        var total = list.children.length;
-        ctlMore.setAttribute('aria-expanded', String(!collapsed));
-        ctlMore.textContent = collapsed ? T.controlsMore(total) : T.controlsLess;
-      });
-    }
+    wireControlsMore();
+    if (!detailsLoaded) ensureCatalogDetails(function () { hydratePlayDetails(slug); });
     $('#restartBtn').addEventListener('click', function () {
       var b = this;
       b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
@@ -1202,8 +1305,10 @@
           if (sp) sp.textContent = on ? '❤️' : '🤍';
         });
       }
-      Array.prototype.forEach.call(app.querySelectorAll('.bento-sec .tile img'), function (img) {
-        if (img.complete && img.naturalWidth) img.parentNode.parentNode.classList.add('loaded');
+      Array.prototype.forEach.call(app.querySelectorAll('.bento-sec .tile img, .starter-ico img'), function (img) {
+        if (!img.complete) return;
+        if (img.naturalWidth) markImgLoad(img);
+        else markImgError(img);
       });
       app.insertAdjacentHTML('beforeend', renderHomeBelow(recent));
     } else {
@@ -1278,7 +1383,7 @@
         '<button type="button" class="roulette-close" id="surpriseClose" aria-label="' + T.surpriseClose + '" title="' + T.surpriseClose + '"><span aria-hidden="true">✕</span></button>' +
         '<div class="roulette-head"><span class="roulette-dice" aria-hidden="true">🎲</span><span class="roulette-kicker">' + (spinning ? T.surpriseSpin : T.surpriseTitle) + '</span></div>' +
         '<div class="roulette-art">' +
-          '<img src="' + thumbSrc(g.slug) + '" alt="" decoding="async" draggable="false" onerror="this.style.display=\'none\'">' +
+          '<img src="' + thumbSrc(g.slug) + '" alt="" decoding="async" draggable="false">' +
         '</div>' +
         '<h2 class="roulette-title" id="surpriseTitle">' + esc(g.title) + '</h2>' +
         '<p class="roulette-blurb">' + esc(g.blurb || '') + '</p>' +
@@ -1338,11 +1443,20 @@
     var b = $('#surprise');
     b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll');
     juice('whoosh', 0.8);
+    ensureCatalogDetails(function () {
+      if (surpriseOpen && surpriseChosen) {
+        var blurbEl = $('#surpriseModal .roulette-blurb');
+        if (blurbEl) blurbEl.textContent = surpriseChosen.blurb || '';
+      }
+    });
     spinSurprise(null);
   }
   function setupSurpriseModal() {
     var modal = $('#surpriseModal');
     if (!modal) return;
+    modal.addEventListener('error', function (e) {
+      if (e.target && e.target.tagName === 'IMG') e.target.style.display = 'none';
+    }, true);
     modal.addEventListener('click', function (e) {
       if (e.target === modal) { closeSurprise(false); return; }
       var playBtn = e.target.closest('#surprisePlay');
@@ -1455,13 +1569,18 @@
     document.addEventListener('pointerover', function (e) {
       var t = tileFrom(e);
       clearTimeout(warmTimer);
-      if (t) warmTimer = setTimeout(function () { warmGame(t.getAttribute('data-slug')); }, 120);
+      if (t) warmTimer = setTimeout(function () { warmGame(t.getAttribute('data-slug')); ensureCatalogDetails(); }, 120);
     }, { passive: true });
-    document.addEventListener('focusin', function (e) { var t = tileFrom(e); if (t) warmGame(t.getAttribute('data-slug')); });
+    document.addEventListener('focusin', function (e) { var t = tileFrom(e); if (t) { warmGame(t.getAttribute('data-slug')); ensureCatalogDetails(); } });
   }
 
   function init() {
     try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
+    var appEl = $('#app');
+    if (appEl) {
+      appEl.addEventListener('load', function (e) { if (e.target && e.target.tagName === 'IMG') markImgLoad(e.target); }, true);
+      appEl.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'IMG') markImgError(e.target); }, true);
+    }
     hydrateSsgThumbs();
     drawLogo();
     try {

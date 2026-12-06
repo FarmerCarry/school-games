@@ -328,14 +328,13 @@
 
   function nearestOwn(w, a, maxR) {
     var N = w.N, id = a.id, owner = w.owner, cx = a.cx, cy = a.cy;
-    if (owner[cy * N + cx] === id) return cy * N + cx;
+    if (owner[cy * N + cx] === id && !w.trail[cy * N + cx]) return cy * N + cx;
     for (var r = 1; r <= maxR; r++) {
       var best = -1, bd = 1e9;
       for (var k = -r; k <= r; k++) {
-        // four sides of the ring
-        var pts = [cx + k, cy - r, cx + k, cy + r, cx - r, cy + k, cx + r, cy + k];
-        for (var j = 0; j < 8; j += 2) {
-          var x = pts[j], y = pts[j + 1];
+        for (var j = 0; j < 4; j++) {
+          var x = j < 2 ? cx + k : (j === 2 ? cx - r : cx + r);
+          var y = j === 0 ? cy - r : j === 1 ? cy + r : cy + k;
           if (x < 0 || y < 0 || x >= N || y >= N) continue;
           var c = y * N + x;
           if (owner[c] === id && !w.trail[c]) {
