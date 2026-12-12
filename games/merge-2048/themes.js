@@ -1,70 +1,79 @@
-/* دمج 2048 — themes + tile art (all drawn in code).
- * window.M2048 = { themes, byId, tileColor, drawTile, emoji, tileName, EMOJI_FONT }
- */
+/* Candy Merge Blitz (دمج 2048) — Crisp Canvas-drawn Candy/Food Emblems + Bold Numerals & Themes.
+ * Zero emoji font flakiness: every tier (2 Cherry -> 64 Crown -> 2048 Rainbow) is drawn in crisp vector canvas art! */
 (function () {
   'use strict';
 
-  var EMOJI_FONT = '"Segoe UI Emoji","Segoe UI Symbol","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  var TIER_NAMES = [
+    'كرز', 'فراولة', 'دونات', 'بيتزا', 'كعكة', 'تاج',
+    'نجمة', 'ألماس', 'صاروخ', 'كأس', 'قوس قزح', 'أسطورة'
+  ];
+  var TIER_EMOJI = ['🍒', '🍓', '🍩', '🍕', '🎂', '👑', '🌟', '💎', '🚀', '🏆', '🌈', '✨'];
 
-  // Tile spec per power of two (index 0 = 2, 1 = 4, ...): string defaults to '#ffffff' text (or neon single-color entry).
+  // 4 joyful themes — Candy Blitz is active on boot (req: 0)!
   var THEMES = [
-    ['classic', 'أرقام', 0, 'chunky', 2048, ['#7b5cff', '#3b1fa3'], '#3b1fa3', 'bubbles', '#2b1673', '#170a45', 'rgba(255,255,255,0.11)', [
-      ['#fff3d1', '#8a5a2b'], ['#ffe08a', '#8a5a10'], '#ffb347', '#ff8a3d', '#ff5e57', '#ff2e63', '#f542b3', '#b84dff',
-      '#7b61ff', '#3d8bff', '#ffc400', '#17c3b2', '#2ecc71', '#222a4f'
-    ]],
-    ['candy', 'حلوى', 128, 'candy', 64, ['#ffc2e2', '#ff7fbf'], '#ff8fc5', 'sprinkles', '#fff0f7', '#e35d9f', '#ffd3e8', [
-      ['#ffe4f0', '#d23c7e'], ['#ffc9e3', '#c2306e'], ['#b8f0dc', '#138a5e'], '#7fe0bd', ['#ffe9a8', '#b07800'], '#ffc94d',
-      ['#d8c7ff', '#6a3fd1'], '#a88bff', '#ff9ec7', '#ff5fa2', '#ff3d8b', '#5fd3ff', '#36c98f', '#8a4dff'
-    ]],
-    ['evo', 'تطوّر', 256, 'emoji', 64, ['#8fe0ff', '#b8f07a'], '#9ee6b0', 'meadow', '#9a6332', '#5e3514', '#b98049', [
-      ['#fffaf0', '#6b4a2a'], ['#fff2c2', '#6b4a2a'], ['#ffe27a', '#6b4a2a'], ['#ffc9a3', '#6b4a2a'],
-      ['#bfe3ff', '#23507a'], ['#a8f0b0', '#1d6b2f'], ['#d6f59a', '#4d6b12'], ['#f5c8ff', '#7a2d8f'],
-      ['#b9c3ff', '#2d3a8f'], '#ff7aa8', '#7b61ff', '#ff7a59', '#26379a', '#4fb8ff', '#6b4dff', ['#3fe0ff', '#0b3a4a']
-    ], ['🥚', '🐣', '🐥', '🐔', '🦅', '🐉', '🦖', '🦄', '🧞', '👑', '🌟', '🚀', '🌍', '🌞', '🌌', '💎'],
-      ['بيضة', 'كتكوت يفقس', 'كتكوت', 'دجاجة', 'نسر', 'تنّين', 'ديناصور', 'حصان سحري', 'جنّي', 'ملك', 'نجمة', 'صاروخ', 'كوكب', 'شمس', 'مجرّة', 'ماسة']],
-    ['fruit', 'فواكه', 0, 'emoji', 64, ['#5ff0d2', '#1aa7c9'], '#2bbccb', 'dots', '#fff7e8', '#d99a52', '#fbe2c4', [
-      ['#ffe0e4', '#8f1d2c'], ['#ffd1d1', '#8f1d2c'], ['#e8d6ff', '#4b2a8f'], ['#fff6a8', '#7a6500'],
-      ['#ffdcae', '#8f4a00'], ['#ffc8c8', '#8f1d2c'], ['#ffe3cc', '#8f4a00'], ['#fff0a0', '#6b5a00'],
-      ['#e9d8c4', '#5e3514'], ['#c9f7c0', '#1d6b2f'], ['#ffd1f0', '#8f1d6b'], ['#d6f3ff', '#1d5a8f'],
-      ['#ffb3e6', '#8f1d6b'], ['#ffd9a8', '#8f4a00'], ['#ffe066', '#7a5200'], ['#bff4ff', '#0b3a4a']
-    ], ['🍒', '🍓', '🍇', '🍋', '🍊', '🍎', '🍑', '🍍', '🥥', '🍉', '🎂', '🍦', '🍭', '🍩', '🏆', '💎'],
-      ['كرز', 'فراولة', 'عنب', 'ليمون', 'برتقال', 'تفاح', 'خوخ', 'أناناس', 'جوز هند', 'بطيخ', 'كعكة', 'بوظة', 'مصاصة', 'دونات', 'كأس', 'ماسة']],
-    ['neon', 'نيون', 1024, 'neon', 128, ['#140a3a', '#05020f'], '#07031a', 'grid', '#0d0a24', '#6b3cff', '#17123a', [
-      '#3ff0ff', '#39ff88', '#b6ff3b', '#ffe53b', '#ff9f1c', '#ff3b6b', '#ff3bd4',
-      '#b23bff', '#7b7bff', '#3b9bff', '#ffffff', '#3ff0ff', '#39ff88', '#ff3bd4'
-    ]],
-    ['gold', 'كنز', 2048, 'metal', 2048, ['#4a1a8a', '#12052e'], '#1d0845', 'sparkle', '#3b1d0f', '#c98a2b', 'rgba(255,215,120,0.13)', [
-      ['#c98a4b', '#3b1d05'], ['#dca46a', '#3b1d05'], ['#b9c3cf', '#26303d'], ['#dfe6ee', '#26303d'],
-      ['#f2c14e', '#4a2d00'], ['#ffd76a', '#4a2d00'], ['#f49a9a', '#5c1414'], ['#4fd1a5', '#0b3d2c'],
-      '#5b8cff', '#b27bff', '#ff4d6d', ['#bff4ff', '#0b3a4a'], ['#ffd700', '#4a2d00'], ['#ff9ec7', '#5c1430']
-    ]]
-  ].map(function (r) {
-    var o = {
-      id: r[0], name: r[1], req: r[2], style: r[3], icon: r[4], bg: r[5], page: r[6], deco: r[7],
-      board: r[8], boardLip: r[9], cell: r[10],
-      tiles: r[11].map(function (t) { return Array.isArray(t) ? t : (r[3] === 'neon' ? [t] : [t, '#ffffff']); })
-    };
-    if (r[12]) { o.emoji = r[12]; o.names = r[13]; }
-    return o;
-  });
+    {
+      id: 'candy', name: 'حلوى', req: 0, style: 'candy', icon: 64,
+      bg: ['#ff88c8', '#7d4cff'], page: '#8f52e8', deco: 'sprinkles',
+      board: '#fff3f9', boardLip: '#d64c94', cell: '#f7d6e9',
+      tiles: [
+        ['#fff0f6', '#a82259'], ['#ffd1e1', '#9e1c4b'], ['#ffe0a3', '#8c4b00'], ['#ffad66', '#692600'],
+        ['#ff6b9d', '#ffffff'], ['#ffd43b', '#5c3300'], ['#a66bff', '#ffffff'], ['#35e0f0', '#063d4a'],
+        ['#4f8bff', '#ffffff'], ['#ff4f7b', '#ffffff'], ['#ff9e2c', '#ffffff'], ['#26d99a', '#ffffff']
+      ]
+    },
+    {
+      id: 'berry', name: 'فواكه', req: 0, style: 'chunky', icon: 64,
+      bg: ['#45e6cc', '#1c8fd9'], page: '#1c8fd9', deco: 'bubbles',
+      board: '#fff8ec', boardLip: '#d9903b', cell: '#f7e1c1',
+      tiles: [
+        ['#ffe6ea', '#961e31'], ['#ffccd5', '#8a172c'], ['#ffe49e', '#824c00'], ['#ffb35c', '#632900'],
+        ['#ff6987', '#ffffff'], ['#ffc928', '#522e00'], ['#8b6bff', '#ffffff'], ['#2fd8eb', '#063d4a'],
+        ['#457eff', '#ffffff'], ['#ff4778', '#ffffff'], ['#2bd67b', '#ffffff'], ['#262e59', '#ffffff']
+      ]
+    },
+    {
+      id: 'neon', name: 'نيون', req: 128, style: 'neon', icon: 128,
+      bg: ['#180b47', '#070317'], page: '#070317', deco: 'grid',
+      board: '#100c2b', boardLip: '#7842ff', cell: '#1b1545',
+      tiles: [
+        ['#ff66b5'], ['#ff4f7b'], ['#ffb84d'], ['#ff8533'],
+        ['#ff3bd4'], ['#ffe53b'], ['#b65cff'], ['#3ff0ff'],
+        ['#4d9bff'], ['#39ff88'], ['#ffffff'], ['#ffe53b']
+      ]
+    },
+    {
+      id: 'gold', name: 'كنز', req: 256, style: 'metal', icon: 256,
+      bg: ['#57229e', '#1a083d'], page: '#1a083d', deco: 'sparkle',
+      board: '#3d1f10', boardLip: '#d69731', cell: 'rgba(255,215,120,0.16)',
+      tiles: [
+        ['#f5c589', '#4a2605'], ['#f0a875', '#4a2105'], ['#ffd97d', '#543300'], ['#ffad54', '#542300'],
+        ['#ff7597', '#ffffff'], ['#ffd700', '#4a2d00'], ['#b27bff', '#ffffff'], ['#5ef5f0', '#0b3a4a'],
+        ['#5b8cff', '#ffffff'], ['#ff4d6d', '#ffffff'], ['#ffe966', '#4a2d00'], ['#ffffff', '#22123f']
+      ]
+    }
+  ];
 
   var byId = {};
   THEMES.forEach(function (t) { byId[t.id] = t; });
 
-  function idx(v) { var k = Math.round(Math.log(v) / Math.LN2) - 1; return k < 0 ? 0 : k; }
-  function entry(theme, v) { var k = idx(v); return theme.tiles[Math.min(k, theme.tiles.length - 1)]; }
+  function tierIdx(v) {
+    var k = Math.round(Math.log(Math.max(2, v)) / Math.LN2) - 1;
+    return k < 0 ? 0 : k;
+  }
+  function entry(theme, v) {
+    var k = tierIdx(v);
+    return theme.tiles[Math.min(k, theme.tiles.length - 1)];
+  }
   function tileColor(theme, v) { return entry(theme, v)[0]; }
-  function emoji(theme, v) { if (!theme.emoji) return null; var k = idx(v); return theme.emoji[Math.min(k, theme.emoji.length - 1)]; }
-  function tileName(theme, v) { if (!theme.names) return null; var k = idx(v); return theme.names[Math.min(k, theme.names.length - 1)]; }
+  function tileName(v) { return TIER_NAMES[Math.min(tierIdx(v), TIER_NAMES.length - 1)]; }
+  function tileEmoji(v) { return TIER_EMOJI[Math.min(tierIdx(v), TIER_EMOJI.length - 1)]; }
 
-  /* ------------------------------------------------------ color helpers */
   function hexRgb(h) {
     h = h.replace('#', '');
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     var n = parseInt(h, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
-  // amt > 0 mixes toward white, < 0 toward black
   function shade(hex, amt) {
     if (hex.charAt(0) !== '#') return hex;
     var c = hexRgb(hex), t = amt < 0 ? 0 : 255, p = Math.abs(amt);
@@ -83,148 +92,224 @@
     c.closePath();
   }
 
-  function star(c, x, y, r) {
+  function star(c, x, y, r, pts) {
+    pts = pts || 5;
     c.beginPath();
-    for (var i = 0; i < 8; i++) {
-      var a = i * Math.PI / 4 - Math.PI / 2, rad = i % 2 ? r * 0.38 : r;
-      c.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+    for (var i = 0; i < pts * 2; i++) {
+      var a = i * Math.PI / pts - Math.PI / 2, rad = i % 2 ? r * 0.44 : r;
+      if (i === 0) c.moveTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+      else c.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
     }
     c.closePath();
   }
 
-  function numSize(v, s, big) {
-    var d = String(v).length;
-    var f = [0, 0.56, 0.52, 0.43, 0.345, 0.285, 0.24, 0.21][Math.min(d, 7)];
-    return s * f * (big || 1);
-  }
-
-  function drawNumber(c, v, cx, cy, s, color, shadow) {
-    var fs = numSize(v, s);
-    c.font = '700 ' + fs + 'px Fredoka';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    var ty = cy + fs * 0.04;
-    if (shadow) { c.fillStyle = shadow; c.fillText(String(v), cx, ty + s * 0.035); }
-    c.fillStyle = color;
-    c.fillText(String(v), cx, ty);
-  }
-
-  /* ------------------------------------------------------ tile drawing */
-  // Draws one tile with its top-left at (0,0) and size s. Tiles may paint a
-  // little outside the square (glow), so callers leave padding around it.
-  function drawTile(c, theme, v, s) {
-    var e = entry(theme, v), fill = e[0], txt = e[1] || '#fff';
-    var r = s * 0.17;
+  // Crisp vector canvas-drawn food/crown emblems — 100% consistent on every school PC!
+  function drawEmblem(c, v, cx, cy, r) {
+    var k = Math.min(tierIdx(v), 11);
     c.save();
-    if (theme.style === 'neon') { drawNeon(c, theme, v, s, fill); c.restore(); return; }
+    c.translate(cx, cy);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.strokeStyle = '#22123f';
+    c.lineWidth = Math.max(1.8, r * 0.14);
 
-    var d = Math.max(3, s * 0.075); // chunky lip depth
-    var fh = s - d;
-    var hot = v >= 2048;
-    // glow for big tiles
-    if (v >= 512) {
-      c.save();
-      c.shadowColor = hot ? '#fff3a0' : shade(fill, 0.3);
-      c.shadowBlur = s * (hot ? 0.22 : 0.12);
-      rr(c, 0, 0, s, s, r); c.fillStyle = shade(fill, -0.3); c.fill();
-      c.restore();
-    }
-    // lip
-    rr(c, 0, d, s, fh, r); c.fillStyle = shade(fill, -0.3); c.fill();
-    // face
-    var g = c.createLinearGradient(0, 0, 0, fh);
-    if (theme.style === 'metal') {
-      g.addColorStop(0, shade(fill, 0.55)); g.addColorStop(0.45, fill); g.addColorStop(1, shade(fill, -0.18));
-    } else {
-      g.addColorStop(0, shade(fill, 0.14)); g.addColorStop(1, fill);
-    }
-    rr(c, 0, 0, s, fh, r); c.fillStyle = g; c.fill();
-
-    // candy stripes / sprinkles
-    if (theme.style === 'candy') {
-      c.save(); rr(c, 0, 0, s, fh, r); c.clip();
-      c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = s * 0.09;
-      for (var i = -3; i < 6; i++) { c.beginPath(); c.moveTo(i * s * 0.28, fh + 4); c.lineTo(i * s * 0.28 + fh, -4); c.stroke(); }
-      c.restore();
-    }
-    if (theme.style === 'metal') {
-      c.save(); rr(c, 0, 0, s, fh, r); c.clip();
-      c.fillStyle = 'rgba(255,255,255,0.35)';
-      c.beginPath(); c.moveTo(s * 0.55, 0); c.lineTo(s * 0.8, 0); c.lineTo(s * 0.35, fh); c.lineTo(s * 0.1, fh); c.closePath(); c.fill();
-      c.restore();
-      rr(c, s * 0.04, s * 0.04, s * 0.92, fh - s * 0.08, r * 0.8);
-      c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = Math.max(1, s * 0.02); c.stroke();
-    }
-    // gloss
-    rr(c, s * 0.08, s * 0.055, s * 0.84, fh * 0.36, r * 0.75);
-    c.fillStyle = theme.style === 'candy' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.26)';
-    c.fill();
-    // tiny shine dot
-    c.fillStyle = 'rgba(255,255,255,0.7)';
-    c.beginPath(); c.ellipse(s * 0.2, s * 0.17, s * 0.05, s * 0.032, -0.5, 0, Math.PI * 2); c.fill();
-
-    if (theme.style === 'emoji') {
-      var em = emoji(theme, v);
-      var es = s * 0.56;
-      c.font = es + 'px ' + EMOJI_FONT;
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillStyle = 'rgba(0,0,0,0.18)';
-      c.fillText(em, s / 2, fh * 0.47 + s * 0.05);
-      c.fillStyle = '#000';
-      c.fillText(em, s / 2, fh * 0.47);
-      // number pill (bottom-right corner)
-      var fs = Math.max(10, s * (String(v).length > 3 ? 0.15 : 0.17));
-      c.font = '700 ' + fs + 'px Fredoka';
-      var tw = c.measureText(String(v)).width;
-      var pw = tw + fs * 0.8, ph = fs * 1.2;
-      var px = s - pw - s * 0.05, py = fh - ph - s * 0.045;
-      rr(c, px, py, pw, ph, ph / 2); c.fillStyle = 'rgba(40,20,10,0.55)'; c.fill();
-      c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(String(v), px + pw / 2, py + ph / 2 + fs * 0.05);
-    } else {
-      var sh = theme.style === 'metal' ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.2)';
-      if (theme.style === 'metal') {
-        // engraved look: light below, dark on top
-        drawNumber(c, v, s / 2, fh / 2, s, txt, sh);
-      } else if (txt === '#ffffff') {
-        drawNumber(c, v, s / 2, fh / 2, s, txt, 'rgba(0,0,0,0.28)');
-      } else {
-        drawNumber(c, v, s / 2, fh / 2, s, txt, 'rgba(0,0,0,0.13)');
+    if (k === 0) {
+      // 2: Twin Cherries
+      c.beginPath(); c.moveTo(-r * 0.34, r * 0.12); c.quadraticCurveTo(-r * 0.08, -r * 0.72, r * 0.12, -r * 0.85);
+      c.moveTo(r * 0.36, r * 0.22); c.quadraticCurveTo(r * 0.22, -r * 0.48, r * 0.12, -r * 0.85); c.stroke();
+      c.fillStyle = '#38d968';
+      c.beginPath(); c.ellipse(r * 0.34, -r * 0.72, r * 0.34, r * 0.17, -0.35, 0, 6.28); c.fill(); c.stroke();
+      c.fillStyle = '#ff2a55';
+      c.beginPath(); c.arc(-r * 0.36, r * 0.34, r * 0.42, 0, 6.28); c.fill(); c.stroke();
+      c.beginPath(); c.arc(r * 0.34, r * 0.40, r * 0.40, 0, 6.28); c.fill(); c.stroke();
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(-r * 0.48, r * 0.20, r * 0.12, 0, 6.28); c.arc(r * 0.22, r * 0.26, r * 0.11, 0, 6.28); c.fill();
+    } else if (k === 1) {
+      // 4: Plump Strawberry
+      c.fillStyle = '#ff385c';
+      c.beginPath();
+      c.moveTo(0, r * 0.88);
+      c.bezierCurveTo(-r * 0.85, r * 0.38, -r * 0.88, -r * 0.55, 0, -r * 0.55);
+      c.bezierCurveTo(r * 0.88, -r * 0.55, r * 0.85, r * 0.38, 0, r * 0.88);
+      c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#3ad65f';
+      c.beginPath(); c.moveTo(-r * 0.52, -r * 0.44); c.lineTo(-r * 0.15, -r * 0.88); c.lineTo(0, -r * 0.55);
+      c.lineTo(r * 0.18, -r * 0.88); c.lineTo(r * 0.52, -r * 0.44); c.lineTo(0, -r * 0.28); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffe66d';
+      [[-0.28, -0.05], [0.28, -0.05], [0, 0.18], [-0.22, 0.42], [0.22, 0.42]].forEach(function (pt) {
+        c.beginPath(); c.arc(pt[0] * r, pt[1] * r, r * 0.08, 0, 6.28); c.fill();
+      });
+    } else if (k === 2) {
+      // 8: Pink Frosted Donut
+      c.fillStyle = '#f2a654';
+      c.beginPath(); c.arc(0, 0, r * 0.84, 0, 6.28); c.fill(); c.stroke();
+      c.fillStyle = '#ff5ca8';
+      c.beginPath(); c.arc(0, -r * 0.06, r * 0.72, 0, 6.28); c.fill();
+      c.fillStyle = '#ffe0a3';
+      c.beginPath(); c.arc(0, 0, r * 0.28, 0, 6.28); c.fill(); c.stroke();
+      var sp = [[-0.42, -0.32, '#fff'], [0.40, -0.28, '#ffe042'], [0.12, -0.52, '#4ce8ff'], [-0.36, 0.32, '#4fdc7a'], [0.38, 0.28, '#fff']];
+      for (var i = 0; i < sp.length; i++) {
+        c.fillStyle = sp[i][2]; c.fillRect(sp[i][0] * r - r * 0.1, sp[i][1] * r - r * 0.05, r * 0.22, r * 0.1);
       }
-    }
-    if (hot) {
+    } else if (k === 3) {
+      // 16: Cheesy Pizza Slice
+      c.fillStyle = '#ffd54a';
+      c.beginPath(); c.moveTo(0, r * 0.86); c.lineTo(-r * 0.78, -r * 0.56); c.lineTo(r * 0.78, -r * 0.56); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#d9822b';
+      rr(c, -r * 0.82, -r * 0.78, r * 1.64, r * 0.30, r * 0.14); c.fill(); c.stroke();
+      c.fillStyle = '#e63244';
+      [[-0.24, -0.18], [0.26, -0.14], [0, 0.28]].forEach(function (pt) {
+        c.beginPath(); c.arc(pt[0] * r, pt[1] * r, r * 0.18, 0, 6.28); c.fill(); c.stroke();
+      });
+    } else if (k === 4) {
+      // 32: Birthday Cake with Lit Candle
+      c.fillStyle = '#fff5e6';
+      rr(c, -r * 0.72, -r * 0.18, r * 1.44, r * 0.96, r * 0.16); c.fill(); c.stroke();
+      c.fillStyle = '#ff4d94';
+      rr(c, -r * 0.74, -r * 0.22, r * 1.48, r * 0.38, r * 0.14); c.fill(); c.stroke();
+      c.fillStyle = '#4fb8ff';
+      c.fillRect(-r * 0.11, -r * 0.62, r * 0.22, r * 0.42); c.strokeRect(-r * 0.11, -r * 0.62, r * 0.22, r * 0.42);
+      c.fillStyle = '#ffe03b';
+      c.beginPath(); c.ellipse(0, -r * 0.78, r * 0.16, r * 0.24, 0, 0, 6.28); c.fill(); c.stroke();
+    } else if (k === 5) {
+      // 64: Royal Golden Crown (Stage 1 Trophy!)
+      c.fillStyle = '#ffd633';
+      c.beginPath();
+      c.moveTo(-r * 0.78, r * 0.62); c.lineTo(-r * 0.86, -r * 0.36); c.lineTo(-r * 0.32, r * 0.08);
+      c.lineTo(0, -r * 0.66); c.lineTo(r * 0.32, r * 0.08); c.lineTo(r * 0.86, -r * 0.36);
+      c.lineTo(r * 0.78, r * 0.62); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ff3b73'; c.beginPath(); c.arc(0, r * 0.26, r * 0.17, 0, 6.28); c.fill(); c.stroke();
+      c.fillStyle = '#38f6ee';
+      c.beginPath(); c.arc(-r * 0.46, r * 0.32, r * 0.11, 0, 6.28); c.arc(r * 0.46, r * 0.32, r * 0.11, 0, 6.28); c.fill();
+    } else if (k === 6) {
+      // 128: Radiant Super Star
+      c.fillStyle = '#ffe142';
+      star(c, 0, 0, r * 0.88, 5); c.fill(); c.stroke();
+      c.fillStyle = '#fff9c4';
+      star(c, -r * 0.08, -r * 0.08, r * 0.36, 5); c.fill();
+    } else if (k === 7) {
+      // 256: Faceted Sparkling Diamond
+      c.fillStyle = '#38f6ee';
+      c.beginPath(); c.moveTo(0, -r * 0.84); c.lineTo(r * 0.82, -r * 0.14); c.lineTo(0, r * 0.86); c.lineTo(-r * 0.82, -r * 0.14); c.closePath();
+      c.fill(); c.stroke();
+      c.fillStyle = '#c8ffff';
+      c.beginPath(); c.moveTo(0, -r * 0.72); c.lineTo(r * 0.42, -r * 0.14); c.lineTo(0, r * 0.12); c.lineTo(-r * 0.42, -r * 0.14); c.closePath(); c.fill();
+    } else if (k === 8) {
+      // 512: Cartoon Space Rocket
+      c.fillStyle = '#ff5938';
+      c.beginPath(); c.moveTo(-r * 0.24, r * 0.56); c.lineTo(0, r * 0.94); c.lineTo(r * 0.24, r * 0.56); c.closePath(); c.fill();
+      c.fillStyle = '#ff3b6b';
+      c.beginPath(); c.moveTo(-r * 0.42, r * 0.18); c.lineTo(-r * 0.76, r * 0.62); c.lineTo(-r * 0.30, r * 0.52); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(r * 0.42, r * 0.18); c.lineTo(r * 0.76, r * 0.62); c.lineTo(r * 0.30, r * 0.52); c.closePath(); c.fill(); c.stroke();
       c.fillStyle = '#ffffff';
-      star(c, s * 0.84, s * 0.16, s * 0.08); c.fill();
-      star(c, s * 0.12, fh * 0.8, s * 0.055); c.fill();
+      c.beginPath(); c.moveTo(0, -r * 0.88); c.quadraticCurveTo(r * 0.54, -r * 0.24, r * 0.38, r * 0.54);
+      c.lineTo(-r * 0.38, r * 0.54); c.quadraticCurveTo(-r * 0.54, -r * 0.24, 0, -r * 0.88); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#38f6ee'; c.beginPath(); c.arc(0, -r * 0.10, r * 0.22, 0, 6.28); c.fill(); c.stroke();
+    } else if (k === 9) {
+      // 1024: Champion Trophy
+      c.fillStyle = '#ffd633';
+      c.beginPath(); c.moveTo(-r * 0.56, -r * 0.66); c.lineTo(r * 0.56, -r * 0.66); c.lineTo(r * 0.36, r * 0.18); c.lineTo(-r * 0.36, r * 0.18); c.closePath(); c.fill(); c.stroke();
+      c.fillRect(-r * 0.14, r * 0.18, r * 0.28, r * 0.34); c.strokeRect(-r * 0.14, r * 0.18, r * 0.28, r * 0.34);
+      rr(c, -r * 0.48, r * 0.48, r * 0.96, r * 0.28, r * 0.10); c.fill(); c.stroke();
+      c.beginPath(); c.arc(-r * 0.54, -r * 0.32, r * 0.24, Math.PI * 0.5, Math.PI * 1.5); c.stroke();
+      c.beginPath(); c.arc(r * 0.54, -r * 0.32, r * 0.24, -Math.PI * 0.5, Math.PI * 0.5); c.stroke();
+    } else {
+      // 2048+: Radiant Rainbow Arch & Clouds!
+      var cols = ['#ff3b6b', '#ff9f1c', '#ffe142', '#38d968', '#38c7ff'];
+      for (var b = 0; b < cols.length; b++) {
+        c.strokeStyle = cols[b];
+        c.lineWidth = r * 0.18;
+        c.beginPath(); c.arc(0, r * 0.38, r * (0.82 - b * 0.14), Math.PI, 0); c.stroke();
+      }
+      c.fillStyle = '#ffffff'; c.strokeStyle = '#22123f'; c.lineWidth = Math.max(1.5, r * 0.11);
+      c.beginPath(); c.arc(-r * 0.64, r * 0.44, r * 0.26, 0, 6.28); c.arc(r * 0.64, r * 0.44, r * 0.26, 0, 6.28); c.fill(); c.stroke();
     }
     c.restore();
   }
 
-  function drawNeon(c, theme, v, s, col) {
-    var r = s * 0.17, lw = Math.max(2, s * 0.045);
-    rr(c, lw, lw, s - lw * 2, s - lw * 2, r);
-    c.fillStyle = '#100c2a'; c.fill();
-    c.fillStyle = rgba(col, 0.13); c.fill();
-    c.shadowColor = col; c.shadowBlur = s * 0.16;
-    c.strokeStyle = col; c.lineWidth = lw;
-    c.stroke(); c.stroke();
-    c.shadowBlur = 0;
-    rr(c, lw * 2.4, lw * 2.4, s - lw * 4.8, s - lw * 4.8, r * 0.7);
-    c.strokeStyle = rgba(col, 0.35); c.lineWidth = Math.max(1, lw * 0.4); c.stroke();
-    var fs = numSize(v, s, 0.95);
+  function drawTile(c, theme, v, s) {
+    var e = entry(theme, v), fill = e[0], txt = e[1] || '#ffffff';
+    var r = s * 0.18;
+    c.save();
+
+    if (theme.style === 'neon') {
+      var lw = Math.max(2, s * 0.045);
+      rr(c, lw, lw, s - lw * 2, s - lw * 2, r);
+      c.fillStyle = '#120d30'; c.fill();
+      c.fillStyle = rgba(fill, 0.16); c.fill();
+      c.shadowColor = fill; c.shadowBlur = s * 0.14;
+      c.strokeStyle = fill; c.lineWidth = lw; c.stroke();
+      c.shadowBlur = 0;
+      drawEmblem(c, v, s * 0.5, s * 0.35, s * 0.24);
+      var nfs = s * (String(v).length >= 4 ? 0.24 : String(v).length === 3 ? 0.28 : 0.33);
+      c.font = '700 ' + nfs + 'px Fredoka';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#ffffff';
+      c.fillText(String(v), s * 0.5, s * 0.76);
+      c.restore();
+      return;
+    }
+
+    var d = Math.max(3, s * 0.075), fh = s - d;
+    if (v >= 64) {
+      c.save();
+      c.shadowColor = v >= 2048 ? '#fff3a0' : shade(fill, 0.32);
+      c.shadowBlur = s * (v >= 512 ? 0.20 : 0.11);
+      rr(c, 0, 0, s, s, r); c.fillStyle = shade(fill, -0.28); c.fill();
+      c.restore();
+    }
+    // Chunky 3D lip
+    rr(c, 0, d, s, fh, r); c.fillStyle = shade(fill, -0.28); c.fill();
+    // Glossy gradient face
+    var g = c.createLinearGradient(0, 0, 0, fh);
+    g.addColorStop(0, shade(fill, theme.style === 'metal' ? 0.48 : 0.16));
+    g.addColorStop(1, fill);
+    rr(c, 0, 0, s, fh, r); c.fillStyle = g; c.fill();
+
+    // Candy diagonal stripe sheen
+    if (theme.style === 'candy') {
+      c.save(); rr(c, 0, 0, s, fh, r); c.clip();
+      c.strokeStyle = 'rgba(255,255,255,0.20)'; c.lineWidth = s * 0.085;
+      for (var i = -2; i < 5; i++) { c.beginPath(); c.moveTo(i * s * 0.3, fh + 4); c.lineTo(i * s * 0.3 + fh, -4); c.stroke(); }
+      c.restore();
+    }
+    // Top gloss highlight
+    rr(c, s * 0.08, s * 0.05, s * 0.84, fh * 0.32, r * 0.72);
+    c.fillStyle = 'rgba(255,255,255,0.34)'; c.fill();
+
+    // 1. Crisp vector candy/food/crown emblem (top 54%)
+    drawEmblem(c, v, s * 0.5, fh * 0.38, s * 0.25);
+
+    // 2. Bold high-contrast numeral below emblem (bottom 40%)
+    var digits = String(v).length;
+    var fs = s * (digits >= 4 ? 0.24 : digits === 3 ? 0.29 : 0.34);
     c.font = '700 ' + fs + 'px Fredoka';
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.shadowColor = col; c.shadowBlur = s * 0.14;
-    c.fillStyle = col;
-    c.fillText(String(v), s / 2, s / 2 + fs * 0.04);
-    c.shadowBlur = 0;
-    c.fillStyle = 'rgba(255,255,255,0.85)';
-    c.font = '700 ' + (fs * 0.96) + 'px Fredoka';
-    c.fillText(String(v), s / 2, s / 2 + fs * 0.04);
+    var ny = fh * 0.79;
+    c.fillStyle = txt === '#ffffff' ? 'rgba(34,18,63,0.45)' : 'rgba(255,255,255,0.45)';
+    c.fillText(String(v), s * 0.5, ny + s * 0.025);
+    c.fillStyle = txt;
+    c.fillText(String(v), s * 0.5, ny);
+
+    // Sparkle accents on trophy tiles (>=64)
+    if (v >= 64) {
+      c.fillStyle = '#ffffff';
+      star(c, s * 0.84, s * 0.16, s * 0.075, 4); c.fill();
+    }
+    c.restore();
   }
 
   window.M2048 = {
-    themes: THEMES, byId: byId, tileColor: tileColor, drawTile: drawTile, emoji: emoji,
-    tileName: tileName, EMOJI_FONT: EMOJI_FONT, shade: shade, rgba: rgba, rr: rr, star: star
+    themes: THEMES,
+    byId: byId,
+    tileColor: tileColor,
+    tileName: tileName,
+    tileEmoji: tileEmoji,
+    drawTile: drawTile,
+    drawEmblem: drawEmblem,
+    shade: shade,
+    rgba: rgba,
+    rr: rr,
+    star: star
   };
 })();

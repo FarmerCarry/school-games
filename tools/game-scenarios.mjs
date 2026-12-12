@@ -124,7 +124,7 @@ export const scenarios = {
     }
   }),
   'fire-and-ice': defaults(['#playBtn'], `${g}.mode === 'play'`, `[${g}.world.fire.x,${g}.world.ice.x,${g}.world.t]`, hold('ArrowRight'), '#pauseBtn', `${g}.mode === 'paused'`, '#restartBtn', `${g}.world.t < 0.4`),
-  'tank-splat': defaults(['[data-act="free"]','[data-act="startFree"]'], `${g}.app.screen === 'game'`, `${g}.app.game.tanks.map(t => [t.x,t.y,t.a,t.score,t.alive])`, hold('KeyD', 300), '#pauseBtn', `${g}.app.screen === 'pause'`, '#scr-pause [data-act="restart"]', `${g}.app.game.state === 'ready' && ${g}.app.game.tanks.every(t => t.score === 0)`, { ready: `${g}.app.game.state === 'play'` }),
+  'tank-splat': defaults([], `${g}.state().screen === 'play'`, `[${g}.state().t,${g}.state().p1.x,${g}.state().p1.y,${g}.state().p1.a,${g}.state().scores]`, hold('KeyD', 300), '#pauseBtn', `${g}.state().screen === 'pause'`, '#btnRestart', `${g}.state().screen === 'play' && ${g}.state().scores.every(n => n === 0)`),
   'sumo-bonk': defaults(['#b1p','#bFight'], `${g}.state.scr === 'game' && !${g}.state.paused`, select(`${g}.state`, ['players','roundT','score']), hold('ArrowDown'), '#bPause', `${g}.state.paused`, '#bRestart', `${g}.state.phase === 'intro' && ${g}.state.score.every(n => n === 0)`, { ready: `${g}.state.phase === 'fight'` }),
   'air-hockey': defaults(['#btnPlay'], `!${g}.state().demo && !${g}.state().paused`, select(`${g}.state()`, ['pucks','mallets','score']), move, '#pauseBtn', `${g}.state().paused`, '#btnRestart', `${g}.state().score.every(n => n === 0)`),
   'hoop-heads': defaults(['[data-act="cpu"]'], `${g}.state === 'play'`, select(`${g}.info()`, ['time','score','ball','p']), hold('ArrowRight'), '#pauseBtn', `${g}.state === 'pause'`, '#pRestart', `${g}.match.phase === 'intro' && ${g}.match.players.every(p => p.score === 0)`, { ready: `${g}.match.phase === 'play'` }),
@@ -133,7 +133,7 @@ export const scenarios = {
   'skybound-golf': defaults([], `!document.getElementById('hud').hidden && document.getElementById('modal').hidden`, `[${g}.phase,${g}.strokes,${g}.ball&&${g}.ball.x,${g}.ball&&${g}.ball.z,${g}.aimYaw]`, hold('Space', 260), '#pause', `!document.getElementById('pause-content').hidden && !document.getElementById('modal').hidden`, '#pause-restart', `${g}.phase === 'aim' && ${g}.strokes === 0`, { ready: `${g}.phase === 'aim'` }),
   'critter-mart': defaults(['#playBtn'], `${g}.mode === 'play'`, select(`${g}.state()`, ['player','coins','play','served']), hold('ArrowRight'), '#pauseBtn', `${g}.mode === 'pause'`, '#resumeBtn', `${g}.mode === 'play'`, { persistent: true }),
   'pizza-clicker': defaults(['#bPlay'], `${g}.mode === 'play'`, `[${g}.S.pizzas,${g}.S.clicks]`, async page => { await page.mouse.click(840, 405); }, '#bPause', `${g}.mode === 'pause'`, '#bResume', `${g}.mode === 'play'`, { persistent: true }),
-  'block-world': defaults(['#playBtn','#modeCrea'], `${g}.G.mode === 'play'`, `[${g}.player.x,${g}.player.y,${g}.G.tod]`, hold('ArrowRight'), '#pausebtn', `${g}.G.mode === 'pause'`, '#resumeBtn', `${g}.G.mode === 'play'`, { persistent: true, startIf: ['true', `${g}.G.mode === 'newworld'`] }),
+  'block-world': defaults([], `${g}.G.mode === 'play'`, `[${g}.player.x,${g}.player.y,${g}.G.tod]`, hold('ArrowRight'), '#pausebtn', `${g}.G.mode === 'pause'`, '#restartBtn', `${g}.G.mode === 'play' && ${g}.G.world.blocksBroken === 0 && ${g}.G.tod < 1`),
   // Lucky Lake: a first visit goes straight to the village pond. The fish swim by
   // themselves; only the child's own cast (the mouse in the water, a click or Space)
   // moves the hook, and Restart starts a fresh trip with no cast yet.
@@ -164,7 +164,7 @@ export const scenarios = {
     await page.mouse.move(392 + sh.c*62 + sh.w*31,34 + sh.r*62 + sh.h*31 + 18,{steps:12});
     await page.waitForTimeout(180); await page.mouse.up();
   }, '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.run.score === 0`),
-  'merge-2048': defaults(['#btnPlay'], `${g}.state().screen === 'play'`, select(`${g}.state()`, ['values','score','hist']), sequence(hold('ArrowLeft',80),hold('ArrowDown',80),hold('ArrowRight',80)), '#btnPause', `${g}.state().screen === 'pause'`, '#btnPauseRestart', `${g}.state().score === 0 && ${g}.state().hist === 0`),
+  'merge-2048': defaults([], `${g}.state().screen === 'play'`, select(`${g}.state()`, ['values','score','hist']), sequence(hold('ArrowLeft',80),hold('ArrowDown',80),hold('ArrowRight',80)), '#btnPause', `${g}.state().screen === 'pause'`, '#btnPauseRestart', `${g}.state().score === 0 && ${g}.state().hist === 0`),
   // World 1 needs no click: moving the real mouse onto the ringed bubble pops it.
   'bubble-bop': defaults([], `${g}.state.screen === 'play' && ${g}.state.mode === 'touch'`, `[${g}.state.time,${g}.state.hits,${g}.state.targets.map(t => [t.x, t.y])]`, async page => {
     const hits = await page.evaluate(() => window.__game.state.hits);
@@ -283,11 +283,10 @@ export const scenarios = {
   // Splat Catapult: a first visit opens level 1-1 at the slingshot. Aim changes only when
   // the player drags or presses the aim keys; Restart returns to a fresh round with 0 shots.
   'splat-catapult': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimAngle,${g}.state.shots,${g}.state.activeProjectile]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.shots === 0 && ${g}.state.time < 0.5`),
-  // Recess Kitchen: 1–2P 1-button spatula flip & bump party. Space leaps & spins Chef 1.
-  'recess-kitchen': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.timeLeft,${g}.state.goals,${g}.state.jumps]`, hold('Space', 140), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.atStart && ${g}.state.jumps === 0`),
-  // Desk Karts: a first visit starts track 1-1. Rival karts race by themselves; Player 1's
-  // kart accelerates from the grid only when the child holds gas or steers.
-  'desk-karts': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.worldTime,${g}.state.p1Dist,${g}.state.karts]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1Dist === 0 && ${g}.state.time === 0`),
+  // Recess Kitchen: Snack Pong Slam — boots straight onto live canteen table; Space launches & flip-slams.
+  'recess-kitchen': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.timeLeft,${g}.state.goals,${g}.state.flips,${g}.state.paddleX]`, hold('Space', 140), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.atStart && ${g}.state.flips === 0`),
+  // Desk Karts: 3-Lane Desk Dash Kart — boots straight onto Track 1-1 starting grid; ArrowRight switches lane & launches race.
+  'desk-karts': defaults([], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.worldTime,${g}.state.p1Dist,${g}.state.lane,${g}.state.karts]`, hold('ArrowRight'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1Dist === 0 && ${g}.state.time === 0 && ${g}.state.lane === 0`),
   // Toy Castle 3D: a first visit opens Playroom Carpet 1-1 with 35 starting energy. Energy ticks up
   // and rival toys march by themselves; only the child's summon spawns a left-castle unit.
   'toy-castle': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.time,${g}.state.energy,${g}.state.p1Spawned,${g}.state.units]`, hold('Digit1'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1Spawned === 0 && ${g}.state.time < 1`),
@@ -324,7 +323,7 @@ const inputSnapshots = {
   'dino-3d': 'window.Dino3DGame.inputJumps',
   'rail-rush': `${g}.state.lane`, 'neon-slope': `${g}.state.x`, 'tunnel-blitz': `${g}.info().rot`,
   'beat-dash': `${g}.state.y`, 'drift-king': `${g}.car.head`, 'fire-and-ice': `${g}.world.fire.x`,
-  'moto-madness': `${g}.world.bike.x`, 'tank-splat': `${g}.app.game.tanks[0].a`,
+  'moto-madness': `${g}.world.bike.x`, 'tank-splat': `${g}.state().p1.x`,
   'sumo-bonk': `${g}.state.players[0].action`,
   'air-hockey': `${g}.state().mallets[0]`, 'hoop-heads': `${g}.info().p[0].x`,
   'wacky-soccer': `${g}.world.players.filter(p => p.side === 0).map(p => p.kickT)`,
@@ -346,8 +345,8 @@ const inputSnapshots = {
   'steady-hand': `${g}.state.dragged`,
   'math-gates': `${g}.state.lane`,
   'splat-catapult': `${g}.state.aimAngle`,
-  'recess-kitchen': `${g}.state.jumps`,
-  'desk-karts': `${g}.state.p1Dist`,
+  'recess-kitchen': `${g}.state.flips`,
+  'desk-karts': `[${g}.state.lane,${g}.state.p1Dist]`,
   'toy-castle': `${g}.state.p1Spawned`,
   'magic-crayon': `${g}.state.rolling`,
   'juicy-drop': `${g}.state.drops`,
@@ -369,6 +368,7 @@ const inputSeen = {
   'drift-king': `${g}.car.state === 'drive' && ${g}.car.turning > 0.5`,
   // Until the first gas, brake or lean starts the run, the bike only settles on its brakes.
   'moto-madness': `${g}.world.started && ${g}.world.bike.x > sgInput.before + 40`,
+  'tank-splat': `${g}.state().p1.x > sgInput.before + 12`,
   // The CPU's bonks stun player 1; only player 1's own attack key starts a wind-up and
   // dash on the ground, or in the air a belly slam that ends in a faceplant.
   'sumo-bonk': `!${g}.P[0].cpu && ['windup','dash','dive','faceplant'].includes(${g}.P[0].action)`,
@@ -402,8 +402,8 @@ const inputSeen = {
   // The crowd runs forward by itself; only the child's keys or mouse move it to another lane.
   'math-gates': `${g}.state.lane !== sgInput.before`,
   'splat-catapult': `${g}.state.aimAngle > sgInput.before`,
-  'recess-kitchen': `${g}.state.jumps > sgInput.before`,
-  'desk-karts': `${g}.state.p1Dist > sgInput.before`,
+  'recess-kitchen': `${g}.state.flips > sgInput.before`,
+  'desk-karts': `${g}.state.lane !== sgInput.before[0] && ${g}.state.p1Dist > sgInput.before[1]`,
   'toy-castle': `${g}.state.p1Spawned > sgInput.before`,
   'magic-crayon': `${g}.state.rolling === true`,
   'juicy-drop': `${g}.state.drops > sgInput.before`,
@@ -431,7 +431,7 @@ const heldKeys = {
   // Level 1-1 always starts with F: the key goes down once (the hero hops) and stays down
   // until the hop is seen, so a slow software-rendered frame cannot miss it.
   'keyboard-obby': 'KeyF',
-  'splat-catapult': 'ArrowUp', 'recess-kitchen': 'Space', 'shortcut-factory': 'Space', 'desk-karts': 'ArrowUp',
+  'splat-catapult': 'ArrowUp', 'recess-kitchen': 'Space', 'shortcut-factory': 'Space', 'desk-karts': 'ArrowRight',
   'toy-castle': 'Digit1', 'magic-crayon': 'Space', 'juicy-drop': 'Space',
   'robo-swarm': 'ArrowRight', 'balloon-blast': 'ArrowRight', 'zoom-plus-one': 'ArrowUp',
   'sandwich-tower': 'Space', 'bonk-garden': 'KeyS', 'cloud-hop': 'ArrowRight', 'ball-storm': 'ArrowRight', 'frog-pinball': 'ArrowLeft',

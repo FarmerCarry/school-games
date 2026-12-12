@@ -197,8 +197,6 @@ export async function testGameTab({ browser, origin }) {
     assert.equal((await page.evaluate(() => __game.state())).paused, false, 'Escape resumes from a focused pause-menu button');
     await page.goto(`${origin}/games/merge-2048/`);
     await page.waitForFunction(() => !!window.__game);
-    await page.locator('#btnPlay').focus();
-    await page.keyboard.press('Enter');
     await page.locator('#btnPause').focus();
     await page.keyboard.press('Escape');
     assert.equal((await page.evaluate(() => __game.state())).screen, 'pause', '2048 Escape pauses from a focused HUD button');
