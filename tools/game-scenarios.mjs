@@ -92,13 +92,13 @@ export const scenarios = {
   // lands it on the tower. Restart starts the level again with an empty plate.
   'sandwich-tower': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.x,${g}.state.drops,${g}.state.height]`, hold('Space', 120), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.drops === 0`),
   // Bonk Garden: critters pop up by themselves; only a swing (a click, or a hole's key) counts.
-  'bonk-garden': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.score,${g}.state.swings,${g}.state.up]`, hold('KeyS', 120), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.swings === 0 && ${g}.state.score === 0`),
+  'bonk-garden': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.score,${g}.state.swings,${g}.state.up]`, hold('KeyS', 120), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.swings === 0 && ${g}.state.score === 0`),
   // Cloud Hop: Marshy bounces up by itself; only steering (← →, A D or the mouse) moves it sideways.
-  'cloud-hop': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.x,${g}.state.y,${g}.state.height]`, hold('ArrowRight', 300), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.height < 1 && ${g}.state.t < 2`),
+  'cloud-hop': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.x,${g}.state.y,${g}.state.height]`, hold('ArrowRight', 300), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.height < 1 && ${g}.state.t < 2`),
   // Ball Storm: the ball waits on the paddle; only the mouse, ← → or A D move the paddle.
   'ball-storm': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.paddle,${g}.state.bx,${g}.state.by,${g}.state.bricks]`, hold('ArrowRight', 300), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && !${g}.state.launched && ${g}.state.t < 2`),
   // Frog Pinball: the ball rolls by itself; only ← (or A, Z, Left Shift, a left click) lifts the left flipper.
-  'frog-pinball': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.bx,${g}.state.by,${g}.state.score,${g}.state.flipL]`, hold('ArrowLeft', 300), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.score === 0 && ${g}.state.t < 2`),
+  'frog-pinball': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.bx,${g}.state.by,${g}.state.score,${g}.state.flipL]`, hold('ArrowLeft', 300), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.score === 0 && ${g}.state.t < 2`),
   'swing-hook': defaults(['#btnPlay'], `${g}.mode === 'play'`, select(`${g}.state()`, ['x','y','timer','hooked']), hold('Space', 200), '#pauseBtn', `${g}.mode === 'pause'`, '#psRestart', `${g}.state().timer < 1`),
   'moto-madness': defaults(['#btnPlay'], `${g}.state === 'play'`, `[${g}.world.bike.x,${g}.world.bike.y,${g}.world.time]`, hold('ArrowUp', 280), '#pauseBtn', `${g}.state === 'paused'`, '#btnRestart', `!${g}.world.started`),
   'drift-king': defaults(['#btnPlay'], `${g}.mode === 'play'`, pos(`${g}.car`), hold('Space'), '#btnPause', `${g}.mode === 'pause' || ${g}.mode === 'paused'`, '#btnRestart', `${g}.car.progress < 1`, {
@@ -177,7 +177,7 @@ export const scenarios = {
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.hits === 0`, {
     init: () => localStorage.setItem('sg:bubble-bop:save', JSON.stringify({ v: 1, stars: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], best: [0, 0, 0, 0, 0], grip: true, color: 0, hat: 0, seenStars: 0 }))
   }),
-  'candy-rope': defaults(['#tPlay'], `${g}.info().state === 'play'`, `${g}.info().world`, async page => {
+  'candy-rope': defaults([], `${g}.info().state === 'play'`, `${g}.info().world`, async page => {
     const point = await page.evaluate(() => {
       const r = __game.world().ropes.find(r => r.alive);
       if (!r) return null;
@@ -187,8 +187,6 @@ export const scenarios = {
     await page.mouse.move(point.x-60,point.y); await page.mouse.down();
     await page.mouse.move(point.x+60,point.y,{steps:15}); await page.mouse.up();
   }, '#bPause', `${g}.info().state === 'pause'`, '#pRestart', `${g}.info().world.stars === 0`, {
-    // The sim does not step during the 0.55s intro, so world.frame stays 0.
-    // The first step is the intro ending. A 650ms sleep can arrive before that.
     settle: `${g}.info().world.frame >= 1`,
     beforePause: async page => {
       // The first level is solved by the one cut already asserted above.
@@ -216,9 +214,8 @@ export const scenarios = {
     retryHold: true
   }),
   'troll-level': defaults(['#btn-play'], `${g}.mode === 'play'`, `${g}.player`, hold('ArrowRight'), '#btn-pause', `${g}.mode === 'pause'`, '#btn-restart', `${g}.mode === 'play'`),
-  // Only the child's own keys add to player.walk (the wind, bonks and platforms never do).
-  // Restart begins a new match: its first round's picture card, a fresh clock.
-  'chaos-island': defaults(['#btnPlay'], `${g}.mode === 'play'`, `[${g}.world.round, ${g}.world.frames, ${g}.player.x, ${g}.player.y]`, hold('ArrowRight'), '#btnPause', `${g}.mode === 'pause'`, '#btnRestart', `${g}.matches > 1 && ${g}.world.round === 0 && ${g}.world.phase === 'card' && ${g}.world.t < 3`, { inputSnapshot: `${g}.player.walk`, inputSeen: `${g}.player.walk > sgInput.before + 8` }),
+  // Chaos Island (Treasure Drop Dash): zero-title live island boot; ArrowRight launches scramble & walks right.
+  'chaos-island': defaults([], `${g}.mode === 'play'`, `[${g}.world.t, ${g}.world.frames, ${g}.player.x, ${g}.player.y]`, hold('ArrowRight'), '#btnPause', `${g}.mode === 'pause'`, '#btnRestart', `${g}.matches > 1 && ${g}.world.phase === 'scramble' && ${g}.world.t < 3 && ${g}.player.stars === 0`, { inputSnapshot: `${g}.player.walk`, inputSeen: `${g}.player.walk > sgInput.before + 8` }),
   'blob-battle': defaults(['#btnPlay'], `${g}.info().state === 'play'`, select(`${g}.info()`, ['T','mass','playerCells','alive','player']), move, '#pauseBtn', `${g}.info().state === 'pause'`, async page => {
     // Observe after the real button handler, in the same event dispatch. A fresh
     // blob can eat nearby golden pellets before a slow runner's next async poll.
@@ -249,9 +246,8 @@ export const scenarios = {
     await page.waitForFunction(() => !!window.__game.state.need, null, { timeout: 15000, polling: 40 });
     await page.keyboard.press(await page.evaluate(() => window.__game.state.need));
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.keys === 0 && ${g}.state.done === 0 && ${g}.state.item === 0`),
-  // Egg Rush 3D: a first visit opens track 1-1 after a short 3-2-1 countdown.
-  // The runner jogs forward by itself; only ArrowRight steers sideways on the track.
-  'egg-rush': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.p1.s,${g}.state.p1.x]`, hold('ArrowRight'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1.s === 0`, { ready: `${g}.state.phase === 'race'` }),
+  // Egg Rush 3D: zero-title boot straight onto Track 1-1 starting line; ArrowRight launches & steers right.
+  'egg-rush': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.p1.s,${g}.state.p1.x]`, hold('ArrowRight'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1.s < 5 && ${g}.state.time < 0.5`),
   // Seek and Zoom: a first visit opens the park's first round with the whole scene fixed
   // on screen and the magnifying glass always visible. Holding an arrow key (or moving the
   // pointer / turning the wheel) moves and zooms the lens; Restart starts the round again
@@ -297,12 +293,11 @@ export const scenarios = {
   // Nothing drops until the child clicks or presses Space; Restart clears the jar.
   'juicy-drop': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aim,${g}.state.drops,${g}.state.fruits]`, hold('Space'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.drops === 0 && ${g}.state.score === 0`, { ready: `${g}.state.canDrop` }),
   // Robo Swarm: the foam blaster fires by itself. Only the child's keys move the hero.
-  'robo-swarm': defaults(['#btnPlay'], `${g}.state === 'play' && !${g}.paused`, `[${g}.px,${g}.t]`, hold('ArrowRight'), '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.t < 0.5`),
-  // Balloon Blast: critters walk only when the child holds a direction. The splash at the
-  // start of a round is a freeze, so the scenario waits until the round is actually moving.
-  'balloon-blast': defaults(['#play1'], `${g}.screen === 'play' && !${g}.paused`, `${g}.info().t + ',' + ${g}.info().px + ',' + ${g}.info().py`, hold('ArrowRight'), '#pauseBtn', `${g}.paused`, '#bRestart', `${g}.world.freeze > 0 && ${g}.world.round === 1 && ${g}.scores[0] === 0`, { ready: `${g}.world && ${g}.world.phase === 'play' && ${g}.world.freeze <= 0` }),
+  'robo-swarm': defaults([], `${g}.state === 'play' && !${g}.paused`, `[${g}.px,${g}.t]`, hold('ArrowRight'), '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.t < 0.5`),
+  // Balloon Blast: critters walk only when the child holds a direction. Zero-title boot launches straight into live play.
+  'balloon-blast': defaults([], `${g}.screen === 'play' && !${g}.paused`, `${g}.info().t + ',' + ${g}.info().px + ',' + ${g}.info().py`, hold('ArrowRight'), '#pauseBtn', `${g}.paused`, '#bRestart', `${g}.screen === 'play' && !${g}.paused && ${g}.world.round === 1 && !${g}.world.started && ${g}.scores[0] === 0`),
   'cannon-buckets': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 180), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
-  'crab-volley': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
+  'crab-volley': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'magnet-mayhem': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowRight', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'pancake-flip': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'paper-glider': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowUp', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
