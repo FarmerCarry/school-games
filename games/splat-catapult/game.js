@@ -208,32 +208,54 @@
     dirty = true;
   }
 
-  function beginRoundStats() {
-    var roundKey = world.mode === 'duel' ? 'sc_duel' : 'sc_' + ((world.stageIndex >> 2) + 1) + '_' + ((world.stageIndex & 3) + 1);
-    Kit.stats.round(roundKey);
+  var roundOpen = false, pendingRoundKey = '';
+
+  function ensureRoundStarted() {
+    if (roundOpen || screen !== 'play' || !world || !pendingRoundKey) return;
+    Kit.stats.round(pendingRoundKey);
+    roundOpen = true;
   }
 
-  function startStage(idx) {
-    Kit.stats.end('quit', world ? Math.round(world.score) : 0);
+  function closeRoundEarly() {
+    if (roundOpen) {
+      Kit.stats.end('quit', world ? Math.round(world.score) : 0);
+      roundOpen = false;
+    }
+    pendingRoundKey = '';
+  }
+
+  function syncHudNav() {
+    var lbl = $('hudDuelLbl');
+    if (lbl) lbl.textContent = world && world.mode === 'duel' ? 'مرحلة 1' : 'لاعبان';
+  }
+
+  function startStage(idx, opts) {
+    opts = opts || {};
+    closeRoundEarly();
     var P = E.params(save.diff, dda.level);
     world = E.createStage(idx, P);
     art.init({ canvas: canvas, mode: '2d', theme: E.WORLDS[world.world].theme });
     trail.length = 0; blasts.length = 0; dragging = false; turnBanner.t = 0;
+    pendingRoundKey = 'sc_' + ((world.stageIndex >> 2) + 1) + '_' + ((world.stageIndex & 3) + 1);
     updateCamera(0, true);
+    syncHudNav();
     showScreen('play');
-    beginRoundStats();
+    if (!opts.deferRound) ensureRoundStarted();
     announce('المرحلة ' + world.id + ': ' + world.name);
   }
 
-  function startDuel() {
-    Kit.stats.end('quit', world ? Math.round(world.score) : 0);
+  function startDuel(opts) {
+    opts = opts || {};
+    closeRoundEarly();
     world = E.createDuel(save.diff);
     art.init({ canvas: canvas, mode: '2d', theme: 'day' });
     trail.length = 0; blasts.length = 0; dragging = false;
     turnBanner = { text: 'دور اللاعب 1!', t: 1.4 };
+    pendingRoundKey = 'sc_duel';
     updateCamera(0, true);
+    syncHudNav();
     showScreen('play');
-    beginRoundStats();
+    if (!opts.deferRound) ensureRoundStarted();
     announce('مبارزة القلعتين — دور اللاعب 1');
   }
 
@@ -258,6 +280,7 @@
 
   function finishRound(won, ev) {
     dragging = false;
+    ensureRoundStarted();
     var isDuel = world.mode === 'duel';
     $('resStars').hidden = isDuel || !won;
     $('resDuel').hidden = !isDuel;
@@ -269,14 +292,14 @@
       $('resShots').textContent = String(world.shots);
       $('resCoins').textContent = '+0';
       $('resNext').hidden = true;
-      Kit.stats.end('end', Math.round(world.score));
+      if (roundOpen) { Kit.stats.end('end', Math.round(world.score)); roundOpen = false; pendingRoundKey = ''; }
       juice.levelUp();
     } else if (won) {
       var stars = (ev && ev.stars) || E.calcStars(world);
       var r = E.applyResult(save, world.stageIndex, stars, world.score);
       persist();
       dda.result(stars === 3 ? 1 : stars === 2 ? 0.78 : 0.55);
-      Kit.stats.end('win', Math.round(world.score));
+      if (roundOpen) { Kit.stats.end('win', Math.round(world.score)); roundOpen = false; pendingRoundKey = ''; }
       $('resTitle').textContent = stars === 3 ? 'تدمير أسطوري!' : 'انتصار ملوّن!';
       $('resBest').hidden = !r.newBest;
       var svgs = $('resStars').querySelectorAll('svg');
@@ -289,7 +312,7 @@
       for (var s = 1; s <= stars; s++) juice.star(s);
     } else {
       dda.result(0);
-      Kit.stats.end('lose', Math.round(world.score));
+      if (roundOpen) { Kit.stats.end('lose', Math.round(world.score)); roundOpen = false; pendingRoundKey = ''; }
       $('resTitle').textContent = 'نفدت القذائف — جرّب مجدداً!';
       $('resScore').textContent = Kit.fmt(world.score);
       $('resShots').textContent = String(world.shots);
@@ -364,6 +387,7 @@
   /* --------------------------------------------------- Gameplay Actions & Input */
   function launchShot() {
     if (!world || world.phase !== 'aim') return;
+    ensureRoundStarted();
     if (E.fire(world)) { trail.length = 0; dirty = true; }
   }
 
@@ -379,9 +403,10 @@
 
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button === 2 || screen !== 'play' || !world) return;
+    var pt = view.toLogical(e.clientX, e.clientY);
+    if (pt.x < 70 && pt.y < 70) return; // keep top-left unlock clicks inert & silent
     if (world.phase === 'flight') { triggerSpecial(); return; }
     if (world.phase !== 'aim') return;
-    var pt = view.toLogical(e.clientX, e.clientY);
     var sl = E.activeSling(world), slL = worldToLogical(sl.x, sl.y - 12);
     dragAnchor = Math.hypot(pt.x - slL.x, pt.y - slL.y) < 70 ? slL : pt;
     dragging = true; dragMoved = false; dragDist = 0; lastStretchBucket = -1;
@@ -397,6 +422,7 @@
     dragDist = d;
     if (d < 8) return;
     dragMoved = true;
+    ensureRoundStarted();
     if (pf < -14) { pf = -pf; pu = -pu; }
     var ang = Math.atan2(pu, Math.max(8, pf)), pwr = Kit.clamp(d / 150, 0.24, 1);
     E.setAim(world, ang, pwr);
@@ -433,7 +459,7 @@
       if (e.code === 'KeyR') $('resAgain').click();
       else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); ($('resNext').hidden ? $('resAgain') : $('resNext')).click(); }
     } else if ((screen === 'map' || screen === 'shop') && e.code === 'Escape') {
-      juice.back(); showScreen(prevScreen || 'title');
+      juice.back(); showScreen(prevScreen || 'play');
     }
   });
 
@@ -449,20 +475,23 @@
   $('btnDuel').addEventListener('click', function () { juice.select(); startDuel(); });
   $('btnLevels').addEventListener('click', function () { prevScreen = 'title'; juice.select(); renderMap(); showScreen('map'); });
   $('btnShop').addEventListener('click', function () { prevScreen = 'title'; juice.select(); renderShop(); showScreen('shop'); });
-  $('mapHome').addEventListener('click', function () { juice.back(); showScreen(prevScreen === 'pause' ? 'pause' : 'title'); });
-  $('shopBack').addEventListener('click', function () { juice.back(); showScreen('title'); });
+  $('btnHudLevels').addEventListener('click', function () { prevScreen = 'play'; juice.select(); renderMap(); showScreen('map'); });
+  $('btnHudDuel').addEventListener('click', function () { juice.select(); if (world && world.mode === 'duel') startStage(0); else startDuel(); });
+  $('btnHudShop').addEventListener('click', function () { prevScreen = 'play'; juice.select(); renderShop(); showScreen('shop'); });
+  $('mapHome').addEventListener('click', function () { juice.back(); showScreen(prevScreen || 'play'); });
+  $('shopBack').addEventListener('click', function () { juice.back(); showScreen(prevScreen || 'play'); });
   $('btnPause').addEventListener('click', function () { juice.tap(); openPause(); });
   $('btnSwap').addEventListener('click', doSwap);
   $('btnResume').addEventListener('click', function () { juice.select(); resumePlay(); });
   $('btnRestart').addEventListener('click', restartRound);
   $('btnMap').addEventListener('click', function () { prevScreen = 'pause'; juice.select(); renderMap(); showScreen('map'); });
   $('btnPauseHome').addEventListener('click', function () {
-    Kit.stats.end('quit', world ? Math.round(world.score) : 0);
+    closeRoundEarly();
     juice.back(); world = E.createStage(0, E.params(save.diff, dda.level)); updateCamera(0, true); showScreen('title');
   });
   $('resNext').addEventListener('click', function () { juice.select(); startStage(Math.min(E.STAGES.length - 1, world.stageIndex + 1)); });
   $('resAgain').addEventListener('click', restartRound);
-  $('resMap').addEventListener('click', function () { prevScreen = 'title'; juice.select(); renderMap(); showScreen('map'); });
+  $('resMap').addEventListener('click', function () { prevScreen = 'play'; juice.select(); renderMap(); showScreen('map'); });
 
   Kit.lifecycle({ pause: function () { if (screen === 'play') openPause(); } });
 
@@ -517,6 +546,7 @@
       if (world.phase === 'aim' && !dragging) {
         var up = Kit.keys.anyDown(['ArrowUp', 'KeyW']), dn = Kit.keys.anyDown(['ArrowDown', 'KeyS']);
         var rt = Kit.keys.anyDown(['ArrowRight', 'KeyD']), lt = Kit.keys.anyDown(['ArrowLeft', 'KeyA']);
+        if (up !== dn || rt !== lt) ensureRoundStarted();
         if (up !== dn) E.setAim(world, world.aimAngle + (up ? 1 : -1) * 1.15 * dt, world.aimPower);
         if (rt !== lt) E.setAim(world, world.aimAngle, world.aimPower + (rt ? 1 : -1) * E.aimDir(world) * 0.85 * dt);
       }
@@ -832,7 +862,7 @@
       }
     }
 
-    // Trajectory Arc Preview
+    // Trajectory Arc Preview & Visual Pull-Arc Guide before shot 1
     if (screen === 'play' && world.phase === 'aim') {
       var arc = E.trajectory(world);
       for (var ai = 0; ai < arc.length; ai++) {
@@ -842,6 +872,22 @@
         art.outlined(ctx, ai % 3 === 0 ? '#ffe033' : '#ffffff', 2);
       }
       ctx.globalAlpha = 1;
+      if (world.shots === 0 && !dragging) {
+        var pulse = Kit.motion.reduced() ? 0 : Math.sin(world.time * 5.2) * 10;
+        var gDir = E.aimDir(world), gx = slActive.x - gDir * (74 + pulse), gy2 = slActive.y + 18 + pulse * 0.35;
+        ctx.save();
+        ctx.strokeStyle = '#ffe033'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.setLineDash([7, 7]);
+        ctx.beginPath(); ctx.moveTo(slActive.x - gDir * 24, slActive.y - 6); ctx.lineTo(gx, gy2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffe033'; ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(gx, gy2, 13, 0, 6.2832); ctx.fill(); ctx.stroke();
+        ctx.font = '800 18px Fredoka'; ctx.textAlign = 'center';
+        art.round(ctx, slActive.x - 115, slActive.y - 118, 230, 36, 18);
+        art.outlined(ctx, 'rgba(21,17,50,0.9)', 2.5);
+        ctx.fillStyle = '#ffe033';
+        ctx.fillText('اسحب للخلف أو مسافة!', slActive.x, slActive.y - 94);
+        ctx.restore();
+      }
     }
 
     // Catapults
@@ -997,6 +1043,7 @@
   };
 
   syncHeaderChips();
+  startStage(0, { deferRound: true });
   art.loop(update, render);
   Kit.ready();
 })();

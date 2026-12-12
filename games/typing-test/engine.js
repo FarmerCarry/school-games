@@ -180,12 +180,12 @@
   TT.READY_Y = 150; TT.EDGE_Y = 292; TT.TOWN_Y = 350; TT.START_Y = -70;
   TT.plan = function (lang, w, l, tier) {
     var T = TT.TUNE, i = Math.max(0, Math.min(TT.TIERS - 1, (tier | 0) - 1)), wd = TT.WORLD[w];
-    var intro = l === 0;
+    var intro = l === 0, warmup = w === 0 && l === 0;
     return {
       lang: lang, w: w, l: l, tier: i + 1,
       count: wd.count[l] + T.extra[i], fall: T.fall[i] * wd.fall,
       live: intro ? 1 : Math.min(T.live[i], wd.live), gap: T.gap[i] * wd.gap,
-      wait: !!T.wait[i], slow: T.slow[i], mix: Math.min(0.9, T.mix[i] + l * 0.08),
+      wait: warmup ? true : !!T.wait[i], slow: T.slow[i], mix: Math.min(0.9, T.mix[i] + l * 0.08),
       guide: intro ? true : !!T.guide[i],
       target: Math.round(T.target[i] * wd.pace * 10) / 10
     };

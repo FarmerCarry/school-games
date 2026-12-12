@@ -515,6 +515,32 @@
       var casual = casualMove(state, spec, skill, random);
       if (casual !== null) return casual;
     }
+    // Classic tic-tac-toe Hard AI: ~12% human-like opening slip on the first CPU reply
+    // (move 1 when human opened, or move 2 when CPU opened) so sharp players can set up
+    // a fork and beat Hard instead of facing an unwinnable 0% win wall, while keeping
+    // all immediate wins/blocks and mid/endgame play 100% sharp.
+    if (!skill && state.game === 'tic-tac-toe' && state.variant !== 'twist' &&
+        (state.moves === 1 || state.moves === 2) && random() < 0.12) {
+      var slipBoard = state.board.slice();
+      if (immediateWin(slipBoard, spec, state.turn) === -1 && immediateWin(slipBoard, spec, 3 - state.turn) === -1) {
+        var slipPool = [];
+        for (var si = 0; si < spec.order.length; si++) {
+          var sm = spec.order[si];
+          if (slipBoard[sm] !== 0) continue;
+          slipBoard[sm] = state.turn;
+          var sScore = -search(slipBoard, spec, 3 - state.turn, 8 - state.moves, 8 - state.moves, -Infinity, Infinity);
+          slipBoard[sm] = 0;
+          if (sScore < 0) slipPool.push(sm);
+        }
+        if (!slipPool.length && state.moves === 2) {
+          var edges = [1, 3, 5, 7];
+          for (var ei = 0; ei < edges.length; ei++) {
+            if (slipBoard[edges[ei]] === 0) slipPool.push(edges[ei]);
+          }
+        }
+        if (slipPool.length) return slipPool[Math.floor(random() * slipPool.length)];
+      }
+    }
     var board = state.board.slice();
     var occupied = state.variant === 'twist' ? board.reduce(function (sum, cell) { return sum + (cell ? 1 : 0); }, 0) : state.moves;
     var remaining = board.length - occupied;

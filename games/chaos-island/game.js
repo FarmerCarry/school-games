@@ -50,6 +50,9 @@
   var viewTime = 0;
   var dirty = true;
   var snap = true;
+  var gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('chaos-island', { apply: function (light) { if (view) { view.setLight(light); dirty = true; } } })
+    : { light: false, set: function () {} };
   var contextLost = false;
   var live = false;
   var failed = false;
@@ -636,7 +639,8 @@
           disaster: world ? world.disaster : '', frames: world ? world.frames : 0,
           t: world ? world.t : 0, x: p ? p.x : 0, y: p ? p.y : 0, walk: p ? p.walk : 0
         };
-      }
+      },
+      perfInfo: function () { return view ? view.perfInfo() : { light: !!gfx.light, maxDpr: 1.25, pixelRatio: 0 }; }
     };
     loop = Kit.loop(update, render);
     live = true;
@@ -666,7 +670,7 @@
     setMode('title');
 
     Kit.webgl.boot(function () {
-      view = A.createView(canvas);
+      view = A.createView(canvas, { gfx: gfx });
       view.calm = Kit.motion.reduced();
       layout();
       view.prepare(function () {

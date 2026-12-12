@@ -885,42 +885,55 @@
     };
   }
 
-  window.__game = {
-    get state() { return state; },
-    get match() { return match; },
-    get save() { return save; },
-    get draws() { return drawCount; },
-    info: getInfo,
-    start: startMatch,
-    pause: pauseGame,
-    resume: resumeGame,
-    skipIntro: function () { if (match && match.phase === 'intro') { match.phase = 'play'; match.phaseT = 0; } },
-    give: function (idx, x) {
-      if (!match) return;
-      var p = match.players[idx | 0];
-      if (!p) return;
-      if (typeof x === 'number') p.x = x;
-      p.y = E.FLOOR_Y; p.onGround = true; p.vx = 0; p.vy = 0; p.dunk = null; p.stunT = 0;
-      match.ball.holder = p; match.ball.state = 'held'; match.ball.scoredT = 0;
-      p.protect = 0;
-    },
-    endNow: function (winner) {
-      if (!match) return;
-      var w = winner === 1 ? 1 : 0;
-      match.players[w].score = Math.max(match.players[w].score, match.players[1 - w].score + 2);
-      match.time = 0; match.timeUp = true; match.ended = true; match.winner = w;
-      match.phase = 'goal'; match.phaseT = 0.02;
-    }
-  };
+  var gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('hoop-heads', { apply: function (l) { if (view && view.setLight) view.setLight(l); resize(); } })
+    : { light: false, set: function () {} };
 
-  // Light namespace helper for persistence/regression tests
-  window.HH = {
-    engine: E,
-    store: store,
-    get save() { return save; },
-    persist: persist,
-    stepMatch: E.stepMatch
-  };
+  function goLive() {
+    window.__game = {
+      get state() { return state; },
+      get match() { return match; },
+      get save() { return save; },
+      get draws() { return drawCount; },
+      perfInfo: function () {
+        return { light: !!gfx.light, maxDpr: view ? view.maxDpr : 1.25, pixelRatio: view && view.ratio ? view.ratio() : 1 };
+      },
+      setLight: function (v) { gfx.set(!!v); },
+      info: getInfo,
+      start: startMatch,
+      pause: pauseGame,
+      resume: resumeGame,
+      skipIntro: function () { if (match && match.phase === 'intro') { match.phase = 'play'; match.phaseT = 0; } },
+      give: function (idx, x) {
+        if (!match) return;
+        var p = match.players[idx | 0];
+        if (!p) return;
+        if (typeof x === 'number') p.x = x;
+        p.y = E.FLOOR_Y; p.onGround = true; p.vx = 0; p.vy = 0; p.dunk = null; p.stunT = 0;
+        match.ball.holder = p; match.ball.state = 'held'; match.ball.scoredT = 0;
+        p.protect = 0;
+      },
+      endNow: function (winner) {
+        if (!match) return;
+        var w = winner === 1 ? 1 : 0;
+        match.players[w].score = Math.max(match.players[w].score, match.players[1 - w].score + 2);
+        match.time = 0; match.timeUp = true; match.ended = true; match.winner = w;
+        match.phase = 'goal'; match.phaseT = 0.02;
+      }
+    };
+
+    // Light namespace helper for persistence/regression tests
+    window.HH = {
+      engine: E,
+      store: store,
+      get save() { return save; },
+      persist: persist,
+      stepMatch: E.stepMatch
+    };
+
+    loop = Kit.loop(update, render);
+    Kit.ready();
+  }
 
   /* --------------------------------------------------------------- Fast Non-Blocking Boot via Kit.webgl.boot */
   refreshTitleUI();
@@ -933,14 +946,14 @@
   }
 
   Kit.webgl.boot(function () {
-    view = A.createView(canvas);
+    view = A.createView(canvas, { gfx: gfx, maxDpr: 1.25 });
     view.calm = Kit.motion.reduced();
     resize();
     view.sync(match || demo, E.FIXED_DT, true);
     view.render();
     drawCount++;
     dirty = false;
-    loop = Kit.loop(update, render);
-    Kit.ready();
+    if (view.whenDrawn) view.whenDrawn(goLive, 4000);
+    else goLive();
   }, { fallbackMs: 50, onError: failBoot });
 })();

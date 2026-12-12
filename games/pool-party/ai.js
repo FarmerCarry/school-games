@@ -12,8 +12,8 @@
 
   var LEVELS = {
     easy:   { noise: 0.11, speedNoise: 0.22, simTop: 1, spins: [0], powers: [1], place: 5, mistake: 0.55, safety: false, think: 0.45 },
-    medium: { noise: 0.011, speedNoise: 0.07, simTop: 6, spins: [0, 0.6], powers: [0.85, 1.2], place: 24, mistake: 0.06, safety: true, think: 0.45 },
-    hard:   { noise: 0.0035, speedNoise: 0.03, simTop: 9, spins: [0, 0.7, -0.7], powers: [0.75, 1, 1.4], place: 44, mistake: 0, safety: true, think: 0.4 }
+    medium: { noise: 0.018, speedNoise: 0.09, simTop: 5, spins: [0, 0.6], powers: [0.85, 1.2], place: 22, mistake: 0.12, safety: true, think: 0.45 },
+    hard:   { noise: 0.009, speedNoise: 0.055, simTop: 6, spins: [0, 0.7, -0.7], powers: [0.75, 1, 1.4], place: 28, mistake: 0.16, safety: true, think: 0.4 }
   };
   var AI = { LEVELS: LEVELS };
 
@@ -176,6 +176,7 @@
           place = bestSpot || P.findPlace(st, P.HEAD_X - 60, P.CY, opts.kitchen);
         });
       }
+      var slipped = false;
       tasks.push(function () {
         var cue = P.ball(st, 0);
         var cx = place ? place.x : cue.x, cy = place ? place.y : cue.y;
@@ -183,12 +184,14 @@
         cue.x = cx; cue.y = cy; cue.on = true;
         cands = AI.candidates(st, cx, cy, legal);
         cue.x = ox; cue.y = oy; cue.on = wasOn;
-        if (lv.mistake && cands.length > 1 && rand() < lv.mistake) {
-          // an easy CPU sometimes goes for a harder shot
+        slipped = !!(lv.mistake && rand() < lv.mistake);
+        if (slipped && cands.length > 1) {
+          // A human-like slip tries a harder candidate instead of always picking the #1 shot
           var pickI = 1 + Math.floor(rand() * Math.min(cands.length - 1, 4));
-          var c = cands.splice(pickI, 1)[0]; cands.unshift(c);
+          cands = [cands[pickI]];
+        } else {
+          cands = cands.slice(0, lv.simTop);
         }
-        cands = cands.slice(0, lv.simTop);
         cands.forEach(function (c) {
           lv.powers.forEach(function (pw) {
             lv.spins.forEach(function (sp) {
@@ -196,7 +199,7 @@
                 var speed = Math.min(P.MAX_SPEED, c.speed * pw);
                 var sim = simulateShot(st, match, legal, place, c.ang, speed, 0, sp);
                 var v = valueOf(sim, match, lv) + c.score * 40;
-                if (levelName === 'hard' && v > 90) {
+                if (levelName === 'hard' && !slipped && v > 90) {
                   // robustness check: does it still go in with a little wobble?
                   // Queued next, one simulation per task, so no single step runs long.
                   tasks.unshift(function () {
@@ -272,8 +275,9 @@
         if (!best) best = { ang: 0, speed: 900, sx: 0, sy: 0 };
         var ang = best.ang, speed = best.speed;
         if (!opts.isBreak) {
-          ang += gauss(rand) * lv.noise;
-          speed *= 1 + gauss(rand) * lv.speedNoise;
+          var nMul = slipped ? 2.2 : 1;
+          ang += gauss(rand) * lv.noise * nMul;
+          speed *= 1 + gauss(rand) * lv.speedNoise * (slipped ? 1.5 : 1);
         }
         me.result = { angle: ang, speed: Math.max(150, Math.min(P.MAX_SPEED, speed)), spinX: best.sx, spinY: best.sy, place: place };
         me.done = true;

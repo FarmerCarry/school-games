@@ -188,6 +188,7 @@
 
   var animT = 0, streak = 0, lastBoltSfx = 0, hangarFrom = 'title';
   var resultInfo = null, resultTimer = 0, timers = [];
+  var tutStarted = false, tutDone = false;
 
   // Pointer & Held-Key state (Stationary initial pointer NEVER overrides keyboard!)
   var ptr = { hasBase: false, baseX: 0, targetLane: null, clickJump: false, down: false };
@@ -349,6 +350,7 @@
     updateHudProgress();
 
     Kit.stats.round(stObj.roundKey);
+    if (!tutStarted) { tutStarted = true; Kit.stats.tutorial('start'); }
 
     setMode('play');
     say(stObj.name);
@@ -432,6 +434,7 @@
         Kit.track.miss(); streak = 0; J.impact(0.75); A.shake.add(0.42); A.flash('#ff3b5c', 120);
         A.pop(MG.MINUS + e.lost, 640, 520, { color: '#ff6b81', size: 34 });
       } else if (e.t === 'gate') {
+        if (!tutDone) { tutDone = true; Kit.stats.tutorial('done'); }
         var gp = project(e.lane - 1, 1.2, 0), delta = e.after - e.before;
         if (delta >= 0) {
           J.pop(0.8); badgeSpring.kick(5.5);

@@ -30,7 +30,8 @@
     if (!T) throw new Error('three.js is unavailable');
     opts = opts || {};
     var E = opts.T; // engine table constants
-    var wgl = Kit.webgl.createRenderer(canvas, { softRatio: 0.75, max: 1.5 });
+    var maxDpr = opts.maxDpr || 1.25;
+    var wgl = Kit.webgl.createRenderer(canvas, { gfx: opts.gfx, light: opts.light, softRatio: 0.75, lightScale: 0.75, max: maxDpr });
     var soft = wgl.software, lowFx = soft || wgl.light, renderer = wgl.renderer, ratio = wgl.ratio;
     function litMat(p) {
       if (!lowFx) return new T.MeshPhongMaterial(p);
@@ -45,7 +46,7 @@
     var HW = E.HW * K, HL = E.HL * K, CR = E.CORNER * K, GH = E.GOAL_HALF * K;
     var RAIL_W = 0.34, RAIL_H = 0.2, FLOOR_Y = -1.7;
     var V = new T.Vector3(), V2 = new T.Vector3(), C = new T.Color(), C2 = new T.Color();
-    var view = { renderer: renderer, scene: scene, camera: camera, calm: false, soft: soft };
+    var view = { renderer: renderer, scene: scene, camera: camera, calm: false, soft: soft, maxDpr: maxDpr, light: wgl.light };
 
     /* ------------------------------------------------------------ lights */
     var hemi = new T.HemisphereLight(0xe6efff, 0x3a2a66, 2.1);
@@ -53,6 +54,7 @@
     sun.position.set(-3, 10, 6);
     var puckLight = new T.PointLight(0x7ff6ff, 5, 3.2, 1.4);
     puckLight.position.set(0, 0.45, 0);
+    puckLight.visible = !lowFx;
     scene.add(hemi, sun, puckLight);
 
     /* ----------------------------------------------------- geometry help */
@@ -803,11 +805,19 @@
       hidden.forEach(function (ob) { ob.visible = false; });
     };
     view.resize = function (w, h) {
+      renderer.setPixelRatio(ratio);
       renderer.setSize(Math.max(1, w), Math.max(1, h), false);
       camera.aspect = pickCam.aspect = Math.max(1, w) / Math.max(1, h);
       camera.updateProjectionMatrix(); pickCam.updateProjectionMatrix();
       var px = Math.max(1, h) * ratio / (2 * Math.tan(camera.fov * Math.PI / 360));
       sparks.pts.material.uniforms.uScale.value = px; confetti.pts.material.uniforms.uScale.value = px;
+    };
+    view.setLight = function (light) {
+      lowFx = soft || !!light;
+      view.light = !!light;
+      ratio = Kit.webgl.pixelRatio({ software: soft, light: !!light, max: maxDpr, softRatio: 0.75, lightScale: 0.75 });
+      renderer.setPixelRatio(ratio);
+      puckLight.visible = !lowFx;
     };
     // Where a table point (engine units, height in metres) appears on the 1280x720 stage.
     view.project = function (x, y, h, out) {
@@ -828,6 +838,7 @@
     };
     var slow = 0;
     view.frameTime = function (ms) {
+      if (opts.gfx) return false;
       if (ms > 28) slow++; else slow = Math.max(0, slow - 0.5);
       if (slow > 90 && ratio > 0.6) { ratio = Math.max(0.6, ratio - 0.15); renderer.setPixelRatio(ratio); slow = 0; return true; }
       return false;

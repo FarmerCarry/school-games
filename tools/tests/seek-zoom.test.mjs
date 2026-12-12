@@ -635,3 +635,46 @@ test('fits the smaller portal frame; a click on a thing finds it at this size to
   assert.equal(await page.evaluate(() => Kit.audio.muted), false);
   assert.equal((await state(page)).screen, 'play');
 });
+
+test('Shared-PC fresh period defaults Play to L1 without erasing stars and offers 1-click Resume LX pill', async t => {
+  const page = await game(t, { save: SAVE(4) });
+  await page.evaluate(() => {
+    const now = Date.now();
+    localStorage.setItem('sg:site:periodStart', String(now));
+    localStorage.setItem('sg:seek-zoom:lastTs', String(now - 3600_000));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.sz.step);
+  await step(page, 2);
+  const titlePill = page.locator('#btnResumeLevel');
+  assert.ok(await titlePill.isVisible(), 'Resume LX pill shown on title after fresh period');
+  assert.equal((await titlePill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // Play defaults to L1 (index 0) while preserving stars and showing HUD Resume pill
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  let s = await state(page);
+  assert.equal(s.screen, 'play');
+  assert.equal(s.round, 0, 'Play starts at L1 on fresh period');
+  assert.equal((await stored(page)).r[3][0], 2, 'saved stars preserved');
+  const hudPill = page.locator('#hudResume');
+  assert.ok(await hudPill.isVisible(), 'HUD Resume pill visible in L1');
+  assert.equal((await hudPill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // 1-click Resume jumps straight to Level 5 (index 4)
+  await hudPill.click();
+  await step(page, 2);
+  s = await state(page);
+  assert.equal(s.round, 4, 'Resume pill jumps straight to saved round');
+  assert.equal(await hudPill.isVisible(), false);
+
+  // Same-period reload restores normal map flow without Resume pill
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.sz.step);
+  await step(page, 2);
+  assert.equal(await titlePill.isVisible(), false);
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  assert.equal((await state(page)).screen, 'map', 'same-period reload resumes normal map flow');
+});
+

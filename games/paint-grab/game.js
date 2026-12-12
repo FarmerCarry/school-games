@@ -350,7 +350,7 @@
   var attract = { t: 0, follow: 0 };
   var overLock = 0;
   var PLAYER_START_R = 4.8;   // a roomier start base than the bots (kids need a safe spot to learn)
-  var homeDir = null, homeT = 0, capCount = 0;
+  var homeDir = null, homeT = 0, capCount = 0, playerRespawns = 1;
 
   // Floor tile per arena: the checker plus faint themed doodads (sweets, shells, mushrooms,
   // balloons, clouds). 256 px is 16 cells, a multiple of the 2-cell checker. Each tile is built once
@@ -559,7 +559,7 @@
     timeLeft = PG.MATCH_TIME; matchT = 0; lastTick = -1;
     milestones = {}; killStreak = 0; killStreakT = 0;
     roundStars = []; roundBefore = { keys: unlockedKeys(), arenaNext: arenaIdx + 1 < PG.ARENAS.length && arenaUnlocked(arenaIdx + 1) };
-    homeDir = null; homeT = 0; capCount = 0;
+    homeDir = null; homeT = 0; capCount = 0; playerRespawns = 1;
     ending = null; result = null; threat = null;
     cam.x = player.x * CS; cam.y = player.y * CS; cam.z = 1.25;
     agentFx[player.id].sqv = 8;
@@ -670,6 +670,18 @@
       for (var i = 0; i < pts.length; i += 6) part(pts[i] * CS, pts[i + 1] * CS, { vx: Kit.rand(-40, 40), vy: Kit.rand(-90, -20), g: 300, life: 0.6, size: 7, color: sk.c.light, kind: 1 });
     }
     if (a === player) {
+      if (state === 'play' && playerRespawns > 0 && timeLeft > 3) {
+        playerRespawns--;
+        var sp = world.findSpawn(10);
+        world.spawn(player, sp.x, sp.y, PLAYER_START_R, true);
+        threat = null; warnT = 0;
+        cam.x = player.x * CS; cam.y = player.y * CS;
+        S.milestone();
+        shake.add(9);
+        if (!calm) { flashA = 0.35; flashColor = '#45c1ff'; }
+        banner('فرصة ثانية! 🛡️', '#45c1ff', 66, 1.8, 'ما زلت في السباق — حماية مؤقتة!', true);
+        return;
+      }
       S.die();
       shake.add(14);
       if (!calm) { flashA = 0.5; flashColor = '#ff5b6e'; }
@@ -716,7 +728,7 @@
     var beforeKeys = roundBefore.keys, beforeArenaNext = roundBefore.arenaNext;
     var st = save.stars[arenaIdx], got = [peak >= arena.goals[0], peak >= arena.goals[1], en.rank <= 3];
     var starCount = (got[0] ? 1 : 0) + (got[1] ? 1 : 0) + (got[2] ? 1 : 0);
-    var won = en.rank <= 3 || starCount >= 2;
+    var won = en.rank <= 3 || starCount >= 1;
     var newStars = roundStars.slice();
     got.forEach(function (g, i) { if (g && !st[i]) { st[i] = 1; newStars.push(i); } });
     newStars.sort();
@@ -725,7 +737,7 @@
     bank(peak, en.kills); save.rounds++;
     if (won) save.wins++;
     // play stats: the coach line stops after 3 rounds (sent with the result); finishing Top-3
-    // or earning 2+ stars counts as a win (even if eliminated late); score = peak territory %
+    // or earning 1+ star counts as a win (even if eliminated late); score = peak territory %
     if (save.rounds == 3) Kit.stats.tutorial('done');
     dda.result(won ? 1 : Math.min(0.45, peak / 25));
     Kit.stats.end(won ? 'win' : 'lose', peak | 0);
@@ -995,9 +1007,16 @@
     ctx.save();
     ctx.translate(x, y);
     if (a === player) {
-      // ring under the player for readability (cyan glow while 1-time Trail Shield is active)
-      ctx.strokeStyle = a.shield ? 'rgba(69,193,255,0.95)' : 'rgba(255,255,255,0.9)'; ctx.lineWidth = a.shield ? 5 : 4;
+      // ring under the player for readability (gold pulse during respawn invuln, cyan while Trail Shield is active)
+      var inv = a.invuln > 0;
+      ctx.strokeStyle = inv ? 'rgba(255,207,51,0.95)' : a.shield ? 'rgba(69,193,255,0.95)' : 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = (inv || a.shield) ? 5 : 4;
       ctx.beginPath(); ctx.ellipse(0, r * 0.9, r * 1.15, r * 0.38, 0, 0, TAU); ctx.stroke();
+      if (inv) {
+        var ar = r * (1.45 + (calm ? 0 : Math.sin(clock * 14) * 0.12));
+        ctx.strokeStyle = 'rgba(69,193,255,0.85)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, 0, ar, 0, TAU); ctx.stroke();
+      }
     }
     ctx.scale(sp, sp);
     Art.drawHead(ctx, sk, r, { look: a.ang, t: clock + a.id, sx: 1 + sq, sy: 1 - sq, blink: f.blinkOn > 0 });
@@ -1456,6 +1475,7 @@
     get world() { return world; },
     get player() { return player; },
     get save() { return save; },
+    get respawns() { return playerRespawns; },
     get ending() { return ending && { reason: ending.reason, why: ending.deathReason, killer: ending.killer && ending.killer.name, pct: ending.pct, rank: ending.rank }; },
     pct: function () { return player ? world.pct(player) : 0; },
     time: function () { return timeLeft; },
@@ -1474,7 +1494,7 @@
       world.resolve();
       return world.pct(player);
     },
-    die: function () { if (player && player.alive) { player.shield = false; world.pending.push({ v: player.id, k: 0, r: 'self' }); world.resolve(); } },
+    die: function () { if (player && player.alive) { player.shield = false; player.invuln = 0; playerRespawns = 0; world.pending.push({ v: player.id, k: 0, r: 'self' }); world.resolve(); } },
     unlockArenas: function () { save.stars.forEach(function (s) { s[0] = s[1] = 1; }); persist(); },
     reset: function () { store.remove('save'); location.reload(); },
     sfx: S

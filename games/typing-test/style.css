@@ -43,6 +43,7 @@ html, body { background: #46b9ff; }
 }
 .chip svg { width: 40px; height: 40px; fill: #ffd23f; stroke: var(--ink); stroke-width: 4; }
 #hud #btnPause { position: absolute; top: 12px; left: 12px; width: 62px; height: 62px; }
+#hud #hudMap { position: absolute; top: 84px; left: 12px; width: 62px; height: 62px; background: #4fd1ff; color: #fff; }
 
 /* --------------------------------------------------------------- title */
 .logo { position: absolute; top: 24px; left: 0; right: 0; margin: 0; text-align: center; line-height: 1; pointer-events: none; }

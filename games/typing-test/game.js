@@ -45,6 +45,7 @@
     screen = name;
     for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name && !(name === 'klass' && k === 'title');
     $('hud').hidden = name !== 'play' && name !== 'test';
+    $('hudMap').hidden = name !== 'play';
     stopGhost();
     menuIdle = 0; menuNext = 5;
     dirty = true;
@@ -69,7 +70,7 @@
     lang = l;
     if (save.lang !== l) { save.lang = l; persist(); }
     J.select();
-    toMap(-1);
+    startLevel(0, 0);
   }
 
   /* ---------------------------------------------------------------- map */
@@ -359,6 +360,7 @@
   on($('btnClass'), openClass);
   on($('mapHome'), () => { J.back(); toTitle(); });
   on($('btnPause'), () => pause(true));
+  on($('hudMap'), () => { if (screen === 'play') { Kit.stats.end('quit'); J.back(); toMap(-1); } });
   on($('btnResume'), resume);
   on($('btnRestart'), restart);
   on($('btnMap'), quit);

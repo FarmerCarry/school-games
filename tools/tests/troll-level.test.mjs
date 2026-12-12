@@ -292,3 +292,43 @@ test('after a mouse click on a pause-panel button, P still pauses and resumes an
   await page.evaluate(() => stepGame(1));
   assert.equal(await page.evaluate(() => __game.mode), 'play');
 });
+
+test('Shared-PC fresh period defaults Play to L1 without erasing progress and offers 1-click Resume LX pill', async t => {
+  const page = await game(t);
+  await page.evaluate(() => {
+    const now = Date.now();
+    const set = (k, v) => localStorage.setItem('sg:troll-level:' + k, JSON.stringify(v));
+    set('best', [0, 0, 1, 0]);
+    set('stars', [3, 3, 2, 3]);
+    set('unl', 4);
+    set('last', 4);
+    localStorage.setItem('sg:site:periodStart', String(now));
+    localStorage.setItem('sg:troll-level:lastTs', String(now - 3600_000));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.stepGame);
+  const titlePill = page.locator('#btnResumeLevel');
+  assert.ok(await titlePill.isVisible(), 'Resume LX pill shown on title after fresh period');
+  assert.equal((await titlePill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // Play defaults to L1 (index 0) while keeping unlocked levels & HUD Resume pill
+  await clickControl(page, '#btn-play');
+  assert.equal(await where(page), 'play:0', 'Play starts at L1 on fresh period');
+  assert.equal(await page.evaluate(() => __game.save.unl), 4, 'unlocked levels preserved');
+  const hudPill = page.locator('#hudResume');
+  assert.ok(await hudPill.isVisible(), 'HUD Resume pill visible in L1');
+  assert.equal((await hudPill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // 1-click Resume jumps straight to Level 5 (index 4)
+  await hudPill.click();
+  assert.equal(await where(page), 'play:4', 'Resume pill jumps straight to Level 5');
+  assert.equal(await hudPill.isVisible(), false);
+
+  // Same-period reload resumes Level 5 directly without Resume pill
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.stepGame);
+  assert.equal(await titlePill.isVisible(), false);
+  await clickControl(page, '#btn-play');
+  assert.equal(await where(page), 'play:4', 'same-period reload resumes saved level directly');
+});
+

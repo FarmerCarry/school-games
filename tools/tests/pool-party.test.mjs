@@ -412,15 +412,19 @@ test('an 8 potted on the break is respotted clear of a cue ball resting on the f
   assert.ok(gap.gap >= 2 * 12, `the 8 must not overlap the cue ball: ${gap.gap.toFixed(1)} px apart`);
 });
 
-test('easy CPU uses nerfed AI + 7-ball mini-rack (medium stays 15-ball) and short click shows pull-back cue', async t => {
+test('quick 3-ball recess rack is default (with #btnRack toggle to full 8-ball), vs-hard AI is softened, and short click shows pull-back cue', async t => {
   const page = await game(t);
   await startCpuMatch(page);
   const easy = await page.evaluate(() => ({
     ai: { noise: PoolAI.LEVELS.easy.noise, mistake: PoolAI.LEVELS.easy.mistake, simTop: PoolAI.LEVELS.easy.simTop },
+    mediumNoise: PoolAI.LEVELS.medium.noise,
+    hard: { noise: PoolAI.LEVELS.hard.noise, mistake: PoolAI.LEVELS.hard.mistake },
     balls: __game.balls().map(b => b[0]).sort((a, b) => a - b)
   }));
   assert.deepEqual(easy.ai, { noise: 0.11, mistake: 0.55, simTop: 1 });
-  assert.deepEqual(easy.balls, [0, 1, 2, 3, 8, 9, 10, 11], 'vs-easy uses a 7-ball mini-rack');
+  assert.ok(easy.hard.mistake >= 0.14 && easy.hard.mistake <= 0.25, `vs-hard mistake softened (got ${easy.hard.mistake})`);
+  assert.ok(easy.hard.noise >= 0.008 && easy.hard.noise < easy.mediumNoise, `vs-hard noise widened cleanly (got ${easy.hard.noise})`);
+  assert.deepEqual(easy.balls, [0, 1, 2, 3, 8, 9, 10, 11], 'default quick recess rack deals 3 balls per side + 8-ball + cue');
 
   // Short (<7.5px) click on the table shows the pull-back visual cue instead of silently aborting
   await page.evaluate(() => stepGame(2));
@@ -436,11 +440,19 @@ test('easy CPU uses nerfed AI + 7-ball mini-rack (medium stays 15-ball) and shor
   });
   assert.match(drawn, /اسحب للخلف ثم اترك/);
 
-  // Medium CPU still uses the full 15-ball rack
+  // Medium CPU uses 3-ball quick recess rack by default, and #btnRack toggles to full 15-ball (16 total) 8-ball rack
   await clickControl(page, '#pauseBtn');
   await clickControl(page, '#pMenu');
   await page.locator('#opps .opp').nth(1).click();
   await clickControl(page, '#btnPlay');
   await page.evaluate(() => stepGame(2));
-  assert.equal(await page.evaluate(() => __game.balls().length), 16, 'medium keeps the full 15-ball rack');
+  assert.equal(await page.evaluate(() => __game.balls().length), 8, 'medium uses 3-ball quick rack by default');
+
+  await clickControl(page, '#pauseBtn');
+  await clickControl(page, '#pMenu');
+  await clickControl(page, '#btnRack');
+  assert.equal(await stored(page, 'rack'), 'full', '#btnRack toggles and persists full 8-ball mode');
+  await clickControl(page, '#btnPlay');
+  await page.evaluate(() => stepGame(2));
+  assert.equal(await page.evaluate(() => __game.balls().length), 16, 'full 8-ball toggle deals all 15 object balls + cue');
 });

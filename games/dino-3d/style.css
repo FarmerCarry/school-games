@@ -252,6 +252,21 @@ html, body {
 .duck-fab:active, .duck-fab.on { transform: translateY(2px) scale(.96); background: linear-gradient(180deg, #38d96b, #1ea34a); border-color: #fff; }
 .duck-fab:active svg, .duck-fab.on svg { fill: #fff; }
 
+.hud-quick { position: absolute; bottom: 20px; left: 24px; display: flex; gap: 8px; pointer-events: auto; }
+.hud-mini-btn {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 46px; padding: 0 13px;
+  border-radius: 999px; border: 3px solid var(--ink); color: #fff; font: inherit; font-size: 16px; font-weight: 700;
+  cursor: pointer; box-shadow: 0 5px 0 rgba(34,41,71,.38); transition: transform .08s ease, filter .08s ease;
+}
+.hud-mini-btn svg { width: 22px; height: 22px; fill: currentColor; }
+.hud-mini-btn:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.06); }
+.hud-mini-btn:active { transform: translateY(2px); }
+.hud-mini-btn.has-new::after {
+  content: '!'; position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--gold); color: var(--ink); border: 2.5px solid var(--ink); font-size: 14px; line-height: 18px;
+  text-align: center; animation: bounce-badge 1.2s ease-in-out infinite;
+}
+
 .coach-hint {
   position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 12px; padding: 11px 22px; border-radius: 999px;

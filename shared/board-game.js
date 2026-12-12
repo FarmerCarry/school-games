@@ -141,10 +141,32 @@
   }
 
   document.documentElement.classList.add(game);
+  if (!document.getElementById('sgBoardTopBarStyle')) {
+    var topCss = document.createElement('style');
+    topCss.id = 'sgBoardTopBarStyle';
+    topCss.textContent =
+      '.tbar{flex:none;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 54px;z-index:4}' +
+      '.tbar .mode-choices{gap:6px;flex-wrap:nowrap}' +
+      '.tbar .button{min-height:36px;font-size:14.5px;padding:4px 14px;border-width:2.5px;border-radius:999px;box-shadow:inset 0 2px 0 #fff8,0 3px 0 var(--ink)}' +
+      '.tbar .button[aria-pressed="false"]{background:linear-gradient(#fffdf7,#e8eeff);color:var(--ink)}' +
+      '.tbar .button[aria-pressed="true"]{background:linear-gradient(#5ef59c,#22c55e 62%,#16a34a);color:#06351a;box-shadow:inset 0 2px 0 #bbf7d0,0 3px 0 var(--ink)}' +
+      '.tbar .variant-choices{padding:3px;gap:4px}.tbar .variant-choices button{min-height:28px;padding:2px 12px;font-size:13.5px}' +
+      '@media (max-height:600px) and (min-width:601px){.tbar{gap:6px;padding:0 48px}.tbar .button{min-height:30px;font-size:13px;padding:3px 11px}.tbar .variant-choices button{min-height:24px;font-size:12px;padding:2px 10px}.board-wrap{width:min(50vw,calc((100vh - 190px)*1.16),470px)}.tic-tac-toe .board-wrap{width:min(44vw,calc(100vh - 185px),390px)}.connect-four [data-variant="twist"]:not([data-mode="menu"]) .board-wrap{width:min(48vw,calc((100vh - 226px)*1.16),435px)}}' +
+      '@media (max-height:420px) and (min-width:400px){.tbar{gap:4px;padding:0 44px;flex-wrap:nowrap}.tbar .mode-choices{gap:4px}.tbar .button{min-height:23px;font-size:10.5px;padding:1px 7px;border-width:1.5px;box-shadow:0 2px 0 var(--ink)}.tbar .variant-choices{padding:1px;gap:2px;border-width:1.5px}.tbar .variant-choices button{min-height:20px;font-size:10.5px;padding:1px 7px}.board-wrap{width:min(44vw,calc((100vh - 134px)*1.16),310px)}.tic-tac-toe .board-wrap{width:min(38vw,calc(100vh - 130px),255px)}.connect-four [data-variant="twist"]:not([data-mode="menu"]) .board-wrap{width:min(42vw,calc((100vh - 162px)*1.16),280px)}}' +
+      '@media (max-width:600px) and (min-height:421px){.tbar{gap:5px;padding:0 46px}.tbar .mode-choices{width:auto}.tbar .mode-choices .button{flex:none;min-height:30px;font-size:12.5px;padding:3px 10px}.tbar .variant-choices button{min-height:24px;font-size:12px;padding:2px 9px}}';
+    document.head.appendChild(topCss);
+  }
   app.innerHTML =
     '<header class="game-header"><div class="title-row"><h1>' + title + '</h1>' +
       '<span id="twistBadge" class="twist-badge" hidden>' + (isConnect ? 'أقراص القوة ⚡' : 'المتلاشية ⚡') + '</span></div>' +
       '<p id="headerSub">' + (isConnect ? 'اجمع 4 أقراص في صف واحد لتفوز!' : 'اجمع 3 علامات في صف واحد لتفوز!') + '</p></header>' +
+    '<div id="topModeBar" class="tbar">' +
+      '<div id="modeChoices" class="mode-choices" role="group" aria-label="طريقة اللعب">' +
+        '<button id="pcButton" class="button" type="button" aria-pressed="true">🤖 ضد الروبوت</button>' +
+        '<button id="localButton" class="button secondary" type="button" aria-pressed="false">👥 لاعبان</button></div>' +
+      '<div id="variantBox" class="variant-box"><div id="variantChoices" class="variant-choices" role="group" aria-label="نمط اللعب">' +
+        '<button type="button" data-variant="classic" aria-pressed="true">كلاسيكي</button>' +
+        '<button type="button" data-variant="twist" aria-pressed="false">' + (isConnect ? 'أقراص القوة ⚡' : 'متلاشية ⚡') + '</button></div></div></div>' +
     '<span id="playTwistPill" class="twist-badge play-twist-pill" hidden>' + (isConnect ? 'أقراص القوة ⚡' : 'المتلاشية ⚡') + '</span>' +
     '<div class="play-layout"><div class="arena-row">' +
       '<div class="flank flank-one"><div id="seat1" class="seat">' +
@@ -179,13 +201,6 @@
             '<div class="rival-meta"><strong id="rivalName"></strong><span id="rivalDesc"></span></div></div>' +
           '<p id="levelTally" class="level-tally">انتصاراتك: <span id="levelWins"></span></p></div></div></div>' +
       '<div class="bottom-dock">' +
-        '<div id="titleDock" class="title-dock">' +
-          '<div id="variantBox" class="variant-box"><div id="variantChoices" class="variant-choices" role="group" aria-label="نمط اللعب">' +
-            '<button type="button" data-variant="classic" aria-pressed="true">كلاسيكي</button>' +
-            '<button type="button" data-variant="twist" aria-pressed="false">' + (isConnect ? 'أقراص القوة ⚡' : 'متلاشية ⚡') + '</button></div></div>' +
-          '<div id="modeChoices" class="mode-choices">' +
-            '<button id="pcButton" class="button" type="button">▶ العب ضد الروبوت</button>' +
-            '<button id="localButton" class="button secondary" type="button">👥 لاعبان على نفس الجهاز</button></div></div>' +
         '<div class="play-status"><p id="turnLine" class="turn-line" role="status" aria-live="polite"></p><p id="boardHint" class="board-hint"></p></div>' +
         '<div class="match-actions"><button id="rematchButton" class="button" type="button" hidden>العب مرة أخرى</button>' +
           '<button id="pauseButton" class="button secondary" type="button" hidden>استراحة</button>' +
@@ -491,7 +506,7 @@
     app.dataset.power = selectedPower || '';
     app.dataset.paused = String(paused);
     el('twistBadge').hidden = activeVariant !== 'twist';
-    el('playTwistPill').hidden = mode === 'menu' || activeVariant !== 'twist';
+    el('playTwistPill').hidden = true;
     el('headerSub').textContent = activeVariant === 'twist'
       ? (isConnect ? 'طور أقراص القوة ⚡ استعمل المطرقة والبرق واجمع 4 لتفوز!' : 'طور المتلاشية ⚡ 3 علامات لكل لاعب بلا تعادل!')
       : (isConnect ? 'اجمع 4 أقراص في صف واحد لتفوز!' : 'اجمع 3 علامات في صف واحد لتفوز!');
@@ -546,7 +561,7 @@
       el('score' + seat).textContent = String(score[seat]);
     });
     renderAvatars();
-    el('variantBox').hidden = mode !== 'menu';
+    el('variantBox').hidden = false;
     variantButtons.forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.variant === variant));
     });
@@ -566,7 +581,9 @@
         });
       }
     }
-    el('modeChoices').hidden = mode !== 'menu';
+    el('modeChoices').hidden = false;
+    el('pcButton').setAttribute('aria-pressed', String(mode === 'computer'));
+    el('localButton').setAttribute('aria-pressed', String(mode === 'local'));
     el('levelBox').hidden = mode !== 'computer';
     levelButtons.forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.level === level));
@@ -651,6 +668,7 @@
     variant = value;
     if (juice) juice.toggle(variant === 'twist');
     if (mode === 'menu') { roundVariant = variant; selectedPower = null; state = createState(variant); renderBoard(); paintDemo(-1); }
+    else { startingSeat = 1; newRound(); }
   }
   function togglePower(power) {
     if (!isConnect || roundVariant !== 'twist' || !canMove() || !state.powers) return;
@@ -766,7 +784,9 @@
     // A restored page remains paused until the player explicitly resumes.
     renderBoard(); scheduleComputer(); landLater(); if (mode === 'menu') startDemo();
   });
-  makeBoard(); renderBoard(); startDemo();
+  makeBoard();
+  mode = 'computer'; startingSeat = 1; roundLevel = level; counted = false;
+  renderBoard();
   Kit.lifecycle({ pause: function () { pause(true, false); } });
   Kit.ready();
 }());

@@ -14,7 +14,10 @@
   var canvas = $('game'), ui = $('ui'), ghostEl = $('ghost'), countEl = $('count');
   var calm = function () { return Kit.motion.reduced(); };
   var view = null, soft = false, contextLost = false, dirtyRender = true, ghostX = -1e9, ghostY = -1e9;
-  var fit = Kit.fit(canvas, W, H, { webgl: true, maxDpr: 1.5, onResize: function (v) {
+  var gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('air-hockey', { apply: function (light) { if (view && view.setLight) view.setLight(light); fit.resize(); dirtyRender = true; } })
+    : { light: false, set: function () {} };
+  var fit = Kit.fit(canvas, W, H, { webgl: true, maxDpr: 1.25, onResize: function (v) {
     ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')';
     if (view) view.resize(Math.round(W * v.scale), Math.round(H * v.scale));
     dirtyRender = true;
@@ -591,7 +594,8 @@
       item: w && w.item.alive ? w.item.kind : '', t: w ? Math.round(w.t * 1000) / 1000 : 0,
       stars: save.stars, open: save.open, best: save.best.slice(), pick: save.pick, skins: [save.m, save.p, save.t],
       ghost: !ghostEl.hidden, timeScale: Math.round(ts * 100) / 100, result: result ? { won: result.won, stars: result.stars } : null,
-      soft: soft
+      soft: soft,
+      light: !!gfx.light
     };
   }
   function page(x, y) {
@@ -610,7 +614,7 @@
   var loop = null;
   toTitle();
   Kit.webgl.boot(function () {
-    view = AHScene.create(canvas, { T: E.T });
+    view = AHScene.create(canvas, { T: E.T, gfx: gfx, maxDpr: 1.25 });
     soft = view.soft;
     view.calm = calm();
     applySkins();
@@ -621,6 +625,10 @@
       get world() { return world; },
       get view() { return view; },
       get save() { return JSON.parse(JSON.stringify(save)); },
+      perfInfo: function () {
+        return { light: !!gfx.light, maxDpr: view.maxDpr, pixelRatio: view.ratio(), soft: soft };
+      },
+      setLight: function (v) { gfx.set(!!v); },
       // Page coordinates of a stage point (1280x720) or of a table point (engine units).
       point: page,
       tablePoint: function (x, y) { view.project(x, y, 0, tmpProj); return page(tmpProj.x, tmpProj.y); },

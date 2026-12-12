@@ -25,8 +25,17 @@
   const store = Kit.store('steady-hand');
   const saveStatus = Kit.saveStatus({ retry: persist });
   let save = SH.loadSave(store.get('save', null));
+  const periodNow = () => Math.max(Date.now(), (Kit.period && Kit.period.start) || 0);
+  const stampPeriod = () => store.set('lastTs', periodNow());
+  function isFreshPeriod() {
+    const ts = store.get('lastTs', 0);
+    if (Kit.period && Kit.period.isFresh && Kit.period.isFresh(ts)) return true;
+    const gap = (Kit.period && Kit.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    stampPeriod();
     saveStatus.saved();
     return true;
   }
@@ -34,7 +43,7 @@
   const dda = Kit.dda('steady-hand', { id: 'main', start: 0.25 });
 
   /* --------------------------------------------------------------- state */
-  let screen = 'title', cur = 0, world = null, time = 0, tried = false;
+  let screen = 'title', cur = 0, world = null, time = 0, tried = false, resumeIdx = -1;
   let celebrate = 0, result = null, resultT = 0, resultLock = 0, intro = 0;
   const trail = [], ptrQ = [];
   let trailN = 0, arcs = [], floats = [], flashes = [], cpPop = [], fly = null, hint = null, lastX = 0, lastY = 0, vx = 0, vy = 0, blink = 0, trailGap = 0;
@@ -45,10 +54,17 @@
 
   /* ------------------------------------------------------------ screens */
   const SCREENS = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult', shop: 'scrShop' };
+  function syncResumePills() {
+    const txt = resumeIdx > 0 ? 'تابع المرحلة ' + (resumeIdx + 1) : '';
+    const tb = $('btnResumeLevel'), hb = $('hudResume');
+    if (tb) { tb.hidden = !(resumeIdx > 0 && screen === 'title'); if (txt) tb.textContent = txt; }
+    if (hb) { hb.hidden = !(resumeIdx > 0 && screen === 'play' && cur === 0); if (txt) hb.textContent = txt; }
+  }
   function setScreen(name) {
     screen = name;
     for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name;
     $('hud').hidden = name !== 'play';
+    syncResumePills();
     dirty = true;
     cursor('');
     if (name === 'play') focusGame();
@@ -63,14 +79,23 @@
 
   function toTitle() {
     leaveLevel();
+    const nxt = SH.nextLevel(save);
+    resumeIdx = nxt > 0 && isFreshPeriod() ? nxt : -1;
     chip('titleStars', SH.totalStars(save) + '/' + SH.LEVELS.length * 3);
     chip('titleCoins', save.coins);
     setScreen('title');
   }
   function play() {
     J.select();
-    // A child who has never lit a lamp goes straight to the first wire.
-    if (!SH.totalStars(save)) startLevel(0); else toMap();
+    // Fresh school period or first visit starts gently at L1 without erasing stars; same-period opens map.
+    if (!SH.totalStars(save) || resumeIdx > 0) startLevel(0, resumeIdx > 0); else toMap();
+  }
+  function resumeSaved() {
+    if (resumeIdx <= 0) return;
+    const tgt = resumeIdx;
+    resumeIdx = -1;
+    J.select();
+    startLevel(tgt);
   }
 
   /* ---------------------------------------------------------------- map */
@@ -189,8 +214,9 @@
     return { width: dda.value(E.width, D.width), speed: dda.value(E.speed, D.speed), spacing: dda.value(E.spacing, D.spacing), open: dda.value(E.open, D.open) };
   }
   let doorIcons = [], carryIcons = [], swBadges = [];
-  function startLevel(i) {
+  function startLevel(i, keepResume) {
     leaveLevel();
+    if (!keepResume) { resumeIdx = -1; stampPeriod(); }
     cur = i;
     world = SH.create(i, params());
     tried = true;
@@ -316,6 +342,8 @@
     el.addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; Kit.audio.unlock(); if (e.detail > 0) { el.blur(); focusGame(); } fn(e); });
   }
   on($('btnPlay'), play);
+  on($('btnResumeLevel'), resumeSaved);
+  on($('hudResume'), resumeSaved);
   on($('btnLevels'), () => { J.select(); toMap(); });
   on($('btnShop'), openShop);
   on($('mapHome'), () => { J.back(); toTitle(); });

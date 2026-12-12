@@ -11,13 +11,16 @@
   const $ = id => document.getElementById(id);
   const canvas = $('scene'), hudCanvas = $('hud'), ui = $('ui'), ghostEl = $('ghost');
   const calm = () => Kit.motion.reduced();
-  let view = null, dirty = true, snap = true, contextLost = false, lastFrame = 0, hudSig = '', hudVisible = true;
+  let view = null, dirty = true, snap = true, contextLost = false, hudSig = '', hudVisible = true;
   const hudView = Kit.fit(hudCanvas, W, HH, { maxDpr: Kit.webgl.isSoftware() ? 1 : 1.25, onResize: () => { dirty = true; hudSig = ''; } });
-  const fit = Kit.fit(canvas, W, HH, { webgl: true, maxDpr: 1.5, onResize: v => {
+  const fit = Kit.fit(canvas, W, HH, { webgl: true, maxDpr: 1.25, onResize: v => {
     ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')';
     if (view) view.resize(_rd(W * v.scale), _rd(HH * v.scale));
     dirty = true;
   } });
+  const gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('keyboard-obby', { apply: l => { if (view) { view.setLight(l); dirty = true; } } })
+    : { light: false, set: () => {} };
   const pixelScale = () => _mn(2, _mx(1, _rd(hudView.scale * hudView.dpr * 4) / 4));
   const PRAISE = ['رائع!', 'ممتاز!', 'مذهل!', 'بطل!'];
   // The little keyboard at the bottom of the screen.
@@ -29,8 +32,18 @@
   let save = KO.loadSave(store.get('save', null));
   let ghosts = store.get('ghosts', null);
   if (!ghosts || typeof ghosts !== 'object' || Array.isArray(ghosts)) ghosts = {};
+  const periodNow = () => _mx(Date.now(), (Kit.period && Kit.period.start) || 0);
+  const stampPeriod = () => store.set('lastTs', periodNow());
+  function isFreshPeriod() {
+    const ts = store.get('lastTs', 0);
+    if (Kit.period && Kit.period.isFresh && Kit.period.isFresh(ts)) return true;
+    const gap = (Kit.period && Kit.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
+  function levelNum(w, l) { let n = l + 1; for (let i = 0; i < w; i++) n += KO.WORLDS[i].levels.length; return n; }
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    stampPeriod();
     saveStatus.saved();
     return true;
   }
@@ -42,14 +55,21 @@
   let screen = 'title', world = null, cur = { w: 0, l: 0 }, time = 0, viewTime = 0;
   let queue = [], floats = [], hudFlash = {}, banner = null, ending = null, result = null, resultT = 0, resultLock = 0;
   let idle = 0, menuIdle = 0, menuNext = 5, coinBump = 0, bubbleBump = 0, reported = false;
-  let activeGhost = null, ghostPose = null, nudgeHint = 0, nudgeCount = 0;
+  let activeGhost = null, ghostPose = null, nudgeHint = 0, nudgeCount = 0, resumeTarget = null;
 
   /* ------------------------------------------------------------ screens */
   const SCREENS = { title: 'scrTitle', map: 'scrMap', shop: 'scrShop', pause: 'scrPause', result: 'scrResult' };
+  function syncResumePills() {
+    const tBtn = $('btnResumeLevel'), hBtn = $('hudResume');
+    const txt = resumeTarget ? 'تابع المرحلة ' + resumeTarget.num : '';
+    if (tBtn) { tBtn.hidden = !(resumeTarget && screen === 'title'); if (txt) tBtn.textContent = txt; }
+    if (hBtn) { hBtn.hidden = !(resumeTarget && screen === 'play' && cur.w === 0 && cur.l === 0); if (txt) hBtn.textContent = txt; }
+  }
   function setScreen(name) {
     screen = name;
     for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name;
     $('hudBar').hidden = name !== 'play';
+    syncResumePills();
     hideGhost();
     menuIdle = 0; menuNext = 5;
     dirty = true;
@@ -69,13 +89,22 @@
   function toTitle() {
     leaveLevel();
     view.setTheme(0);
+    const nx = KO.nextLevel(save);
+    resumeTarget = (nx.w > 0 || nx.l > 0) && isFreshPeriod() ? { w: nx.w, l: nx.l, num: levelNum(nx.w, nx.l) } : null;
     refreshChips(); paintLangs();
     setScreen('title');
   }
   function play() {
     J.select();
-    // A child who has never played goes straight to the first level.
-    if (!KO.total(save)) startLevel(0, 0); else toMap();
+    // Fresh school period or first visit starts gently at L1 without erasing stars; same-period opens map.
+    if (!KO.total(save) || resumeTarget) startLevel(0, 0, !!resumeTarget); else toMap();
+  }
+  function resumeSaved() {
+    if (!resumeTarget) return;
+    const t = resumeTarget;
+    resumeTarget = null;
+    J.select();
+    startLevel(t.w, t.l);
   }
   function setLang(lang) {
     if (save.lang === lang || KO.LANGS.indexOf(lang) < 0) { J.tap(); return; }
@@ -190,8 +219,9 @@
   }
 
   /* --------------------------------------------------------------- play */
-  function startLevel(w, l) {
+  function startLevel(w, l, keepResume) {
     leaveLevel();
+    if (!keepResume) { resumeTarget = null; stampPeriod(); }
     cur = { w: w, l: l };
     // Difficulty is read at every level start: the hazards' tier and the jelly's speed.
     const tier = dda.tier, rise = dda.value(KO.TUNE.rise[0], KO.TUNE.rise[KO.TIERS - 1]);
@@ -296,6 +326,8 @@
     el.addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; Kit.audio.unlock(); if (e.detail > 0) { el.blur(); focusGame(); } fn(e); });
   }
   on($('btnPlay'), play);
+  on($('btnResumeLevel'), resumeSaved);
+  on($('hudResume'), resumeSaved);
   on($('btnShop'), openShop);
   on($('mapHome'), () => { J.back(); toTitle(); });
   on($('shopBack'), closeShop);
@@ -559,9 +591,6 @@
   function render() {
     if (!view || contextLost) return;
     if (screen === 'pause' && !dirty) return;
-    const now = performance.now();
-    if (screen === 'play' && lastFrame && view.frameTime(now - lastFrame)) fit.resize();
-    lastFrame = now;
     const dt = _mx(0, _mn(0.1, time - viewTime));
     viewTime = time;
     const mode = screen === 'play' || screen === 'pause' ? 'play' : screen === 'result' ? 'result' : screen === 'shop' ? 'shop' : 'menu';
@@ -589,7 +618,8 @@
       combo: w ? w.combo : 0, jet: !!(w && w.jet), jellyFreeze: w ? r3(w.jellyFreeze) : 0, jetBursts: w ? w.jetBursts : 0,
       hasGhost: !!activeGhost, ghostStep: ghostPose ? ghostPose.step : -1, nudgeCount: nudgeCount, nudgeHint: nudgeHint > 0,
       hero: h ? { phase: h.phase, x: r3(h.x), y: r3(h.y), z: r3(h.z) } : null, queue: w ? w.queue.length : 0,
-      ending: !!ending, stars: result ? result.out.stars : 0, ghost: ghost.on, banner: !!banner, calm: calm(), particles: view ? view.particleCount() : 0
+      ending: !!ending, stars: result ? result.out.stars : 0, ghost: ghost.on, banner: !!banner, calm: calm(), particles: view ? view.particleCount() : 0,
+      resumeLevel: resumeTarget ? resumeTarget.num : 0
     };
   }
 
@@ -615,7 +645,7 @@
   refreshChips(); paintLangs(); setScreen('title');
   let loop = null;
   Kit.webgl.boot(() => {
-    view = KO.createView(canvas, { lang: save.lang, color: save.color, hat: save.hat });
+    view = KO.createView(canvas, { lang: save.lang, color: save.color, hat: save.hat, gfx: gfx });
     view.calm = calm();
     fit.resize();
     toTitle();
@@ -623,6 +653,7 @@
       get state() { return snapshot(); },
       get save() { return JSON.parse(JSON.stringify(save)); },
       get world() { return world; },
+      perfInfo: () => view ? view.perfInfo() : { light: !!gfx.light, maxDpr: 1.25, pixelRatio: 0 },
       // Where a logical point, a key of the little keyboard or a key of the giant one is on the page.
       point: page,
       keyPoint: code => { const p = H.keyCenter(code, KB.x, KB.y, KB.u); return p ? page(p.x, p.y) : null; },

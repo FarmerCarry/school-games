@@ -198,3 +198,64 @@ test('Paint Grab Wave 2: 80s match, Top-3 / 2-star win even on death, and 28px m
   assert.equal(res.state, 'over');
   assert.equal(res.ends[0][0], 'win', 'Top-3 / 2-star finish counts as win without requiring zero deaths');
 });
+
+test('Paint Grab Wave 3: 1 automatic respawn preserves peak % with brief invuln, and 1+ star counts as win', async t => {
+  const page = await paintGrab(t);
+  const res = await page.evaluate(() => {
+    const ends = [];
+    const origEnd = Kit.stats.end.bind(Kit.stats);
+    Kit.stats.end = function (outcome, score) { ends.push([outcome, score]); return origEnd(outcome, score); };
+    document.getElementById('bPlay').click();
+    runtime.step(2);
+    const startRespawns = __game.respawns;
+    // Grab ~5% territory (1 star on Arena 1: goals [4, 9])
+    __game.grab(16);
+    runtime.step(2);
+    const peakBefore = __game.player.maxCells;
+    // Hit #1 (bypass trail shield to test automatic respawn)
+    __game.player.shield = false;
+    __game.world.pending.push({ v: __game.player.id, k: 0, r: 'self' });
+    __game.world.resolve();
+    runtime.step(1);
+    const afterFirstHit = {
+      state: __game.state,
+      alive: __game.player.alive,
+      respawns: __game.respawns,
+      invuln: __game.player.invuln,
+      peakPreserved: __game.player.maxCells >= peakBefore
+    };
+    // Immediate hit during invuln is ignored
+    __game.world.pending.push({ v: __game.player.id, k: 0, r: 'self' });
+    __game.world.resolve();
+    runtime.step(1);
+    const protectedByInvuln = __game.state === 'play' && __game.player.alive;
+    // Give 4 bots larger territory than player so player finishes outside Top 3 (only 1 star: peak ~5% >= 4%, < 9%)
+    for (let i = 2; i <= 5; i++) {
+      const bot = __game.world.agents[i];
+      if (bot) bot.cells = 3000;
+    }
+    // Let invuln expire then trigger hit #2 -> match ends, and 1 star counts as 'win'
+    __game.player.invuln = 0;
+    __game.world.pending.push({ v: __game.player.id, k: 0, r: 'self' });
+    __game.world.resolve();
+    for (let i = 0; i < 400 && __game.state !== 'over'; i++) runtime.step(1);
+    return {
+      startRespawns,
+      afterFirstHit,
+      protectedByInvuln,
+      finalState: __game.state,
+      rank: __game.ending && __game.ending.rank,
+      ends
+    };
+  });
+  assert.equal(res.startRespawns, 1);
+  assert.equal(res.afterFirstHit.state, 'play', 'first hit respawns inside 80s match');
+  assert.equal(res.afterFirstHit.alive, true);
+  assert.equal(res.afterFirstHit.respawns, 0);
+  assert.ok(res.afterFirstHit.invuln > 2.0, 'respawn grants brief invulnerability');
+  assert.equal(res.afterFirstHit.peakPreserved, true, 'respawn preserves peak painted %');
+  assert.equal(res.protectedByInvuln, true, 'invuln prevents immediate re-kill');
+  assert.equal(res.finalState, 'over');
+  assert.ok(res.rank > 3, `expected rank > 3 to isolate 1-star win rule, got ${res.rank}`);
+  assert.equal(res.ends[0][0], 'win', 'earning 1+ star counts as win even outside Top-3');
+});

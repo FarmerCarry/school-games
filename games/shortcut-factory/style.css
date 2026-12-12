@@ -132,6 +132,34 @@
 .sf-pause:hover { background: rgba(20, 26, 54, 0.98); }
 .sf-pause:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
 
+.sf-hud-nav {
+  position: fixed;
+  top: 10px;
+  left: 64px;
+  z-index: 20;
+  display: flex;
+  gap: 6px;
+}
+.sf-hud-nav[hidden] { display: none; }
+.sf-nav-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2.5px solid #fff;
+  background: rgba(20, 26, 54, 0.86);
+  box-shadow: 0 3px 0 #1f2340;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.sf-nav-btn:hover { background: rgba(42, 52, 102, 0.98); transform: translateY(-1px); }
+.sf-nav-btn:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+
 .sg-mute {
   background: rgba(20, 26, 54, 0.88) !important;
   border: 3px solid #fff !important;

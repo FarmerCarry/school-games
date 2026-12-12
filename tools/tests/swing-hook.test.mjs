@@ -291,3 +291,40 @@ test('stationary hook grab kicks forward and stuck real players auto-respawn aft
   assert.equal(respawned.st, 'ready', `stuck real player auto-respawns cleanly (${JSON.stringify(respawned)})`);
   assert.ok(respawned.frame >= 120 && respawned.frame <= 155, `respawned around 2.2s (frame ${respawned.frame})`);
 });
+
+test('Shared-PC fresh period defaults Play to L1 without erasing progress and offers 1-click Resume LX pill', async t => {
+  const page = await gamePage(t);
+  await page.evaluate(() => {
+    const now = Date.now();
+    localStorage.setItem('sg:swing-hook:save', JSON.stringify({ unlocked: 5, stars: { 0: 7, 1: 7, 2: 7, 3: 7 }, best: {}, skin: 0, trail: 0, endless: 0, seenSkin: 0, seenTrail: 0, lastWorld: 0, seenEndless: 0 }));
+    localStorage.setItem('sg:site:periodStart', String(now));
+    localStorage.setItem('sg:swing-hook:lastTs', String(now - 3600_000));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.stepGame);
+  const titlePill = page.locator('#btnResumeLevel');
+  assert.ok(await titlePill.isVisible(), 'Resume LX pill shown on title after fresh period');
+  assert.equal((await titlePill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // Play defaults to L1 while preserving unlocked levels and showing HUD Resume pill
+  await page.evaluate(() => { document.getElementById('btnPlay').click(); stepGame(2); });
+  assert.equal((await state(page)).level, 0, 'Play starts at L1 on fresh period');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:swing-hook:save')).unlocked), 5, 'unlocked levels preserved');
+  const hudPill = page.locator('#hudResume');
+  assert.ok(await hudPill.isVisible(), 'HUD Resume pill visible in L1');
+  assert.equal((await hudPill.textContent()).trim(), 'تابع المرحلة 5');
+
+  // 1-click Resume jumps straight to Level 5 (index 4)
+  await hudPill.click();
+  await page.evaluate(() => stepGame(2));
+  assert.equal((await state(page)).level, 4, 'Resume pill jumps straight to Level 5');
+  assert.equal(await hudPill.isVisible(), false);
+
+  // Same-period reload resumes normally (no Resume pill, Play opens Level 5)
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.stepGame);
+  assert.equal(await titlePill.isVisible(), false);
+  await page.evaluate(() => { document.getElementById('btnPlay').click(); stepGame(2); });
+  assert.equal((await state(page)).level, 4, 'same-period reload resumes saved level directly');
+});
+
