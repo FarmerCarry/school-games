@@ -4,13 +4,16 @@
 (function () {
   'use strict';
 
-  function createView(canvas) {
+  function createView(canvas, opts) {
+    opts = opts || {};
     var T = window.THREE;
     var E = window.ChaosEngine;
     if (!T) throw new Error('three.js unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { softRatio: 0.75, max: 1.5 });
+    var MAX_DPR = 1.25;
+    var wgl = Kit.webgl.createRenderer(canvas, { gfx: opts.gfx, softRatio: 0.75, lightScale: 0.75, max: MAX_DPR });
     var software = wgl.software, renderer = wgl.renderer;
+    var lightMode = !!wgl.light, pixelRatio = wgl.ratio, lastW = 1280, lastH = 720;
 
     var scene = new T.Scene();
     var skyNormal = new T.Color(0x52c4ff);
@@ -596,7 +599,8 @@
     function burst(x, y, z, opts) {
       if (view.calm) return;
       opts = opts || {};
-      var count = opts.count || 12;
+      var rawCount = opts.count || 12;
+      var count = lightMode ? Math.max(2, Math.ceil(rawCount * 0.45)) : rawCount;
       var colors = opts.colors || [0xffffff, 0xffd23f];
       var speed = opts.speed || 5.5;
       var up = opts.up != null ? opts.up : 4.0;
@@ -792,9 +796,11 @@
         if (co.taken) continue;
         var cy = co.y + Math.sin(t * 4.5 + co.phase) * 0.14;
         setInst(coinInst, cnIdx++, co.x, cy, 0, 1, 1, 1, 0, t * 2.8 + co.phase, 0);
-        var cGround = surfaceUnder(co.x, co.y);
-        var cScale = 0.78 * Math.max(0.45, 1 - Math.max(0, cy - cGround) * 0.12);
-        shadows.add(co.x, cGround, 0, cScale, cScale);
+        if (!lightMode) {
+          var cGround = surfaceUnder(co.x, co.y);
+          var cScale = 0.78 * Math.max(0.45, 1 - Math.max(0, cy - cGround) * 0.12);
+          shadows.add(co.x, cGround, 0, cScale, cScale);
+        }
       }
       Kit.webgl.shrinkCount(coinInst, cnIdx);
 
@@ -910,6 +916,21 @@
       if (ptIdx > 0 && partInst.instanceColor) Kit.webgl.uploadRange(partInst.instanceColor, ptIdx * 3);
     }
 
+    function applyPixelRatio() {
+      pixelRatio = Kit.webgl.pixelRatio({ software: software, light: lightMode, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+      renderer.setPixelRatio(pixelRatio);
+      if (lastW > 0 && lastH > 0) renderer.setSize(lastW, lastH, false);
+    }
+
+    function setLight(isLight) {
+      lightMode = !!isLight;
+      for (var i = 0; i < seaRipples.length; i++) seaRipples[i].mesh.visible = !lightMode;
+      applyPixelRatio();
+    }
+    if (lightMode) {
+      for (var rl = 0; rl < seaRipples.length; rl++) seaRipples[rl].mesh.visible = false;
+    }
+
     /* ---------------------------------------------------- software WebGL pacing */
     var pace = Kit.webgl.pacer(renderer, { software: software });
 
@@ -919,6 +940,8 @@
       camera: camera,
       calm: false,
       software: software,
+      setLight: setLight,
+      perfInfo: function () { return { light: lightMode, software: software, maxDpr: MAX_DPR, pixelRatio: pixelRatio }; },
       burst: burst,
       shake: addShake,
       sync: sync,
@@ -928,9 +951,10 @@
         pace.markDrawn();
       },
       resize: function (w, h) {
-        renderer.setSize(w, h, false);
+        lastW = w; lastH = h;
         camera.aspect = w / Math.max(1, h);
         camera.updateProjectionMatrix();
+        applyPixelRatio();
       },
       prepare: function (done) {
         try { renderer.compile(scene, camera); } catch (e) { /* ignore */ }

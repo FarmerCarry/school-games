@@ -45,6 +45,14 @@ html[data-sg-motion="reduce"] .ring::after { opacity: 0.9; transform: none; }
 /* ----------------------------------------------------------------- HUD */
 #btnPause { position: absolute; top: 14px; left: 14px; }
 #btnPause svg { width: 52%; height: 52%; }
+#hudTools { position: absolute; top: 14px; left: 1004px; display: flex; gap: 10px; }
+#hudTools .hud-ico { width: 58px; height: 58px; }
+#hudMap { background: #4fc3ff; color: #fff; }
+#hudDuo { background: #ff8a3d; color: #fff; }
+.kr-resume {
+  position: absolute; top: 88px; left: 14px; height: 48px; padding: 0 18px;
+  background: #ffd23f; color: var(--ink); font-size: 20px; border-width: 4px; box-shadow: 0 5px 0 var(--ink);
+}
 
 /* --------------------------------------------------------------- title */
 .logo { position: absolute; top: 18px; left: 0; right: 0; margin: 0; text-align: center; line-height: 1; pointer-events: none; }
@@ -62,18 +70,18 @@ html[data-sg-motion="reduce"] .ring::after { opacity: 0.9; transform: none; }
 .kr-side span { font-size: 20px; line-height: 1.15; padding: 1px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); border: 2.5px solid var(--ink); }
 #btnCloset { left: 40px; background: #b48cff; }
 #btnDuo { right: 40px; background: #4fc3ff; }
-#labels { position: absolute; left: 50%; top: 612px; transform: translateX(-50%); display: flex; gap: 12px; padding: 8px 12px;
-  border-radius: 26px; background: rgba(28, 34, 80, 0.72); border: 4px solid #fff; pointer-events: auto; }
-.lbl { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 92px; padding: 6px 4px 2px; border: 4px solid transparent;
-  border-radius: 18px; background: transparent; color: #fff; font: inherit; font-weight: 700; }
-.lbl small { font-size: 16px; line-height: 1.1; }
-.lbl .cap { position: relative; width: 52px; height: 46px; border-radius: 10px; background: #2c3150; border: 3px solid #0d1024; box-shadow: 0 4px 0 #0d1024; direction: ltr; }
+#labels { position: absolute; right: 86px; top: 10px; display: flex; gap: 8px; padding: 5px 8px;
+  border-radius: 22px; background: rgba(28, 34, 80, 0.78); border: 3px solid #fff; pointer-events: auto; }
+.lbl { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 76px; padding: 3px 4px 1px; border: 3px solid transparent;
+  border-radius: 14px; background: transparent; color: #fff; font: inherit; font-weight: 700; }
+.lbl small { font-size: 14px; line-height: 1.1; }
+.lbl .cap { position: relative; width: 44px; height: 36px; border-radius: 8px; background: #2c3150; border: 2.5px solid #0d1024; box-shadow: 0 3px 0 #0d1024; direction: ltr; }
 .lbl .cap i, .lbl .cap b { position: absolute; font-style: normal; color: #fff; font-weight: 700; line-height: 1; }
-.lbl .cap i { left: 5px; top: 4px; font-size: 13px; }
-.lbl .cap b { right: 5px; bottom: 5px; font-size: 13px; }
-.lbl .cap .big { font-size: 20px; }
-.lbl .cap .xl { font-size: 26px; }
-.lbl .cap b.big { font-size: 24px; }
+.lbl .cap i { left: 4px; top: 3px; font-size: 11px; }
+.lbl .cap b { right: 4px; bottom: 3px; font-size: 11px; }
+.lbl .cap .big { font-size: 17px; }
+.lbl .cap .xl { font-size: 21px; }
+.lbl .cap b.big { font-size: 19px; }
 .lbl[aria-pressed="true"] { background: #ffd23f; border-color: var(--ink); color: var(--ink); }
 .lbl:hover { filter: brightness(1.1); }
 

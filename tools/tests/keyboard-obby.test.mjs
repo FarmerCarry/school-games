@@ -24,8 +24,8 @@ const TIER = { 1: 0.05, 3: 0.5, 5: 0.95 };
 // The game with its frame loop stepped by hand, every Kit.dda result recorded (ko.results)
 // and a storage that can be told to fail. `dda` is the level a fresh PC starts at.
 // No page errors, no console errors, no requests off the server.
-async function game(t, { save, dda, reducedMotion = 'reduce', size = [1280, 720] } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion });
+async function game(t, { save, dda, periodStart, lastTs, hardware = false, dpr = 1, query = '', reducedMotion = 'reduce', size = [1280, 720] } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, reducedMotion });
   const errors = [], requests = [];
   ctx.on('page', page => {
     page.on('pageerror', e => errors.push(e.message));
@@ -33,12 +33,24 @@ async function game(t, { save, dda, reducedMotion = 'reduce', size = [1280, 720]
   });
   ctx.on('request', r => { if (!r.url().startsWith(server.origin + '/')) requests.push(r.url()); });
   t.after(async () => { await ctx.close(); assert.deepEqual(errors, [], 'no errors'); assert.deepEqual(requests, [], 'no network requests'); });
-  await ctx.addInitScript(({ save, dda }) => {
+  await ctx.addInitScript(({ save, dda, periodStart, lastTs, hardware }) => {
     // Seeded once per tab, so a reload keeps what the game saved.
     if (location.protocol !== 'http:') return;
     if (!sessionStorage.getItem('ko-seeded')) {
       sessionStorage.setItem('ko-seeded', '1');
       if (save !== undefined) localStorage.setItem('sg:keyboard-obby:save', typeof save === 'string' ? save : JSON.stringify(save));
+      if (periodStart !== undefined) localStorage.setItem('sg:site:periodStart', String(periodStart));
+      if (lastTs !== undefined) localStorage.setItem('sg:keyboard-obby:lastTs', String(lastTs));
+    }
+    if (hardware) {
+      for (const Ctor of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!Ctor || !Ctor.prototype) continue;
+        const orig = Ctor.prototype.getParameter;
+        Ctor.prototype.getParameter = function (p) {
+          if (p === 0x1f01 || p === 0x9246) return 'ANGLE (Intel, UHD 620)';
+          return orig.call(this, p);
+        };
+      }
     }
     let kit;
     const ko = window.ko = { results: [], failSave: false };
@@ -62,9 +74,9 @@ async function game(t, { save, dda, reducedMotion = 'reduce', size = [1280, 720]
       if (key === 'sg:keyboard-obby:save' && window.ko && window.ko.failSave) throw new DOMException('Full storage fixture', 'QuotaExceededError');
       return write.apply(this, arguments);
     };
-  }, { save, dda });
+  }, { save, dda, periodStart, lastTs, hardware });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/keyboard-obby/`);
+  await page.goto(`${server.origin}/games/keyboard-obby/${query}`);
   await page.waitForFunction(() => window.__game && window.ko.step);
   await page.evaluate(() => document.fonts.ready);
   return page;
@@ -450,3 +462,64 @@ test('Gentle Click-to-Nudge Assist: clicking the lit key shows hint on early cli
   assert.equal(s.nudgeCount, 2);
   assert.equal(s.nudgeHint, true);
 });
+
+test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales smoothly into 0.75 light mode', async t => {
+  const page = await game(t, { hardware: true, dpr: 2, query: '?gfxauto' });
+  const full = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(full.light, false);
+  assert.equal(full.maxDpr, 1.25);
+  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2, 'HiDPI DPR capped at 1.25: ' + full.pixelRatio);
+  assert.ok(full.canvasW <= 1280 * 1.25 + 2, 'backing store respects 1.25 cap: ' + full.canvasW);
+
+  await startFirst(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
+    for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
+  });
+  await step(page, 2);
+  const light = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(light.light, true, 'Kit.gfx auto-switches to light mode on slow frames');
+  assert.ok(light.pixelRatio <= 0.75 + 0.01, 'light mode DPR <= 0.75: ' + light.pixelRatio);
+  assert.ok(light.canvasW < full.canvasW * 0.7, `light mode cuts backing store (${full.canvasW} -> ${light.canvasW})`);
+});
+
+test('Shared-PC fresh period defaults Play to L1 without erasing stars and shows 1-click Resume LX pill', async t => {
+  const now = Date.now();
+  const page = await game(t, {
+    save: SAVE({ 0: [3, 2, 1] }),
+    periodStart: now,
+    lastTs: now - 3600_000
+  });
+  await step(page, 2);
+  const titlePill = page.locator('#btnResumeLevel');
+  assert.ok(await titlePill.isVisible(), 'Resume LX pill shown on title after fresh school period');
+  assert.equal((await titlePill.textContent()).trim(), 'تابع المرحلة 4');
+
+  // Clicking Play defaults to L1 while preserving unlocked stars and showing HUD Resume pill
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  let s = await state(page);
+  assert.equal(s.screen, 'play');
+  assert.equal(s.id, 'w1l1', 'Play defaults to L1 on fresh period');
+  assert.deepEqual((await page.evaluate(() => __game.save)).stars[0].slice(0, 3), [3, 2, 1], 'stars preserved');
+  const hudPill = page.locator('#hudResume');
+  assert.ok(await hudPill.isVisible(), 'HUD Resume pill remains accessible in L1');
+  assert.equal((await hudPill.textContent()).trim(), 'تابع المرحلة 4');
+
+  // 1-click Resume jumps straight back to saved Level 4 (w1l4)
+  await hudPill.click();
+  await step(page, 2);
+  s = await state(page);
+  assert.equal(s.id, 'w1l4', 'Resume pill jumps straight to saved level');
+  assert.equal(await hudPill.isVisible(), false);
+
+  // Same-period reload keeps normal behavior (no Resume pill, Play opens map)
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.ko.step);
+  await step(page, 2);
+  assert.equal(await page.locator('#btnResumeLevel').isVisible(), false);
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  assert.equal((await state(page)).screen, 'map', 'same-period reload resumes normal map flow');
+});
+

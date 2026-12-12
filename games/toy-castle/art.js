@@ -6,13 +6,16 @@
 (function () {
   'use strict';
 
-  function createView(canvas) {
+  function createView(canvas, opts) {
+    opts = opts || {};
     var T = window.THREE;
     var E = window.ToyCastleEngine;
     if (!T) throw new Error('three.js unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas);
-    var software = wgl.software, lowFx = software || wgl.light, renderer = wgl.renderer;
+    var MAX_DPR = 1.25;
+    var wgl = Kit.webgl.createRenderer(canvas, { gfx: opts.gfx, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+    var software = wgl.software, lightMode = !!wgl.light, lowFx = software || lightMode, renderer = wgl.renderer;
+    var pixelRatio = wgl.ratio, lastW = 1280, lastH = 720;
 
     var scene = new T.Scene();
     var bgColor = new T.Color(0x6fd4ff);
@@ -792,7 +795,8 @@
     function burst(x, y, z, opts) {
       if (calm) return;
       opts = opts || {};
-      var count = opts.count || 14;
+      var rawCount = opts.count || 14;
+      var count = lightMode ? Math.max(2, Math.ceil(rawCount * 0.45)) : rawCount;
       var colors = opts.colors || [0xffd23f, 0x38f2ff, 0xff595e, 0xffffff];
       var speed = opts.speed || 6.5;
       var size = opts.size || 0.26;
@@ -984,8 +988,8 @@
             rig.hpGroup.visible = false;
           }
 
-          // Blob shadow under unit
-          if (shIdx < MAX_SHADOWS) {
+          // Blob shadow under unit (skip every other unit shadow in light mode)
+          if (shIdx < MAX_SHADOWS && (!lightMode || (ui & 1) === 0)) {
             var shScale = u.radius * 1.65 * Math.max(0.45, 1 - u.y * 0.14);
             setInst(shadows, shIdx++, u.x, 0.115, u.z, shScale, 1, shScale * 0.8);
           }
@@ -1006,7 +1010,7 @@
           crMesh.position.set(cr.x, cr.y, cr.z);
           crMesh.rotation.z = Math.cos(cr.swayPhase) * 0.22;
           crMesh.rotation.y = t * 1.2 + crI;
-          if (shIdx < MAX_SHADOWS) {
+          if (!lightMode && shIdx < MAX_SHADOWS) {
             var cs2 = Math.max(0.3, 1.0 - cr.y * 0.07);
             setInst(shadows, shIdx++, cr.x, 0.115, cr.z, cs2, 1, cs2);
           }
@@ -1098,6 +1102,20 @@
       if (ptIdx > 0 && partInst.instanceColor) Kit.webgl.uploadRange(partInst.instanceColor, ptIdx * 3);
     }
 
+    function applyPixelRatio() {
+      pixelRatio = Kit.webgl.pixelRatio({ software: software, light: lightMode, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+      renderer.setPixelRatio(pixelRatio);
+      if (lastW > 0 && lastH > 0) renderer.setSize(lastW, lastH, false);
+    }
+
+    function setLight(isLight) {
+      lightMode = !!isLight;
+      lowFx = software || lightMode;
+      rim.visible = !lightMode;
+      applyPixelRatio();
+    }
+    if (lightMode) rim.visible = false;
+
     /* ------------------------------------------- Software WebGL Fence Pacing */
     var pace = Kit.webgl.pacer(renderer, { software: software });
 
@@ -1108,6 +1126,8 @@
       software: software,
       get calm() { return calm; },
       set calm(v) { calm = !!v; if (calm) shakePower = 0; },
+      setLight: setLight,
+      perfInfo: function () { return { light: lightMode, software: software, maxDpr: MAX_DPR, pixelRatio: pixelRatio }; },
       burst: burst,
       shake: addShake,
       sync: sync,
@@ -1119,9 +1139,10 @@
         pace.markDrawn();
       },
       resize: function (w, h) {
-        renderer.setSize(w, h, false);
+        lastW = w; lastH = h;
         camera.aspect = w / Math.max(1, h);
         camera.updateProjectionMatrix();
+        applyPixelRatio();
       },
       prepare: function (done) {
         try { renderer.compile(scene, camera); } catch (e) { /* ignore */ }

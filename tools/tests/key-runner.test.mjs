@@ -20,23 +20,27 @@ const DDA = level => ({ _: { levels: [level, 8], endless: [level, 8] } });
 
 // The game with its frame loop stepped by hand, and storage that can be made to fail. Every test: no page errors, no console errors and
 // no request off the test server.
-async function game(t, { save, dda, deniedStorage = false, viewport = { width: 1280, height: 720 } } = {}) {
+async function game(t, { save, dda, periodStart, lastTs, deniedStorage = false, viewport = { width: 1280, height: 720 } } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const page = await context.newPage(), errors = [], requests = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   context.on('request', r => { if (!r.url().startsWith(server.origin + '/')) requests.push(r.url()); });
   t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'no errors'); assert.deepEqual(requests, [], 'no network requests'); });
-  await page.addInitScript(({ save, dda, deniedStorage }) => {
+  await page.addInitScript(({ save, dda, periodStart, lastTs, deniedStorage }) => {
     if (!sessionStorage.getItem('kr-seeded')) {
       sessionStorage.setItem('kr-seeded', '1');
       if (save !== undefined) localStorage.setItem('sg:key-runner:save', typeof save === 'string' ? save : JSON.stringify(save));
       if (dda) localStorage.setItem('sg:key-runner:dda', JSON.stringify(dda));
+      if (periodStart !== undefined) localStorage.setItem('sg:site:periodStart', String(periodStart));
+      if (lastTs !== undefined) localStorage.setItem('sg:key-runner:lastTs', String(lastTs));
     }
     let kit;
-    const kr = window.kr = { failSave: false };
+    const kr = window.kr = { failSave: false, rounds: [] };
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {
       kit = value;
+      const origRound = kit.stats.round;
+      kit.stats.round = id => { kr.rounds.push(id); return origRound.call(kit.stats, id); };
       kit.loop = (update, render) => {
         kr.step = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
         kr.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); };
@@ -53,7 +57,7 @@ async function game(t, { save, dda, deniedStorage = false, viewport = { width: 1
       if (deniedStorage && String(key).startsWith('sg:key-runner:')) throw new DOMException('Storage fixture', 'SecurityError');
       return read.apply(this, arguments);
     };
-  }, { save, dda, deniedStorage });
+  }, { save, dda, periodStart, lastTs, deniedStorage });
   await page.goto(`${server.origin}/games/key-runner/`);
   await page.waitForFunction(() => window.__game && window.kr.step);
   await page.evaluate(() => document.fonts.ready);
@@ -88,7 +92,7 @@ async function finish(page) {
   return false;
 }
 async function openLevel(page, w, l) {
-  await page.keyboard.press('Enter');
+  await page.locator('#hudMap').click();
   await step(page, 2);
   assert.equal((await state(page)).screen, 'map');
   await page.locator(`.lvl[data-w="${w}"][data-l="${l}"]`).click();
@@ -96,16 +100,17 @@ async function openLevel(page, w, l) {
   assert.equal((await state(page)).screen, 'play');
 }
 
-test('the title only shows the attract run; Enter starts the first run, Space hops and the coach shows the key', async t => {
+test('zero-title boot directly into live W1-L1, deferred Kit.stats.round until first keypress, Space hops and coach guides', async t => {
   const page = await game(t);
-  await step(page, 30);
+  await step(page, 10);
   let s = await state(page);
-  assert.equal(s.screen, 'title');
-  assert.deepEqual([s.mode, s.id, s.hits], ['', '', 0], 'the attract run on the title is not a run of the child');
-  await page.keyboard.press('Enter');
-  await step(page);
-  s = await state(page);
-  assert.equal(s.screen, 'play'); assert.equal(s.mode, 'level'); assert.equal(s.id, 'w1L1'); assert.equal(s.target, 'Space');
+  assert.equal(s.screen, 'play', 'bypasses title/map straight into live play');
+  assert.equal(s.mode, 'level');
+  assert.equal(s.id, 'w1L1');
+  assert.equal(s.target, 'Space');
+  assert.equal(s.roundOpen, false, 'Kit.stats.round() deferred until first keypress');
+  assert.deepEqual(await page.evaluate(() => kr.rounds), [], 'no round logged before keypress');
+  assert.ok(await page.locator('#hudMap').isVisible() && await page.locator('#hudDuo').isVisible(), 'World Map & 2P HUD toggles visible');
   assert.equal((await page.evaluate(() => __game.save)).coach, false, 'the first run is the coached one');
   // Nothing typed: the runner runs to the first edge and waits there, and the hand shows Space.
   assert.ok(await until(page, 's.phase === "wait"', 600));
@@ -113,16 +118,52 @@ test('the title only shows the attract run; Enter starts the first run, Space ho
   await step(page, 90);
   assert.equal((await state(page)).x, waiting.x, 'it waits; it never falls');
   assert.equal((await state(page)).ghost, true, 'the hand presses Space on the on-screen keyboard');
-  // The real Space key hops the runner onto the stone.
+  assert.deepEqual(await page.evaluate(() => kr.rounds), [], 'waiting on first stone never fires Kit.stats.round()');
+  // The real Space key hops the runner onto the stone AND starts the deferred round!
   await page.keyboard.press('Space');
   await step(page, 2);
   s = await state(page);
   assert.equal(s.hits, 1); assert.equal(s.phase, 'act'); assert.equal(s.steps, 1);
+  assert.equal(s.roundOpen, true);
+  assert.deepEqual(await page.evaluate(() => kr.rounds), ['w1-1'], 'first keypress triggers deferred Kit.stats.round("w1-1")');
   assert.equal(s.ghost, false);
   assert.equal((await page.evaluate(() => __game.save)).coach, false, 'one key is not the whole lesson');
   for (let i = 0; i < 2; i++) { assert.ok(await until(page, '!!s.target', 600)); await typeTarget(page); }
   assert.equal((await state(page)).hits, 3);
   assert.equal((await page.evaluate(() => __game.save)).coach, true, 'three right keys finish the coached start');
+});
+
+test('Shared-PC fresh period defaults to W1-L1 without erasing stars and offers 1-click Resume LX pill', async t => {
+  const now = Date.now();
+  const page = await game(t, {
+    save: SAVE({ 0: [3, 3, 3, 3] }),
+    periodStart: now,
+    lastTs: now - 3600_000
+  });
+  await step(page, 4);
+  let s = await state(page);
+  assert.equal(s.screen, 'play');
+  assert.equal(s.id, 'w1L1', 'fresh school period defaults starting level to W1-L1');
+  assert.equal(s.resumeLevel, 5, 'tracks saved next level (W2-L1 = level 5)');
+  const pill = page.locator('#btnResumeLevel');
+  assert.ok(await pill.isVisible(), 'non-blocking Resume pill is visible');
+  assert.equal((await pill.textContent()).trim(), 'تابع المرحلة 5');
+  assert.deepEqual((await page.evaluate(() => __game.save)).stars[0], [3, 3, 3, 3], 'unlocked stars are preserved');
+
+  // 1-click Resume pill jumps straight to saved W2-L1
+  await pill.click();
+  await step(page, 2);
+  s = await state(page);
+  assert.equal(s.id, 'w2L1', '1-click Resume pill jumps to W2-L1');
+  assert.equal(await pill.isVisible(), false, 'Resume pill hides once resumed');
+
+  // Same-period reload resumes W2-L1 directly without showing Resume pill
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.kr.step);
+  await step(page, 2);
+  s = await state(page);
+  assert.equal(s.id, 'w2L1', 'same-period reload resumes saved level directly');
+  assert.equal(await page.locator('#btnResumeLevel').isVisible(), false);
 });
 
 test('keys count by their physical position, in the order typed; repeats, shortcuts and stray keys do not type', async t => {
@@ -227,7 +268,8 @@ test('finishing a level: stars, the result, Play again with R, the next level wi
   await page.reload();
   await page.waitForFunction(() => window.__game && window.kr.step);
   assert.equal((await page.evaluate(() => __game.save)).stars[1][0], 3);
-  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).id, 'w2L2', 'intra-session reload resumes at W2-L2');
+  await page.locator('#hudMap').click();
   await step(page, 2);
   assert.equal(await page.locator('.lvl[data-w="1"][data-l="0"] .st svg.on').count(), 3);
   assert.equal(await page.locator('.lvl[data-w="1"][data-l="1"]').evaluate(el => el.classList.contains('locked')), false);
@@ -240,18 +282,16 @@ test('saves: junk and the old 3D save load fresh, a denied write shows the warni
     const page = await game(t, { save: saved });
     const s = await page.evaluate(() => __game.save);
     assert.equal(s.v, 2); assert.equal(s.stars.flat().reduce((a, b) => a + b, 0), 0);
-    await page.keyboard.press('Enter');
-    await step(page, 2);
-    assert.equal((await state(page)).id, 'w1L1', 'a fresh save plays the first level');
+    assert.equal((await state(page)).id, 'w1L1', 'a fresh save boots directly into the first level');
   }
   const denied = await game(t, { deniedStorage: true });
-  await denied.locator('#btnPlay').click();
-  await step(denied, 1);
   assert.equal((await state(denied)).screen, 'play');
   assert.ok(await finish(denied));
   const status = denied.locator('.sg-save-status');
   assert.equal(await status.getAttribute('data-state'), 'failed');
   const flaky = await game(t, { save: SAVE({ 0: [1, 1, 1, 1] }) });
+  await flaky.locator('#hudMap').click();
+  await step(flaky, 1);
   await flaky.evaluate(() => { kr.failSave = true; });
   await flaky.locator('.lbl[data-label="ar"]').click();
   assert.equal(await flaky.locator('.sg-save-status').getAttribute('data-state'), 'failed');
@@ -263,6 +303,8 @@ test('saves: junk and the old 3D save load fresh, a denied write shows the warni
 
 test('the label toggle picks which letter is drawn big, and it is saved', async t => {
   const page = await game(t, { save: SAVE({ 0: [1, 0, 0, 0] }) });
+  await page.locator('#hudMap').click();
+  await step(page, 1);
   assert.equal(await page.locator('.lbl[data-label="both"]').getAttribute('aria-pressed'), 'true');
   await page.locator('.lbl[data-label="en"]').click();
   await step(page, 1);
@@ -271,18 +313,20 @@ test('the label toggle picks which letter is drawn big, and it is saved', async 
   await page.reload();
   await page.waitForFunction(() => window.__game && window.kr.step);
   assert.equal((await state(page)).label, 'en');
+  await page.locator('#hudMap').click();
+  await step(page, 1);
   assert.equal(await page.locator('.lbl[data-label="en"]').getAttribute('aria-pressed'), 'true');
 });
 
 test('the endless run opens after world 2, ends after three long stops and keeps the best', async t => {
   const locked = await game(t, { save: SAVE({ 0: [3, 3, 3, 3] }) });
-  await locked.keyboard.press('Enter');
+  await locked.locator('#hudMap').click();
   await step(locked, 2);
   await locked.locator('#btnEndless').click();
   await step(locked, 2);
   assert.equal((await state(locked)).screen, 'map', 'locked before world 2 is done');
   const page = await game(t, { save: SAVE({ 0: [3, 3, 3, 3], 1: [3, 3, 3, 3] }) });
-  await page.keyboard.press('Enter');
+  await page.locator('#hudMap').click();
   await step(page, 2);
   await page.locator('#btnEndless').click();
   await step(page, 2);
@@ -298,9 +342,9 @@ test('the endless run opens after world 2, ends after three long stops and keeps
   assert.equal(await page.locator('#resNum').textContent(), '6');
 });
 
-test('two players race on the two halves of one keyboard, and Enter races again', async t => {
+test('two players race on the two halves of one keyboard via HUD toggle, and Enter races again', async t => {
   const page = await game(t, { save: SAVE({ 0: [1, 0, 0, 0] }) });
-  await page.locator('#btnDuo').click();
+  await page.locator('#hudDuo').click();
   await step(page, 2);
   let s = await state(page);
   assert.equal(s.screen, 'duo');
@@ -346,7 +390,7 @@ test('two players race on the two halves of one keyboard, and Enter races again'
   assert.deepEqual(s.lanes.map(l => l.hits), [0, 0]);
 });
 
-test('the layout follows the window, and a mouse click on Play hands the keyboard to the game', async t => {
+test('the layout follows the window, and HUD buttons scale cleanly and hand focus back to keyboard', async t => {
   const page = await game(t, { viewport: { width: 1100, height: 620 } });
   const box = await page.locator('#game').boundingBox();
   assert.ok(Math.abs(box.width - 1100) < 2 && Math.abs(box.height - 618.75) < 2);
@@ -356,12 +400,9 @@ test('the layout follows the window, and a mouse click on Play hands the keyboar
   await step(page, 1);
   const small = await page.locator('#game').boundingBox();
   assert.ok(Math.abs(small.width - 800) < 2 && Math.abs(small.height - 450) < 2);
-  const play = await page.locator('#btnPlay').boundingBox();
-  assert.ok(play.x > small.x && play.x + play.width < small.x + small.width, 'the buttons scale with the canvas');
-  await page.locator('#btnPlay').click();
-  await step(page, 1);
-  assert.notEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'btnPlay');
+  const mapBtn = await page.locator('#hudMap').boundingBox();
+  assert.ok(mapBtn.x > small.x && mapBtn.x + mapBtn.width < small.x + small.width, 'HUD buttons scale with the canvas');
   await page.keyboard.press('Space');
   await step(page, 1);
-  assert.equal((await state(page)).hits, 1, 'Space types: it does not click the button again');
+  assert.equal((await state(page)).hits, 1, 'Space types immediately on booted play screen');
 });

@@ -29,13 +29,17 @@
   var ddaRun = Kit.dda('dino-3d', { id: 'endless', target: 0.68, tiers: 5 });
 
   /* ---------------------------------------------------------------- State */
-  var mode = 'title';
+  var mode = 'playing';
   var world = null;
   var cur = { level: 0, endless: false, code: '' };
   var view = null;
   var time = 0, viewTime = 0;
   var live = false, queued = null, failed = false, loop = null;
   var dirty = true, snap = true, contextLost = false;
+  var waitingStart = false, roundOpen = false;
+  var gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('dino-3d', { apply: function (light) { if (view) { view.setLight(light); dirty = true; } } })
+    : { light: false, set: function () {} };
   var mapBuilt = false, wardrobeBuilt = false;
   var inputJumps = 0, inputLanes = 0;
   var pointerDown = false, pointerJumpEdge = false, rightDuckDown = false;
@@ -100,20 +104,38 @@
     snap = true;
   }
 
+  function syncWardrobeBadge() {
+    var hasNew = hasNewWardrobe();
+    $('btn-wardrobe').classList.toggle('has-new', hasNew);
+    var hw = $('hud-wardrobe');
+    if (hw) hw.classList.toggle('has-new', hasNew);
+  }
+
+  function closeOpenRound() {
+    if (!roundOpen) return;
+    roundOpen = false;
+    Kit.stats.end('quit', world ? world.score : 0);
+  }
+
   function refreshTitle() {
     $('title-stars').textContent = String(D.totalStars(save));
     $('title-eggs').textContent = String(save.bank);
     var hasFar = save.far > 0;
     $('title-best-pill').hidden = !hasFar;
     if (hasFar) $('title-best').textContent = String(save.far);
-    $('btn-wardrobe').classList.toggle('has-new', hasNewWardrobe());
+    syncWardrobeBadge();
   }
 
   function openTitle() {
-    if (mode === 'playing' || mode === 'paused') Kit.stats.end('quit', world ? world.score : 0);
+    closeOpenRound();
+    waitingStart = false;
     menuScene(D.LEVELS[D.nextLevel(save)].world);
     refreshTitle();
     setMode('title');
+  }
+
+  function returnToReady() {
+    beginRun({ endless: false, level: 0, deferred: true });
   }
 
   /* ------------------------------------------------------ Lazy World Map */
@@ -180,7 +202,8 @@
   }
 
   function openMap() {
-    if (mode === 'playing' || mode === 'paused') Kit.stats.end('quit', world ? world.score : 0);
+    closeOpenRound();
+    waitingStart = false;
     if (mode !== 'title' && mode !== 'map') menuScene(D.LEVELS[D.nextLevel(save)].world);
     refreshMap();
     setMode('map');
@@ -239,7 +262,10 @@
   }
 
   function openWardrobe() {
+    closeOpenRound();
+    waitingStart = false;
     if (save.seenBank < save.bank) { save.seenBank = save.bank; persist(); }
+    syncWardrobeBadge();
     menuScene(D.LEVELS[D.nextLevel(save)].world);
     wardSpin = 0; refreshWardrobe(); setMode('wardrobe');
     if (view) view.triggerHop();
@@ -247,6 +273,8 @@
   }
 
   function openEndless() {
+    closeOpenRound();
+    waitingStart = false;
     $('far-best').textContent = String(save.far);
     $('code-row').hidden = true;
     $('code-btn').setAttribute('aria-expanded', 'false');
@@ -269,7 +297,24 @@
     $('btn-duck').classList.remove('on');
   }
 
+  function ensureRoundStarted() {
+    if (roundOpen || !world) return;
+    roundOpen = true;
+    waitingStart = false;
+    Kit.stats.round(world.id);
+    if (!save.coached && !cur.endless && cur.level === 0) {
+      coach.tutorialStarted = true;
+      coach.doneJump = false;
+      Kit.stats.tutorial('start');
+      showCoach('move', '<span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> غيّر المسار • <span dir="ltr"><span class="sg-key">مسافة</span></span> اقفز!');
+    } else if (coach.action === 'ready') {
+      hideCoach();
+    }
+    say(cur.endless ? 'بدأت رحلة الجري بلا نهاية' : 'بدأت المرحلة ' + world.id);
+  }
+
   function beginRun(opts) {
+    closeOpenRound();
     cur.endless = !!opts.endless;
     cur.level = opts.level || 0;
     cur.code = cur.endless ? D.parseCode(opts.code) : '';
@@ -285,6 +330,8 @@
     });
 
     ending = null; result = null;
+    waitingStart = !!opts.deferred;
+    roundOpen = false;
     resetInputs();
     Kit.hitstop.reset();
     hudCache = { hp: -1, eggs: -1, roarPct: -1, rampage: false, m: -1, combo: 0, warn: false };
@@ -300,19 +347,16 @@
     if (cur.code) $('code-now').textContent = cur.code;
     $('hud-far').textContent = String(save.far);
     updateWorldLabel();
+    syncWardrobeBadge();
 
     setMode('playing');
     syncHud();
 
-    if (!save.coached && !cur.endless && cur.level === 0) {
-      coach.tutorialStarted = true;
-      coach.doneJump = false;
-      Kit.stats.tutorial('start');
-      showCoach('move', '<span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> غيّر المسار • <span dir="ltr"><span class="sg-key">مسافة</span></span> اقفز!');
+    if (waitingStart) {
+      showCoach('ready', '<span dir="ltr"><span class="sg-key">مسافة</span></span> اقفز للانطلاق! • <span dir="ltr"><span class="sg-key">↓</span></span> انزلاق');
+    } else {
+      ensureRoundStarted();
     }
-
-    Kit.stats.round(world.id);
-    say(cur.endless ? 'بدأت رحلة الجري بلا نهاية' : 'بدأت المرحلة ' + world.id);
   }
 
   function startJourney(levelIdx) { queueOrRun(function () { beginRun({ endless: false, level: levelIdx }); }); }
@@ -420,6 +464,7 @@
 
   function finishRun(won) {
     hideCoach();
+    roundOpen = false;
     var w = world;
     var stars = cur.endless ? 0 : D.computeStars(w.eggs, w.totalEggs, w.bumps, won);
     var meters = Math.floor(w.x);
@@ -627,7 +672,7 @@
     time += dt;
     if (resultLock > 0) resultLock = Math.max(0, resultLock - dt);
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) hideBanner(); }
-    if (coach.active) { coach.timer -= dt; if (coach.timer <= 0) hideCoach(); }
+    if (coach.active && !waitingStart) { coach.timer -= dt; if (coach.timer <= 0) hideCoach(); }
     if (duckTapT > 0) {
       duckTapT = Math.max(0, duckTapT - dt);
       if (duckTapT === 0 && !duckBtnDown) $('btn-duck').classList.remove('on');
@@ -657,6 +702,19 @@
       pointerJumpEdge = false;
       roarBtnEdge = false;
 
+      if (waitingStart) {
+        if (leftPressed) world.p.lane = D.clamp(world.p.lane - 1, -1, 1);
+        if (rightPressed) world.p.lane = D.clamp(world.p.lane + 1, -1, 1);
+        world.p.lx += (world.p.lane * D.LANE_WIDTH - world.p.lx) * (1 - Math.exp(-dt * 24));
+        if (jumpPressed || duckHeld) {
+          ensureRoundStarted();
+        } else {
+          syncHud();
+          Kit.keys.endFrame();
+          return;
+        }
+      }
+
       D.step(world, dt, {
         leftPressed: leftPressed,
         rightPressed: rightPressed,
@@ -678,7 +736,7 @@
       return {
         x: world.x, lx: p.lx, lane: p.lane, lean: p.lean, y: p.y, vy: p.vy,
         ground: p.ground, duck: p.duck, roaring: p.roarT > 0,
-        superBounce: p.superBounce, invuln: p.invuln, stride: p.stride, running: mode === 'playing'
+        superBounce: p.superBounce, invuln: p.invuln, stride: p.stride, running: mode === 'playing' && !waitingStart
       };
     }
     return { x: 0, lx: 0, lane: 0, lean: 0, y: 0, vy: 0, ground: true, duck: false, roaring: false, superBounce: false, invuln: 0, stride: 0, running: false };
@@ -688,7 +746,7 @@
     if (!view || contextLost) return;
     if (mode === 'paused' && !dirty) return;
     var now = performance.now();
-    var playing = mode === 'playing' || mode === 'ending';
+    var playing = (mode === 'playing' && !waitingStart) || mode === 'ending';
     if (!dirty && !view.mayDraw(now, playing)) return;
 
     var dt = Math.max(0, Math.min(0.08, time - viewTime));
@@ -728,7 +786,7 @@
       e.preventDefault();
       if (mode === 'playing') pauseGame(true);
       else if (mode === 'paused') resumeGame();
-      else if (mode === 'map' || mode === 'endless' || mode === 'wardrobe') { J.back(); openTitle(); }
+      else if (mode === 'map' || mode === 'endless' || mode === 'wardrobe') { J.back(); returnToReady(); }
       return;
     }
     if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
@@ -758,6 +816,7 @@
     }
     if (e.button !== 0) return;
     if (mode === 'playing') {
+      if (waitingStart && (e.clientX < 28 || e.clientY < 76)) return;
       swipeStart = { x: e.clientX, y: e.clientY };
       swipeConsumed = false;
       pointerDown = true;
@@ -769,7 +828,7 @@
   });
 
   canvas.addEventListener('pointermove', function (e) {
-    if (mode !== 'playing' || !world) return;
+    if (mode !== 'playing' || !world || waitingStart) return;
     // Swipe gesture support while dragging
     if (swipeStart && !swipeConsumed) {
       var dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
@@ -826,9 +885,12 @@
   onBtn($('btn-map'), openMap);
   onBtn($('btn-endless'), openEndless);
   onBtn($('btn-wardrobe'), openWardrobe);
-  onBtn($('map-home'), function () { J.back(); openTitle(); });
-  onBtn($('endless-home'), function () { J.back(); openTitle(); });
-  onBtn($('wardrobe-back'), function () { J.back(); openTitle(); });
+  onBtn($('hud-map'), openMap);
+  onBtn($('hud-endless'), openEndless);
+  onBtn($('hud-wardrobe'), openWardrobe);
+  onBtn($('map-home'), function () { J.back(); returnToReady(); });
+  onBtn($('endless-home'), function () { J.back(); returnToReady(); });
+  onBtn($('wardrobe-back'), function () { J.back(); returnToReady(); });
   onBtn($('endless-go'), function () { J.select(); startEndless(''); });
   onBtn($('code-btn'), function () {
     var row = $('code-row');
@@ -849,7 +911,7 @@
   onBtn($('resume'), resumeGame);
   onBtn($('restart'), restartRun);
   onBtn($('pause-menu'), openMap);
-  onBtn($('pause-home'), function () { J.back(); openTitle(); });
+  onBtn($('pause-home'), function () { J.back(); returnToReady(); });
   onBtn($('result-menu'), openMap);
   onBtn($('again'), restartRun);
   onBtn($('next'), function () {
@@ -864,6 +926,7 @@
     var w = world, p = w && w.p;
     return {
       screen: mode, mode: mode, paused: mode === 'paused',
+      waiting: waitingStart, roundOpen: roundOpen,
       score: w ? w.score : 0, eggs: w ? w.eggs : 0, total: w ? w.totalEggs : 0,
       distance: w ? Math.round(w.x * 1000) / 1000 : 0,
       hearts: p ? p.hp : D.MAX_HEARTS,
@@ -916,11 +979,12 @@
   }
 
   function init3D() {
-    view = D.createView(canvas);
+    view = D.createView(canvas, { gfx: gfx });
     view.calm = Kit.motion.reduced();
     view.setDinoLook(save.color, save.hat);
     layout();
-    menuScene(D.LEVELS[D.nextLevel(save)].world);
+    // Skip title screen straight into live w1-1 ready to run/jump (round deferred until first jump/duck).
+    beginRun({ endless: false, level: 0, deferred: true });
     // Render 1 lean initial frame and go live IMMEDIATELY (<140ms boot, no blocking fence waterfall!).
     render();
     var api = {
@@ -930,6 +994,7 @@
       get inputLanes() { return inputLanes; },
       get save() { return JSON.parse(JSON.stringify(save)); },
       get world() { return world; },
+      perfInfo: function () { return view ? view.perfInfo() : { light: !!gfx.light, maxDpr: 1.25, pixelRatio: 0 }; },
       point: function (d, y, lx) {
         var pr = view.project(d, y, lx || 0, world ? world.x : 0);
         return { x: pr.x * window.innerWidth, y: pr.y * window.innerHeight };
@@ -946,7 +1011,6 @@
   try {
     refreshTitle();
     layout();
-    setMode('title');
     Kit.webgl.boot(init3D, { guard: function () { return !failed; }, onError: showError, fallbackMs: 40 });
   } catch (err) {
     showError(err);

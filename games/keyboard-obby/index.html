@@ -25,10 +25,11 @@
 <canvas id="scene" tabindex="0" aria-label="مغامرة الكيبورد. اضغط على لوحة المفاتيح الحرف المضيء ليقفز زرّور إليه."></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 <div id="ui">
-<div id="hudBar" hidden><button type="button" id="btnPause" class="ko-btn ko-round" aria-label="استراحة" title="استراحة (Esc)"><svg aria-hidden="true"><use href="#i-pause"/></svg><span class="esc" dir="ltr">Esc</span></button></div>
+<div id="hudBar" hidden><button type="button" id="btnPause" class="ko-btn ko-round" aria-label="استراحة" title="استراحة (Esc)"><svg aria-hidden="true"><use href="#i-pause"/></svg><span class="esc" dir="ltr">Esc</span></button><button type="button" id="hudResume" class="ko-btn ko-resume" hidden></button></div>
 <section id="scrTitle" class="screen" aria-label="مغامرة الكيبورد">
 <h1 class="logo"><span class="l1">مغامرة</span><span class="l2">الكيبورد</span></h1>
 <div class="chips"><div class="chip" id="titleStars" aria-label="النجوم"><svg aria-hidden="true"><use href="#i-star"/></svg><b>0</b></div><div class="chip" id="titleCoins" aria-label="العملات"><i class="coin"></i><b>0</b></div></div>
+<button type="button" id="btnResumeLevel" class="ko-btn ko-resume title-resume" hidden></button>
 <button type="button" id="btnPlay" class="ko-btn ko-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
 <div class="howto" aria-label="طريقة اللعب"><span class="cap big" dir="ltr"><b class="la">F</b><i class="ar">ب</i></span><svg class="hop" viewBox="0 0 120 60" aria-hidden="true"><path d="M8 52Q60-14 112 46" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 14"/><path d="M100 30L114 48L92 50Z" fill="#fff"/></svg><span class="hero" aria-hidden="true"><i></i></span><p>اضغط المفتاح المضيء ليقفز زرّور!</p></div>
 <div class="langs" role="group" aria-label="لغة الحروف"><button type="button" class="ko-btn lang" data-lang="ar" aria-pressed="true"><span class="cap"><b>ب</b></span><span>عربي</span></button><button type="button" class="ko-btn lang" data-lang="en" aria-pressed="false"><span class="cap"><b>F</b></span><span dir="ltr">English</span></button></div>
@@ -66,6 +67,7 @@
 
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/webgl.js"></script>
+<script src="../../shared/gfx.js"></script>
 <script src="../../shared/juice.js"></script>
 <script src="../../lib/three/three.min.js"></script>
 <script src="engine.js"></script>

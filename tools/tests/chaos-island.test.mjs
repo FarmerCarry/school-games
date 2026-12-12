@@ -23,8 +23,8 @@ after(async () => {
   await server?.close();
 });
 
-async function openGame(t, { save, viewport = { width: 1280, height: 720 } } = {}) {
-  const ctx = await browser.newContext({ viewport });
+async function openGame(t, { save, viewport = { width: 1280, height: 720 }, hardware = false, dpr = 1, query = '' } = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr });
   const errors = [], external = [];
   ctx.on('page', page => {
     page.on('pageerror', e => errors.push(e.message));
@@ -40,11 +40,21 @@ async function openGame(t, { save, viewport = { width: 1280, height: 720 } } = {
     assert.deepEqual(external, [], 'no external network requests');
   });
 
-  await ctx.addInitScript(({ save }) => {
+  await ctx.addInitScript(({ save, hardware }) => {
+    if (hardware) {
+      for (const Ctor of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!Ctor || !Ctor.prototype) continue;
+        const orig = Ctor.prototype.getParameter;
+        Ctor.prototype.getParameter = function (p) {
+          if (p === 0x1f01 || p === 0x9246) return 'ANGLE (Intel, UHD 620)';
+          return orig.call(this, p);
+        };
+      }
+    }
     if (location.protocol !== 'http:' || sessionStorage.getItem('ci-seeded')) return;
     sessionStorage.setItem('ci-seeded', '1');
     if (save !== undefined) localStorage.setItem('sg:chaos-island:save', JSON.stringify(save));
-  }, { save });
+  }, { save, hardware });
 
   await ctx.addInitScript(() => {
     let kit;
@@ -72,7 +82,7 @@ async function openGame(t, { save, viewport = { width: 1280, height: 720 } } = {
   });
 
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/chaos-island/`);
+  await page.goto(`${server.origin}/games/chaos-island/${query}`);
   await page.waitForFunction(() => !!window.__game && !!window.__ciTest?.step, null, { timeout: 15000 });
   await page.evaluate(() => __ciTest.step(2));
   return page;
@@ -230,3 +240,25 @@ test('full 5-round match finishes on result screen, awards stars/coins, and repo
   assert.ok((await page.evaluate(() => __game.save.coins)) > 0, 'coins awarded and saved');
   assert.equal(await page.evaluate(() => __ciTest.ddaResults.length), 1, 'DDA outcome recorded once');
 });
+
+test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales smoothly into 0.75 light mode', async t => {
+  const page = await openGame(t, { hardware: true, dpr: 2, query: '?gfxauto' });
+  const full = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(full.light, false);
+  assert.equal(full.maxDpr, 1.25);
+  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2, 'HiDPI DPR capped at 1.25: ' + full.pixelRatio);
+  assert.ok(full.canvasW <= 1280 * 1.25 + 2, 'backing store respects 1.25 cap: ' + full.canvasW);
+
+  await clickControl(page, '#btnPlay');
+  await step(page, 2);
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
+    for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
+  });
+  await step(page, 2);
+  const light = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(light.light, true, 'Kit.gfx auto-switches Chaos Island to light mode on slow frames');
+  assert.ok(light.pixelRatio <= 0.75 + 0.01, 'light mode DPR <= 0.75: ' + light.pixelRatio);
+  assert.ok(light.canvasW < full.canvasW * 0.7, `light mode cuts backing store (${full.canvasW} -> ${light.canvasW})`);
+});
+

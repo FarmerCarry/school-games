@@ -40,7 +40,15 @@
   })();
   // A failed write keeps an Arabic warning with a retry button until a later write succeeds.
   var saveStatus = Kit.saveStatus({ retry: persist });
-  function persist() { if (store.set('save', save) === false) saveStatus.failed(); else saveStatus.saved(); }
+  function periodNow() { return Math.max(Date.now(), (Kit.period && Kit.period.start) || 0); }
+  function stampPeriod() { store.set('lastTs', periodNow()); }
+  function isFreshPeriod() {
+    var ts = store.get('lastTs', 0);
+    if (Kit.period && Kit.period.isFresh && Kit.period.isFresh(ts)) return true;
+    var gap = (Kit.period && Kit.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
+  function persist() { if (store.set('save', save) === false) saveStatus.failed(); else { stampPeriod(); saveStatus.saved(); } }
   function starBits(i) { return save.stars[i] | 0; }
   function popcount(b) { return (b & 1) + ((b >> 1) & 1) + ((b >> 2) & 1); }
   function totalStars() { var n = 0; for (var i = 0; i < LEVELS.length; i++) n += popcount(starBits(i)); return n; }
@@ -363,7 +371,9 @@
     cam.x = w.x + 380; cam.y = L.sea + 70 - H / 2 / 0.9; cam.z = 0.9;
     apMem = {};
   }
-  function startLevel(i) {
+  var resumeIdx = -1;
+  function startLevel(i, keepResume) {
+    if (!keepResume) { resumeIdx = -1; stampPeriod(); }
     endless = false; attract = false; lvl = i;
     theme = THEMES[worldOf(i)];
     useLevel(Sim.build(LEVELS[i]));
@@ -1420,6 +1430,7 @@
     screens.forEach(function (s) { $('scr-' + s).hidden = s !== m; });
     $('pauseBtn').hidden = m !== 'play';
     if (m === 'title') refreshTitle();
+    syncResumePills();
     // A mouse button held through a pause keeps holding, like Space (release and blur clear it).
     if (m !== 'play' && m !== 'pause') holdMouse = false;
     frameDirty = true;
@@ -1435,6 +1446,12 @@
     resumeWait = !!(w && w.st === 'play' && w.hook && !auto);
     needFresh = !resumeWait && holdInput();
   }
+  function syncResumePills() {
+    var txt = resumeIdx > 0 ? 'تابع المرحلة ' + (resumeIdx + 1) : '';
+    var tb = $('btnResumeLevel'), hb = $('hudResume');
+    if (tb) { tb.hidden = !(resumeIdx > 0 && mode === 'title'); if (txt) tb.textContent = txt; }
+    if (hb) { hb.hidden = !(resumeIdx > 0 && mode === 'play' && !endless && lvl === 0); if (txt) hb.textContent = txt; }
+  }
   function toTitle() { bankEndless(); attract = false; w = null; setMode('title'); }
 
   function refreshTitle() {
@@ -1445,7 +1462,10 @@
     eb.classList.toggle('locked', !endlessUnlocked());
     eb.textContent = endlessUnlocked() ? 'بلا نهاية' : 'بلا نهاية 🔒';
     $('styleNew').hidden = !hasNewStyle();
-    $('btnPlay').textContent = done === 0 ? '▶ العب' : '▶ العب المرحلة ' + (nextLevelIndex() + 1);
+    var nxt = nextLevelIndex();
+    resumeIdx = nxt > 0 && isFreshPeriod() ? nxt : -1;
+    $('btnPlay').textContent = (done === 0 || resumeIdx > 0) ? '▶ العب' : '▶ العب المرحلة ' + (nxt + 1);
+    syncResumePills();
   }
   function endlessUnlocked() { return !!(starBits(5)) || save.unlocked > 6; }
   function hasNewStyle() {
@@ -1459,12 +1479,23 @@
     for (var k = 0; k < save.unlocked && k < LEVELS.length; k++) if (!starBits(k)) return k;
     return Math.min(save.unlocked, LEVELS.length) - 1;
   }
-  function playNext() { startLevel(nextLevelIndex()); }
+  function playNext() {
+    if (resumeIdx > 0) startLevel(0, true);
+    else startLevel(nextLevelIndex());
+  }
+  function resumeSaved() {
+    if (resumeIdx <= 0) return;
+    var target = resumeIdx;
+    resumeIdx = -1;
+    startLevel(target);
+  }
 
   function btn(id, fn) {
     $(id).addEventListener('click', function (e) { e.preventDefault(); A.unlock(); sfx.click(); fn(); if (e.detail > 0) this.blur(); });
   }
   btn('btnPlay', playNext);
+  btn('btnResumeLevel', resumeSaved);
+  btn('hudResume', resumeSaved);
   btn('btnLevels', function () { openLevels(worldOf(Math.min(save.unlocked, LEVELS.length) - 1)); });
   btn('btnStyle', openStyle);
   btn('btnEndless', function () {

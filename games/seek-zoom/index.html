@@ -31,6 +31,7 @@
 <div id="ui">
 <div id="hud" hidden>
   <button type="button" id="btnPause" class="sz-btn sz-round" aria-label="استراحة" title="استراحة (P)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+  <button type="button" id="hudResume" class="sz-btn sz-resume" hidden></button>
   <div id="zoomBox">
     <button type="button" id="btnIn" class="sz-btn sz-round" aria-label="كبّر" title="كبّر (+)"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
     <div id="zoomBar" aria-hidden="true"><i id="zoomFill"></i></div>
@@ -43,6 +44,7 @@
   <h1 class="logo"><span class="l1">ابحث</span> <span class="l2">وكبّر</span></h1>
   <div class="chip" id="titleStars" aria-label="النجوم"><svg aria-hidden="true"><use href="#i-star"/></svg><b>0</b></div>
   <button type="button" id="btnPlay" class="sz-btn sz-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+  <button type="button" id="btnResumeLevel" class="sz-btn sz-resume title-resume" hidden></button>
   <div class="howto">
     <div class="how"><canvas id="howLens" width="44" height="44"></canvas><b>حرّك العدسة</b></div>
     <div class="how"><canvas id="howWheel" width="44" height="44"></canvas><b>كبّر بالعجلة</b></div>

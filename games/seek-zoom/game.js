@@ -35,8 +35,17 @@
   const store = Kit.store('seek-zoom');
   const saveStatus = Kit.saveStatus({ retry: persist });
   let save = SZ.loadSave(store.get('save', null));
+  const periodNow = () => Math.max(Date.now(), (Kit.period && Kit.period.start) || 0);
+  const stampPeriod = () => store.set('lastTs', periodNow());
+  function isFreshPeriod() {
+    const ts = store.get('lastTs', 0);
+    if (Kit.period && Kit.period.isFresh && Kit.period.isFresh(ts)) return true;
+    const gap = (Kit.period && Kit.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    stampPeriod();
     saveStatus.saved();
     return true;
   }
@@ -127,10 +136,18 @@
 
   /* ------------------------------------------------------------ screens */
   const SCREENS = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult', book: 'scrBook' };
+  let resumeIdx = -1;
+  function syncResumePills() {
+    const txt = resumeIdx > 0 ? 'تابع المرحلة ' + (resumeIdx + 1) : '';
+    const tb = $('btnResumeLevel'), hb = $('hudResume');
+    if (tb) { tb.hidden = !(resumeIdx > 0 && screen === 'title'); if (txt) tb.textContent = txt; }
+    if (hb) { hb.hidden = !(resumeIdx > 0 && screen === 'play' && R && R.i === 0); if (txt) hb.textContent = txt; }
+  }
   function setScreen(name) {
     screen = name;
     for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name;
     $('hud').hidden = name !== 'play';
+    syncResumePills();
     drag.on = false;
     setCursor();
     dirty = true;
@@ -143,13 +160,22 @@
 
   function toTitle() {
     leaveRound();
+    const nxt = SZ.nextRound(save);
+    resumeIdx = nxt > 0 && isFreshPeriod() ? nxt : -1;
     chip('titleStars', SZ.totalStars(save) + '/' + SZ.COUNT * 3);
     setScreen('title');
   }
   function play() {
     J.select();
-    // A child who has never played goes straight into the first round.
-    if (!SZ.totalStars(save)) startRound(0); else toMap();
+    // Fresh school period or first visit starts gently at L1 without erasing stars; same-period opens map.
+    if (!SZ.totalStars(save) || resumeIdx > 0) startRound(0, resumeIdx > 0); else toMap();
+  }
+  function resumeSaved() {
+    if (resumeIdx <= 0) return;
+    const tgt = resumeIdx;
+    resumeIdx = -1;
+    J.select();
+    startRound(tgt);
   }
   function leaveRound() { Kit.stats.end('quit'); R = null; intro = null; result = null; flyers = []; floats = []; rings = []; fx.clear(); }
 
@@ -213,7 +239,8 @@
   const MID = { x: Math.round((SZ.PAD.l + W - SZ.PAD.r) / 2), y: Math.round((SZ.PAD.t + H - SZ.PAD.b) / 2) };
 
   /* -------------------------------------------------------------- rounds */
-  function startRound(i) {
+  function startRound(i, keepResume) {
+    if (!keepResume) { resumeIdx = -1; stampPeriod(); }
     const w = Math.floor(i / SZ.PER), r = i % SZ.PER;
     // Difficulty is read at every round start and handed to the engine as plain numbers.
     tier = dda.tier;
@@ -448,6 +475,8 @@
     el.addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; Kit.audio.unlock(); if (e.detail > 0) { el.blur(); focusGame(); } fn(e); });
   }
   on($('btnPlay'), play);
+  on($('btnResumeLevel'), resumeSaved);
+  on($('hudResume'), resumeSaved);
   on($('btnBook'), openBook);
   on($('mapHome'), () => { J.back(); toTitle(); });
   on($('bookBack'), () => { J.back(); toTitle(); });

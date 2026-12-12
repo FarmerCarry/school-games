@@ -29,8 +29,17 @@
   const store = Kit.store('key-runner');
   const saveStatus = Kit.saveStatus({ retry: persist });
   let save = KR.loadSave(store.get('save', null));
+  function periodNow() { return Math.max(Date.now(), (Kit.period && Kit.period.start) || 0); }
+  function isFreshPeriod() {
+    const ts = store.get('lastTs', 0);
+    if (Kit.period && Kit.period.isFresh && Kit.period.isFresh(ts)) return true;
+    const gap = (Kit.period && Kit.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
+  function stampPeriod() { store.set('lastTs', periodNow()); }
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    stampPeriod();
     saveStatus.saved();
     return true;
   }
@@ -39,10 +48,11 @@
   const ddaEndless = Kit.dda('key-runner', { id: 'endless' });
 
   /* --------------------------------------------------------------- state */
-  let screen = 'title', mode = '', cur = { w: 0, l: 0 }, time = 0;
+  let screen = 'play', mode = '', cur = { w: 0, l: 0 }, time = 0;
   let solo = null, lanes = null, demo = null, ending = null, result = null, resultT = 0, resultLock = 0;
   let queue = [], countdown = 0, winner = -1, duoScene = 3, intro = null, menuIdle = 0, menuNext = 5;
-  let gaugeBump = 0, coinBump = 0, heartBump = 0, firstCoach = false, tutorialHits = 0, closetFrom = 'title', unlockFx = -1;
+  let gaugeBump = 0, coinBump = 0, heartBump = 0, firstCoach = false, tutorialHits = 0, closetFrom = 'map', unlockFx = -1;
+  let pendingRound = '', roundOpen = false, resumeTarget = null;
   const flash = {};
   const calls = [];
   const coach = { t: 0, next: 3 };
@@ -164,10 +174,20 @@
 
   /* ------------------------------------------------------------ screens */
   const SCREENS = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult', closet: 'scrCloset', duo: 'scrDuo', duoEnd: 'scrDuoEnd' };
+  function syncResumePill() {
+    const btn = $('btnResumeLevel');
+    if (!btn) return;
+    const show = !!(resumeTarget && screen === 'play' && mode === 'level' && cur.w === 0 && cur.l === 0);
+    btn.hidden = !show;
+    if (show) btn.textContent = 'تابع المرحلة ' + resumeTarget.num;
+  }
   function setScreen(name) {
     screen = name;
     for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name;
     $('hud').hidden = name !== 'play';
+    const tools = $('hudTools');
+    if (tools) tools.hidden = name !== 'play' || mode === 'duo';
+    syncResumePill();
     hideHand();
     menuIdle = 0; menuNext = 5;
     dirty = true;
@@ -178,7 +198,23 @@
   function setChip(id) { $(id).querySelector('b').textContent = String(KR.total(save)); }
   function starsText(n) { return n === 1 ? 'نجمة واحدة' : n === 2 ? 'نجمتان' : n + ' نجوم'; }
 
+  function closeOpenRound() {
+    pendingRound = '';
+    if (!roundOpen) return;
+    roundOpen = false;
+    Kit.stats.end('quit');
+  }
+  function ensureRoundStarted() {
+    if (!pendingRound) return;
+    const rid = pendingRound;
+    pendingRound = '';
+    roundOpen = true;
+    stampPeriod();
+    Kit.stats.round(rid);
+    if (firstCoach) Kit.stats.tutorial('start');
+  }
   function toTitle() {
+    closeOpenRound();
     solo = null; lanes = null; mode = ''; ending = null;
     newDemo();
     setScreen('title');
@@ -186,9 +222,20 @@
     paintLabels();
     $('btnCloset').classList.toggle('ring', hasNewItem());
   }
+  function bootLivePlay() {
+    paintLabels();
+    const nxt = KR.nextLevel(save);
+    const hasProgress = nxt.w > 0 || nxt.l > 0;
+    if (hasProgress && isFreshPeriod()) {
+      resumeTarget = { w: nxt.w, l: nxt.l, num: nxt.w * KR.LEVELS + nxt.l + 1 };
+      startLevel(0, 0, { deferred: true });
+    } else {
+      resumeTarget = null;
+      startLevel(hasProgress ? nxt.w : 0, hasProgress ? nxt.l : 0, { deferred: true });
+    }
+  }
   function play() {
     J.select();
-    // A child who has never played goes straight into the first run; others pick on the map.
     if (!KR.total(save)) startLevel(0, 0); else toMap(-1);
   }
   function newDemo() {
@@ -295,10 +342,12 @@
     setChip('mapStars');
   }
   function toMap(fresh) {
+    closeOpenRound();
     ensureMap();
     solo = null; lanes = null; mode = ''; ending = null;
     if (!demo) newDemo();
     refreshMap();
+    paintLabels();
     paintCards();
     setScreen('map');
     J.whoosh(0.4);
@@ -386,7 +435,10 @@
     coach.t = 0; coach.next = coachDelay();
     Kit.keys.reset();
   }
-  function startLevel(w, l) {
+  function startLevel(w, l, opts) {
+    const deferred = !!(opts && opts.deferred);
+    closeOpenRound();
+    if (!deferred) resumeTarget = null;
     // Difficulty is read at every level start.
     const tier = ddaLevels.tier, seed = (Math.random() * 2147483647) | 0;
     const plan = KR.plan(w, l, tier, seed);
@@ -394,21 +446,34 @@
     solo = makeLane(plan, seed, SOLO, save.color, save.hat, w);
     resetPlay();
     firstCoach = !save.coach && w === 0 && l === 0; tutorialHits = 0;
-    // Play stats: every level try is a round (w1-1 .. w6-4); the first coached run is the tutorial.
-    Kit.stats.round('w' + (w + 1) + '-' + (l + 1));
-    if (firstCoach) Kit.stats.tutorial('start');
+    const rid = 'w' + (w + 1) + '-' + (l + 1);
+    if (deferred) {
+      pendingRound = rid;
+      roundOpen = false;
+    } else {
+      pendingRound = '';
+      roundOpen = true;
+      stampPeriod();
+      Kit.stats.round(rid);
+      if (firstCoach) Kit.stats.tutorial('start');
+    }
     // The first run ever is the coached one: the hand shows the key as soon as the runner waits.
     coach.next = coachDelay();
     intro = { t: 0, keys: plan.fresh, w: w, l: l };
     setScreen('play');
-    J.whoosh(0.5);
+    if (!deferred) J.whoosh(0.5);
   }
   function startEndless() {
+    closeOpenRound();
+    resumeTarget = null;
     const tier = ddaEndless.tier, seed = (Math.random() * 2147483647) | 0;
     const plan = KR.endlessPlan(KR.topWorld(save), tier, seed);
     mode = 'endless'; lanes = null;
     solo = makeLane(plan, seed, SOLO, save.color, save.hat, 6);
     resetPlay();
+    pendingRound = '';
+    roundOpen = true;
+    stampPeriod();
     Kit.stats.round('endless');
     firstCoach = false;
     intro = { t: 0, keys: [], endless: true };
@@ -416,6 +481,8 @@
     J.whoosh(0.6);
   }
   function openDuo() {
+    closeOpenRound();
+    resumeTarget = null;
     J.select();
     mode = 'duo';
     duoScene = (duoScene + 1) % KR.WORLDS.length;
@@ -433,10 +500,14 @@
   }
   // Go: the race is the round; a 3-2-1 with both half keyboards on screen comes first.
   function startDuo() {
+    closeOpenRound();
     if (!lanes || screen === 'play') buildLanes();
     mode = 'duo'; solo = null; winner = -1;
     resetPlay();
     // Two children on one PC: the race is a round with no winner reported.
+    pendingRound = '';
+    roundOpen = true;
+    stampPeriod();
     Kit.stats.round('duo');
     countdown = 3.6;
     setScreen('play');
@@ -461,13 +532,15 @@
     Kit.keys.reset();
   }
   function quitToMenu() {
-    Kit.stats.end('quit');
+    closeOpenRound();
     J.back();
-    if (mode === 'duo') toTitle(); else toMap(-1);
+    toMap(-1);
   }
 
   // A result is saved the moment the flag is reached, before the celebration.
   function finishLevel() {
+    roundOpen = false;
+    pendingRound = '';
     const w = solo.w, r = KR.result(w), stars = KR.stars(r), before = KR.total(save);
     const prev = save.stars[cur.w][cur.l], prevBest = save.best[cur.w][cur.l], tenths = Math.max(1, Math.round(r.time * 10));
     const nextWasOpen = cur.w + 1 < KR.WORLD_COUNT && KR.worldOpen(save, cur.w + 1), endlessWas = KR.endlessOpen(save);
@@ -484,8 +557,11 @@
     celebrate(solo);
   }
   function finishEndless() {
+    roundOpen = false;
+    pendingRound = '';
     const w = solo.w, r = KR.result(w), best = save.endless, keys = r.hits, isBest = keys > best;
     if (isBest) { save.endless = keys; persist(); }
+    else stampPeriod();
     ddaEndless.result(KR.outcome(r));
     Kit.stats.end('end', keys);
     result = { kind: 'endless', keys: keys, best: Math.max(best, keys), isBest: isBest && best > 0, r: r };
@@ -494,6 +570,8 @@
     hideHand();
   }
   function finishDuo(win) {
+    roundOpen = false;
+    pendingRound = '';
     winner = win;
     Kit.stats.end('end');
     ending = { t: 1.6 };
@@ -559,7 +637,16 @@
   on($('btnPlay'), play);
   on($('btnCloset'), () => openCloset('title'));
   on($('btnDuo'), openDuo);
-  on($('mapHome'), () => { J.back(); toTitle(); });
+  on($('hudMap'), () => toMap(-1));
+  on($('hudDuo'), openDuo);
+  on($('btnResumeLevel'), () => {
+    if (!resumeTarget) return;
+    const t = resumeTarget;
+    resumeTarget = null;
+    J.select();
+    startLevel(t.w, t.l);
+  });
+  on($('mapHome'), () => { J.back(); bootLivePlay(); });
   on($('mapCloset'), () => openCloset('map'));
   on($('btnPause'), () => pause(true));
   on($('btnResume'), resume);
@@ -571,9 +658,9 @@
   on($('resGift'), () => openCloset('map'));
   on($('closetBack'), closeCloset);
   on($('duoGo'), () => { J.select(); startDuo(); });
-  on($('duoBack'), () => { J.back(); toTitle(); });
+  on($('duoBack'), () => { J.back(); bootLivePlay(); });
   on($('duoAgain'), () => { if (resultLock <= 0) restart(); });
-  on($('duoMenu'), () => { if (resultLock <= 0) { J.back(); toTitle(); } });
+  on($('duoMenu'), () => { if (resultLock <= 0) { J.back(); bootLivePlay(); } });
   canvas.addEventListener('pointerdown', () => { focusGame(); menuIdle = 0; });
   window.addEventListener('pointermove', () => { menuIdle = 0; });
   // Typing keys are taken in the order they were pressed: key repeats, Ctrl/Alt shortcuts
@@ -590,16 +677,16 @@
   function handleKeys() {
     const K = Kit.keys, go = K.anyPressed(['Enter', 'NumpadEnter', 'Space']);
     if (screen === 'title') { if (go) play(); }
-    else if (screen === 'map') { if (go) startNext(); else if (K.pressed('Escape')) { J.back(); toTitle(); } }
+    else if (screen === 'map') { if (go) startNext(); else if (K.pressed('Escape')) { J.back(); bootLivePlay(); } }
     else if (screen === 'closet') { if (go || K.pressed('Escape')) closeCloset(); }
-    else if (screen === 'duo') { if (go) { J.select(); startDuo(); } else if (K.pressed('Escape')) { J.back(); toTitle(); } }
+    else if (screen === 'duo') { if (go) { J.select(); startDuo(); } else if (K.pressed('Escape')) { J.back(); bootLivePlay(); } }
     else if (screen === 'play') { if (K.pressed('Escape')) pause(true); }
     else if (screen === 'pause') { if (K.anyPressed(['Escape', 'Enter', 'NumpadEnter', 'Space'])) resume(); else if (K.pressed('KeyR')) restart(); }
     else if (screen === 'result' && resultLock <= 0) {
       if (go) next(); else if (K.pressed('KeyR')) again();
       else if (K.pressed('Escape')) resultToMap();
     } else if (screen === 'duoEnd' && resultLock <= 0) {
-      if (go || K.pressed('KeyR')) restart(); else if (K.pressed('Escape')) { J.back(); toTitle(); }
+      if (go || K.pressed('KeyR')) restart(); else if (K.pressed('Escape')) { J.back(); bootLivePlay(); }
     }
   }
   // The child's keys, in order, for this step.
@@ -617,6 +704,7 @@
       }
       return;
     }
+    ensureRoundStarted();
     for (const code of keys) {
       if (KR.press(solo.w, code) === 'ignore') flash[code] = ['down', 0.2];
     }
@@ -1047,6 +1135,7 @@
         id: solo && mode !== 'duo' ? solo.w.plan.id : mode === 'duo' ? 'duo' : '', keys: solo && solo.w.plan.keys ? solo.w.plan.keys.slice() : [],
         ending: !!ending, stars: result && result.kind === 'level' ? result.stars : 0, endlessKeys: result && result.kind === 'endless' ? result.keys : 0,
         label: save.label, ghost: ghost.on, countdown: Math.round(countdown * 100) / 100, winner: winner,
+        roundOpen: roundOpen, resumeLevel: resumeTarget ? resumeTarget.num : 0,
         lanes: lanes ? lanes.map(laneState) : []
       });
     },
@@ -1058,7 +1147,7 @@
 
   Kit.muteButton({ key: false });
   Kit.lifecycle({ pause: () => pause(false), reset: () => { queue.length = 0; } });
-  toTitle();
+  bootLivePlay();
   Kit.loop(update, render);
   Kit.ready();
 })();

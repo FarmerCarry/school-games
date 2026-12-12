@@ -62,7 +62,7 @@
   var LEVELS = [];
   (function buildLevelDefs() {
     var lengths = [
-      300, 340, 380, // World 0: Golden Desert
+      300, 340, 360, // World 0: Golden Desert (w1-3 softened for smoother World 1 finish)
       360, 400, 440, // World 1: Lush Jungle
       400, 445, 490, // World 2: Snowy Peaks
       440, 485, 530, // World 3: Volcano Valley
@@ -96,7 +96,7 @@
         world: w,
         stage: stage,
         length: lengths[i],
-        speed: WORLDS[w].baseSpeed + stage * 0.75,
+        speed: WORLDS[w].baseSpeed + (i === 2 ? 1.2 : stage * 0.75),
         kinds: kindsByLevel[i],
         seed: (w + 1) * 7919 + (stage + 1) * 104729
       });
@@ -516,9 +516,13 @@
         cursor = spawnWave(world, cursor, 'bones', rng, baseSpeed, tune.gapTime + 0.06, false, 0);
         cursor = spawnWave(world, cursor, 'low', rng, baseSpeed, tune.gapTime + 0.06, false, 0);
         cursor = spawnWave(world, cursor, 'boost', rng, baseSpeed, tune.gapTime + 0.06, false, 0);
+      } else if (levelIndex === 2) {
+        // Gentle w1-3 cadence: breathing room before tall/arch waves so kids finish World 1 smoothly.
+        cursor = spawnWave(world, cursor, 'crate', rng, baseSpeed, tune.gapTime + 0.18, false, 0);
+        cursor = spawnWave(world, cursor, 'low', rng, baseSpeed, tune.gapTime + 0.18, false, 0);
       }
       var endSafe = def.length - 18;
-      var gap = tune.gapTime + (def.world === 0 ? 0.1 : 0);
+      var gap = tune.gapTime + (levelIndex === 2 ? 0.24 : def.world === 0 ? 0.1 : 0);
       var kinds = def.kinds;
       while (cursor < endSafe) {
         var k = kinds[Math.floor(rng() * kinds.length)];

@@ -6,12 +6,16 @@
   'use strict';
   var D = window.Dino3D;
 
-  D.createView = function (canvas) {
+  D.createView = function (canvas, opts) {
+    opts = opts || {};
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, softRatio: 0.75, max: 1.5 });
+    var MAX_DPR = 1.25;
+    var gfx = opts.gfx || null;
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, gfx: gfx, softRatio: 0.75, lightScale: 0.75, max: MAX_DPR });
     var software = wgl.software, renderer = wgl.renderer;
+    var lightMode = !!wgl.light, pixelRatio = wgl.ratio, lastW = 1280, lastH = 720;
     var pacer = Kit.webgl.pacer(renderer, { software: software, duty: 2 });
 
     var scene = new T.Scene();
@@ -506,7 +510,9 @@
     function burst(worldDist, y, laneX, opts) {
       if (view.calm) return;
       opts = opts || {};
-      var n = Math.min(28, opts.count || 10);
+      var cap = lightMode ? 32 : PART_CAP;
+      var rawN = Math.min(28, opts.count || 10);
+      var n = lightMode ? Math.max(2, Math.ceil(rawN * 0.45)) : rawN;
       var cols = opts.colors || [0xffe44d, 0xffffff];
       var spd = opts.speed || 5.0;
       var up = opts.up || 4.0;
@@ -514,7 +520,7 @@
       var sz = opts.size || 0.25;
       var grav = opts.gravity == null ? 13 : opts.gravity;
       for (var i = 0; i < n; i++) {
-        if (parts.length >= PART_CAP) parts.shift();
+        if (parts.length >= cap) parts.shift();
         var a = Math.random() * Math.PI * 2;
         var r = 0.35 + Math.random() * 0.65;
         parts.push({
@@ -640,8 +646,9 @@
       // Scrolling roadside Saguaro Cacti & warm desert sandstone boulders!
       var propSpacing = 12;
       var baseIdx = Math.floor(refD / propSpacing);
+      var propStep = lightMode ? 2 : 1;
       var pi = 0, ri2 = 0;
-      for (var pr = -1; pr < 16 && pi < PROP_N - 1; pr++) {
+      for (var pr = -1; pr < 16 && pi < PROP_N - 1; pr += propStep) {
         var idx = baseIdx + pr;
         var worldZ = -(idx * propSpacing - refD);
         for (var side = -1; side <= 1; side += 2) {
@@ -780,7 +787,7 @@
           else if (it.kind === 'rainbow') C1.setHSL(((t * 0.7 + it.chain * 0.16) % 1), 0.92, 0.62);
           else C1.setHex(0xfff6db);
           eggIM.setColorAt(ei, C1);
-          if (shadows) shadows.add(it.lx, 0, -rD, 0.75, 0.75, 0);
+          if (shadows && !lightMode) shadows.add(it.lx, 0, -rD, 0.75, 0.75, 0);
           ei++;
         }
       } else if (mode === 'menu') {
@@ -798,7 +805,7 @@
           if (eId % 4 === 0) C1.setHex(0xffd633);
           else C1.setHSL(((t * 0.5 + eId * 0.14) % 1), 0.88, 0.64);
           eggIM.setColorAt(ei, C1);
-          if (shadows) shadows.add(eLx, 0, -eRel, 0.75, 0.75, 0);
+          if (shadows && !lightMode) shadows.add(eLx, 0, -eRel, 0.75, 0.75, 0);
           ei++;
         }
       }
@@ -863,11 +870,29 @@
       return { x: (V1.x + 1) * 0.5, y: (1 - V1.y) * 0.5 };
     }
 
+    function applyPixelRatio() {
+      pixelRatio = Kit.webgl.pixelRatio({ software: software, light: lightMode, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+      renderer.setPixelRatio(pixelRatio);
+      if (lastW > 0 && lastH > 0) renderer.setSize(lastW, lastH, false);
+    }
+
+    function setLight(isLight) {
+      lightMode = !!isLight;
+      for (var i = 0; i < smokePuffs.length; i++) smokePuffs[i].visible = !lightMode;
+      if (lightMode && parts.length > 32) parts.length = 32;
+      applyPixelRatio();
+    }
+    if (lightMode) {
+      for (var sl = 0; sl < smokePuffs.length; sl++) smokePuffs[sl].visible = false;
+    }
+
     var view = {
       calm: false,
       software: software,
       renderer: renderer,
       setDinoLook: setDinoLook,
+      setLight: setLight,
+      perfInfo: function () { return { light: lightMode, software: software, maxDpr: MAX_DPR, pixelRatio: pixelRatio }; },
       resetWorld: function (idx) { applyWorldPalette(idx || 0); parts.length = 0; },
       triggerHop: function () { hopT = 1; },
       triggerSquash: function (dir) { squashV = dir > 0 ? 1 : -1; },
@@ -880,9 +905,10 @@
       frameTime: function () {},
       resize: function (w, h) {
         if (w <= 0 || h <= 0) return;
+        lastW = w; lastH = h;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
+        applyPixelRatio();
       },
       render: function () {
         renderer.render(scene, camera);
