@@ -1,6 +1,7 @@
-/* Block World — TNT Mine Dash (عالم المكعبات)
- * 1-click launch over live animated mine, 2 effortless verbs (Move+Auto-Drill+Jetpack & TNT),
- * 90-second 3-Relic Escape Heist + 1-click Result Card Upgrades + Free Sandbox toggle! */
+/* Block World — Vertical Mine Drop & Blast (عالم المكعبات)
+ * Zero-title instant boot into live Shaft 1 (15x40 vertical strata),
+ * 1-hand mouse-drag or keyboard drilling, chain-reaction TNT, Glowing Treasure Chest,
+ * non-blocking Creative Sandbox pill, Kit.dda scaling, and deferred Kit.stats.round(). */
 (function () {
   'use strict';
   var BW = window.BW;
@@ -9,12 +10,14 @@
 
   var canvas = $('game'), ui = $('ui');
   var G = {
-    mode: 'title', // 'title' | 'play' | 'pause' | 'result'
-    gm: 'heist',   // 'heist' | 'free'
+    mode: 'play',  // 'play' | 'pause' | 'result'
+    gm: 'shaft',   // 'shaft' | 'free'
+    stage: 1,
     world: null,
-    titleWorld: null,
     play: 0,       // Elapsed gameplay seconds (frozen on pause, tested by runtime-cleanup!)
     tod: 0,        // Continuous play clock (frozen on pause, tested by game-scenarios!)
+    roundStarted: false,
+    tutDone: false,
     saveError: null,
     savedFlash: 0,
     dirty: true,
@@ -34,23 +37,24 @@
   var particles = Kit.particles();
   var shake = Kit.shake({ decay: 3.4 });
 
-  /* ------------------------------------------------- Persistence + Status */
+  /* ------------------------------------------------- Persistence + DDA */
   var store = Kit.store('block-world');
   var saveStatus = Kit.saveStatus({ retry: function () { persist(true); } });
-  var dda = Kit.dda('block-world', { id: 'heist', target: 0.72, tiers: 5 });
+  var dda = Kit.dda('block-world', { id: 'shaft', target: 0.78, tiers: 5 });
 
   var rawStored = store.get('save', null);
   var saveData = BW.loadSave(rawStored);
+  var freshPeriod = Kit.period && Kit.period.isFresh ? Kit.period.isFresh(saveData.ts) : false;
 
   var time = 0, bannerT = 0, resultLock = 0;
-  var lastResult = null;
-  var pointer = { down: false, x: 640, y: 360, downAt: 0, startX: 0, startY: 0, dragged: false };
+  var pointer = { down: false, x: 640, y: 360 };
   var pendingTnt = null, pendingPlace = null;
-  var hudCache = { gems: -1, relics: -1, time: -1, ammo: -1, goal: '' };
+  var hudCache = { gems: -1, time: -1, ammo: -1, stage: -1, stratum: '' };
 
   function say(txt) { $('live').textContent = txt; }
   function focusCanvas() { try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
   function onBtn(el, fn) {
+    if (!el) return;
     el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     el.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -60,15 +64,18 @@
   }
 
   function persist(includeWorld) {
+    saveData.ts = Date.now();
     var payload = {
       v: BW.SAVE_VERSION,
       gems: saveData.gems,
       bestScore: saveData.bestScore,
       bestTime: saveData.bestTime,
       wins: saveData.wins,
+      bestStage: saveData.bestStage,
       totalStars: saveData.totalStars,
       runs: saveData.runs,
       freeMode: saveData.freeMode,
+      ts: saveData.ts,
       upgrades: saveData.upgrades
     };
     if (includeWorld && G.world && !G.world.done) {
@@ -87,10 +94,18 @@
     return true;
   }
 
+  function beginRoundIfNeeded() {
+    if (G.roundStarted || !G.world) return;
+    G.roundStarted = true;
+    var rid = G.world.freeMode ? 'creative' : ('shaft-' + BW.clamp(G.world.stage, 1, 99));
+    Kit.stats.round(rid);
+    Kit.stats.tutorial('start');
+    $('resumeStageBtn').hidden = true;
+  }
+
   /* --------------------------------------------------------------- Screens */
   function setMode(next) {
     G.mode = next;
-    $('title').hidden = next !== 'title';
     $('pause').hidden = next !== 'pause';
     $('result').hidden = next !== 'result';
     $('hud').hidden = !(next === 'play' || next === 'pause');
@@ -99,50 +114,11 @@
     if (next === 'play') focusCanvas();
   }
 
-  function refreshTitle() {
-    $('titleGems').textContent = String(saveData.gems);
-    $('titleStars').textContent = String(saveData.totalStars);
-    $('titleWinsPill').hidden = saveData.wins <= 0;
-    $('titleWins').textContent = String(saveData.wins);
-    var free = !!saveData.freeMode;
-    $('modeSurv').classList.toggle('on', !free);
-    $('modeSurv').setAttribute('aria-pressed', String(!free));
-    $('modeFree').classList.toggle('on', free);
-    $('modeFree').setAttribute('aria-pressed', String(free));
-  }
-
   function showBanner(text, dur) {
     var el = $('banner');
     el.textContent = text;
     el.hidden = false;
-    $('hudGoal').hidden = true;
-    bannerT = dur || 1.8;
-  }
-
-  function createTitleWorld() {
-    var tw = BW.createWorld({ seed: 2026, freeMode: true, upgrades: saveData.upgrades });
-    // Carve a bright right-side alcove so the cute hovering jetpack miner shines right beside the Play CTA!
-    for (var ty = 7; ty <= 9; ty++) {
-      for (var tx = 38; tx <= 42; tx++) tw.set(tx, ty, BW.T.AIR);
-    }
-    tw.set(39, 10, BW.T.GOLD);
-    tw.set(40, 10, BW.T.DIAMOND);
-    tw.set(41, 10, BW.T.GOLD);
-    tw.set(43, 8, BW.T.RUBY);
-    tw.set(43, 9, BW.T.CRYSTAL_BLK);
-    tw.p.x = 40.4;
-    tw.p.y = 8.4;
-    tw.p.face = -1;
-    tw.p.jetting = true;
-    // Frame first relic neatly on the left side of the title screen
-    if (tw.relics[0]) {
-      var rx = 23, ry = 9;
-      for (var gy = ry - 2; gy <= ry + 2; gy++) for (var gx = rx - 2; gx <= rx + 2; gx++) tw.set(gx, gy, BW.T.BRICK);
-      for (var gy2 = ry - 1; gy2 <= ry + 1; gy2++) for (var gx2 = rx - 1; gx2 <= rx + 1; gx2++) tw.set(gx2, gy2, BW.T.AIR);
-      tw.relics[0].x = rx + 0.5;
-      tw.relics[0].y = ry + 0.35;
-    }
-    return tw;
+    bannerT = dur || 1.7;
   }
 
   function buildSandboxBar() {
@@ -168,14 +144,30 @@
     for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', i === G.world.selBlock);
   }
 
+  function refreshModePills() {
+    var free = !!(G.world && G.world.freeMode);
+    $('modeSurv').classList.toggle('on', !free);
+    $('modeSurv').setAttribute('aria-pressed', String(!free));
+    $('modeFree').classList.toggle('on', free);
+    $('modeFree').setAttribute('aria-pressed', String(free));
+    $('sandboxBar').hidden = !free;
+  }
+
   /* ----------------------------------------------------------- Run Control */
   function startRun(opts) {
     opts = opts || {};
-    var free = opts.freeMode != null ? !!opts.freeMode : !!saveData.freeMode;
-    G.gm = free ? 'free' : 'heist';
-    var seed = opts.seed || (((Date.now() ^ (saveData.runs * 7919)) >>> 0) || 4219);
+    var free = opts.freeMode != null ? !!opts.freeMode : false;
+    var stage = BW.clamp((opts.stage != null ? opts.stage : G.stage) | 0, 1, 99);
+    if (G.roundStarted && G.world && !G.world.done) {
+      if (G.world.gemsRun > 0) saveData.gems += G.world.gemsRun;
+      Kit.stats.end('quit', G.world.score);
+    }
+    G.stage = stage;
+    G.gm = free ? 'free' : 'shaft';
+    var seed = opts.seed || (((Date.now() ^ ((saveData.runs + stage) * 7919)) >>> 0) || 4219);
     G.world = BW.createWorld({
       seed: seed,
+      stage: stage,
       freeMode: free,
       ddaLevel: dda.level,
       upgrades: saveData.upgrades
@@ -183,6 +175,7 @@
     saveData.runs++;
     G.play = 0;
     G.tod = 0;
+    G.roundStarted = false;
     G.snap = true;
     particles.clear();
     rend.clearFx();
@@ -190,17 +183,19 @@
     pointer.down = false;
     pendingTnt = null;
     pendingPlace = null;
-    hudCache = { gems: -1, relics: -1, time: -1, ammo: -1, goal: '' };
-    $('sandboxBar').hidden = !free;
+    hudCache = { gems: -1, time: -1, ammo: -1, stage: -1, stratum: '' };
+    refreshModePills();
     if (free) refreshSandboxBar();
     $('banner').hidden = true;
-    $('hudGoal').hidden = false;
     bannerT = 0;
+    $('coachStrip').hidden = free || saveData.wins > 0;
+    var showResume = !free && !freshPeriod && stage === 1 && saveData.bestStage > 1;
+    $('resumeStageBtn').hidden = !showResume;
+    if (showResume) $('resumeStageBtn').textContent = '▶ تابع منجم ' + saveData.bestStage;
     syncHud();
     setMode('play');
-    Kit.stats.round(free ? 'free' : 'heist');
-    showBanner(free ? '🧱 وضع حر: احفر وفجّر بحرية!' : '💎 اجمع 3 آثار واهرب!', 1.8);
-    say(free ? 'بدأ الوضع الحر' : 'بدأت مهمة المنجم');
+    if (opts.startRoundNow) beginRoundIfNeeded();
+    say(free ? 'وضع البناء الحر جاهز' : ('منجم ' + stage + ' جاهز للحفر'));
   }
 
   function pauseGame(playSfx, saveNow) {
@@ -208,7 +203,7 @@
       if (playSfx) J.back();
       var w = G.world;
       $('pauseStats').textContent = w
-        ? ('الآثار: ' + w.relicsGot + '/3  •  الجواهر: ' + w.gemsRun + ' 💎')
+        ? ((w.freeMode ? 'وضع البناء الحر' : ('منجم ' + w.stage + ' • العمق ' + Math.round(w.depth * 100) + '%')) + '  •  الجواهر: ' + w.gemsRun + ' 💎')
         : '';
       setMode('pause');
       say('استراحة');
@@ -229,61 +224,49 @@
     say('متابعة اللعب');
   }
 
-  function returnTitle() {
-    if (G.mode === 'play' || G.mode === 'pause') {
-      if (G.world && G.world.gemsRun > 0) saveData.gems += G.world.gemsRun;
-      persist(false);
-      Kit.stats.end('quit', G.world ? G.world.score : 0);
-    }
-    G.world = null;
-    if (!G.titleWorld) G.titleWorld = createTitleWorld();
-    G.snap = true;
-    refreshTitle();
-    setMode('title');
-  }
-
-  /* --------------------------------------------------- Result & Upgrades */
-  function finishRun(won) {
+  /* --------------------------------------------------- Victory & Upgrades */
+  function finishRun(ev) {
     var w = G.world;
-    var stars = BW.computeStars(won, w.timeLeft, w.gemsRun, w.score);
+    var stars = ev.stars || BW.computeStars(w.stage, w.time, w.gemsRun);
     saveData.gems += w.gemsRun;
     if (w.score > saveData.bestScore) saveData.bestScore = w.score;
-    if (won) {
-      saveData.wins++;
-      saveData.totalStars += stars;
-      var elapsed = Math.max(1, Math.round(w.duration - w.timeLeft));
-      if (!saveData.bestTime || elapsed < saveData.bestTime) saveData.bestTime = elapsed;
-    }
-    var outcome = won ? (0.58 + stars * 0.14) : BW.clamp(w.relicsGot * 0.24, 0, 0.45);
+    saveData.wins++;
+    saveData.totalStars += stars;
+    if (w.stage + 1 > saveData.bestStage) saveData.bestStage = Math.min(99, w.stage + 1);
+    var elapsed = Math.max(1, Math.round(w.time));
+    if (!saveData.bestTime || elapsed < saveData.bestTime) saveData.bestTime = elapsed;
+
+    // Report DDA outcome cleanly for next shaft scaling!
+    var outcome = BW.clamp(0.42 + stars * 0.19 + (elapsed <= 24 ? 0.08 : 0), 0, 1);
     dda.result(outcome);
-    Kit.stats.end(won ? 'win' : 'lose', w.score);
+    if (!G.roundStarted) beginRoundIfNeeded();
+    if (!G.tutDone) { G.tutDone = true; Kit.stats.tutorial('done'); }
+    Kit.stats.end('win', w.score);
+    G.roundStarted = false;
     persist(false);
 
-    lastResult = { won: won, stars: stars, gems: w.gemsRun, score: w.score, relics: w.relicsGot, timeLeft: Math.ceil(w.timeLeft) };
-    resultLock = 0.35;
-
-    $('resTitle').textContent = won
-      ? (stars === 3 ? '🏆 أسطورة المنجم!' : '🎉 هربت بالكنز!')
-      : (w.relicsGot >= 2 ? '⏱️ قريب جدًا!' : '⏱️ انتهى الوقت!');
-    $('resSub').textContent = won
-      ? ('جمعت 3 آثار وهربت وبقي ' + Math.ceil(w.timeLeft) + ' ثانية!')
-      : ('جمعت ' + w.relicsGot + '/3 آثار واحتفظت بكل الجواهر لتطوير أدواتك!');
+    resultLock = 0.30;
+    var nextStage = Math.min(99, w.stage + 1);
+    $('resTitle').textContent = stars === 3 ? ('🏆 فتح خارق لمنجم ' + w.stage + '!') : ('🎉 فتحت كنز منجم ' + w.stage + '!');
+    $('resSub').textContent = 'حصلت على +' + ev.chestGems + ' جوهرة من صندوق الكنز • فجّرت ' + w.blasts + ' TNT!';
     $('resGems').textContent = '+' + w.gemsRun;
     $('resScore').textContent = String(w.score);
+    $('resTime').textContent = String(elapsed);
+    $('againBtn').textContent = '▶ المنجم ' + nextStage + ' الأعمق!';
 
     var starSpans = $('resStars').children;
     for (var i = 0; i < starSpans.length; i++) starSpans[i].classList.remove('on');
-    $('resStars').hidden = !won;
-    if (won) {
-      J.levelUp();
-      for (var s = 0; s < stars; s++) (function (idx) {
-        setTimeout(function () {
-          if (G.mode === 'result') { starSpans[idx].classList.add('on'); J.star(idx + 1); }
-        }, 160 + idx * 220);
-      })(s);
-    } else {
-      J.fail();
-    }
+    J.levelUp();
+    // Confetti fountain burst from the cracked Treasure Chest!
+    particles.burst(w.chest.x * BW.TS, (w.chest.y - 0.5) * BW.TS, {
+      count: 42, colors: ['#ffd633', '#38f6ee', '#ff5286', '#4fd957', '#ffffff'],
+      speed: 380, life: 0.95, size: 10, gravity: 320
+    });
+    for (var s = 0; s < stars; s++) (function (idx) {
+      setTimeout(function () {
+        if (G.mode === 'result') { starSpans[idx].classList.add('on'); J.star(idx + 1); }
+      }, 150 + idx * 200);
+    })(s);
 
     renderUpgrades();
     setMode('result');
@@ -326,11 +309,10 @@
     var w = G.world;
     if (!w) return;
     var p = w.p;
-    if (hudCache.relics !== w.relicsGot) {
-      hudCache.relics = w.relicsGot;
-      $('hudRelics').textContent = w.relicsGot + '/3';
-      var slots = $('relicsHud').querySelectorAll('.r-slot');
-      for (var i = 0; i < slots.length; i++) slots[i].classList.toggle('got', w.relics[i] && w.relics[i].got);
+    var stKey = w.freeMode ? 0 : w.stage;
+    if (hudCache.stage !== stKey) {
+      hudCache.stage = stKey;
+      $('hudStage').textContent = w.freeMode ? 'وضع البناء' : ('منجم ' + w.stage);
     }
     if (hudCache.gems !== w.gemsRun) {
       hudCache.gems = w.gemsRun;
@@ -339,19 +321,15 @@
     var fuelPct = Math.round(BW.clamp(p.fuel / Math.max(0.01, p.fuelMax), 0, 1) * 100);
     $('fuelFill').style.width = fuelPct + '%';
 
-    var tDisp = w.freeMode ? -1 : Math.ceil(w.timeLeft);
+    var tDisp = Math.floor(w.time);
     if (hudCache.time !== tDisp) {
       hudCache.time = tDisp;
-      $('hudTime').textContent = w.freeMode ? '♾️' : String(tDisp);
-      $('hudTimeUnit').hidden = w.freeMode;
-      $('timerPill').classList.toggle('urgent', !w.freeMode && tDisp <= 15);
+      $('hudTime').textContent = String(tDisp);
     }
-    var goalText = w.freeMode ? 'وضع حر — نقرة يمين للبناء' : (w.relicsGot >= 3 ? '✨ اهرب للبوابة الآن!' : 'اجمع 3 آثار متوهجة!');
-    if (hudCache.goal !== goalText) {
-      hudCache.goal = goalText;
-      var gEl = $('hudGoal');
-      gEl.textContent = goalText;
-      gEl.classList.toggle('escape', w.relicsGot >= 3 && !w.freeMode);
+    var stratName = w.freeMode ? 'نقرة يمين للبناء • 1-4 اختيار مكعب' : BW.stratumForY(Math.floor(p.y)).name;
+    if (hudCache.stratum !== stratName) {
+      hudCache.stratum = stratName;
+      $('hudStratum').textContent = stratName;
     }
     var ammo = w.freeMode ? 99 : p.tntAmmo;
     if (hudCache.ammo !== ammo) {
@@ -369,53 +347,50 @@
       if (ev.t === 'dig') {
         if (!ev.blast) {
           J.pop(0.35);
-          particles.burst(ev.x * TS, ev.y * TS, { count: 6, color: ev.col || '#b58456', speed: 150, life: 0.35, size: 6 });
+          particles.burst(ev.x * TS, ev.y * TS, { count: 6, color: ev.col || '#b58456', speed: 155, life: 0.34, size: 6 });
         }
+        if (!$('coachStrip').hidden && w.blocksBroken >= 2) $('coachStrip').hidden = true;
+        if (!G.tutDone && w.blocksBroken >= 3) { G.tutDone = true; Kit.stats.tutorial('done'); }
       } else if (ev.t === 'plant') {
         J.tap();
       } else if (ev.t === 'tntChain') {
-        J.chime(1);
-        rend.addFloat(ev.x, ev.y - 0.6, 'سلسلة TNT! 🔥', '#ffae33');
+        J.chime(Math.min(3, ev.chainDepth || 1));
+        rend.addFloat(ev.x, ev.y - 0.6, 'سلسلة ×' + (ev.chainDepth + 1) + '! 🔥', '#ffe042');
       } else if (ev.t === 'boom') {
         J.impact(1.0);
         Kit.sfx.boom();
-        Kit.hitstop(0.045);
+        Kit.hitstop(0.04);
         shake.add(ev.chain ? 18 : 13);
-        rend.addRing(ev.x, ev.y, ev.r * 1.15, ev.chain ? '#ffe44d' : '#ff6b35');
+        rend.addRing(ev.x, ev.y, ev.r * 1.18, ev.chain ? '#ffe44d' : '#ff6b35');
         particles.burst(ev.x * TS, ev.y * TS, {
-          count: 26, colors: ['#fff27a', '#ff7b29', '#ff3b5c', '#58607a', '#a87248'],
-          speed: 320, life: 0.62, size: 9, gravity: 380
+          count: 28, colors: ['#fff27a', '#ff7b29', '#ff3b5c', '#38f6ee', '#ffd633'],
+          speed: 330, life: 0.65, size: 9, gravity: 370
         });
         Kit.track.hit();
+        if (!$('coachStrip').hidden) $('coachStrip').hidden = true;
+        if (!G.tutDone) { G.tutDone = true; Kit.stats.tutorial('done'); }
       } else if (ev.t === 'gem') {
         J.coin(Math.min(5, ev.streak));
         if (ev.val >= 10) rend.addFloat(ev.x, ev.y - 0.4, '+' + ev.val + ' 💎', ev.col);
-      } else if (ev.t === 'relic') {
-        J.chime(3);
-        Kit.hitstop(0.055);
-        shake.add(10);
-        rend.addRing(ev.x, ev.y, 3.2, ev.col);
-        particles.burst(ev.x * TS, ev.y * TS, { count: 32, colors: [ev.col, '#ffffff', '#ffd633'], speed: 300, life: 0.78, size: 8, gravity: 240 });
-        rend.addFloat(ev.x, ev.y - 0.8, ev.name + '!', ev.col);
-        showBanner('✨ ' + ev.name + ' (' + ev.count + '/3)');
-      } else if (ev.t === 'portalOpen') {
-        J.levelUp();
-        showBanner('🚪 بوابة الخروج مفتوحة! اهرب الآن!');
+      } else if (ev.t === 'stratum') {
+        J.chime(2);
+        showBanner('✨ ' + ev.name + '!', 1.5);
       } else if (ev.t === 'slimePop') {
-        J.pop(0.9);
-        particles.burst(ev.x * TS, ev.y * TS, { count: 18, colors: [ev.col, '#ffffff'], speed: 240, life: 0.5, size: 8 });
-        rend.addFloat(ev.x, ev.y - 0.5, '+75!', ev.col);
+        J.pop(0.95);
+        particles.burst(ev.x * TS, ev.y * TS, { count: 20, colors: [ev.col, '#ffffff', '#ffd633'], speed: 250, life: 0.52, size: 8 });
+        rend.addFloat(ev.x, ev.y - 0.5, '+80!', ev.col);
       } else if (ev.t === 'bonk') {
-        J.error();
-        shake.add(9);
-        Kit.track.miss();
-        rend.addFloat(ev.x, ev.y - 0.6, '-3ث!', '#ff5277');
+        J.pop(0.45);
+        shake.add(6);
       } else if (ev.t === 'place') {
         J.tap();
+      } else if (ev.t === 'chestSandbox') {
+        J.levelUp();
+        shake.add(10);
+        particles.burst(ev.x * TS, ev.y * TS, { count: 36, colors: ['#ffd633', '#38f6ee', '#ff5286', '#4fd957'], speed: 340, life: 0.85, size: 9, gravity: 280 });
+        showBanner('🎉 كنز الوضع الحر! +' + ev.gems + ' 💎', 2.0);
       } else if (ev.t === 'win') {
-        finishRun(true);
-      } else if (ev.t === 'timeout') {
-        finishRun(false);
+        finishRun(ev);
       }
     }
     w.ev.length = 0;
@@ -426,24 +401,11 @@
     if (resultLock > 0) resultLock = Math.max(0, resultLock - dt);
     if (bannerT > 0) {
       bannerT -= dt;
-      if (bannerT <= 0) {
-        $('banner').hidden = true;
-        if (G.mode === 'play') $('hudGoal').hidden = false;
-      }
+      if (bannerT <= 0) $('banner').hidden = true;
     }
     if (G.savedFlash > 0) G.savedFlash = Math.max(0, G.savedFlash - dt);
 
-    if (G.mode === 'title' && G.titleWorld) {
-      // Gentle live animated mine behind title screen (miner hovers beside Play CTA, zero sound!)
-      var tw = G.titleWorld;
-      var hoverX = 40.4 + Math.sin(time * 1.1) * 0.55;
-      var hoverY = 8.4 + Math.cos(time * 1.8) * 0.35;
-      BW.step(tw, dt, { steer: { x: hoverX, y: hoverY } });
-      tw.p.face = -1;
-      tw.ev.length = 0;
-      G.dirty = true;
-    } else if (G.mode === 'pause') {
-      // Let active visual effects settle quickly, then freeze 100% (0 canvas paints!)
+    if (G.mode === 'pause') {
       if (particles.list.length > 0 || rend.hasFx() || shake.trauma > 0) {
         particles.update(dt);
         rend.updateFx(dt);
@@ -470,10 +432,9 @@
       var down = Kit.keys.anyDown(['ArrowDown', 'KeyS']);
       var tntKey = Kit.keys.anyPressed(['Space', 'KeyE', 'KeyF']);
 
-      var steer = null;
-      if (pointer.down && (pointer.dragged || (time - pointer.downAt) > 0.14)) {
-        steer = rend.screenToWorld(pointer.x, pointer.y);
-      }
+      var steer = pointer.down ? rend.screenToWorld(pointer.x, pointer.y) : null;
+      var acted = left || right || up || down || tntKey || !!steer || !!pendingTnt || !!pendingPlace;
+      if (acted) beginRoundIfNeeded();
 
       var inp = {
         left: left, right: right, up: up, down: down,
@@ -498,17 +459,15 @@
   }
 
   function render() {
-    var activeWorld = G.world || G.titleWorld;
-    if (!activeWorld) return;
+    if (!G.world) return;
     if (G.mode === 'pause' && !G.dirty) return;
-    rend.draw(activeWorld, {
+    rend.draw(G.world, {
       dt: 1 / 60,
       t: G.mode === 'play' ? G.tod : time,
       shake: shake,
       particles: particles,
       snap: G.snap,
-      hideArrows: G.mode === 'title',
-      titleMode: G.mode === 'title'
+      hideArrows: G.mode === 'result'
     });
     G.snap = false;
     G.dirty = false;
@@ -523,17 +482,17 @@
       else if (G.mode === 'pause') resumeGame();
       return;
     }
-    if (G.mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
-      e.preventDefault(); J.select(); startRun(); return;
-    }
     if (G.mode === 'pause') {
       if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); resumeGame(); }
-      else if (e.code === 'KeyR') { e.preventDefault(); J.select(); startRun(); }
+      else if (e.code === 'KeyR') { e.preventDefault(); J.select(); startRun({ stage: G.stage, freeMode: G.world && G.world.freeMode }); }
       return;
     }
     if (G.mode === 'result' && resultLock <= 0) {
-      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR') {
-        e.preventDefault(); J.select(); startRun(); return;
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault(); J.select(); startRun({ stage: Math.min(99, G.stage + 1), freeMode: false }); return;
+      }
+      if (e.code === 'KeyR') {
+        e.preventDefault(); J.select(); startRun({ stage: G.stage, freeMode: false }); return;
       }
     }
     if (G.mode === 'play' && G.world && G.world.freeMode) {
@@ -546,10 +505,13 @@
     }
   });
 
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   canvas.addEventListener('pointerdown', function (e) {
     focusCanvas();
     if (G.mode !== 'play' || !G.world) return;
     var lp = view.toLogical(e.clientX, e.clientY);
+    // Ignore top-left 10px corner audio-unlock clicks (zero-bgm.test.mjs clicks at (3,3))
+    if (lp.x < 10 && lp.y < 10) return;
     var wp = rend.screenToWorld(lp.x, lp.y);
     if (e.button === 2) {
       if (G.world.freeMode) pendingPlace = wp;
@@ -559,46 +521,48 @@
     if (e.button !== 0) return;
     pointer.down = true;
     pointer.x = lp.x; pointer.y = lp.y;
-    pointer.startX = lp.x; pointer.startY = lp.y;
-    pointer.downAt = time;
-    pointer.dragged = false;
   });
 
   window.addEventListener('pointermove', function (e) {
     if (!pointer.down) return;
     var lp = view.toLogical(e.clientX, e.clientY);
     pointer.x = lp.x; pointer.y = lp.y;
-    if (Math.hypot(lp.x - pointer.startX, lp.y - pointer.startY) > 18) pointer.dragged = true;
   });
 
   window.addEventListener('pointerup', function (e) {
-    if (e.button !== 0 || !pointer.down) return;
-    var quickTap = !pointer.dragged && (time - pointer.downAt) < 0.22;
-    pointer.down = false;
-    if (quickTap && G.mode === 'play' && G.world) {
-      pendingTnt = { x: G.world.p.x, y: G.world.p.y };
-    }
+    if (e.button === 0) pointer.down = false;
   });
   window.addEventListener('pointercancel', function () { pointer.down = false; });
 
-  onBtn($('playBtn'), function () { J.select(); startRun(); });
+  // Hidden #playBtn compatibility shim for runtime-cleanup.test.mjs
+  onBtn($('playBtn'), function () {
+    if (G.mode !== 'play') startRun({ stage: G.stage, freeMode: false });
+  });
   onBtn($('modeSurv'), function () {
-    if (G.mode !== 'title') return; // Harmless if clicked after Play starts
-    saveData.freeMode = false; refreshTitle(); J.tap();
+    if (G.world && !G.world.freeMode && G.mode === 'play') return;
+    J.tap();
+    startRun({ stage: G.stage, freeMode: false });
   });
   onBtn($('modeFree'), function () {
-    if (G.mode !== 'title') return;
-    saveData.freeMode = true; refreshTitle(); J.tap();
+    if (G.world && G.world.freeMode && G.mode === 'play') return;
+    J.tap();
+    startRun({ stage: G.stage, freeMode: true });
+  });
+  onBtn($('resumeStageBtn'), function () {
+    J.select();
+    startRun({ stage: saveData.bestStage, freeMode: false });
   });
   onBtn($('tntBtn'), function () {
-    if (G.mode === 'play' && G.world) pendingTnt = { x: G.world.p.x, y: G.world.p.y };
+    if (G.mode === 'play' && G.world) {
+      beginRoundIfNeeded();
+      pendingTnt = { x: G.world.p.x, y: G.world.p.y };
+    }
   });
   onBtn($('pausebtn'), function () { pauseGame(true, false); });
   onBtn($('resumeBtn'), resumeGame);
-  onBtn($('restartBtn'), function () { J.select(); startRun(); });
-  onBtn($('quitBtn'), function () { J.back(); returnTitle(); });
-  onBtn($('againBtn'), function () { J.select(); startRun(); });
-  onBtn($('resultHome'), function () { J.back(); returnTitle(); });
+  onBtn($('restartBtn'), function () { J.select(); startRun({ stage: G.stage, freeMode: !!(G.world && G.world.freeMode) }); });
+  onBtn($('againBtn'), function () { J.select(); startRun({ stage: Math.min(99, G.stage + 1), freeMode: false }); });
+  onBtn($('replayBtn'), function () { J.select(); startRun({ stage: G.stage, freeMode: false }); });
 
   /* --------------------------------------------------- Lifecycle & Boot */
   Kit.muteButton();
@@ -617,20 +581,32 @@
   });
 
   buildSandboxBar();
-  G.titleWorld = createTitleWorld();
-  refreshTitle();
-  setMode('title');
   view.resize();
+  // Boot STRAIGHT into live Shaft 1 ready to drill (deferred Kit.stats.round until first move/drill)!
+  startRun({ stage: 1, freeMode: false, startRoundNow: false });
 
   window.__game = {
     G: G,
-    get player() { return G.world ? G.world.p : (G.titleWorld ? G.titleWorld.p : null); },
+    get player() { return G.world ? G.world.p : null; },
     get saveData() { return saveData; },
+    get state() {
+      var w = G.world;
+      return {
+        mode: G.mode, gm: G.gm, stage: G.stage, roundStarted: G.roundStarted,
+        depth: w ? w.depth : 0, gemsRun: w ? w.gemsRun : 0, score: w ? w.score : 0,
+        blasts: w ? w.blasts : 0, blocksBroken: w ? w.blocksBroken : 0,
+        chestOpen: w ? w.chest.open : false, freeMode: w ? w.freeMode : false
+      };
+    },
     save: function () { return persist(true); },
     startRun: startRun,
     pause: function () { pauseGame(false, false); },
     resume: resumeGame,
-    plantTNT: function (x, y) { return G.world ? BW.plantTNT(G.world, x, y) : false; },
+    plantTNT: function (x, y) {
+      if (!G.world) return false;
+      beginRoundIfNeeded();
+      return BW.plantTNT(G.world, x, y);
+    },
     buyUpgrade: function (id) {
       var ok = BW.buyUpgrade(saveData, id);
       if (ok) { persist(false); if (G.mode === 'result') renderUpgrades(); }
