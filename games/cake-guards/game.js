@@ -66,10 +66,11 @@
   /* -------------------------------------------------------------- state */
   let screen = 'title', world = null, levelIdx = 0, endless = false, endlessBest = 0, speed = 1;
   let activeType = 'pop', hoverPad = -1, mouse = { x: -100, y: -100, over: false }, firing = false;
-  let time = 0, ending = null, result = null, resultLock = 0, busyT = 0, idleT = 0, acted = false;
+  let time = 0, ending = null, result = null, resultLock = 0, busyT = 0, idleT = 0, acted = false, tutorial = 0;
   let titleCueT = 0, titleCueOn = false, titlePtr = null, titleTravel = 0;
   let floats = [], rings = [], magCoins = [], hud = {}, shownCoins = 0, demoT = 0;
   const PRAISE = ['رائع!', 'مطر كريمة!', 'فوق الممتاز!'];
+  function finishTutorial() { if (tutorial === 1) { tutorial = 2; Kit.stats.tutorial('done'); } }
 
   /* ------------------------------------------------------------ screens */
   const SCREENS = ['title', 'levels', 'cakes', 'pause', 'win', 'lose', 'over'];
@@ -109,12 +110,14 @@
   function startLevel(i) {
     endless = false; levelIdx = i;
     Kit.stats.round('L' + (i + 1));
+    tutorial = i === 0 && !save.stars[0] ? 1 : 0;
+    if (tutorial) Kit.stats.tutorial('start');
     begin(CG.LEVELS[i], false);
     banner('المرحلة ' + (i + 1), CG.WORLDS[CG.LEVELS[i].w].name, 1600);
     if (i === 0) showHint('انقر لإطلاق الكريمة! 🎯', 2400);
   }
   function startEndless() {
-    endless = true; endlessBest = save.endless;
+    endless = true; tutorial = 0; endlessBest = save.endless;
     Kit.stats.round('endless');
     begin(CG.ENDLESS, false);
     banner('بلا نهاية', 'أطلق الكريمة واصمد!', 1800);
@@ -263,6 +266,7 @@
       if (res.kind === 'build') { S.build(); poof(p.x, p.y, CG.TOWERS[type].color, 10, 'star', 210); }
       else { S.upgrade(); poof(p.x, p.y, '#ffcc00', 12, 'star', 240); Kit.art.pop('★', p.x, p.y - 30, { color: '#ffcc00', size: 28 }); }
       shownCoins = Math.min(shownCoins, world.coins);
+      finishTutorial();
     } else {
       S.deny();
       const p = res.pad >= 0 ? world.pads[res.pad] : { x: 640, y: 560 };
@@ -278,11 +282,11 @@
     if (p.tower) {
       const cost = CG.upgradeCost(world, pad);
       if (cost === null) { S.click(); floatTxt(p.x, p.y - 36, 'أقصى قوة ★', '#ffd23f', 20); return; }
-      if (CG.upgrade(world, pad)) { S.upgrade(); poof(p.x, p.y, '#ffcc00', 12, 'star', 240); shownCoins = Math.min(shownCoins, world.coins); }
+      if (CG.upgrade(world, pad)) { S.upgrade(); poof(p.x, p.y, '#ffcc00', 12, 'star', 240); shownCoins = Math.min(shownCoins, world.coins); finishTutorial(); }
       else { S.deny(); floatTxt(p.x, p.y - 36, 'تحتاج ' + (cost - world.coins), '#fff', 22); bump('coins', true); }
     } else {
       const pick = world.coins >= CG.TOWERS[activeType].lv[0].cost ? activeType : 'pop';
-      if (CG.build(world, pad, pick)) { S.build(); poof(p.x, p.y, CG.TOWERS[pick].color, 10, 'star', 210); shownCoins = Math.min(shownCoins, world.coins); }
+      if (CG.build(world, pad, pick)) { S.build(); poof(p.x, p.y, CG.TOWERS[pick].color, 10, 'star', 210); shownCoins = Math.min(shownCoins, world.coins); finishTutorial(); }
       else { S.deny(); floatTxt(p.x, p.y - 36, 'تحتاج ' + (CG.TOWERS[pick].lv[0].cost - world.coins), '#fff', 22); bump('coins', true); }
     }
     refreshBar(); updateHUD();
@@ -372,7 +376,7 @@
     if (e.button !== 0) return;
     if (pad >= 0) { tapPad(pad); return; }
     firing = true; acted = true; hideHint();
-    CG.blast(world, p.x, p.y);
+    if (CG.blast(world, p.x, p.y) && world.wave >= 1) finishTutorial();
   });
   window.addEventListener('pointerup', () => { firing = false; });
 
@@ -386,7 +390,7 @@
       else {
         DIGITS.forEach((codes, i) => { if (CG.TOWER_ORDER[i] && K.anyPressed(codes)) quickBuild(CG.TOWER_ORDER[i]); });
         if (K.pressed('KeyF')) { speed = speed === 1 ? 2 : 1; S.click(); updateHUD(); }
-        if ((K.down('Space') || K.pressed('Space')) && !ending) { acted = true; hideHint(); CG.blast(world); }
+        if ((K.down('Space') || K.pressed('Space')) && !ending) { acted = true; hideHint(); if (CG.blast(world) && world.wave >= 1) finishTutorial(); }
       }
     } else if (screen === 'pause') {
       if (K.anyPressed(['KeyP', 'Escape', 'Enter', 'NumpadEnter'])) resume();
@@ -440,7 +444,7 @@
         floatTxt(e.x + 26, e.y - 68, 'نَم!', '#ff5470', 30);
         poof(e.x + 26, e.y - 10, '#ff9ec8', 8, 'confetti', 180);
       } else if (e.t === 'boss' && !silent) { S.boss(); banner(CG.ENEMIES[e.type].name + ' قادم!', '', 1800); }
-      else if (e.t === 'wave' && !silent) { S.wave(); if (world.wave > 1 || endless) banner('الموجة ' + world.wave, '', 1100); }
+      else if (e.t === 'wave' && !silent) { S.wave(); if (acted) finishTutorial(); if (world.wave > 1 || endless) banner('الموجة ' + world.wave, '', 1100); }
       else if (e.t === 'clear' && !silent) {
         S.clear(); shownCoins = world.coins;
         Kit.art.pop('+' + e.bonus, world.cake.x, world.cake.y - 86, { color: '#ffcc00', size: 28 }); bump('coins');
@@ -483,7 +487,7 @@
     } else if (screen === 'play' && world) {
       time += dt;
       if (!ending) {
-        if (firing && mouse.over && hoverPad < 0) CG.blast(world, mouse.x, mouse.y);
+        if (firing && mouse.over && hoverPad < 0 && CG.blast(world, mouse.x, mouse.y) && world.wave >= 1) finishTutorial();
         for (let i = 0; i < speed && !ending; i++) { CG.step(world, dt); handleEvents(false); }
         busyT += dt; if (busyT >= 1) { busyT = 0; Kit.stats.busy(); }
         if (!acted && levelIdx === 0 && !endless) {

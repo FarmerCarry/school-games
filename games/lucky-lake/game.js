@@ -1,7 +1,7 @@
 /* Lucky Lake: 5 scenic biomes, 33 species, 4 junk, 1-click/Enter/Space launch, dual controls, S++ juice/hitstop & debounced saves. */
 (() => {
   'use strict';
-  const LL = window.LL, SP = LL.SPECIES, PL = LL.PLACES, WT = LL.weightText, J = Kit.juice, O = Object.assign, W = 1280, H = 720, M = Math, PI = M.PI, TAU = PI * 2, sin = M.sin, cos = M.cos, min = M.min, max = M.max, INK = '#1c2250', WHT = '#fff', GLD = '#ffd23f', P1 = '#ff9a1f', P2 = '#e05cff', SS = 2;
+  const LL = window.LL, SP = LL.SPECIES, PL = LL.PLACES, WT = LL.weightText, J = Kit.juice, O = Object.assign, W = 1280, H = 720, M = Math, PI = M.PI, TAU = PI * 2, sin = M.sin, cos = M.cos, min = M.min, max = M.max, INK = '#1c2250', WHT = '#fff', GLD = '#ffd23f', P1 = '#ff9a1f', P2 = '#e05cff', GRN = '#5be38f', SKY = '#4fd1ff', YEL = '#ffe14d', BLU = '#5aa9ff', GRY = '#9aa3c7', CYN = '#3df5ff', PNK = '#ff5d9e', RED = '#ff5d6c', SS = 2;
   const $ = id => document.getElementById(id), tx = (id, v) => { $(id).textContent = String(v); }, hid = (id, v) => { $(id).hidden = !!v; };
   const cl = (el, k, v) => (typeof el === 'string' ? $(el) : el).classList.toggle(k, v), gc = c => c.getContext('2d'), qs = (el, s) => el.querySelector(s), calm = () => Kit.motion.reduced();
   let cache = {}, bgs = {};
@@ -41,20 +41,20 @@
       else if (p === 'koi') { E(g, .16 * L, -h * .45, L * .15, h * .5, '#ff6a3d'); E(g, -.18 * L, -h * .2, L * .12, h * .45, '#ff6a3d'); }
       else if (p === 'clown') for (let i = 0; i < 3; i++) E(g, (.2 - i * .26) * L, 0, L * .055, h * 1.05, WHT, 2.5);
       else if (p === 'plates' || p === 'gems') for (let i = 0; i < 5; i++) { const x = (-.28 + i * .14) * L; P(g, [x, -h * .8, x + L * .05, -h * .55, x, -h * .3, x - L * .05, -h * .55], p === 'plates' ? '#f4f7ff' : wa(.38)); }
-      else if (p === 'rainbow') ['#ff5d6c', '#ff9f43', GLD, '#5be38f', '#4fd1ff', '#b48cff'].forEach((col, j) => fr(g, col, -.5 * L, -h + j * h / 3, L, h / 3 + .5));
+      else if (p === 'rainbow') [RED, '#ff9f43', GLD, GRN, SKY, '#b48cff'].forEach((col, j) => fr(g, col, -.5 * L, -h + j * h / 3, L, h / 3 + .5));
     });
     bpath(g, L, h); sk(g, lw); eye(g, .3 * L, -h * .22, max(4.5, L * .08)); C(g, .42 * L, h * .18, max(2.4, L * .04), 0, 2, INK, .25, PI - .6);
     if (k === 'whisker') Q(g, [.46 * L, h * .05, .62 * L, h * .3, .58 * L, h * .9], 0, lw * .7, INK, 1);
-    if (s.legend) { const x = .16 * L, y = -h * 1.02, w = L * .11; P(g, [x - w, y, x - w, y - w * 1.1, x - w * .5, y - w * .55, x, y - w * 1.35, x + w * .5, y - w * .55, x + w, y - w * 1.1, x + w, y], '#ffe14d', lw * .7); }
+    if (s.legend) { const x = .16 * L, y = -h * 1.02, w = L * .11; P(g, [x - w, y, x - w, y - w * 1.1, x - w * .5, y - w * .55, x, y - w * 1.35, x + w * .5, y - w * .55, x + w, y - w * 1.1, x + w, y], YEL, lw * .7); }
   }
   function drawSpec(g, s, L) {
     const c = s.c, lw = max(2.6, L * .045), k = s.kind;
     if (k === 'crab') { [-1, 1].forEach(d => { P(g, [d * L * .16, L * .08, d * L * .4, L * .22], 0, lw, c[2], 1); C(g, d * L * .35, -L * .24, L * .11, c[0], lw); }); E(g, 0, L * .04, L * .27, L * .18, c[0], lw); [-1, 1].forEach(d => eye(g, d * L * .1, -L * .18, L * .07, d)); }
-    else if (k === 'turtle') { E(g, -.24 * L, .15 * L, L * .14, L * .06, '#a8e07a', lw); E(g, .18 * L, .17 * L, L * .15, L * .06, '#a8e07a', lw); C(g, L * .38, -L * .02, L * .12, '#a8e07a', lw); eye(g, L * .42, -L * .06, L * .05); Q(g, [-L * .36, L * .1, -L * .36, -L * .3, 0, -L * .3, L * .34, -L * .3, L * .32, L * .1], c[0], lw); R(g, -L * .38, L * .06, L * .72, L * .08, L * .04, '#ffe9a0', lw); }
+    else if (k === 'turtle') { const tc = '#a8e07a'; E(g, -.24 * L, .15 * L, L * .14, L * .06, tc, lw); E(g, .18 * L, .17 * L, L * .15, L * .06, tc, lw); C(g, L * .38, -L * .02, L * .12, tc, lw); eye(g, L * .42, -L * .06, L * .05); Q(g, [-L * .36, L * .1, -L * .36, -L * .3, 0, -L * .3, L * .34, -L * .3, L * .32, L * .1], c[0], lw); R(g, -L * .38, L * .06, L * .72, L * .08, L * .04, '#ffe9a0', lw); }
     else if (k === 'jelly') { for (let i = 0; i < 4; i++) { const x = (-.21 + i * .14) * L; Q(g, [x, L * .05, x + L * .08, L * .26, x, L * .45], 0, lw, c[2], 1); } Q(g, [-L * .34, L * .08, -L * .36, -L * .42, 0, -L * .42, L * .36, -L * .42, L * .34, L * .08, 0, L * .15, -L * .34, L * .08], al(c[0], .9), lw); [-1, 1].forEach(d => eye(g, d * L * .1, -L * .1, L * .06)); }
     else if (k === 'star') { stp(g, 0, 0, L * .46, L * .2, c[0], lw); eye(g, -L * .08, -L * .04, L * .06); eye(g, L * .08, -L * .04, L * .06); }
     else if (k === 'puffer') { const r0 = L * .38; stp(g, 0, 0, r0 * 1.24, r0 * .92, '#fff3c4', lw * .6); C(g, 0, 0, r0, c[0], lw); E(g, 0, r0 * .48, r0 * .75, r0 * .35, c[1]); eye(g, r0 * .35, -r0 * .25, r0 * .25); }
-    else { const q0 = L * .36; Q(g, [q0 * .1, -q0 * .9, q0 * .6, -q0 * 1.7, q0 * 1.3, -q0 * 1.1], 0, lw, INK, 1); C(g, q0 * 1.3, -q0 * 1.05, q0 * .22, '#ffe14d', lw); E(g, 0, 0, q0 * 1.05, q0 * .9, c[0], lw); eye(g, q0 * .45, -q0 * .28, q0 * .24); }
+    else { const q0 = L * .36; Q(g, [q0 * .1, -q0 * .9, q0 * .6, -q0 * 1.7, q0 * 1.3, -q0 * 1.1], 0, lw, INK, 1); C(g, q0 * 1.3, -q0 * 1.05, q0 * .22, YEL, lw); E(g, 0, 0, q0 * 1.05, q0 * .9, c[0], lw); eye(g, q0 * .45, -q0 * .28, q0 * .24); }
   }
   const fsp = s => {
     const L = s.len, h = L * (HR[s.kind] || .6), w = L * 1.5, hh = max(h * 3.4, L * 1.05);
@@ -72,7 +72,7 @@
   const junkIcon = (g, k, x, y, sc) => T(g, x, y, sc, () => {
     if (k === 'boot') { P(g, [-26, -34, 4, -34, 6, 2, 36, 4, 40, 26, -28, 26], '#9a6234', 4); R(g, -30, 20, 72, 10, 5, '#5a3a20', 4); }
     else if (k === 'duck') { E(g, 0, 10, 34, 20, GLD, 4); C(g, 16, -16, 18, GLD, 4); Q(g, [30, -18, 46, -14, 30, -8], '#ff8a1f', 3.5); eye(g, 20, -22, 6); }
-    else if (k === 'teapot') { Q(g, [26, -4, 44, -10, 46, -26], 0, 8, '#5aa9ff', 1); C(g, -30, 0, 14, 0, 8, '#5aa9ff', PI * .5, PI * 1.5); E(g, 0, 2, 32, 26, '#5aa9ff', 4); R(g, -16, -30, 32, 8, 4, '#3d86e0', 3.5); }
+    else if (k === 'teapot') { Q(g, [26, -4, 44, -10, 46, -26], 0, 8, BLU, 1); C(g, -30, 0, 14, 0, 8, BLU, PI * .5, PI * 1.5); E(g, 0, 2, 32, 26, BLU, 4); R(g, -16, -30, 32, 8, 4, '#3d86e0', 3.5); }
     else { P(g, [-36, -8, -30, -38, 30, -38, 36, -8], '#a8672d', 4); R(g, -38, -10, 76, 40, 6, '#b9763a', 4); fr(g, GLD, -38, -2, 76, 6); }
   });
 
@@ -119,18 +119,18 @@
       for (k = 0; k < 5; k++) pine(g, 400 + k * 180, top - 10, .88, '#368a84', 1);
     } else {
       P(g, [0, top - 30, 460, top - 82, 900, top - 24, W, top - 70, W, top, 0, top], vg(g, ['#463694', S[5]], top - 82, top));
-      for (k = 0; k < 5; k++) mush(g, 440 + k * 170, top - 14, .85, k & 1 ? '#ff5df0' : '#3df5ff');
+      for (k = 0; k < 5; k++) mush(g, 440 + k * 170, top - 14, .85, k & 1 ? '#ff5df0' : CYN);
     }
     fr(g, vg(g, S[1], top, bed), 0, top, W, H - top);
     for (k = 0; k < 4; k++) { P(g, [410 + k * 230, top, 480 + k * 230, top, 585 + k * 230, bed - 34, 465 + k * 230, bed - 34], wa(.07)); weed(g, 415 + k * 235, bed + 6, 86, al(S[4], .42), 6, 16); }
     P(g, [0, top + 160, 290, bed - 32, 640, bed - 18, 960, bed - 28, W, bed - 16, W, H, 0, H], vg(g, [S[2], S[3]], bed - 40, H), 5);
     P(g, [285, bed - 26, 640, bed - 12, 960, bed - 22, W, bed - 10], 0, 5, wa(.22), 1);
     for (k = 0; k < 14; k++) E(g, 280 + r() * 960, bed - 4 + r() * 34, 8 + r() * 12, 4 + r() * 4, k & 1 ? al(S[3], .65) : wa(.28));
-    if (i === 4) [480, 880, 1180].forEach((cx, j) => P(g, [cx - 12, bed + 10, cx, bed - 38, cx + 12, bed + 10], ['#3df5ff', '#ff5df0', '#b48cff'][j], 3));
+    if (i === 4) [480, 880, 1180].forEach((cx, j) => P(g, [cx - 12, bed + 10, cx, bed - 38, cx + 12, bed + 10], [CYN, '#ff5df0', '#b48cff'][j], 3));
     P(g, [0, top - 30, 155, top - 16, 165, top + 45, 0, top + 250], vg(g, i === 2 ? ['#fae2a2', '#dfb86a'] : i === 3 ? [WHT, '#cce3f6'] : i === 4 ? ['#4c3ca0', '#2a1f66'] : ['#8de068', '#4cb852'], top - 30, top + 250), 5);
     if (i < 2) [[28, -12, '#ff6fa5'], [68, -2, GLD], [104, -8, WHT]].forEach(a => C(g, a[0], top + a[1], 4.5, a[2], 2, ka(.4)));
     if (i === 2) { Q(g, [40, top - 30, 30, top - 110, 70, top - 180], 0, 14, '#b5793f', 1); for (k = 0; k < 4; k++) { const a = -2.5 + k * .65; Q(g, [70, top - 180, 70 + cos(a) * 50, top - 200 + sin(a) * 30, 70 + cos(a) * 85, top - 170 + sin(a + .4) * 40], 0, 10, '#3fbf5a', 1); } }
-    else if (i === 4) mush(g, 52, top - 26, 1.2, '#3df5ff');
+    else if (i === 4) mush(g, 52, top - 26, 1.2, CYN);
     const dy = top - 30;
     if (i !== 3) {
       const pcol = i === 4 ? '#5a4a9a' : '#855329', dcol = i === 4 ? '#7c6bc4' : '#d2914d';
@@ -139,8 +139,8 @@
       R(g, 110, dy - 8, 218, 24, 6, dcol, 4.5); fr(g, wa(.3), 116, dy - 4, 206, 5);
       for (k = 148; k < 318; k += 32) P(g, [k, dy - 6, k, dy + 14], 0, 2.5, ka(.38), 1);
       R(g, 308, dy - 22, 16, 18, 4, pcol, 3.5);
-      if (i === 4) R(g, 288, dy - 66, 24, 28, 6, '#ffe14d', 4);
-    } else { R(g, 160, dy - 2, 70, 12, 5, '#c98a4a', 4); R(g, 248, dy + 2, 30, 28, 6, '#5aa9ff', 4); }
+      if (i === 4) R(g, 288, dy - 66, 24, 28, 6, YEL, 4);
+    } else { R(g, 160, dy - 2, 70, 12, 5, '#c98a4a', 4); R(g, 248, dy + 2, 30, 28, 6, BLU, 4); }
     return (bgs[key] = c);
   }
   const iceSp = () => sp('ice', W, 70, g => { const hs = PL[3].holes; P(g, [130, 12, W + 10, 10, W + 10, 50, 130, 46], '#dff5ff'); g.globalCompositeOperation = 'destination-out'; hs.forEach(x => E(g, x, 28, 52, 16, '#000')); g.globalCompositeOperation = 'source-over'; P(g, [130, 12, W + 10, 10, W + 10, 50, 130, 46], 0, 4); hs.forEach(x => E(g, x, 28, 52, 16, 0, 4)); });
@@ -176,7 +176,7 @@
       const hy0 = -110, eo = m === 'bite' ? 1.35 : 1, mx = d * 8, my = hy0 + 13;
       if (!sp0.sit) { R(g, -15, -28, 12, 28, 5, col.pants, 4); R(g, 3, -28, 12, 28, 5, col.pants, 4); }
       g.rotate((p.state === 'reel' ? -1 : 0) * .2 * d); R(g, -23, -80, 46, 55, 17, col.shirt, 4.5); R(g, -18, -75, 14, 24, 7, wa(.22)); R(g, -23, -49, 46, 23, 10, col.pants, 4); C(g, d * 2, hy0, 29, '#ffd2a8', 4.5);
-      E(g, d * 2 - 14, hy0 + 7, 5.5, 3.5, 'rgba(255,105,130,.38)'); E(g, d * 2 + 16, hy0 + 7, 5.5, 3.5, 'rgba(255,105,130,.38)');
+      [-14, 16].forEach(ox => E(g, d * 2 + ox, hy0 + 7, 5.5, 3.5, 'rgba(255,105,130,.38)'));
       [-1, 1].forEach(k => { const ex = d * 8 + k * 10.5; m === 'happy' ? C(g, ex, hy0, 6, 0, 3.5, INK, PI * 1.1, PI * 1.9) : (E(g, ex, hy0 - 2, 6 * eo, 7.5 * eo, WHT, 3), C(g, ex + d * 2, hy0 - 2, 3.5 * eo, INK), C(g, ex + d * 2 - 1.5, hy0 - 4.5, 1.5, WHT)); });
       m === 'bite' ? E(g, mx, my, 5, 6, '#7a1f3d', 3) : C(g, mx, my + (m === 'sad' ? 6 : -2), 6, 0, 3.2, INK, m === 'sad' ? PI * 1.15 : .3, m === 'sad' ? PI * 1.85 : PI - .3);
       E(g, d * 2, hy0 - 19, 40, 10.5, col.hat, 4); Q(g, [d * 2 - 26, hy0 - 19, d * 2 - 25, hy0 - 48, d * 2, hy0 - 48, d * 2 + 25, hy0 - 48, d * 2 + 26, hy0 - 19], col.hat, 4); R(g, d * 2 - 26, hy0 - 24, 52, 7, 3, col.band, 3);
@@ -192,18 +192,18 @@
   };
   const drawMk = (g, x, y, ch, k = 1) => T(g, x, y, k, () => ch === '!' ? (stp(g, 0, 0, 38, 24, GLD, 5, .1), ct(g, '!', 0, 3, 48, '#ff4d4d', 8)) : (R(g, -20, -22, 40, 40, 14, WHT, 4), ct(g, ch, 0, -1, 30, '#4f7bff', 0)));
   const drawTh = (c, i) => sv(gc(c), () => { const g = gc(c), s = max(c.width / 800, c.height / 450), P0 = PL[i]; g.clearRect(0, 0, c.width, c.height); g.scale(s, s); g.translate(-300, -110); di(g, bg(i, 1), 0, 0); front(g, i, 0, 1); [0, 1, 2].forEach(q => species(g, SP[P0.species[q]], 560 + q * 150, P0.surface + (P0.bed - P0.surface) * (.5 + q * .12), q & 1 ? -1 : 1, 1.1, 0, 1)); });
-  const drawCa = (c, kind, sId, t, st) => { const g = gc(c), w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (kind === 'junk') return junkIcon(g, sId, w / 2, h / 2 + 6, min(w / 120, h / 100)); const s = SP[sId], k2 = min(w / (s.len * 1.45), h / (s.len * (SPEC[s.kind] ? 1.05 : .95))); if (s.glow || s.rarity === 3) { g.globalAlpha = .7; di(g, glow(s.glow || '#ffe14d'), w * .05, -h * .1, w * .9, h * 1.2); g.globalAlpha = 1; } species(g, s, w / 2, h / 2, -1, k2, t, st, 0, 0, 0, 0, .6); };
-  const drawRi = (c, kind) => T(gc(c), 0, 0, c.width / 120, () => { const g = gc(c); g.clearRect(0, 0, 120, 120); if (kind === 'zone') { R(g, 38, 10, 44, 100, 16, '#2a8fd0', 4); R(g, 42, 40, 36, 56, 12, '#5be38f', 4); } else if (kind === 'reel') { C(g, 60, 62, 38, '#c9d6e8', 5); C(g, 60, 62, 24, '#ff9a1f', 4); P(g, [60, 62, 98, 30], 0, 8, '#4a3a5a', 1); } else if (kind === 'lure') { E(g, 60, 58, 22, 32, '#ff5d9e', 4); eye(g, 60, 44, 7); } else { R(g, 22, 64, 76, 44, 10, '#9aa3c7', 4); Q(g, [44, 66, 40, 22, 70, 20], 0, 12, '#ff8fb0', 1); } });
+  const drawCa = (c, kind, sId, t, st) => { const g = gc(c), w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (kind === 'junk') return junkIcon(g, sId, w / 2, h / 2 + 6, min(w / 120, h / 100)); const s = SP[sId], k2 = min(w / (s.len * 1.45), h / (s.len * (SPEC[s.kind] ? 1.05 : .95))); if (s.glow || s.rarity === 3) { g.globalAlpha = .7; di(g, glow(s.glow || YEL), w * .05, -h * .1, w * .9, h * 1.2); g.globalAlpha = 1; } species(g, s, w / 2, h / 2, -1, k2, t, st, 0, 0, 0, 0, .6); };
+  const drawRi = (c, kind) => T(gc(c), 0, 0, c.width / 120, () => { const g = gc(c); g.clearRect(0, 0, 120, 120); if (kind === 'zone') { R(g, 38, 10, 44, 100, 16, '#2a8fd0', 4); R(g, 42, 40, 36, 56, 12, GRN, 4); } else if (kind === 'reel') { C(g, 60, 62, 38, '#c9d6e8', 5); C(g, 60, 62, 24, P1, 4); P(g, [60, 62, 98, 30], 0, 8, '#4a3a5a', 1); } else if (kind === 'lure') { E(g, 60, 58, 22, 32, PNK, 4); eye(g, 60, 44, 7); } else { R(g, 22, 64, 76, 44, 10, GRY, 4); Q(g, [44, 66, 40, 22, 70, 20], 0, 12, '#ff8fb0', 1); } });
   const drawBook = (g, save) => {
-    fr(g, 'rgba(16,20,50,.55)', 0, 0, W, H); R(g, 40, 96, 1200, 610, 34, '#fff8e8', 6);
+    fr(g, ka(.55), 0, 0, W, H); R(g, 40, 96, 1200, 610, 34, '#fff8e8', 6);
     for (let i = 0; i < 6; i++) {
       const y = 150 + i * 92, list = i < 5 ? PL[i].species : LL.JUNK_IDS;
       R(g, 1100, y - 40, 120, 80, 18, i < 5 ? SC[i][1][1] : '#b9763a', 4);
       i < 5 ? ct(g, String(i + 1), 1160, y + 2, 40, WHT, 7) : junkIcon(g, 'chest', 1160, y + 4, .55);
       list.forEach((it, k) => {
         const x = 1012 - k * 140; R(g, x - 64, y - 42, 128, 84, 16, i < 5 ? WHT : '#fff1d6', 3.5, ka(.45));
-        if (i < 5) { const s = SP[it], best = save.book[s.id] || 0; species(g, s, x + 4, y - 8, -1, min(1, 100 / (s.len * 1.3), 60 / (s.len * (SPEC[s.kind] ? .9 : .6))), 0, 1, 0, 0, 0, !best); ct(g, best ? WT(best) + ' كغ' : '؟', x, y + 28, 19, best ? INK : '#9aa3c7', 0); }
-        else { const n = save.junk[it] || 0; g.globalAlpha = n ? 1 : .25; junkIcon(g, it, x, y - 4, .62); g.globalAlpha = 1; ct(g, n ? '×' + n : '؟', x, y + 28, 20, n ? INK : '#9aa3c7', 0); }
+        if (i < 5) { const s = SP[it], best = save.book[s.id] || 0; species(g, s, x + 4, y - 8, -1, min(1, 100 / (s.len * 1.3), 60 / (s.len * (SPEC[s.kind] ? .9 : .6))), 0, 1, 0, 0, 0, !best); ct(g, best ? WT(best) + ' كغ' : '؟', x, y + 28, 19, best ? INK : GRY, 0); }
+        else { const n = save.junk[it] || 0; g.globalAlpha = n ? 1 : .25; junkIcon(g, it, x, y - 4, .62); g.globalAlpha = 1; ct(g, n ? '×' + n : '؟', x, y + 28, 20, n ? INK : GRY, 0); }
       });
     }
   };
@@ -213,12 +213,15 @@
   const fx = Kit.particles(), shake = Kit.shake(), ps = () => min(2, max(.5, M.round(view.scale * view.dpr * 4) / 4));
   const bu = (x, y, colors, count = 20, speed = 300, gravity = 300, o) => fx.burst(x, y, O({ count, colors, speed, life: .8, size: 8, gravity }, o));
   const GO = ['Space', 'Enter', 'NumpadEnter'], PRAISE = ['رائع!', 'ممتاز!', 'مذهل!'];
-  const COLS = [{ hat: GLD, band: '#ff5d6c', shirt: '#ff7a3d', pants: '#3f6fd8' }, { hat: '#ff7ae0', band: WHT, shirt: '#9b5cff', pants: '#2a3a7a' }];
+  const COLS = [{ hat: GLD, band: RED, shirt: '#ff7a3d', pants: '#3f6fd8' }, { hat: '#ff7ae0', band: WHT, shirt: '#9b5cff', pants: '#2a3a7a' }];
 
   const store = Kit.store('lucky-lake'), saveStatus = Kit.saveStatus({ retry: persistNow }), dda = Kit.dda('lucky-lake', { id: 'solo' });
   let save = LL.loadSave(store.get('save', null)), saveDirty = 0, saveT = 0;
   function persistNow() { clearTimeout(saveT); saveT = saveDirty = 0; if (store.set('save', save) === false) { saveStatus.failed(); return false; } saveStatus.saved(); return true; }
   const schedSave = () => { saveDirty = 1; clearTimeout(saveT); saveT = setTimeout(persistNow, 350); }, flushSave = () => saveDirty && persistNow();
+  const kp = Kit.period, stampP = () => store.set('lastTs', max(Date.now(), kp?.start || 0));
+  const isFreshP = () => { const ts = store.get('lastTs', 0); return kp?.isFresh?.(ts) || (ts > 0 && Date.now() - ts >= (kp?.gapMs || 15e5)); };
+  let freshP = isFreshP();
 
   let screen = 'title', mode = 'solo', world = null, place = 0, time = 0;
   const menuW = LL.create({ place: 0, seed: 11 });
@@ -228,12 +231,14 @@
   let goalBump = [0, 0, 0], coinBump = 0, scoreBump = [0, 0], coinShown = save.coins, pendGoals = [], timers = [];
   const focusGame = () => { try { canvas.focus({ preventScroll: true }); } catch {} }, chip = (id, n) => { qs($(id), 'b').textContent = String(n); };
   const solo = () => mode === 'solo', sy = () => world.P.surface, bkText = () => `${LL.speciesCount(save)}/${SP.length}`;
+  const hasNext = () => solo() && place < 4 && LL.isOpen(save, place + 1);
+  const syncHud = () => { const p = world?.players[0], on = screen === 'play' && solo() && !card; hid('btnQuick', !(on && p && (p.state === 'ready' || (p.state === 'wait' && !p.fish)))); hid('btnNextLake', !(on && hasNext())); };
 
   const SCR = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult', book: 'scrBook', rods: 'scrRods', duoEnd: 'scrDuoEnd' };
-  const paintOv = () => { hid('scrCatch', !(screen === 'play' && card && card.open)); hid('scrDuo', !(screen === 'play' && !solo() && duo && duo.phase === 'intro')); };
+  const paintOv = () => { hid('scrCatch', !(screen === 'play' && card && card.open)); hid('scrDuo', !(screen === 'play' && !solo() && duo && duo.phase === 'intro')); syncHud(); };
   function setScreen(name) { screen = name; for (const k in SCR) hid(SCR[k], k !== name); hid('hud', name !== 'play'); hid('btnBasket', !solo()); stopG(); paintOv(); dirty = 1; if (name === 'play') focusGame(); }
-  const toTitle = () => { world = null; mode = 'solo'; chip('titleFish', bkText()); setScreen('title'); };
-  const play = () => { J.select(); startSolo(LL.nextPlace(save)); }, backTitle = () => { J.back(); toTitle(); };
+  const toTitle = () => { world = null; mode = 'solo'; freshP = isFreshP(); chip('titleFish', bkText()); setScreen('title'); };
+  const play = () => { J.select(); const p = freshP ? 0 : LL.nextPlace(save), g = freshP; freshP = false; startSolo(p, g); }, backTitle = () => { J.back(); toTitle(); };
   const progText = (pi, unl) => { const st = LL.stars(save, pi); return unl >= 0 ? `✨ فُتح ${PL[unl].name} · الكتاب ${bkText()}` : pi < 4 && !LL.isOpen(save, pi + 1) ? `★ ${st}/3 · بقي ${2 - st === 1 ? 'نجمة' : 'نجمتان'} لـ ${PL[pi + 1].name} · ${bkText()}` : `★ ${st}/3 · الكتاب ${bkText()}`; };
   const wig = el => { el.classList.remove('wig'); void el.offsetWidth; el.classList.add('wig'); setTimeout(() => el.classList.remove('wig'), 450); };
 
@@ -251,15 +256,16 @@
   }
 
   function resetPlay() { fx.clear(); Kit.hitstop.reset(); rings = []; floats = []; flyers = []; flights = [null, null]; castAnim = [0, 0]; mood = [{ m: '', t: 0 }, { m: '', t: 0 }]; goalBump = [0, 0, 0]; scoreBump = [0, 0]; pendGoals = []; pressQ = ptr.down = 0; coinShown = save.coins; timers = []; Kit.keys.reset(); }
-  function startSolo(i) {
-    place = i; mode = 'solo';
+  function startSolo(i, gentle) {
+    place = i; mode = 'solo'; freshP = false; stampP();
     world = LL.create({ place: i, tier: dda.tier, rods: save.rods, seed: (M.random() * 2147483647) | 0, boost: save.places[i].g[1] ? '' : PL[i].goals.sp });
     trip = { open: true, catches: [], coins: 0, before: LL.stars(save, i), newPlace: -1 }; card = resData = banner = duo = null; resetPlay();
-    coach.idle = 0; coach.next = save.coach ? 5 : 1.4;
+    coach.idle = 0; coach.next = (!save.coach || gentle) ? 1.4 : 5;
     Kit.stats.round('place' + (i + 1)); if (!save.coach) Kit.stats.tutorial('start');
     tx('basketNum', 0); setScreen('play'); J.whoosh(.5);
   }
   function endTrip() { if (!trip.open) return; trip.open = false; flushSave(); Kit.stats.end('end', trip.catches.length); if (card) closeCard(1); }
+  const goNextLake = () => { if (!hasNext()) return; J.select(); if (card) closeCard(1); endTrip(); startSolo(place + 1); };
   const restart = () => { J.select(); solo() ? (endTrip(), startSolo(place)) : startDuo(); };
   function pause(own) { if (screen !== 'play') return; ptr.down = 0; flushSave(); tx('btnMenu', solo() ? '🗺' : '🏠'); setScreen('pause'); if (own) J.back(); }
   const resume = () => screen === 'pause' && (J.select(), setScreen('play'), Kit.keys.reset());
@@ -271,6 +277,7 @@
     tx('catchStars', jk ? '' : '★'.repeat(s.rarity)); hid('catchStars', jk);
     tx('catchCoins', '+' + c.coins); hid('catchNew', !res.newSpecies); hid('catchBest', !res.best);
     tx('catchProg', progText(place, res.unlocked)); cl('catchProg', 'done', res.unlocked >= 0 || LL.stars(save, place) >= 3);
+    hid('catchNext', res.unlocked < 0); if (res.unlocked >= 0) tx('catchNext', $('btnNextLake').textContent);
     $('catchCard').style.background = jk ? '#fff3dc' : s.legend ? '#fff4b8' : s.rarity === 3 ? '#f4ecff' : '';
     drawCardArt(); tx('live', nm); paintOv();
   }
@@ -280,11 +287,11 @@
     if (quiet) { coinShown = save.coins; return; }
     J.tap(); const n = min(10, max(1, M.ceil(c.coins / 4)));
     for (let i = 0; i < n; i++) flyers.push({ x: 640 + (M.random() - .5) * 120, y: 300 + (M.random() - .5) * 60, t: -i * .06, v: c.coins / n });
-    pendGoals.forEach((k, i) => timers.push({ t: .25 + i * .35, fn: () => { goalBump[k] = 1; J.star(min(3, i + 1)); bu(340 + (2 - k) * 210 + 12, 22, [GLD, WHT, '#ff9a1f']); } }));
+    pendGoals.forEach((k, i) => timers.push({ t: .25 + i * .35, fn: () => { goalBump[k] = 1; J.star(min(3, i + 1)); bu(340 + (2 - k) * 210 + 12, 22, [GLD, WHT, P1]); } }));
     if (pendGoals.length && trip.newPlace >= 0 && !banner) { const np = trip.newPlace; timers.push({ t: .3 + pendGoals.length * .35, fn: () => { banner = { t: 0, place: np }; J.levelUp(); confetti(); } }); }
     pendGoals = []; coach.idle = 0;
   }
-  const confetti = () => !calm() && [0, 1, 2, 3, 4].forEach(i => bu(160 + i * 240, 140, ['#ff7eb6', GLD, '#4fd1ff', '#5be38f', WHT], 16, 380, 420, { life: 1.1, size: 9 }));
+  const confetti = () => !calm() && [0, 1, 2, 3, 4].forEach(i => bu(160 + i * 240, 140, ['#ff7eb6', GLD, SKY, GRN, WHT], 16, 380, 420, { life: 1.1, size: 9 }));
 
   function showResult() {
     resData = { stars: LL.stars(save, place), before: trip.before, catches: trip.catches.slice(), coins: trip.coins, newPlace: trip.newPlace };
@@ -331,21 +338,22 @@
 
   function on(el, fn) { (typeof el === 'string' ? $(el) : el).addEventListener('click', e => { e.stopPropagation(); Kit.audio.unlock(); if (e.detail > 0) { e.currentTarget.blur(); focusGame(); } fn(e); }); }
   const rb = fn => () => resLock <= 0 && fn(), db = fn => () => duoEnd && duoEnd.t > .5 && fn();
-  [['btnPlay', play], ['btnMap', toMap], ['btnBook', () => { J.select(); chip('bookCount', bkText()); setScreen('book'); }], ['btnDuo', startDuo], ['btnRods', () => { J.select(); refreshRods(); setScreen('rods'); }], ['mapHome', backTitle], ['bookBack', backTitle], ['rodsBack', backTitle], ['btnPause', () => pause(1)], ['btnBasket', () => solo() && world && (J.select(), endTrip(), showResult())], ['btnResume', resume], ['btnRestart', restart], ['btnMenu', () => { J.back(); solo() ? (endTrip(), showResult()) : (Kit.stats.end('quit'), duo = null, toTitle()); }], ['catchOk', () => card && card.t >= .35 && closeCard(0)], ['resNext', rb(resNext)], ['resAgain', rb(() => resData && (J.select(), startSolo(place)))], ['resMap', rb(() => { J.back(); toMap(); })], ['duoGo', duoCount], ['duoAgain', db(startDuo)], ['duoHome', db(backTitle)]].forEach(([k, f]) => on(k, f));
-  $('scrCatch').addEventListener('click', e => { e.stopPropagation(); if (card && card.t >= .45) closeCard(0); });
+  Object.entries({ btnPlay: play, btnMap: toMap, btnBook: () => { J.select(); chip('bookCount', bkText()); setScreen('book'); }, btnDuo: startDuo, btnRods: () => { J.select(); refreshRods(); setScreen('rods'); }, mapHome: backTitle, bookBack: backTitle, rodsBack: backTitle, btnPause: () => pause(1), btnBasket: () => solo() && world && (J.select(), endTrip(), showResult()), btnQuick: quickCast, btnNextLake: goNextLake, btnResume: resume, btnRestart: restart, btnMenu: () => { J.back(); solo() ? (endTrip(), showResult()) : (Kit.stats.end('quit'), duo = null, toTitle()); }, catchOk: () => card && card.t >= .3 && closeCard(0), catchNext: () => card && card.t >= .3 && goNextLake(), resNext: rb(resNext), resAgain: rb(() => resData && (J.select(), startSolo(place))), resMap: rb(() => { J.back(); toMap(); }), duoGo: duoCount, duoAgain: db(startDuo), duoHome: db(backTitle) }).forEach(([k, f]) => on(k, f));
+  $('scrCatch').addEventListener('click', e => { e.stopPropagation(); if (card && card.t >= .35) closeCard(0); });
   const setPtr = e => { const p = view.toLogical(e.clientX, e.clientY); ptr.x = p.x; ptr.y = p.y; ptr.known = ptr.moved = 1; };
   window.addEventListener('pointermove', e => { setPtr(e); if (screen === 'play') coach.idle = 0; });
   canvas.addEventListener('pointerdown', e => { focusGame(); if (e.button !== 0) return; setPtr(e); if (screen === 'play' && solo() && world && !card) { pressQ = ptr.down = 1; coach.idle = 0; } });
   window.addEventListener('pointerup', () => { ptr.down = 0; }); window.addEventListener('pagehide', flushSave);
 
-  const kdir = (K, l, r, u, d) => ({ mx: (K.anyDown(r) ? 1 : 0) - (K.anyDown(l) ? 1 : 0), my: (K.anyDown(d) ? 1 : 0) - (K.anyDown(u) ? 1 : 0) });
+  const KD1 = [['KeyA'], ['KeyD'], ['KeyW'], ['KeyS']], KD2 = [['ArrowLeft'], ['ArrowRight'], ['ArrowUp'], ['ArrowDown']], KDS = KD1.map((a, i) => [KD2[i][0], a[0]]);
+  const kdir = (K, a) => ({ mx: +K.anyDown(a[1]) - +K.anyDown(a[0]), my: +K.anyDown(a[3]) - +K.anyDown(a[2]) });
   function handleKeys() {
     const K = Kit.keys, go = K.anyPressed(GO), esc = K.pressed('Escape'); keyLock = 0;
     if (screen === 'title' || screen === 'map') { if (go) play(); else if (esc && screen === 'map') backTitle(); }
     else if (screen === 'book' || screen === 'rods') { if (go || esc) backTitle(); }
     else if (screen === 'play') {
       if (K.anyPressed(['KeyP', 'Escape'])) { pause(1); keyLock = 1; }
-      else if (card) { if (go && card.t >= .35) closeCard(0); keyLock = 1; }
+      else if (card) { if (go && card.t >= .3) closeCard(0); keyLock = 1; }
       else if (!solo() && duo && duo.phase === 'intro') { if (K.pressed('Space')) duoReady(0); if (K.anyPressed(['Enter', 'NumpadEnter'])) duoReady(1); keyLock = 1; }
     } else if (screen === 'pause') { if (K.anyPressed(['KeyP', 'Escape', ...GO])) resume(); else if (K.pressed('KeyR')) restart(); }
     else if (screen === 'result' && resLock <= 0) { if (go) resNext(); else if (K.pressed('KeyR')) { J.select(); startSolo(place); } else if (esc) { J.back(); toMap(); } }
@@ -353,9 +361,9 @@
   }
   function inputs() {
     const K = Kit.keys;
-    if (!solo()) return !duo || duo.phase !== 'go' || keyLock ? [{}, {}] : [O(kdir(K, ['KeyA'], ['KeyD'], ['KeyW'], ['KeyS']), { press: K.pressed('Space'), hold: K.down('Space') }), O(kdir(K, ['ArrowLeft'], ['ArrowRight'], ['ArrowUp'], ['ArrowDown']), { press: K.anyPressed(['Enter', 'NumpadEnter']), hold: K.anyDown(['Enter', 'NumpadEnter']) })];
+    if (!solo()) return !duo || duo.phase !== 'go' || keyLock ? [{}, {}] : [O(kdir(K, KD1), { press: K.pressed('Space'), hold: K.down('Space') }), O(kdir(K, KD2), { press: K.anyPressed(['Enter', 'NumpadEnter']), hold: K.anyDown(['Enter', 'NumpadEnter']) })];
     if (card || keyLock) { pressQ = 0; return [{}]; }
-    const inp = kdir(K, ['ArrowLeft', 'KeyA'], ['ArrowRight', 'KeyD'], ['ArrowUp', 'KeyW'], ['ArrowDown', 'KeyS']);
+    const inp = kdir(K, KDS);
     inp.press = !!pressQ || K.anyPressed(GO); inp.hold = !!ptr.down || K.anyDown(GO);
     if (ptr.moved && ptr.known && !inp.mx && !inp.my) { inp.ax = ptr.x; inp.ay = ptr.y; }
     if (inp.press || inp.mx || inp.my || inp.ax != null) coach.idle = 0;
@@ -381,7 +389,7 @@
       else if (t === 'landed') {
         const c = e.c, sx = p.hook.x, rare = !c.junk && SP[c.sp].rarity === 3, leg = !c.junk && SP[c.sp].legend;
         J.impact(leg ? .9 : rare ? .65 : .4); shake.add(leg ? 10 : rare ? 7 : 5);
-        if (rare || leg) { Kit.hitstop(leg ? .065 : .048); bu(sx, sy(), [GLD, WHT, '#ff9a1f'], leg ? 34 : 22, 340, 480, { life: .9, size: 9 }); }
+        if (rare || leg) { Kit.hitstop(leg ? .065 : .048); bu(sx, sy(), [GLD, WHT, P1], leg ? 34 : 22, 340, 480, { life: .9, size: 9 }); }
         spl(sx, rare ? 1.4 : 1.15, rare ? 28 : 20); flights[e.p] = { c, x: sx, y: sy(), t: 0 }; mood[e.p] = { m: 'happy', t: 1.4 };
         if (!solo()) { J.coin(3); scoreBump[e.p] = 1; ft(e.p ? 1060 : 220, sy() - 180, c.junk ? '0 كغ' : '+' + WT(c.w10) + ' كغ', e.p ? '#f3c4ff' : '#ffd8a8', 34); }
         else {
@@ -400,6 +408,18 @@
     world.ev.length = 0;
   }
 
+  function pickFish(p) {
+    let best = null, sc = -1e9;
+    world.fish.forEach(f => { if (f.state === 'swim' && f.x >= p.x0 + 20 && f.x <= p.x1 - 20) { const v = (LL.spOf(f).id === world.P.goals.sp && !save.places[place].g[1] ? 400 : 0) - M.abs(f.x - 760) * .5; if (v > sc) { sc = v; best = f; } } });
+    return best;
+  }
+  function quickCast() {
+    const p = world?.players[0];
+    if (screen !== 'play' || !solo() || !p || card || (p.state !== 'ready' && (p.state !== 'wait' || p.fish))) return;
+    const f = pickFish(p), t = f ? LL.target(world, p, LL.mouth(f).x + f.dir * 30, LL.mouth(f).y) : LL.aimTarget(world, p);
+    O(p.aim, t); ptr.moved = 0; pressQ = 1; coach.idle = 0;
+  }
+
   const ghost = { on: false, t: 0, dur: 2, sx: 0, sy: 0, get: null, bite: 0 };
   const startG = (sx, sy0, get, dur, bite) => { O(ghost, { on: true, t: 0, dur, sx, sy: sy0, get, bite: !!bite }); hid('ghost', 0); };
   function stopG() { ghost.on = false; hid('ghost', 1); coach.target = 0; }
@@ -409,8 +429,7 @@
     if (p.state === 'bite' && !save.coach) return startG(p.bob.x + 80, sy() + 60, () => ({ x: p.bob.x, y: sy() - 6 }), 1.8, 1);
     if (p.state !== 'ready') { coach.idle = 0; return; }
     if ((coach.idle += dt) < coach.next) return;
-    let best = null, sc = -1e9;
-    world.fish.forEach(f => { if (f.state === 'swim' && f.x >= p.x0 + 20 && f.x <= p.x1 - 20) { const v = (LL.spOf(f).id === world.P.goals.sp && !save.places[place].g[1] ? 400 : 0) - M.abs(f.x - 760) * .5; if (v > sc) { sc = v; best = f; } } });
+    const best = pickFish(p);
     coach.idle = 0; coach.next = best ? 6 : 1; if (!best) return;
     coach.target = best.id; startG(330, 140, () => { const f = world && LL.fishById(world, best.id); return f && f.state === 'swim' ? { x: LL.mouth(f).x + f.dir * 30, y: LL.mouth(f).y } : null; }, 2.3, 0);
   }
@@ -422,7 +441,7 @@
         if (!solo()) { duo.t += dt; if (duo.phase === 'intro' && duo.t > 12) duoCount(); else if (duo.phase === 'count') { const n = 3 - M.floor(duo.t); if (n !== duo.count) { duo.count = n; J.countdown(max(0, n)); } if (duo.t >= 3) { duo.phase = 'go'; duo.t = 0; } } if (duo.phase !== 'go') world.left = 120 + dt; }
         if (!world.over) LL.step(world, dt, inputs());
         handleEvents();
-        if (solo()) { coachStep(dt); if (card && card.pending && world.players[0].state !== 'land') { card.pending = false; openCard(card.c, card.res); } if (card && card.open && (card.t += dt) > 9) closeCard(0); }
+        if (solo()) { coachStep(dt); if (card && card.pending && world.players[0].state !== 'land') { card.pending = false; openCard(card.c, card.res); } if (card && card.open && (card.t += dt) > 9) closeCard(0); syncHud(); }
       }
     } else if (screen !== 'pause') {
       LL.step(menuW, dt); menuW.ev.length = 0;
@@ -480,9 +499,9 @@
         R(ctx, b.x - b.w / 2 - 8, b.y - 8, b.w + 16, b.h + 16, 22, col, 5); R(ctx, b.x - b.w / 2, b.y, b.w, b.h, 16, vg(ctx, ['#7fe3ff', '#163f80'], b.y, b.y + b.h), 4);
         R(ctx, b.x - b.w / 2 + 4, b.y + b.h * (1 - r.z - r.h), b.w - 8, b.h * r.h, 12, r.inZone ? 'rgba(120,255,160,.95)' : 'rgba(91,227,143,.75)', 4, r.inZone ? WHT : INK);
         jk ? junkIcon(ctx, jk, b.x + wob, fy + 6, .5) : species(ctx, s, b.x + wob, fy, sin(time * 3) > 0 ? 1 : -1, min(.9, (b.w + 10) / (s.len * 1.25)), time, st, 0, 1);
-        R(ctx, mx - 16, b.y - 5, 32, b.h + 10, 14, WHT, 4.5); R(ctx, mx - 11, b.y + b.h - 2 - mh, 22, max(6, mh), 9, r.meter > .66 ? '#5be38f' : r.meter > .33 ? GLD : '#ff7a5a');
+        R(ctx, mx - 16, b.y - 5, 32, b.h + 10, 14, WHT, 4.5); R(ctx, mx - 11, b.y + b.h - 2 - mh, 22, max(6, mh), 9, r.meter > .66 ? GRN : r.meter > .33 ? GLD : '#ff7a5a');
         stp(ctx, mx, b.y - 22, 16, 7, r.meter > .98 ? GLD : WHT, 3.5); if (lbl) badge(ctx, b.x, b.y + b.h + 34, lbl, col, 20);
-        if (solo() && w.tier <= 2) { const zc = r.z + r.h / 2, ax = b.x + 125, ay = b.y + b.h * (1 - zc), dr = r.f > zc + .04 ? 1 : r.f < zc - .04 && !r.inZone ? -1 : 0; if (dr) sv(ctx, () => { ctx.translate(ax, ay - dr * 36); ctx.scale(.9, dr * .9); P(ctx, [0, -24, 20, 0, 8, 0, 8, 22, -8, 22, -8, 0, -20, 0], dr > 0 ? '#5be38f' : WHT, 4); }); }
+        if (solo() && w.tier <= 2) { const zc = r.z + r.h / 2, ax = b.x + 125, ay = b.y + b.h * (1 - zc), dr = r.f > zc + .04 ? 1 : r.f < zc - .04 && !r.inZone ? -1 : 0; if (dr) sv(ctx, () => { ctx.translate(ax, ay - dr * 36); ctx.scale(.9, dr * .9); P(ctx, [0, -24, 20, 0, 8, 0, 8, 22, -8, 22, -8, 0, -20, 0], dr > 0 ? GRN : WHT, 4); }); }
       }
     });
     flights.forEach((fl, i) => { if (!fl) return; const k = min(1, fl.t / .8), sx = i ? 1092 : 236, x = fl.x + (sx - fl.x) * k, y = fl.y + (top - 120 - fl.y) * k - sin(k * PI) * 150; fl.c.junk ? junkIcon(ctx, fl.c.id, x, y, .8) : species(ctx, SP[fl.c.sp], x, y, i ? 1 : -1, 1, time, st, 0, 1, st ? 0 : k * TAU); });
@@ -506,10 +525,10 @@
       if (!card && p0.casts === 0 && p0.state === 'ready') { const by = P0.surface - 52 + (calm() ? 0 : sin(time * 4) * 3); R(ctx, 515, by - 22, 250, 44, 22, ka(.82), 3.5, WHT); ct(ctx, 'اضغط في الماء للرمي!', 640, by + 1, 21, GLD, 0); }
       T(ctx, 1212, 42, 1 + coinBump * .2, () => { const t = String(M.round(coinShown)), w = 70 + t.length * 16; R(ctx, -w, -26, w, 52, 26, ka(.82), 4, WHT); coin(ctx, -w + 28, 0, 16); ct(ctx, t, -w + 52, 2, 28, WHT, 0, 'left'); });
       flyers.forEach(f => { if (f.t >= 0) { const k = f.t, e = 1 - (1 - k) * (1 - k); coin(ctx, f.x + (1160 - f.x) * e, f.y + (42 - f.y) * e - sin(k * PI) * 80, 14); } });
-      if (banner) { R(ctx, 400, 250, 480, 100, 50, '#ff5d9e', 6); ct(ctx, 'مكان جديد!', 700, 302, 48); badge(ctx, 470, 300, String(banner.place + 1), '#4fd1ff', 30); }
+      if (banner) { R(ctx, 400, 250, 480, 100, 50, PNK, 6); ct(ctx, 'مكان جديد!', 700, 302, 48); badge(ctx, 470, 300, String(banner.place + 1), SKY, 30); }
     } else if (duo) {
       const left = M.ceil(world.left), red = left <= 10 && duo.phase === 'go';
-      R(ctx, 572, 12, 136, 64, 32, red ? '#ff5d6c' : WHT, 5); ct(ctx, `${M.floor(left / 60)}:${left % 60 < 10 ? '0' : ''}${left % 60}`, 640, 46, 40, red ? WHT : INK, 0);
+      R(ctx, 572, 12, 136, 64, 32, red ? RED : WHT, 5); ct(ctx, `${M.floor(left / 60)}:${left % 60 < 10 ? '0' : ''}${left % 60}`, 640, 46, 40, red ? WHT : INK, 0);
       world.players.forEach((p, i) => { const col = i ? P2 : P1; R(ctx, i ? 720 : 360, 14, 200, 60, 30, wa(.94), 5, col); badge(ctx, i ? 746 : 386, 44, String(i + 1), col, 22); ct(ctx, WT(p.total) + ' كغ', i ? 836 : 476, 46, 30, INK, 0); });
       if (duo.phase === 'count') { const n = max(0, 3 - M.floor(duo.t)); ct(ctx, n ? String(n) : 'انطلق!', 640, 330, 130, GLD, 16); }
     }
@@ -519,7 +538,7 @@
     dirty = 0; const ctx = view.ctx; ctx.save(); ctx.translate(shake.x, shake.y);
     if ((screen === 'play' || screen === 'pause') && world) { drawWorld(ctx, world); drawHud(ctx); if (card && card.open && screen === 'play') drawCardArt(); }
     else if ((screen === 'result' || screen === 'duoEnd') && world) { drawWorld(ctx, world); fr(ctx, ka(.35), 0, 0, W, H); fx.draw(ctx); }
-    else { drawWorld(ctx, menuW, 1); if (screen === 'book') drawBook(ctx, save); else if (screen === 'map' || screen === 'rods') fr(ctx, 'rgba(16,30,70,.35)', 0, 0, W, H); }
+    else { drawWorld(ctx, menuW, 1); if (screen === 'book') drawBook(ctx, save); else if (screen === 'map' || screen === 'rods') fr(ctx, ka(.35), 0, 0, W, H); }
     ctx.restore();
   }
 

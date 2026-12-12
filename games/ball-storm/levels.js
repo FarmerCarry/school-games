@@ -53,43 +53,42 @@
       'NNNtNNNNtNNN',
       'yyy*yyyy3yyy',
       '.oooooooooo.'] },
-    { name: 'قطة الجيلي', world: 0, speed: 1, floor: 0, first: 'x3', par: 105, rows: [
+    { name: 'قطة الجيلي', world: 0, speed: 1, floor: 0, first: 'plus', par: 105, rows: [
       '..pp...x....pp..',
-      '..pPp......pPp..',
+      '..ppp......ppp..',
       '..tppppppppppt..',
       '..ppgkppppgkpp..',
-      'wwppppp33pppppww',
-      'wwpppkppppkpppww',
-      '...ppppkkpppp...',
-      '....pppppppp....'] },
+      '.wppppp33pppppw.',
+      '.wpppkpkkpkpppw.',
+      '....ppp++ppp....'] },
     // ---------------------------------------------------------------- world 2: space
-    { name: 'صاروخ', world: 1, speed: 1.06, floor: 0, first: 'x3', par: 95, rows: [
+    { name: 'صاروخ', world: 1, speed: 1.02, floor: 0, first: 'plus', par: 95, rows: [
       '*.....rr.....*',
       '.....rwwr.....',
       '....wwbbww....',
-      '..x.wbBBbw....',
+      '..x.wbbbbw....',
       '....wwbbww....',
       '...rwwwwwwr...',
       '..rr.wwww.rr..',
       '.....tyyt.....'] },
-    { name: 'كوكب بحلقة', world: 1, speed: 1.08, floor: 0, first: 'x3', par: 110, rows: [
+    { name: 'كوكب بحلقة', world: 1, speed: 1.04, floor: 0, first: 'plus', par: 110, rows: [
       '#.....oooo.....#',
       '....oyooooyo....',
       '..ccoooo3oooocc.',
-      'CCCCCCCCCCCCCCCC',
+      'ccccCccttcCccccc',
       '..ccoooooooocc..',
-      '....oyooooyo....',
+      '....oy3oo3yo....',
       'x.....oooo......'] },
-    { name: 'صحن طائر', world: 1, speed: 1.1, floor: 0, first: 'plus', par: 115, rows: [
+    { name: 'صحن طائر', world: 1, speed: 1.06, floor: 0, first: 'plus', par: 115, rows: [
       '......cccc......',
       '.....cgkkgc.....',
       '.....cggggc.....',
       '..wwwwwwwwwwww..',
       '#wwywwywwywwyww#',
-      '..WWWW*tt*WWWW..',
+      '..wwWW*tt*WWww..',
       '................',
       '.......x........'] },
-    { name: 'نجمة', world: 1, speed: 1.12, floor: 0, first: 'big', par: 120, rows: [
+    { name: 'نجمة', world: 1, speed: 1.09, floor: 0, first: 'big', par: 120, rows: [
       '......yy......',
       '.....yYYy.....',
       'yyyyyy33yyyyyy',
@@ -98,7 +97,7 @@
       '...yyyyyyyy...',
       '..yyyt..tyyy..',
       '.yYy......yYy.'] },
-    { name: 'القمر الضاحك', world: 1, speed: 1.14, floor: 0, first: 'shield', par: 140, rows: [
+    { name: 'القمر الضاحك', world: 1, speed: 1.12, floor: 0, first: 'shield', par: 140, rows: [
       '....wwwwwwww....',
       '..wwWwwwwwwWww..',
       '.wwwkkwww*kkwww.',

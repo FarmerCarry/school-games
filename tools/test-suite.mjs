@@ -37,6 +37,7 @@ export const SHARED_TESTS = new Set([
   'classroom-files.test.mjs',
   'cloud-hop-engine.test.mjs',
   'crab-volley-engine.test.mjs',
+  'critter-mart-engine.test.mjs',
   'desk-karts-engine.test.mjs',
   'dino-3d-engine.test.mjs',
   'egg-rush-engine.test.mjs',

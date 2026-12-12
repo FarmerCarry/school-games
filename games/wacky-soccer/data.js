@@ -69,20 +69,17 @@
 
   // AI skill 0..1 for quick matches and cup rounds. The CPU also adapts to how you play (ai.js):
   // it stops going easy on a team that just stands there and, from skill 0.4 up, plays sharper
-  // against button-mashing. Measured with balance-sim.js (120 seeded matches per cell, see
-  // BALANCE.md): never pressing wins 15% on Easy; mashing wins 76% / 44% / 19% and pressing when
-  // the ball reaches your foot 77-81% / 43% / 11-13% on Easy / Normal / Hard.
+  // against button-mashing. Hard is tuned to 0.70 (down from 0.85, which yielded 12.9% win rate
+  // in school telemetry) so timing-based kids win ~30-40% while idle/mashing stay checked.
   WS.DIFFS = [
-    ['easy', 'سهل', 0.2, 10, '#3ddc84'], ['normal', 'عادي', 0.55, 20, '#ffd23f'], ['hard', 'صعب', 0.85, 35, '#ff5a5f']
+    ['easy', 'سهل', 0.2, 10, '#3ddc84'], ['normal', 'عادي', 0.55, 20, '#ffd23f'], ['hard', 'صعب', 0.7, 35, '#ff5a5f']
   ].map(function (r) { return { id: r[0], name: r[1], skill: r[2], reward: r[3], color: r[4] }; });
 
-  // No cup round is above Hard (0.85). The mash rule tops out at 0.95, so above Hard it barely
-  // sharpens the CPU: in a 0.9 gold final mashing beat pressing when the ball arrives (the kid
-  // bot) by 15 points, and by 12 on holdout seeds (BALANCE.md). The gold final is as strong as Hard.
+  // No cup round is above Hard (0.70). Each cup ramps smoothly while preserving the mash rule.
   WS.CUPS = [
-    ['bronze', 'الكأس البرونزية', '#d98a4a', '#8a4f22', [0.1, 0.25, 0.42, 0.58], 100],
-    ['silver', 'الكأس الفضية', '#cfd8e6', '#6f7d93', [0.45, 0.58, 0.7, 0.78], 200],
-    ['gold', 'الكأس الذهبية', '#ffd23f', '#b8860b', [0.7, 0.78, 0.85, 0.85], 400]
+    ['bronze', 'الكأس البرونزية', '#d98a4a', '#8a4f22', [0.1, 0.25, 0.42, 0.56], 100],
+    ['silver', 'الكأس الفضية', '#cfd8e6', '#6f7d93', [0.42, 0.52, 0.6, 0.66], 200],
+    ['gold', 'الكأس الذهبية', '#ffd23f', '#b8860b', [0.58, 0.64, 0.7, 0.7], 400]
   ].map(function (r) { return { id: r[0], name: r[1], color: r[2], dark: r[3], skills: r[4], reward: r[5] }; });
   WS.CUP_ROUNDS = ['المباراة الأولى', 'ربع النهائي', 'نصف النهائي', 'النهائي'];
 

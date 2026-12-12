@@ -9,90 +9,101 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game" tabindex="0"></canvas>
+<canvas id="game" tabindex="0" aria-label="مقهى سوق الحيوانات"></canvas>
 
-<button id="pauseBtn" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P)" hidden>II</button>
-
-<div id="upgrades" class="cm-upg" hidden>
-  <h3>لوحة التطوير</h3>
-  <div id="upgList"></div>
-  <div class="cm-upg-foot">انقر أو اضغط <span dir="ltr"><span class="sg-key cm-upg-key">1</span>-<span class="sg-key cm-upg-key">6</span></span> للشراء · ابتعد للإغلاق</div>
-</div>
-
-<div id="title" class="sg-overlay cm-ov">
-  <div class="cm-card cm-title-card">
-    <canvas id="hero" width="880" height="268"></canvas>
-    <div class="cm-row">
-      <div class="cm-col">
-        <button id="playBtn" class="sg-btn cm-big" type="button">العب!</button>
-        <div id="prog" class="cm-prog"></div>
-        <div id="bestLine" class="cm-best"></div>
-        <button id="newBtn" class="cm-link" type="button">ابدأ متجرًا جديدًا</button>
-      </div>
-      <div class="cm-col cm-how">
-        <div class="cm-h">طريقة اللعب</div>
-        <div class="sg-howto">
-          <span dir="ltr"><span class="sg-key">W</span><span class="sg-key">A</span><span class="sg-key">S</span><span class="sg-key">D</span></span><span>امشِ (أو بالأسهم، أو انقر بالفأرة)</span>
-          <span class="cm-ico"><img data-icon="banana" alt=""><img data-icon="corn" alt=""><img data-icon="egg" alt=""></span><span>اقطف المحاصيل، ثم ضعها على الرفوف</span>
-          <span class="cm-ico"><img data-icon="register" alt=""></span><span>قف عند صندوق الدفع لتبيع</span>
-          <span class="cm-ico"><img data-icon="lock" alt=""></span><span>قف على الدوائر لتفتح أشياء جديدة</span>
-          <span dir="ltr"><span class="sg-key">P</span><span class="sg-key">M</span></span><span>إيقاف مؤقت · الصوت</span>
-        </div>
-      </div>
-    </div>
-    <div id="hats" class="cm-hats"></div>
+<!-- Live Diner HUD (Zero-Title Instant Counter Boot) -->
+<header id="hud" class="cm-hud">
+  <div class="cm-bar">
+    <div class="cm-stat stage"><span class="cm-lbl">المرحلة</span><b id="hudStage" dir="ltr">1</b></div>
+    <div id="hudTimer" class="cm-timer" dir="ltr">30</div>
+    <div class="cm-stat goal"><span class="cm-lbl">الطلبات</span><b id="hudGoal" dir="ltr">0/6</b></div>
+    <div class="cm-stat coins"><span class="cm-lbl">🪙</span><b id="hudCoins" dir="ltr">0</b></div>
   </div>
-</div>
+  <div id="hudCombo" class="cm-combo" hidden>سلسلة ×<b id="hudComboVal" dir="ltr">2</b> 🔥</div>
+  <button id="playBtn" class="sg-btn good cm-start-pill" type="button">ابدأ الوجبة! ▶</button>
+</header>
 
-<div id="pause" class="sg-overlay cm-ov" hidden>
+<div id="hudTools" class="cm-tools">
+  <button id="shopBtn" class="cm-pill-btn" type="button">🛠️ المتجر</button>
+</div>
+<button id="pauseBtn" class="cm-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
+
+<!-- Pause Overlay -->
+<section id="pause" class="sg-overlay cm-ov" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
   <div class="cm-card cm-small">
-    <h2>استراحة</h2>
-    <p>حيواناتك بانتظارك!</p>
+    <h2>استراحة المقهى ☕</h2>
+    <p>الحيوانات اللطيفة بانتظارك!</p>
     <div class="cm-btns">
-      <button id="resumeBtn" class="sg-btn cm-btn green" type="button">تابع اللعب</button>
-      <button id="menuBtn" class="sg-btn cm-btn alt" type="button">القائمة الرئيسية</button>
-      <button id="restartBtn" class="sg-btn cm-btn red" type="button">متجر جديد</button>
+      <button id="resumeBtn" class="sg-btn cm-btn green" type="button">تابع اللعب ▶</button>
+      <button id="pauseShopBtn" class="sg-btn cm-btn alt" type="button">🛠️ المتجر والقبعات</button>
+      <button id="restartBtn" class="sg-btn cm-btn red" type="button">مقهى جديد</button>
     </div>
-    <div class="cm-hint">متجرك يُحفظ تلقائيًا.</div>
+    <div class="cm-hint">تقدّمك يُحفظ تلقائيًا.</div>
   </div>
-</div>
+</section>
 
-<div id="welcome" class="sg-overlay cm-ov" hidden>
+<!-- Stage Complete / Result Card -->
+<section id="result" class="sg-overlay cm-ov" hidden aria-modal="true" role="dialog" aria-label="نتيجة المرحلة">
   <div class="cm-card cm-small">
-    <h2>أهلًا بعودتك!</h2>
-    <p>وأنت بعيد، ربح سوقك:</p>
-    <div class="cm-bigcoin"><span class="cm-coin"></span> <span id="welcomeAmt">0</span></div>
+    <div id="resStars" class="cm-stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
+    <h2 id="resTitle">أحسنت يا شيف! 🏆</h2>
+    <p id="resSub">خدمت جميع الحيوانات بسرعة!</p>
+    <div class="cm-stats">
+      <div><b id="resServed" dir="ltr">0</b><span>طلب مكتمل</span></div>
+      <div><b id="resScore" dir="ltr">0</b><span>نقطة</span></div>
+      <div><b id="resCoins" dir="ltr">+0</b><span>عملة 🪙</span></div>
+    </div>
+    <div class="cm-btns">
+      <button id="nextBtn" class="sg-btn cm-btn green" type="button">المرحلة التالية ▶</button>
+      <button id="againBtn" class="sg-btn cm-btn alt" type="button">إعادة المرحلة</button>
+      <button id="resShopBtn" class="sg-btn cm-btn gold" type="button">🛠️ تطوير المقهى</button>
+    </div>
+  </div>
+</section>
+
+<!-- Upgrades, Decorations & Hats Shop -->
+<section id="shop" class="sg-overlay cm-ov" hidden aria-modal="true" role="dialog" aria-label="متجر المقهى">
+  <div class="cm-card cm-shop-card">
+    <h2>متجر المقهى 🛍️</h2>
+    <div class="cm-wallet">🪙 رصيدك: <b id="shopCoins" dir="ltr">0</b></div>
+    <div class="cm-shop-sec">التطويرات</div>
+    <div id="upgList" class="cm-grid"></div>
+    <div class="cm-shop-sec">زينة المقهى</div>
+    <div id="decorList" class="cm-grid"></div>
+    <div class="cm-shop-sec">قبعات الشيف</div>
+    <div id="hats" class="cm-hats"></div>
+    <div class="cm-btns">
+      <button id="shopCloseBtn" class="sg-btn cm-btn green" type="button">العودة للمقهى ▶</button>
+    </div>
+  </div>
+</section>
+
+<!-- Offline Welcome Earnings Overlay -->
+<section id="welcome" class="sg-overlay cm-ov" hidden aria-modal="true" role="dialog" aria-label="أرباح الغياب">
+  <div class="cm-card cm-small">
+    <h2>أهلًا بعودتك! 🐾</h2>
+    <p>وأنت بعيد، ربح مقهاك:</p>
+    <div class="cm-bigcoin">🪙 <span id="welcomeAmt" dir="ltr">0</span></div>
     <div class="cm-btns"><button id="collectBtn" class="sg-btn cm-btn green" type="button">اجمعها!</button></div>
   </div>
-</div>
+</section>
 
-<div id="finale" class="sg-overlay cm-ov" hidden>
-  <div class="cm-card cm-small" style="width:560px">
-    <div id="finBest" class="cm-newbest" hidden>أسرع وقت جديد!</div>
-    <h2>اكتمل السوق<br>العملاق!</h2>
-    <p>بنيتَ أفضل متجر في مدينة الحيوانات!</p>
-    <div id="finStats" class="cm-stats"></div>
-    <div class="cm-btns">
-      <button id="keepBtn" class="sg-btn cm-btn green" type="button">تابع اللعب</button>
-      <button id="finNewBtn" class="sg-btn cm-btn alt" type="button">ابنِ متجرًا جديدًا (R)</button>
-      <button id="finMenuBtn" class="cm-link" type="button">القائمة الرئيسية</button>
-    </div>
-  </div>
-</div>
-
-<div id="confirm" class="sg-overlay cm-ov" hidden>
+<!-- Confirm New Diner Dialog -->
+<section id="confirm" class="sg-overlay cm-ov" hidden aria-modal="true" role="dialog" aria-label="تأكيد البدء من جديد">
   <div class="cm-card cm-small">
-    <h2>متجر جديد؟</h2>
-    <p>ستبدأ من الصفر، لكن قبعاتك تبقى معك!</p>
+    <h2>مقهى جديد؟</h2>
+    <p>ستبدأ من المرحلة 1، لكن قبعاتك تبقى معك!</p>
     <div class="cm-btns">
-      <button id="noBtn" class="sg-btn cm-btn green" type="button">لا، أبقِ متجري (N)</button>
+      <button id="noBtn" class="sg-btn cm-btn green" type="button">لا، أبقِ مقهاي (N)</button>
       <button id="yesBtn" class="sg-btn cm-btn red" type="button">نعم، ابدأ من جديد (Y)</button>
     </div>
   </div>
-</div>
+</section>
 
 <script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
 <script src="data.js"></script>
+<script src="engine.js"></script>
 <script src="art.js"></script>
 <script src="game.js"></script>
 </body>

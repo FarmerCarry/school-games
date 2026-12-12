@@ -504,6 +504,7 @@
       if (diff > m.behind) m.behind = diff;
     }
     if (human) {
+      if (tutOn) { tutOn = false; Kit.stats.tutorial('done'); }
       save.stats.goals++;
       if (how === 'header') { save.stats.headers++; unlock('header'); }
       if (how === 'long') unlock('long');
@@ -1066,10 +1067,12 @@
     beginMatch(cfg);
   }
   // Every real match starts here (new, restart, again); demo and showcase matches never do.
-  // The first 3 matches show the kickoff key hints: that is the first-time coach.
+  // The first 3 matches show the kickoff key hints; tutorial('done') fires on the 1st goal or 1st completed match.
+  var tutOn = false;
   function beginMatch(cfg) {
     Kit.stats.round(cfg.sid);
-    if (save.stats.matches < 3) Kit.stats.tutorial('start');
+    tutOn = save.stats.matches < 3;
+    if (tutOn) Kit.stats.tutorial('start');
     newMatch(cfg);
     parts.length = 0; pops.length = 0;
     state = 'play'; showScr(null);
@@ -1272,7 +1275,7 @@
     save.stats.matches++;
     // two players report no winner
     if (m.mode === '2p') Kit.stats.end('end'); else Kit.stats.end(win ? 'win' : 'lose', m.score[0]);
-    if (save.stats.matches === 3) Kit.stats.tutorial('done');
+    if (tutOn) { tutOn = false; Kit.stats.tutorial('done'); }
     if (m.mode === '2p') {
       coins = 10;
       r.head = m.winner === 0 ? 'فاز اللاعب 1!' : 'فاز اللاعب 2!';

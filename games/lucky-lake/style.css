@@ -5,7 +5,7 @@ html,body{background:#0d4f7a}#game{cursor:crosshair}[hidden]{display:none!import
 #ui button,.cd,#scrCatch,.dm{pointer-events:auto}#ui button{cursor:pointer}
 .b{position:relative;padding:0;font:inherit;font-weight:700;color:#fff;background:#4fd1ff;border:5px solid var(--k);border-radius:999px;box-shadow:0 7px 0 var(--k);line-height:1}
 .b:active{transform:translateY(4px);box-shadow:0 2px 0 var(--k)}.b:focus-visible{outline:6px solid #fc0;outline-offset:4px}
-.sc,.ch,.lg,.py,.sd,.place,.place .num,.place .lock,.ct,.rs,.rb,#tiles,.pl .tg,.pl .ok,#hud,#btnPause,#btnBasket,#btnBasket b,#mapHome,#bookBack,#rodsBack,#ghost{position:absolute}
+.sc,.ch,.lg,.py,.sd,.place,.place .num,.place .lock,.ct,.rs,.rb,#tiles,.pl .tg,.pl .ok,#hud,#btnPause,#btnBasket,#btnBasket b,#btnQuick,#btnNextLake,#mapHome,#bookBack,#rodsBack,#ghost{position:absolute}
 .sc{inset:0;width:1280px;height:720px}.dm{background:rgba(28,34,80,.5)}
 .dm,.b,.ch,.rw,.fs,.f,.sd,.cd,.pls,.md,.pl .tg,.pl.ready .ok,.place .num,.place .st,.place .lock,.place .need,.tile .pips,.tile .pr,.np,.s3,.place b{display:flex;align-items:center;justify-content:center}
 .ch,.cn,.f,.pg,.rb,.np,.ck,.place .num,.place .need,.tile .pips i,.tile .pr,.pl .tg,.pl .ok,#btnBasket b{border-radius:999px;border:var(--b)}
@@ -49,8 +49,12 @@ html,body{background:#0d4f7a}#game{cursor:crosshair}[hidden]{display:none!import
 .pl .sg-key{font-size:26px;min-width:52px;padding:4px 10px;margin:3px}.pl .wd{min-width:164px}
 .pl .ok{bottom:-24px;left:50%;width:54px;height:54px;margin-left:-27px;background:#3ddc84;color:#fff;font-size:30px;display:none}.pl.ready{box-shadow:0 0 0 6px #3ddc84}
 .md{flex-direction:column;gap:6px}.ck{font-size:42px;padding:0 16px;background:#fff}.fc{font-size:64px}
-#hud{inset:0 auto auto 0;z-index:3}#btnPause{width:58px;height:58px;font-size:24px}
-#btnBasket{top:82px;left:14px;height:50px;padding:0 12px;gap:7px;background:#fff5da;color:var(--k);font-size:20px;border-width:4px;box-shadow:0 5px 0 var(--k)}
+#hud{inset:0;z-index:3}#btnPause{width:58px;height:58px;font-size:24px}
+#btnBasket,#btnQuick,.nl{border-width:4px;box-shadow:0 5px 0 var(--k)}
+#btnBasket{top:82px;left:14px;height:50px;padding:0 12px;gap:7px;background:#fff5da;color:var(--k);font-size:20px}
 #btnBasket b{position:static;min-width:28px;height:28px;padding:0 7px;background:#ff5d9e;color:#fff;font-size:17px;line-height:22px;border-width:3px}
+#btnQuick{top:142px;left:14px;height:48px;padding:0 14px;gap:6px;background:#3ddc84;font-size:19px}
+.nl{height:52px;padding:0 18px;background:#ff5d9e;font-size:20px;white-space:nowrap}
+#btnNextLake{top:82px;right:16px}
 #ghost{inset:0 auto auto 0;font-size:62px;line-height:1;z-index:30}
 html[data-sg-motion="reduce"] :is(.rg::after,.place.next::after){animation:none}

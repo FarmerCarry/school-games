@@ -183,3 +183,47 @@ test('Splat Strike Wave 2: shortened rules, merged ground, active ally, FFA top-
   assert.deepEqual([res.ffaPlace, res.ffaWin], [3, 1], 'FFA 3rd place counts as a win');
   assert.equal(res.ends[res.ends.length - 1][0], 'win');
 });
+
+test('Splat Strike Wave 5: softened d1/d2 bots remain monotonic and tutorial(done) fires on 1st splat or 1st match', async t => {
+  const hook = page => page.evaluate(() => {
+    window.__tuts = [];
+    const orig = Kit.stats.tutorial.bind(Kit.stats);
+    Kit.stats.tutorial = step => { window.__tuts.push(step); return orig(step); };
+  });
+  // 1) Monotonic & softened d1/d2 presets + 1st-splat tutorial completion
+  const p1 = await game(t);
+  await hook(p1);
+  const res1 = await p1.evaluate(() => {
+    const D = SS.BOT_DIFF;
+    __game.start({ mode: 'ffa', diff: 1, skipCountdown: true });
+    __game.god = true; __game.botsFrozen = true;
+    const afterStart = window.__tuts.slice();
+    const bot = SS.G.ents.find(e => e.bot);
+    bot.shield = 0; bot.hp = 1;
+    SS.G.damage(bot, 20, SS.G.player, false, 0, -1, 0);
+    return {
+      diffs: D.map(d => ({ react: d.react, err: d.err, turn: d.turn, dmg: d.dmg, bvb: d.bvb, playerBias: d.playerBias })),
+      afterStart,
+      afterSplat: window.__tuts.slice()
+    };
+  });
+  const [d0, d1, d2] = res1.diffs;
+  assert.ok(d0.dmg < d1.dmg && d1.dmg < d2.dmg && d1.dmg <= 0.65 && d2.dmg <= 0.8, 'softened monotonic dmg: ' + JSON.stringify(res1.diffs));
+  assert.ok(d0.react > d1.react && d1.react > d2.react && d2.react >= 0.42, 'softened monotonic react');
+  assert.ok(d0.err > d1.err && d1.err > d2.err && d2.err >= 0.075, 'softened monotonic aim error');
+  assert.ok(d0.bvb > d1.bvb && d1.bvb > d2.bvb && d2.bvb >= 0.62, 'bots still duel each other actively');
+  assert.deepEqual(res1.afterStart, ['start']);
+  assert.deepEqual(res1.afterSplat, ['start', 'done'], '1st splat completes tutorial');
+
+  // 2) 1st completed match (even with 0 splats) also completes tutorial
+  const p2 = await game(t);
+  await hook(p2);
+  const afterMatch = await p2.evaluate(() => {
+    __game.start({ mode: 'ffa', diff: 0, skipCountdown: true });
+    __game.god = true; __game.botsFrozen = true;
+    __game.endNow();
+    runtime.step(5);
+    return window.__tuts.slice();
+  });
+  assert.deepEqual(afterMatch, ['start', 'done'], '1st completed match completes tutorial without requiring 3 matches');
+});

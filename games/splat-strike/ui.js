@@ -350,7 +350,8 @@
     // read DDA before opening the round so telemetry carries the active difficulty tier; the controls hint shows in the first 3 matches
     Kit.track.tier(dda.tier);
     Kit.stats.round(G.mode + ':' + SS.MAPS[G.mapIdx].id + ':d' + G.diff);
-    if (save.matches < 3) Kit.stats.tutorial('start');
+    tutOn = save.matches < 3;
+    if (tutOn) Kit.stats.tutorial('start');
     hudEl.hidden = false; $('pauseBtn').hidden = false;
     sizeMinimap();                 // its box can only be measured now that the HUD shows
     setPlaying(true);
@@ -749,7 +750,7 @@
     return SP;
   }
   var VM = { kick: 0, kickV: 0, swX: 0, swY: 0, bob: 0, land: 0, flashT: 0, sprint: 0, punch: 0, shake: 0, fovK: 0, zoomK: 0, stepY: 0, dip: 0, dipV: 0 };
-  var heartT = 0, overAt = 0, streakShown = 0;
+  var heartT = 0, overAt = 0, streakShown = 0, tutOn = false;
   G.ui = {
     matchStart: function () {
       if (G.demo) return;
@@ -839,6 +840,7 @@
       if (s.vol > 0.02 && !v.isPlayer) sfx.pop(Math.min(1, s.vol * 1.4), s.pan);
       feed(src, v, head, w);
       if (src && src.isPlayer && v !== src) {
+        if (tutOn && !G.player.autopilot) { tutOn = false; Kit.stats.tutorial('done'); }
         sfx.confirm(src.multi);
         toast(ltr('+1') + ' لطّخت ' + v.name + '!', '#ffd23f');
         var m = src.multi, co = function (a, b, c, sv) { callout(a, b, c); if (sv) sfx.callout(sv); };
@@ -878,6 +880,7 @@
       if (!G.player.autopilot) {
         var won = R.win === 1;
         var draw = !won && (R.team ? !R.win : R.place === 1);
+        if (tutOn) { tutOn = false; Kit.stats.tutorial('done'); }
         Kit.track.tier(dda.tier);
         Kit.stats.end(won ? 'win' : draw ? 'draw' : 'lose', G.player.kills);
         dda.result(won ? 1 : draw ? 0.5 : 0);
@@ -940,7 +943,6 @@
     if (best) save.bestSplats = p.kills;
     if (p.best > save.bestStreak) save.bestStreak = p.best;
     save.matches++; if (won) save.wins++;
-    if (save.matches == 3) Kit.stats.tutorial('done');   // play stats: the controls hint stops after 3 matches
     save.coins += coins;
     save.xp += xp;
     var ups = 0, bonus = 0;
