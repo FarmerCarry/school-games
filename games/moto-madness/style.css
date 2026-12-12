@@ -19,7 +19,9 @@ body { background: #0d1030; }
   text-shadow: 0 0.06em 0 #7f1d1d, 0 0.11em 0 #450a0a, 0 0.17em 0.12em rgba(0,0,0,0.45), 0.035em 0 0 #fff, -0.035em 0 0 #fff, 0 -0.035em 0 #fff, 0 0.035em 0 #fff; }
 .mm-tag { margin: 1vh 0 1.4vh; padding: 4px 18px; border-radius: 999px; background: rgba(14,18,48,0.62); border: 2px solid rgba(255,255,255,0.22); font-size: min(2.6vh, 19px); font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.45); }
 .mm-big { font-size: min(4.8vh, 32px); padding: 0.34em 1.55em; animation: mm-pulse 1.3s ease-in-out infinite; will-change: transform; }
+.mm-resume { font-size: min(3.4vh, 22px); padding: 0.42em 1.2em; }
 .mm-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.mm-subrow { margin-top: 1vh; }
 .mm-howto { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; justify-content: center; margin-top: 0; font-size: min(2.2vh, 15px);
   background: rgba(12,15,40,0.84); padding: 8px 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.2); box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
 .mm-howto div { white-space: nowrap; }

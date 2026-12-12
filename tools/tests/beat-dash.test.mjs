@@ -240,23 +240,28 @@ test('level 1\'s tutorial slows down at each step, waits for the jump and ends w
     { on: false, step: 3, done: true, stored: '1' }, 'the tutorial reaches its end and is saved');
   assert.equal(run.after.rate, run.opt.rate, 'then the run is back to its normal speed');
 
-  // On this PC the tutorial is done, so the next visit runs at full speed, until a child
-  // crashes twice in a row before its end: then its help comes back.
+  // A fresh page load (often a new student on a shared school PC) ignores persisted save.tut
+  // so the gentle slow-mo coach still helps the new student; once skipped/completed in-session,
+  // crashing twice in a row before its end brings the coach back.
   await page.reload();
   await page.waitForFunction(() => window.__game && window.Kit);
   await page.evaluate(DRIVE);
   const again = await page.evaluate(() => {
     __game.start(1, false);
+    const freshLoadOn = __game.tutorial.on;
+    __game.skipTutorial();
+    __game.start(1, false);
     const first = __game.tutorial.on, ons = [];
     for (let k = 0; k < 3; k++) {
+      if (__game.state.wait) tap('Space'); // wake auto-retry
       tap('Space'); // a jump on the run-up: someone is playing
       until(s => s.dead, 4000);
       until(s => !s.dead, 100);
       ons.push(__game.tutorial.on);
     }
-    return { first, ons };
+    return { freshLoadOn, first, ons };
   });
-  assert.deepEqual(again, { first: false, ons: [false, true, true] });
+  assert.deepEqual(again, { freshLoadOn: true, first: false, ons: [false, true, true] });
 });
 
 test('practice never ends a try by itself: no trap checkpoints, no jump from a held key, idle respawns wait', async t => {
@@ -264,7 +269,7 @@ test('practice never ends a try by itself: no trap checkpoints, no jump from a h
   await page.evaluate(DRIVE);
   const run = await page.evaluate(() => {
     const out = {};
-    __game.save.tut = 1; // the tutorial is done on this PC: no slow motion here
+    __game.skipTutorial(); // run at full speed for deterministic checkpoint timing
     __game.start(1, true);
     const spots = __game.tutorial.spots;
     // Z (checkpoint) in mid-air over the first spike waits for the landing.
@@ -320,14 +325,13 @@ test('quick crashes ease the difficulty; idle tries wait for a press and leave i
     __game.start(1, false);
     for (let k = 0; k < 3; k++) {
       const d = __game.difficulty;
-      tap('Space'); // a jump on the run-up, then a crash into the first spike
+      tap('Space'); // wakes wait on retry or jumps on attempt 1: someone is playing
       until(s => s.dead, 4000);
       tries.push({ level: d.level, rate: d.opt.rate, haz: d.opt.haz, x: __game.state.x });
       until(s => !s.dead, 100);
     }
     const eased = __game.difficulty;
-    until(s => s.dead, 4000); until(s => !s.dead, 100); // nobody plays this try
-    const idle = __game.state;
+    const idle = __game.state; // auto-retry after crash immediately waits for input
     __game.ff(900);
     return { tries, eased, idle, later: __game.state, after: __game.difficulty, saved: localStorage.getItem('sg:beat-dash:dda') };
   });
@@ -339,18 +343,57 @@ test('quick crashes ease the difficulty; idle tries wait for a press and leave i
   }
   assert.equal(run.eased.level, 0, 'three quick crashes reach the easiest setting');
   assert.deepEqual(run.eased.opt, JSON.parse(JSON.stringify(BD.forgivingAt(0))));
-  assert.equal(run.idle.wait, true, 'after a try with no input the next one waits');
+  assert.equal(run.idle.wait, true, 'after a crash the next auto-retry waits for a press');
   assert.deepEqual({ attempt: run.later.attempt, wait: run.later.wait }, { attempt: run.idle.attempt, wait: true }, 'an unattended game makes no new tries');
-  assert.equal(run.after.level, run.eased.level, 'a try nobody played does not change the difficulty');
+  assert.equal(run.after.level, run.eased.level, 'a waiting try does not change the difficulty');
   assert.deepEqual(JSON.parse(run.saved), { main: [0, 3] }, 'the difficulty is saved for this PC');
 });
 
-test('an older save keeps working: its progress, stars and bests stay, and a PC that beat level 1 skips the tutorial', async t => {
+test('zero-input ghost round guard: idle tries never log Kit.stats.round, auto-retries wait, first jump starts round', async t => {
+  const page = await game(t);
+  await page.evaluate(DRIVE);
+  const run = await page.evaluate(() => {
+    const log = [];
+    const origRound = Kit.stats.round, origEnd = Kit.stats.end;
+    Kit.stats.round = id => { log.push(['round', id]); return origRound.call(Kit.stats, id); };
+    Kit.stats.end = (out, sc) => { log.push(['end', out, sc]); return origEnd.call(Kit.stats, out, sc); };
+
+    __game.start(0, false);
+    const onEntry = { roundOpen: __game.state.roundOpen, log: log.slice() };
+    // Let Attempt 1 run with ZERO input all the way into spike 1 and through respawn.
+    until(s => s.dead, 4000);
+    until(s => !s.dead, 100);
+    const afterIdleCrash = { wait: __game.state.wait, attempt: __game.state.attempt, roundOpen: __game.state.roundOpen, log: log.slice() };
+    __game.ff(600);
+    const stillIdle = { wait: __game.state.wait, attempt: __game.state.attempt, roundOpen: __game.state.roundOpen, log: log.slice() };
+
+    // Real jump press wakes Attempt 2 and opens the first real round.
+    tap('Space');
+    const afterPress = { wait: __game.state.wait, roundOpen: __game.state.roundOpen, log: log.slice() };
+    until(s => s.dead, 4000);
+    until(s => !s.dead, 100);
+    const afterPlayedCrash = { wait: __game.state.wait, attempt: __game.state.attempt, roundOpen: __game.state.roundOpen, log: log.slice() };
+    __game.ff(600);
+    const noAfkLoop = { wait: __game.state.wait, attempt: __game.state.attempt, logLen: log.length };
+    return { onEntry, afterIdleCrash, stillIdle, afterPress, afterPlayedCrash, noAfkLoop };
+  });
+  assert.deepEqual(run.onEntry, { roundOpen: false, log: [] }, 'no Kit.stats.round() on level entry before input');
+  assert.deepEqual(run.afterIdleCrash, { wait: true, attempt: 2, roundOpen: false, log: [] }, 'zero-input crash logs zero ghost rounds and pauses on wait');
+  assert.deepEqual(run.stillIdle, { wait: true, attempt: 2, roundOpen: false, log: [] }, 'staying idle never advances attempts or logs rounds');
+  assert.deepEqual(run.afterPress, { wait: false, roundOpen: true, log: [['round', 'first-song']] }, 'first real jump opens round');
+  assert.equal(run.afterPlayedCrash.wait, true, 'auto-retry after played crash waits for player press');
+  assert.equal(run.afterPlayedCrash.log.length, 2, 'played crash closes its round cleanly');
+  assert.equal(run.afterPlayedCrash.log[1][0], 'end');
+  assert.equal(run.afterPlayedCrash.log[1][1], 'lose');
+  assert.deepEqual(run.noAfkLoop, { wait: true, attempt: 3, logLen: 2 }, 'AFK after played crash never loops ghost rounds');
+});
+
+test('an older save keeps working: progress/stars stay, and a fresh page load still enables the slow-mo jump coach', async t => {
   const page = await game(t);
   await page.evaluate(() => {
     const put = (key, value) => localStorage.setItem('sg:beat-dash:' + key, JSON.stringify(value));
-    put('done', { 'neon-steps': true }); put('best', { 'neon-steps': 100, 'pulse-road': 37 }); put('stars', { 'neon-steps': 5 });
-    put('att', { 'neon-steps': 45 }); put('total', { attempts: 45, jumps: 300 }); put('last', 1); put('music', true);
+    put('done', { 'first-song': true, 'neon-steps': true }); put('best', { 'neon-steps': 100, 'pulse-road': 37 }); put('stars', { 'neon-steps': 5 });
+    put('att', { 'neon-steps': 45 }); put('total', { attempts: 45, jumps: 300 }); put('last', 1); put('tut', 1); put('music', true);
   });
   await page.reload();
   await page.waitForFunction(() => window.__game && window.Kit);
@@ -360,14 +403,15 @@ test('an older save keeps working: its progress, stars and bests stay, and a PC 
     const first = name();
     document.getElementById('b-next').click(); document.getElementById('b-next').click();
     const select = { first, level: name(), go: !document.getElementById('b-go').disabled };
-    __game.start(1, false);
+    __game.start(0, false);
     const tutorial = __game.tutorial;
     __game.ff(120);
     return { select, tutorial, state: __game.state, best: __game.save.best, stars: __game.save.stars, attempts: __game.save.total.attempts };
   });
-  // a new page load starts on the first song (often a new child on a shared PC)
+  // a new page load starts on the first song (often a new child on a shared PC) and re-enables the 3-jump coach
   assert.deepEqual(run.select, { first: 'أغنيتي الأولى', level: 'طريق النبض', go: true }, 'Pulse Road is still open');
-  assert.equal(run.tutorial.on, false, 'a PC that beat level 1 before needs no tutorial');
+  assert.equal(run.tutorial.on, true, 'fresh page load ignores shared-PC save.tut = 1 so each new student gets the coach');
+  assert.equal(run.tutorial.savedDone, true, 'saved tut flag remains persisted');
   assert.deepEqual(run.best, { 'neon-steps': 100, 'pulse-road': 37 });
   assert.deepEqual(run.stars, { 'neon-steps': 5 });
   assert.equal(run.attempts, 46);
@@ -414,7 +458,7 @@ test('the normal mode saves the run at its checkpoint flags: a crash goes back t
   const def = LEVELS[0];
   const { pressX } = beatPlayer(firstSong, BD.forgivingAt(1, def.slowest, def.pace), 0);
   const run = await page.evaluate(({ pressX }) => {
-    __game.save.tut = 1; // no tutorial slow motion here
+    __game.skipTutorial(); // no tutorial slow motion here
     __game.start(0, false);
     const finish = __game.levels[0].length, out = {};
     let k = 0, held = 0;

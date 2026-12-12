@@ -32,7 +32,7 @@
   /* --------------------------------------------------------------- state */
   let screen = 'title', world = null, cur = { w: 0, l: 0, minTier: 0 }, time = 0, ending = null, result = null, resultT = 0, resultLock = 0;
   let closetFrom = 'title', gripCard = 0, gripThen = '', gripAt = 0, menuIdle = 0, menuNext = 4, titleCueT = 0, titleCueOn = false, busyT = 0, lastMissT = -9, unlockFx = null;
-  let fastPops = 0, fastTracked = false, partyPbBeat = false, prevMult = 1;
+  let fastPops = 0, fastTracked = false, partyPbBeat = false, prevMult = 1, pendingRound = false;
   const ptr = { x: W / 2, y: H / 2, known: false, travel: 0, movedAt: -9 };
   const menuBop = { x: 640, y: 364, vx: 0, vy: 0 };
   let clicks = [], jumpPress = false, holdDir = 0, keyDir = 0, anyKey = '';
@@ -73,6 +73,7 @@
   function setChip(id) { $(id).querySelector('b').textContent = String(BB.total(save)); }
 
   function toTitle() {
+    pendingRound = false;
     world = null;
     Kit.hitstop.reset();
     if (!deco.length) seedDeco();
@@ -282,6 +283,24 @@
   }
 
   /* -------------------------------------------------------------- levels */
+  function roundId(w, l) { return 'w' + (w + 1) + (l === 'P' ? 'P' : 'L' + (l + 1)); }
+  function ensureRoundStarted() {
+    if (!pendingRound) return;
+    pendingRound = false;
+    Kit.stats.round(roundId(cur.w, cur.l));
+  }
+  function syncHudCorner() {
+    const corner = $('hudCorner'), resBtn = $('btnHudResume'), resLbl = $('hudResumeLbl');
+    if (corner) corner.classList.toggle('below-parts', !!(world && world.plan.segments.length > 1));
+    if (!resBtn) return;
+    const next = BB.nextLevel(save);
+    const showResume = !!(world && !world.party && BB.total(save) > 0 && (next.w !== cur.w || next.l !== cur.l));
+    resBtn.hidden = !showResume;
+    if (showResume && resLbl) {
+      resLbl.textContent = 'تابع ' + (next.w + 1) + '-' + (next.l === 'P' ? '★' : (next.l + 1));
+      resBtn.setAttribute('aria-label', 'تابع العالم ' + (next.w + 1) + (next.l === 'P' ? ' الحفلة' : ' المرحلة ' + (next.l + 1)));
+    }
+  }
   function startLevel(w, l, opts) {
     Kit.hitstop.reset();
     // Difficulty is read at every level start.
@@ -295,16 +314,23 @@
     cur = { w: w, l: l, minTier: minTier };
     fastPops = 0; fastTracked = false; partyPbBeat = false; prevMult = 1; mouseFade = 1;
     // Play stats: every level or party try is a round, e.g. w3L2 or w11P.
-    Kit.stats.round('w' + (w + 1) + (l === 'P' ? 'P' : 'L' + (l + 1)));
+    // On direct page-load boot into live W1-L1, defer round start until the child pops the first bubble.
+    if (opts && opts.boot) {
+      pendingRound = true;
+    } else {
+      pendingRound = false;
+      Kit.stats.round(roundId(w, l));
+    }
     ending = null; result = null;
     clicks = []; jumpPress = false; holdDir = 0; keyDir = 0;
     mouseEvs = []; btnDown = false; letters = []; steerDx = 0; steerDy = 0; steerClick = ''; cancelNext = false;
     anims = []; poolPulse = [0, 0, 0]; wallWig = [0, 0, 0, 0]; keyFx.wrong = {}; keyFx.demo = {}; growStep = 0; bandWas = false;
     fx.clear(); rings = []; floats = [];
     coach.hit = 0; coach.input = 0; coach.said = false; coach.next = taught[world.mode] ? 4 : 1.6;
+    syncHudCorner();
     setScreen('play');
     Kit.keys.reset();
-    J.whoosh(0.5);
+    if (!(opts && opts.boot)) J.whoosh(0.5);
   }
   function restart() { J.select(); startLevel(cur.w, cur.l, { minTier: cur.minTier }); }
   // A held button or key is let go quietly: a carried turtle waits, a growing bubble is dropped.
@@ -326,13 +352,23 @@
     Kit.keys.reset();
   }
   function quitToMap() {
-    Kit.stats.end('quit');
+    const wasPending = pendingRound;
+    if (!pendingRound) Kit.stats.end('quit');
+    pendingRound = false;
     J.back();
-    toMap(-1, cur.w);
+    toMap(-1, wasPending && BB.total(save) > 0 ? -1 : cur.w);
+  }
+  function resumeSavedWorld() {
+    const n = BB.nextLevel(save);
+    if (!pendingRound && world) Kit.stats.end('quit');
+    pendingRound = false;
+    J.select();
+    startLevel(n.w, n.l);
   }
 
   // A result is saved the moment the level is finished, before the celebration.
   function finishLevel() {
+    ensureRoundStarted();
     const r = BB.result(world), stars = BB.stars(r), before = BB.total(save), prev = save.stars[cur.w][cur.l];
     const nextWasOpen = cur.w < BB.N - 1 && BB.worldOpen(save, cur.w + 1), partyWasOpen = BB.isOpen(save, cur.w, 'P');
     if (stars > prev) save.stars[cur.w][cur.l] = stars;
@@ -349,6 +385,7 @@
     shake.add(5);
   }
   function finishParty() {
+    ensureRoundStarted();
     const r = BB.result(world), best = save.best[cur.w], isBest = r.score > best;
     if (isBest) { save.best[cur.w] = r.score; persist(); }
     dda[cur.w].result(BB.outcome(r));
@@ -429,6 +466,8 @@
   on($('mapHome'), () => { J.back(); toTitle(); });
   on($('mapCloset'), () => openCloset('map'));
   on($('btnPause'), () => pause(true));
+  on($('btnHudMap'), quitToMap);
+  on($('btnHudResume'), resumeSavedWorld);
   on($('btnResume'), resume);
   on($('btnRestart'), restart);
   on($('btnMap'), quitToMap);
@@ -780,6 +819,7 @@
     for (let i = 0; i < 4; i++) Kit.audio.tone({ freq: PENT[base + i], type: 'triangle', dur: 0.16, vol: 0.18, delay: i * 0.04 });
   }
   function onPop(e) {
+    ensureRoundStarted();
     const col = popColor(e), k = e.kind, r = k === 'wand' ? e.br : e.r;
     Kit.track.hit();
     if (world && world.mode === 'touch') Kit.stats.act();
@@ -1266,7 +1306,8 @@
         mapPage: mapPage, button: btnDown, fastTrack: !!(w && w.fastTrack),
         fever: w ? _rd(w.fever * 100) / 100 : 0, feverGauge: w ? _rd(w.feverGauge * 100) / 100 : 0,
         shockwaves: w ? w.shockwaves.length : 0, shockwaveCount: w ? w.shockwaveCount : 0, pinatasPopped: w ? w.pinatasPopped : 0, best: save.best[cur.w] || 0,
-        travel: _rd(ptr.travel), shake: shake.power, ghost: ghost.on, grip: gripCard, ripples: ripples
+        travel: _rd(ptr.travel), shake: shake.power, ghost: ghost.on, grip: gripCard, ripples: ripples,
+        pendingRound: pendingRound, canResume: !$('btnHudResume').hidden
       };
     },
     get save() { return JSON.parse(JSON.stringify(save)); },
@@ -1281,7 +1322,7 @@
 
   Kit.muteButton();
   Kit.lifecycle({ pause: () => pause(false), reset: () => { clicks = []; jumpPress = false; letGo(); } });
-  toTitle();
+  startLevel(0, 0, { boot: true });
   Kit.loop(update, render);
   Kit.ready();
 })();

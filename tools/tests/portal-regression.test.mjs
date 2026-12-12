@@ -151,13 +151,14 @@ test('Fire and Ice retains solo Tab switching and Shift+Tab can leave play', asy
     window.__game.load(1);
     document.querySelector('canvas').focus();
   });
-  const before = await frame.evaluate(() => ({ fire: window.__game.world.fire.x, ice: window.__game.world.ice.x }));
+  const before = await frame.evaluate(() => ({ active: window.__game.activeHero, ice: window.__game.world.ice.x }));
+  assert.equal(before.active, 'fire', 'solo starts controlling fire');
   await page.keyboard.press('Tab');
   assert.equal(await frame.evaluate(() => document.activeElement.tagName), 'CANVAS');
+  await frame.waitForFunction(() => window.__game.activeHero === 'ice');
   await page.keyboard.down('ArrowRight');
   await frame.waitForFunction(x => window.__game.world.ice.x > x + 1, before.ice);
   await page.keyboard.up('ArrowRight');
-  assert.equal(await frame.evaluate(() => window.__game.world.fire.x), before.fire, 'Tab selected the ice player');
   await page.keyboard.press('Shift+Tab');
   await page.waitForFunction(() => document.activeElement.id === 'favBtn');
   assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'IFRAME');
@@ -186,3 +187,32 @@ test('Splat Strike retains its Tab scoreboard and Shift+Tab can leave play', asy
   assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'IFRAME');
   assert.equal(await frame.evaluate(() => window.__game.state.paused), true);
 });
+
+test('instant-play games (bubble-bop and skybound-golf) stay unpaused and playable when opened in the portal', async t => {
+  const page = await newPage(t);
+
+  // 1) Bubble Bop boots straight into live W1-L1 without getting auto-paused by portal focus handoff or duplicate sg:ready.
+  const bb = await openGame(page, 'bubble-bop');
+  await page.waitForTimeout(300);
+  const bbState = await bb.evaluate(() => ({
+    screen: window.__game.state.screen,
+    pauseHidden: document.getElementById('scrPause')?.hidden
+  }));
+  assert.equal(bbState.screen, 'play', 'bubble-bop stays in live play after portal boot');
+  assert.equal(bbState.pauseHidden, true, 'bubble-bop pause overlay stays hidden on portal boot');
+
+  // 2) Skybound Golf boots straight into live Hole 1 aiming without getting auto-paused by portal focus handoff.
+  const sg = await openGame(page, 'skybound-golf');
+  await page.waitForTimeout(300);
+  const sgState = await sg.evaluate(() => ({
+    phase: window.__game.state.phase,
+    paused: window.__game.state.paused,
+    modalHidden: document.getElementById('modal')?.hidden,
+    pauseHidden: document.getElementById('pause-content')?.hidden
+  }));
+  assert.equal(sgState.phase, 'aim', 'skybound-golf stays in live aim phase after portal boot');
+  assert.equal(sgState.paused, false, 'skybound-golf is not auto-paused on portal boot');
+  assert.equal(sgState.modalHidden, true, 'skybound-golf modal stays hidden on portal boot');
+  assert.equal(sgState.pauseHidden, true, 'skybound-golf pause panel stays hidden on portal boot');
+});
+

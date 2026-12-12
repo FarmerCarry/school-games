@@ -154,6 +154,10 @@
   var view = null;
   var contextLost = false;
   var dirty = true;
+  var aimActiveUntil = 0;
+  function touchAimActivity(ms) {
+    aimActiveUntil = Math.max(aimActiveUntil, performance.now() + (ms || 260));
+  }
   var roundOpen = false;
   var playerActions = 0;
   var resultGuard = 0;
@@ -823,6 +827,7 @@
     kbCharge.elapsed = 0;
     aimCtrl.charging = false;
     aimCtrl.power = QUICK_TAP_POWER;
+    aimActiveUntil = 0;
     hideSwipeRibbon();
     stopFlightAudio();
   }
@@ -1068,6 +1073,7 @@
     if (!view || !view.screenRayToGoal || !sim) return;
     var ray = view.screenRayToGoal(clientX, clientY);
     if (!ray) return;
+    touchAimActivity(260);
 
     if (!isDragging) {
       var hoverLoft = clamp(ray.loft, 0.35, 3.0);
@@ -1130,13 +1136,17 @@
       if (keeperAct || (keeperUp && kDir !== 0)) {
         diveZone = { side: kDir, high: !!keeperUp || kDir === 0 };
       }
+      if (kDir || diveZone) touchAimActivity(260);
       sim.setKeeperInput(kDir, diveZone);
 
       if (phase === 'aim' && !drag.active) {
         var sDx = (shooterRight ? 1 : 0) - (shooterLeft ? 1 : 0);
         var sDy = (shooterUp ? 1 : 0) - (shooterDown ? 1 : 0);
         var sSp = (shooterSpinR ? 1 : 0) - (shooterSpinL ? 1 : 0);
-        if (sDx || sDy || sSp || kbCharge.active) aimCtrl.usedKeyboardInDuo = true;
+        if (sDx || sDy || sSp || kbCharge.active) {
+          aimCtrl.usedKeyboardInDuo = true;
+          touchAimActivity(260);
+        }
 
         if (kbCharge.active && sDx) {
           aimCtrl.spin = clamp(aimCtrl.spin + sDx * 1.45 * dt, -1, 1);
@@ -1164,6 +1174,7 @@
       var dSpin = (spinR ? 1 : 0) - (spinL ? 1 : 0);
 
       if (phase === 'aim' && !drag.active) {
+        if (dx || dy || dSpin) touchAimActivity(260);
         if (kbCharge.active && dx) {
           aimCtrl.spin = clamp(aimCtrl.spin + dx * 1.55 * dt, -1, 1);
           aimCtrl.yaw = clamp(aimCtrl.yaw + dx * 1.9 * dt, -4.5, 4.5);
@@ -1551,6 +1562,8 @@
   /* --------------------------------------------------------------- Main Update & Render Loop */
   var uiRenderState = {
     attract: true,
+    playing: false,
+    forceDraw: true,
     paused: false,
     reducedMotion: false,
     showArc: false,
@@ -1571,7 +1584,6 @@
         attractSim.step(dt);
         attractSim.drainEvents();
       }
-      dirty = true;
       Kit.keys.endFrame();
       return;
     }
@@ -1614,7 +1626,6 @@
       }
     }
 
-    dirty = true;
     Kit.keys.endFrame();
   }
 
@@ -1630,9 +1641,11 @@
     var isAttract = screen === 'title' || screen === 'shop';
     var hideDuoArc = st.mode === 'duo' && !drag.active;
     var showArc = !isAttract && screen === 'play' && st.phase === 'aim' && !hideDuoArc;
+    var aimBusy = aimCtrl.charging || drag.active || kbCharge.active || aimActiveUntil > performance.now();
 
     uiRenderState.attract = isAttract;
-    uiRenderState.playing = screen === 'play' || dirty;
+    uiRenderState.playing = !isAttract && screen === 'play' && (st.phase !== 'aim' || aimBusy);
+    uiRenderState.forceDraw = dirty;
     uiRenderState.paused = screen === 'pause';
     uiRenderState.reducedMotion = Kit.motion.reduced();
     uiRenderState.showArc = showArc;
@@ -1645,11 +1658,7 @@
     uiRenderState.sweetSpot = aimCtrl.charging && isSweetSpotPower(aimCtrl.power);
 
     view.render(st, uiRenderState, 1 / 60);
-
-    // Keep paused/result screens resting once drawn!
-    if (screen === 'pause' || screen === 'result') {
-      dirty = false;
-    }
+    dirty = false;
   }
 
   /* --------------------------------------------------------------- Input & DOM Listeners */
@@ -1870,6 +1879,7 @@
     var st = sim.getState();
     if (st.phase !== 'aim') return;
     playerActions++;
+    touchAimActivity(260);
     var dir = e.deltaY > 0 ? -1 : 1;
     aimCtrl.spin = clamp(aimCtrl.spin + dir * 0.14, -1, 1);
   }, { passive: true });
@@ -2001,6 +2011,17 @@
 
   window.__game = {
     get state() { return readTestState(); },
+    perfInfo: function () {
+      return {
+        playing: !!uiRenderState.playing,
+        light: !!gfxCtrl.light,
+        maxDpr: view ? view.maxDpr : 0,
+        pixelRatio: view && view.renderer ? view.renderer.getPixelRatio() : 0,
+        pacerActive: view && view.pacerActive ? view.pacerActive() : false,
+        draws: view && view.drawCount ? view.drawCount() : 0
+      };
+    },
+    setLight: function (v) { gfxCtrl.set(!!v); },
     startCup: function (idx) { startRound('cup', idx != null ? idx : selectedStage); },
     startEndless: function () { startRound('endless'); },
     startDuo: function () { startRound('duo'); },
@@ -2024,6 +2045,7 @@
       return;
     }
     view = R.create(canvas, {
+      gfx: gfxCtrl,
       light: gfxCtrl.light,
       notice: 'ctxNotice',
       onLost: function () {

@@ -255,25 +255,25 @@ kbd {
 
 .mode-seg {
   display: inline-flex;
-  padding: 4px;
-  border-radius: 16px;
-  background: rgba(24, 17, 36, 0.86);
-  border: 2px solid rgba(255, 224, 152, 0.42);
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
-  gap: 4px;
+  padding: 5px;
+  border-radius: 18px;
+  background: rgba(24, 17, 36, 0.90);
+  border: 2px solid rgba(255, 224, 152, 0.56);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.40);
+  gap: 6px;
 }
 
 .seg-btn {
-  padding: 7px 15px;
-  border-radius: 12px;
+  padding: 9px 20px;
+  border-radius: 13px;
   border: 0;
   background: transparent;
-  color: rgba(255, 255, 255, 0.84);
+  color: rgba(255, 255, 255, 0.88);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
 }
 .seg-btn.active {
   background: linear-gradient(180deg, #43d6ff, #1198d4);

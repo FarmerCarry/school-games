@@ -176,8 +176,8 @@
   /* ----------------------------------------------------- play statistics */
   let telemetry = emb() ? null : false, timer = 0, from, until, disarmed = 0, tn = 0, engaged = 0, roundMs = 0, roundId = '';
   let frames = z(4), il = z(6), rt, tev = [], unacked = [], tutorials = {};
-  let tier = 0, hits, misses, cueAt, r0, ri, rd, rp, rsum, rn, dl = -1;
-  const clrRound = () => { hits = misses = ri = rd = rp = rsum = rn = 0; rt = z(6); cueAt = -1; r0 = tn; };
+  let tier = 0, hits, misses, cueAt, r0, ri, rd, rp, rsum, rn, dl = -1, pmAt = 0, pmX = NaN, pmY = NaN;
+  const clrRound = () => { hits = misses = ri = rd = rp = rsum = rn = 0; rt = z(6); cueAt = -1; r0 = pmAt = tn; pmX = pmY = NaN; };
   clrRound();
   const active = () => telemetry && ready && !failed;
   const live = () => telemetry !== false && !failed;
@@ -236,6 +236,8 @@
     disarmed = 0;
     engage();
     if (!e.repeat) {
+      pmAt = tn;
+      if (!key && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) { pmX = e.clientX; pmY = e.clientY; }
       if (roundId) ri++;
       if (live()) {
         let t = e.timeStamp;
@@ -250,7 +252,13 @@
   Kit._flush = quit => { quitOpen(quit); return [unacked.splice(0), send(quit, [])]; };
   listen('pagehide', e => { quitOpen(!e?.persisted); send(e); });
   const extendMove = () => { if (live() || Kit._frame) engage(1); };
-  listen(PM, extendMove);
+  listen(PM, e => {
+    extendMove();
+    const cx = e?.clientX, cy = e?.clientY, t = clock();
+    if (!roundId || disarmed || doc.hidden || isPaused() || !(t < until) || !Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    if (pmX !== pmX) { pmX = cx; pmY = cy; }
+    else if (t - pmAt >= 500 && M.hypot(cx - pmX, cy - pmY) >= 8) { ri++; pmAt = t; pmX = cx; pmY = cy; }
+  });
   listen('wheel', extendMove);
   const roundNews = (phase, code) => {
     if (ready && !failed) tellV1('round', { phase, result: code || '' });
@@ -295,6 +303,14 @@
   const obj = v => v && is(v, OB) && !isArr(v) ? v : {};
   const unit = (v, fallback) => fin(v) && v <= 1 ? v : fallback;
   const pair = v => isArr(v) && v[1] >= 1 && unit(v[0], -1) >= 0 ? v : null;
+  const PKEY = 'periodStart';
+  const periodStart = () => { const v = siteStore.get(PKEY, 0); return fin(v) ? v : 0; };
+  Kit.period = {
+    get start() { return periodStart(); },
+    gapMs: 15e5,
+    isFresh: ts => { const ps = periodStart(); return ps > 0 && !(fin(ts) && ts >= ps); },
+    mark: nowMs => { const t = fin(nowMs) ? nowMs : Date.now(); siteStore.set(PKEY, t); return t; }
+  };
   const ddaSaved = store => {
     const raw = obj(store.get('dda')), out = {}, flat = {};
     for (const k in raw) {
@@ -306,22 +322,30 @@
   };
   Kit.dda = (slug, opts) => {
     opts ||= NO;
-    const store = Kit.store(slug), id = opts.id || 'main';
+    const store = Kit.store(slug), id = opts.id || 'main', st = unit(opts.start, 0.35);
     let level = 0, n = 0, low = 0, high = 0, loaded = false;
     const target = unit(opts.target, 0.72), tiers = clamp(opts.tiers | 0, 0, 9) || 5;
     const now = () => {
       if (!loaded) {
         loaded = true;
         const mine = ddaSaved(store)[id];
-        if (mine) { level = mine[0]; n = mine[1] >>> 0; }
+        if (mine) {
+          level = mine[0]; n = mine[1] >>> 0;
+          if (Kit.period.isFresh(obj(store.get('dda-ts'))[id])) {
+            level = rndI(clamp(st + (level - st) * 0.3, 0, 1) * 1000) / 1000;
+            n = min(n, 2);
+          }
+        }
       }
-      return n ? level : unit(opts.start, 0.35);
+      return n ? level : st;
     };
     const read = () => { const l = now(); tier = 1 + flr(l * tiers * 0.9999); dl = rndI(l * 1000); return l; };
     const save = () => {
-      const all = ddaSaved(store);
-      if (n) all[id] = [level, n]; else delete all[id];
+      const all = ddaSaved(store), tsMap = obj(store.get('dda-ts'));
+      if (n) { all[id] = [level, n]; tsMap[id] = max(Date.now(), periodStart()); }
+      else { delete all[id]; delete tsMap[id]; }
       store.set('dda', all);
+      Object.keys(tsMap).length ? store.set('dda-ts', tsMap) : store.remove('dda-ts');
     };
     const dda = {
       get level() { return read(); },
@@ -338,6 +362,7 @@
         level = rndI(clamp(l, 0, 1) * 1000) / 1000;
         n++;
         save();
+        read();
       },
       reset: () => { now(); n = low = high = 0; save(); }
     };
