@@ -32,7 +32,7 @@ async function openMerge(page) {
   await page.goto(`${origin}/#/play/merge-2048`);
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
   const frame = page.frames().find(item => item.url().includes('/games/merge-2048/'));
-  await frame.waitForFunction(() => window.__game && window.__game.state().screen === 'title');
+  await frame.waitForFunction(() => window.__game && window.__game.state().screen === 'play');
   return frame;
 }
 function throwSoon(frame, message) {
@@ -50,7 +50,6 @@ function throwSoon(frame, message) {
 test('a stray error after merge-2048 is ready warns and leaves the iframe and board', async t => {
   const page = await pageFor(t, ['stray-mid-game']);
   const frame = await openMerge(page);
-  await frame.evaluate(() => document.querySelector('#btnPlay').click());
   await frame.waitForFunction(() => window.__game.state().screen === 'play');
   const before = await frame.evaluate(() => {
     if (!window.__game.set([2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])) throw new Error('board was not set');
@@ -87,7 +86,6 @@ test('a stray error after merge-2048 is ready warns and leaves the iframe and bo
 test('five runtime errors after ready pause the game and then show the error screen', async t => {
   const page = await pageFor(t, ['burst-']);
   const frame = await openMerge(page);
-  await frame.evaluate(() => document.querySelector('#btnPlay').click());
   await frame.waitForFunction(() => window.__game.state().screen === 'play');
   await frame.evaluate(() => {
     window.__game.set([2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4]);
