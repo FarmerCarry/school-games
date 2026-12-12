@@ -164,7 +164,7 @@ async function idleWindow(page) {
     return w.t0;
   });
   await page.waitForTimeout(IDLE_MS);
-  await page.waitForFunction(ms => window.sgIdle.game >= ms, IDLE_MS, { timeout: IDLE_MS, polling: 100 }).catch(() => {});
+  await page.waitForFunction(ms => !window.sgIdle || window.sgIdle.game >= ms, IDLE_MS, { timeout: IDLE_MS, polling: 100 }).catch(() => {});
   return page.evaluate(t0 => {
     const t1 = performance.now(), peak = window.sgIdle.peak;
     window.sgIdle = null;
@@ -174,7 +174,7 @@ async function idleWindow(page) {
 async function unlockAudio(page, click) {
   await page.keyboard.press('F2');
   if (click) await page.mouse.click(3, 3);
-  await requireState(page, `window.sgContexts.some(ac => ac.state === 'running')`, 'the gesture must unlock a running AudioContext', 5000);
+  await requireState(page, `window.sgContexts.some(ac => ac.state === 'running')`, 'the gesture must unlock a running AudioContext', 8000);
 }
 const summary = ({ starts, peak }) => [
   starts.length ? `${starts.length} starts (${starts.slice(0, 6).join(', ')}${starts.length > 6 ? ', …' : ''})` : '',

@@ -60,10 +60,10 @@ export const scenarios = {
   // page call and screenshot waits: 5 to 40 s on the Windows Edge runner in
   // Nov 2026, most often on the first 3D page of a fresh browser, but also on
   // a warm one (PR #90). Same bound as Road Hopper's title.
-  'dino-3d': defaults([page => clickControl(page, '#play', { timeout: 20000 })], `window.Dino3DGame.mode === 'playing'`, `[window.Dino3DGame.state.score,window.Dino3DGame.state.distance,window.Dino3DGame.state.player]`, hold('Space', 180), '#pause-button', `window.Dino3DGame.mode === 'paused'`, '#restart', `window.Dino3DGame.state.score < 10`),
+  'dino-3d': defaults([], `window.Dino3DGame.mode === 'playing'`, `[window.Dino3DGame.state.score,window.Dino3DGame.state.distance,window.Dino3DGame.state.player]`, hold('Space', 180), '#pause-button', `window.Dino3DGame.mode === 'paused'`, '#restart', `window.Dino3DGame.state.score < 10`),
   // A first visit starts world 1, level 1. The runner waits at each edge: only the real key
   // its next stone shows (Space here) counts as a hit and hops it on.
-  'key-runner': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === 'w1L1'`, `[${g}.state.time,${g}.state.x,${g}.state.hits]`, async page => {
+  'key-runner': defaults([], `${g}.state.screen === 'play' && ${g}.state.id === 'w1L1'`, `[${g}.state.time,${g}.state.x,${g}.state.hits]`, async page => {
     const before = await page.evaluate(() => window.__game.state.hits);
     for (let i = 0; i < 40 && await page.evaluate(hits => window.__game.state.hits <= hits, before); i++) {
       const key = await page.evaluate(() => window.__game.state.target);
@@ -146,7 +146,7 @@ export const scenarios = {
   'cake-guards': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.coins,${g}.state.towers,${g}.state.time,${g}.state.wave]`, async page => {
     await clickControl(page, '#bar .cg-card[data-type="pop"]');
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.towers === 1 && ${g}.state.wave === 0`),
-  'block-burst': defaults(['#btnClassic'], `${g}.state === 'play'`, `[${g}.run.cells,${g}.run.score]`, async page => {
+  'block-burst': defaults([], `${g}.state === 'play'`, `[${g}.run.cells,${g}.run.score]`, async page => {
     // A dealt piece can be grabbed only once it has slid into the tray. After Start or a new
     // deal that takes several frames, and a software-rendered frame can take hundreds of ms.
     await page.waitForFunction(() => __game.trayReady || __game.state !== 'play', null, { timeout: 7000, polling: 40 }).catch(() => {});
@@ -199,7 +199,7 @@ export const scenarios = {
         'candy-rope: Retry must restore a fresh round before pause');
     }
   }),
-  'maze-dash': defaults(['#btn-play'], `${g}.state.screen === 'play'`, select(`${g}.state`, ['px','py','dots','time','hearts']), hold('ArrowRight'), null, `${g}.state.screen === 'pause'`, '#btn-restart', `${g}.state.dots === 0`),
+  'maze-dash': defaults([], `${g}.state.screen === 'play'`, select(`${g}.state`, ['px','py','dots','time','hearts']), hold('ArrowRight'), null, `${g}.state.screen === 'pause'`, '#btn-restart', `${g}.state.dots === 0`),
   // The first WebGL frame (and a blocked store) can stall the title past a 5 s
   // click, and a 220 ms ArrowUp can be released before that frame reads it.
   // Wait until the play loop has actually stepped, then hold Up until the hop
@@ -237,7 +237,7 @@ export const scenarios = {
   // English, because Playwright types non-US letters without key events. The input is the
   // real next letter of the cloud to type (the hook only reads it); a level's own clock runs
   // by itself, so the input check watches the right keys alone.
-  'typing-test': defaults(['[data-lang="en"]', '.pebble.next'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.clouds]`, async page => {
+  'typing-test': defaults(['[data-lang="en"]'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.clouds]`, async page => {
     await page.waitForFunction(() => !!window.__game.state.next, null, { timeout: 15000, polling: 40 });
     await page.keyboard.type(await page.evaluate(() => window.__game.state.next));
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.keys === 0 && ${g}.state.done === 0`),
@@ -276,13 +276,13 @@ export const scenarios = {
     await page.mouse.up();
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.atStart`),
   // Toy Claw Rush (shortcut-factory): 1-button factory claw over 3 conveyors. Space drops the claw.
-  'shortcut-factory': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.level === 0`, `[${g}.state.time,${g}.state.clawX,${g}.state.clawY,${g}.state.drops,${g}.state.score]`, hold('Space', 140), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.drops === 0 && ${g}.state.score === 0`),
+  'shortcut-factory': defaults([], `${g}.state.screen === 'play' && ${g}.state.level === 0`, `[${g}.state.time,${g}.state.clawX,${g}.state.clawY,${g}.state.drops,${g}.state.score]`, hold('Space', 140), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.drops === 0 && ${g}.state.score === 0`),
   // Math Gates: a first visit starts level 1-1 in the middle lane. The crowd runs by itself;
   // only the child's keys (or mouse) change its lane. Restart begins the level again.
   'math-gates': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.d,${g}.state.lane,${g}.state.count,${g}.state.t]`, hold('ArrowLeft'), '#btnPause', `${g}.state.screen === 'paused'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.attempt > 1 && ${g}.state.passed === 0 && ${g}.state.lane === 1`),
   // Splat Catapult: a first visit opens level 1-1 at the slingshot. Aim changes only when
   // the player drags or presses the aim keys; Restart returns to a fresh round with 0 shots.
-  'splat-catapult': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimAngle,${g}.state.shots,${g}.state.activeProjectile]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.shots === 0 && ${g}.state.time < 0.5`),
+  'splat-catapult': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimAngle,${g}.state.shots,${g}.state.activeProjectile]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.shots === 0 && ${g}.state.time < 0.5`),
   // Recess Kitchen: Snack Pong Slam — boots straight onto live canteen table; Space launches & flip-slams.
   'recess-kitchen': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.timeLeft,${g}.state.goals,${g}.state.flips,${g}.state.paddleX]`, hold('Space', 140), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.atStart && ${g}.state.flips === 0`),
   // Desk Karts: 3-Lane Desk Dash Kart — boots straight onto Track 1-1 starting grid; ArrowRight switches lane & launches race.

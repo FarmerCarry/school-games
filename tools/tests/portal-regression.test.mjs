@@ -107,7 +107,6 @@ test('typing game: letters reach the clouds, Shift+Tab returns to the portal, co
   const frame = await openGame(page, 'typing-test');
   const state = () => frame.evaluate(() => window.__game.state);
   await frame.locator('[data-lang="en"]').click();
-  await frame.locator('.pebble.next').click();
   await frame.waitForFunction(() => window.__game.state.screen === 'play' && !!window.__game.state.next);
   await page.keyboard.type(await frame.evaluate(() => window.__game.state.next));
   assert.equal((await state()).keys, 1, 'a letter typed in the portal reaches the cloud');
