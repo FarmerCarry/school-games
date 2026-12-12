@@ -540,10 +540,11 @@
     }
     function post(c, w, t) {
       if (w.L.pit) rail(c, T.pit, 2, '#ffe14f');
-      if (!w.L.post) return;
-      var p = T.post, bob = v.calm ? 0 : M.sin(t * 3) * 0.6;
-      circle(c, p[0], p[1], p[2] + 1); inked(c, '#ff8cc6', 3);
-      circle(c, p[0], p[1] + bob, 3.5); c.fillStyle = '#fff36b'; c.fill();
+      if (!w.hasPost) return;
+      var p = T.post, bob = v.calm ? 0 : M.sin(t * 4) * 0.8;
+      circle(c, p[0], p[1], p[2] + 3); inked(c, '#63d062', 3);
+      circle(c, p[0], p[1], p[2] - 1); inked(c, '#ff8cc6', 2.5);
+      circle(c, p[0], p[1] + bob, 4); c.fillStyle = '#fff36b'; c.fill();
     }
     function fireflies(c, t) {
       if (!th.flies) return;

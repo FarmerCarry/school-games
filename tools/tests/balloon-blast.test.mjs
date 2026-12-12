@@ -63,128 +63,98 @@ async function open(t) {
   return page;
 }
 
-test('attract demo runs behind title screen without recording stats', async t => {
+test('zero-title live Stage 1 boots ready without ghost rounds, and top-left click stays silent', async t => {
   const page = await open(t);
   const res = await page.evaluate(() => {
-    const demoing = __game.demoing;
+    const before = { screen: __game.screen, paused: __game.paused, started: __game.world.started, roundOpen: __game.roundOpen };
+    // Simulate zero-bgm unlock click in top-left corner (3, 3) outside arena
+    const cv = document.getElementById('game');
+    cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 3, clientY: 3 }));
     bb.step(90);
-    return { demoing, stats: bb.stats, screen: __game.screen };
+    return {
+      before,
+      after: { screen: __game.screen, started: __game.world.started, t: __game.info().t, roundOpen: __game.roundOpen },
+      stats: bb.stats
+    };
   });
-  assert.equal(res.demoing, true);
-  assert.deepEqual(res.stats, []);
-  assert.equal(res.screen, 'title');
+  assert.deepEqual(res.before, { screen: 'play', paused: false, started: false, roundOpen: false });
+  assert.equal(res.after.screen, 'play');
+  assert.equal(res.after.started, false);
+  assert.equal(res.after.t, 0);
+  assert.equal(res.after.roundOpen, false);
+  assert.deepEqual(res.stats, [], 'no ghost round logged before first move/throw');
 });
 
-test('difficulty selector, #play1 quick battle, ArrowRight movement, HUD bomb button, and instant win telemetry work', async t => {
+test('first ArrowRight moves P1 & starts telemetry, Space throws 3 tiles forward, and win logs result', async t => {
   const page = await open(t);
   const res = await page.evaluate(() => {
-    document.querySelector('#diffBar button[data-diff="easy"]').click();
-    document.getElementById('play1').click();
-    const startInfo = __game.info();
-    const easyShield = __game.world.players[0].shield;
-    const easyMercy = __game.world.players[0].selfMercy;
+    const startPx = __game.info().px;
+    const p1 = __game.world.players[0];
+    const selfMercy = p1.selfMercy;
 
     bb.down('ArrowRight');
-    bb.step(45);
+    bb.step(24);
     bb.up('ArrowRight');
-    const movedInfo = __game.info();
+    const movedPx = __game.info().px;
 
-    document.getElementById('bombBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const pCell = BBEngine.cellOf(__game.world.players[0]);
+    bb.tap('Space');
     bb.step(2);
-    const droppedCount = __game.world.balloons.length;
+    const b = __game.world.balloons[0];
+    const lobTarget = b && b.lob ? { tc: b.lob.tc, tr: b.lob.tr } : null;
 
     __game.winRound(0);
     bb.step(2);
     return {
-      startPx: startInfo.px,
-      startFreeze: startInfo.freeze,
-      movedPx: movedInfo.px,
-      easyShield,
-      easyMercy,
-      droppedCount,
-      screen: __game.screen,
-      stats: bb.stats
+      startPx, movedPx, selfMercy, pCell, lobTarget,
+      screen: __game.screen, stats: bb.stats
     };
   });
 
-  assert.equal(res.startFreeze, 0.4);
-  assert.equal(res.easyShield, 1);
-  assert.equal(res.easyMercy, true);
+  assert.equal(res.selfMercy, true, 'Stage 1 grants self-splash immunity');
   assert.ok(res.movedPx - res.startPx > 40, `expected px increase > 40, got ${res.movedPx - res.startPx}`);
-  assert.equal(res.droppedCount, 1);
+  assert.ok(res.lobTarget && res.lobTarget.tc > res.pCell.c, 'Space throws water balloon forward away from player feet');
   assert.equal(res.screen, 'over');
   assert.equal(res.stats.length, 2);
-  assert.deepEqual(res.stats[0], ['round', 'qb-easy']);
+  assert.deepEqual(res.stats[0], ['round', 'stage-1']);
   assert.equal(res.stats[1][0], 'end');
   assert.equal(res.stats[1][1], 'win');
-  assert.ok(res.stats[1][2] >= 150);
 });
 
-test('all 3 worlds & boss raids are unlocked immediately, and 2P modes launch cleanly', async t => {
+test('clicking inside arena throws directly toward cursor, and 1-click #btn2P launches 2P Local Battle', async t => {
   const page = await open(t);
   const res = await page.evaluate(() => {
-    document.getElementById('playAdv').click();
-    const worldTabs = Array.from(document.querySelectorAll('#worldTabs button'));
-    const disabledTabs = worldTabs.filter(b => b.disabled).length;
-    worldTabs[2].click(); // World 3: Soap Volcano
-    const stageCards = Array.from(document.querySelectorAll('#stageGrid button'));
-    const disabledStages = stageCards.filter(b => b.disabled).length;
-    stageCards[2].click(); // Boss Raid w3-s3
-
-    const hasBoss = !!(__game.world && __game.world.boss && __game.world.boss.kind === 'king');
-    __game.winRound(0);
+    const cv = document.getElementById('game'), rect = cv.getBoundingClientRect();
+    const ox = (1280 - BBData.COLS * BBData.TILE) / 2, oy = 92;
+    // Click 3 tiles right of spawn (4, 1)
+    const cx = rect.left + (ox + 4.5 * BBData.TILE) * (rect.width / 1280);
+    const cy = rect.top + (oy + 1.5 * BBData.TILE) * (rect.height / 720);
+    cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
     bb.step(2);
-    const advScreen = __game.screen;
+    const clickThrown = __game.world.balloons.length;
 
-    document.getElementById('rMenu').click();
-    document.getElementById('play2').click();
-    document.getElementById('duoCoop').click();
-    const coopHumans = __game.world.players.filter(p => !p.cpu && p.team === 0).length;
-
-    return { disabledTabs, disabledStages, hasBoss, advScreen, coopHumans, stats: bb.stats };
+    document.getElementById('btn2P').click();
+    const duoHumans = __game.world.players.filter(p => !p.cpu).length;
+    const duoStarted = __game.world.started;
+    bb.down('KeyD');
+    bb.step(12);
+    bb.up('KeyD');
+    const p1Moved = __game.world.players[0].x > BBEngine.center(1) + 10;
+    return { clickThrown, duoHumans, duoStarted, p1Moved, duoFlag: __game.info().duo };
   });
 
-  assert.equal(res.disabledTabs, 0);
-  assert.equal(res.disabledStages, 0);
-  assert.equal(res.hasBoss, true);
-  assert.equal(res.advScreen, 'over');
-  assert.equal(res.coopHumans, 2);
-  assert.deepEqual(res.stats[0], ['round', 'adv-w3-s3']);
-  assert.equal(res.stats[1][0], 'end');
-  assert.equal(res.stats[1][1], 'win');
-  assert.deepEqual(res.stats[2], ['round', 'duo-coop']);
+  assert.equal(res.clickThrown, 1, 'arena click throws a water balloon');
+  assert.equal(res.duoHumans, 2, '1-click #btn2P spawns 2 human players');
+  assert.equal(res.duoStarted, false, '2P match also defers start until input');
+  assert.equal(res.p1Moved, true, 'P1 moves with WASD in 2P mode');
+  assert.equal(res.duoFlag, true);
 });
 
-test('cosmetic locker purchases and equips hero skins using earned match coins', async t => {
+test('pause freezes time, restart resets to fresh Stage 1 waiting state, and save failure retries', async t => {
   const page = await open(t);
   const res = await page.evaluate(() => {
-    for (let i = 0; i < 2; i++) {
-      __game.start({ mode: 'battle', seed: 10 + i });
-      __game.winRound(0);
-      bb.step(2);
-    }
-    document.getElementById('rMenu').click();
-    document.getElementById('btnShop').click();
-    const buyBtns = Array.from(document.querySelectorAll('#skinGrid .skin-act'));
-    buyBtns[1].click(); // Purchase & equip Wave Shark (cost 25, have 44 coins)
-    document.getElementById('shopBack').click();
-    document.getElementById('play1').click();
-    const equipped = __game.world.players[0].skin;
-    const saved = JSON.parse(localStorage.getItem('sg:balloon-blast:save') || '{}');
-    return { equipped, savedSkin: saved.skin, sharkOwned: !!(saved.owned && saved.owned.shark) };
-  });
-
-  assert.equal(res.equipped, 'shark');
-  assert.equal(res.savedSkin, 'shark');
-  assert.equal(res.sharkOwned, true);
-});
-
-test('pause freezes elapsed time, resume continues, restart resets round/freeze/scores, and failed save retries', async t => {
-  const page = await open(t);
-  const res = await page.evaluate(() => {
-    document.getElementById('play1').click();
-    __game.setTime(2.5);
-    bb.step(5);
+    __game.setTime(4.2);
+    bb.step(4);
     const t0 = __game.info().t;
 
     document.getElementById('pauseBtn').click();
@@ -199,12 +169,7 @@ test('pause freezes elapsed time, resume continues, restart resets round/freeze/
     bb.tap('KeyP');
     bb.step(1);
     document.getElementById('bRestart').click();
-    const fresh = __game.world.round === 1 &&
-      __game.world.phase === 'play' &&
-      __game.world.freeze === 0.4 &&
-      __game.scores[0] === 0 &&
-      !__game.paused &&
-      __game.screen === 'play';
+    const fresh = __game.screen === 'play' && !__game.paused && !__game.world.started && __game.world.round === 1 && __game.scores[0] === 0;
 
     bb.failSave = true;
     __game.winRound(0);
@@ -214,14 +179,7 @@ test('pause freezes elapsed time, resume continues, restart resets round/freeze/
     bb.failSave = false;
     panel.querySelector('button').click();
 
-    return {
-      paused,
-      frozenOk: tFrozen === t0,
-      resumed,
-      fresh,
-      failedState,
-      savedState: panel.dataset.state
-    };
+    return { paused, frozenOk: tFrozen === t0, resumed, fresh, failedState, savedState: panel.dataset.state };
   });
 
   assert.equal(res.paused, true);
@@ -230,28 +188,4 @@ test('pause freezes elapsed time, resume continues, restart resets round/freeze/
   assert.equal(res.fresh, true);
   assert.deepEqual(res.failedState, { shown: true, state: 'failed' });
   assert.equal(res.savedState, 'saved');
-});
-
-test('fresh boot defaults to easy difficulty and left-clicking an adjacent crate drops a balloon', async t => {
-  const page = await open(t);
-  const res = await page.evaluate(() => {
-    const easyActive = document.querySelector('#diffBar button[data-diff="easy"]').classList.contains('on');
-    document.getElementById('play1').click();
-    const p1 = __game.world.players[0];
-    const defaults = { shield: p1.shield, selfMercy: p1.selfMercy, roundKey: bb.stats[0][1] };
-    __game.world.freeze = 0;
-    const here = BBEngine.cellOf(p1);
-    const ac = here.c + 1, ar = here.r;
-    __game.world.grid[ar * BBData.COLS + ac] = BBData.CRATE;
-    const cv = document.getElementById('game'), rect = cv.getBoundingClientRect();
-    const ox = (1280 - BBData.COLS * BBData.TILE) / 2, oy = 96;
-    const cx = rect.left + (ox + (ac + 0.5) * BBData.TILE) * (rect.width / 1280);
-    const cy = rect.top + (oy + (ar + 0.5) * BBData.TILE) * (rect.height / 720);
-    cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
-    bb.step(2);
-    return { easyActive, defaults, balloons: __game.world.balloons.length };
-  });
-  assert.equal(res.easyActive, true);
-  assert.deepEqual(res.defaults, { shield: 1, selfMercy: true, roundKey: 'qb-easy' });
-  assert.equal(res.balloons, 1, 'left-clicking an adjacent crate drops a balloon');
 });
