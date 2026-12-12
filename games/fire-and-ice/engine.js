@@ -950,6 +950,337 @@
     };
   }
 
+  /* ---------------------------------------------- 1P auto-follow buddy AI */
+  function hasSupportAt(w, px, py) {
+    for (var pi = 0; pi < w.platforms.length; pi++) {
+      var p = w.platforms[pi];
+      if (px >= p.x - 4 && px <= p.x + p.w + 4 && p.y >= py - 14 && p.y <= py + 24) return true;
+    }
+    for (var bi = 0; bi < w.boxes.length; bi++) {
+      var b = w.boxes[bi];
+      if (px >= b.x - 4 && px <= b.x + b.w + 4 && b.y >= py - 14 && b.y <= py + 24) return true;
+    }
+    return false;
+  }
+
+  function columnSafety(w, kind, gx, footRow) {
+    if (gx <= 0 || gx >= w.cols - 1) return 'wall';
+    var px = (gx + 0.5) * T;
+    if (hasSupportAt(w, px, footRow * T)) return 'safe';
+    var maxRow = Math.min(w.rows - 1, footRow + 4);
+    for (var gy = footRow; gy <= maxRow; gy++) {
+      if (hasSupportAt(w, px, gy * T)) return 'safe';
+      var ch = tileAt(w, gx, gy);
+      if (isDeadlyPool(ch, kind)) return 'deadly';
+      if (isSolidTile(ch)) return 'safe';
+    }
+    return 'deadly';
+  }
+
+  function canJumpOver(w, buddy, dir, footRow) {
+    var curCol = Math.floor((buddy.x + buddy.w / 2) / T);
+    if (isSolidTile(tileAt(w, curCol, footRow - 2)) || isSolidTile(tileAt(w, curCol + dir, footRow - 2))) return false;
+    var sawHazard = false;
+    for (var step = 1; step <= 4; step++) {
+      var col = curCol + dir * step;
+      if (col <= 0 || col >= w.cols - 1) break;
+      if (isSolidTile(tileAt(w, col, footRow - 1))) break;
+      var s = columnSafety(w, buddy.kind, col, footRow);
+      if (s === 'deadly') {
+        sawHazard = true;
+      } else if (s === 'safe') {
+        if (sawHazard) return true;
+      }
+    }
+    return false;
+  }
+
+  function isFlatPathSafe(w, kind, x0, x1, footRow) {
+    var c0 = Math.floor(x0 / T), c1 = Math.floor(x1 / T);
+    var dir = c1 >= c0 ? 1 : -1;
+    var deadlyRun = 0;
+    for (var c = c0; c !== c1 + dir; c += dir) {
+      if (c <= 0 || c >= w.cols - 1) return false;
+      if (c !== c0 && isSolidTile(tileAt(w, c, footRow - 1)) && isSolidTile(tileAt(w, c, footRow - 2)) && isSolidTile(tileAt(w, c, footRow - 3))) return false;
+      if (columnSafety(w, kind, c, footRow) === 'deadly') {
+        deadlyRun++;
+        if (deadlyRun > 3) return false;
+      } else {
+        deadlyRun = 0;
+      }
+    }
+    return true;
+  }
+
+  function findClimbTarget(w, buddy, footRow, leadX) {
+    var curCol = Math.floor((buddy.x + buddy.w / 2) / T);
+    var best = null, bestScore = Infinity;
+
+    function consider(col, stepDir, x, bonus, overhead) {
+      var score = Math.abs(x - (buddy.x + buddy.w / 2)) * 0.75 + Math.abs(x - leadX) * 0.35 + (bonus || 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = { x: x, col: col, stepDir: stepDir, overhead: !!overhead };
+      }
+    }
+
+    for (var sDir = -1; sDir <= 1; sDir += 2) {
+      var deadlyRun = 0;
+      for (var d = 0; d <= 18; d++) {
+        var gx = curCol + sDir * d;
+        if (gx <= 0 || gx >= w.cols - 1) break;
+        if (d > 0) {
+          var wall1 = isSolidTile(tileAt(w, gx, footRow - 1));
+          var wall2 = isSolidTile(tileAt(w, gx, footRow - 2));
+          var wall3 = isSolidTile(tileAt(w, gx, footRow - 3));
+          if (wall1 && !wall2 && !isSolidTile(tileAt(w, gx - sDir, footRow - 2))) {
+            consider(gx - sDir, sDir, (gx + 0.5) * T, -40, false);
+            break;
+          }
+          if (!wall1 && wall2 && !wall3 && !isSolidTile(tileAt(w, gx - sDir, footRow - 2)) && !isSolidTile(tileAt(w, gx - sDir, footRow - 3))) {
+            consider(gx - sDir, sDir, (gx + 0.5) * T, -20, false);
+            break;
+          }
+          if (wall1 && wall2) break;
+          if (columnSafety(w, buddy.kind, gx, footRow) === 'deadly') {
+            deadlyRun++;
+            if (deadlyRun > 3) break;
+          } else {
+            deadlyRun = 0;
+          }
+        }
+        // Overhead 2-tile ledge right above an adjacent column (only when grounded on an actual floor)
+        if (buddy.grounded) {
+          for (var ld = -1; ld <= 1; ld += 2) {
+            var lx = gx + ld;
+            if (lx <= 0 || lx >= w.cols - 1) continue;
+            if (!isSolidTile(tileAt(w, lx, footRow - 1)) &&
+                isSolidTile(tileAt(w, lx, footRow - 2)) &&
+                !isSolidTile(tileAt(w, lx, footRow - 3)) &&
+                !isSolidTile(tileAt(w, gx, footRow - 2)) &&
+                !isSolidTile(tileAt(w, gx, footRow - 3))) {
+              consider(gx, ld, (lx + 0.5) * T, 0, true);
+            }
+          }
+        }
+      }
+    }
+
+    // Also check nearby lifts on the same floor
+    for (var pi = 0; pi < w.platforms.length; pi++) {
+      var p = w.platforms[pi];
+      if (p.kind === 'lift' && p.y >= (footRow - 1.2) * T && p.y <= (footRow + 0.5) * T) {
+        var px = p.x + p.w / 2;
+        if (isFlatPathSafe(w, buddy.kind, buddy.x + buddy.w / 2, px, footRow)) {
+          consider(Math.floor(px / T), 0, px, -30, false);
+        }
+      }
+    }
+
+    return best;
+  }
+
+  function buddyInput(w, activeKind) {
+    var out = { l: false, r: false, j: false };
+    if (!w || w.state !== 'play') return out;
+    var lead = activeKind === 'ice' ? w.ice : w.fire;
+    var buddy = activeKind === 'ice' ? w.fire : w.ice;
+    if (!lead || !buddy || !lead.alive || !buddy.alive) return out;
+
+    var bcx = buddy.x + buddy.w / 2;
+    var bcy = buddy.y + buddy.h;
+    var lcx = lead.x + lead.w / 2;
+    var lcy = lead.y + lead.h;
+    var footRow = Math.floor((bcy + 2) / T);
+
+    // Helper: does leader or any box hold a button on channel ch?
+    function otherHoldsChannel(ch) {
+      for (var bi = 0; bi < w.buttons.length; bi++) {
+        var bt = w.buttons[bi];
+        if (bt.ch !== ch) continue;
+        if (overlap(lead.x, lead.y, lead.w, lead.h, bt.x, bt.y - 2, bt.w, bt.h + 4)) return true;
+        for (var ci = 0; ci < w.boxes.length; ci++) {
+          var b = w.boxes[ci];
+          if (overlap(b.x, b.y, b.w, b.h, bt.x, bt.y - 2, bt.w, bt.h + 4)) return true;
+        }
+      }
+      return false;
+    }
+
+    function channelHasPlatform(ch) {
+      for (var pi = 0; pi < w.platforms.length; pi++) if (w.platforms[pi].ch === ch) return true;
+      return false;
+    }
+
+    // 1. Hold companion floor switch if buddy is already pressing it and leader is away using/approaching it
+    for (var bi = 0; bi < w.buttons.length; bi++) {
+      var curBt = w.buttons[bi];
+      if (overlap(buddy.x, buddy.y, buddy.w, buddy.h, curBt.x, curBt.y - 2, curBt.w, curBt.h + 4)) {
+        if (!otherHoldsChannel(curBt.ch) && channelHasPlatform(curBt.ch)) {
+          var leadFar = Math.abs(lcx - bcx) > 1.7 * T || Math.abs(lcy - bcy) > 1.4 * T;
+          if (leadFar) return out;
+        }
+      }
+    }
+
+    var targetX = lcx;
+    var goal = 'follow';
+    var climbJump = false;
+
+    // 2. Own exit door: step into buddy's door once on the door floor and near it (or when leader is near leader's door)
+    var bDoor = w.doors[buddy.kind];
+    var lDoor = w.doors[lead.kind];
+    var bdcx = bDoor.x + bDoor.w / 2, bdcy = bDoor.y + bDoor.h;
+    var ldcx = lDoor.x + lDoor.w / 2, ldcy = lDoor.y + lDoor.h;
+    var leadNearDoor = Math.abs(lcx - ldcx) <= 5.5 * T && Math.abs(lcy - ldcy) <= 1.8 * T;
+    if (Math.abs(bcy - bdcy) <= 1.5 * T && (leadNearDoor || (Math.abs(bcx - bdcx) <= 4.5 * T && Math.abs(lcy - bcy) <= 2 * T))) {
+      if (isFlatPathSafe(w, buddy.kind, bcx, bdcx, footRow)) {
+        targetX = bdcx;
+        goal = 'door';
+      }
+    }
+
+    // 3. Step onto nearby unpressed companion switch/pad if leader needs that channel's bridge/lift
+    if (goal === 'follow') {
+      for (var bi2 = 0; bi2 < w.buttons.length; bi2++) {
+        var bt = w.buttons[bi2];
+        var btx = bt.x + bt.w / 2, bty = bt.y + bt.h;
+        if (w.channels[bt.ch] || !channelHasPlatform(bt.ch)) continue;
+        if (Math.abs(bcy - bty) <= 1.2 * T && Math.abs(bcx - btx) <= 4.5 * T) {
+          var leadAwayFromBtn = Math.abs(lcx - btx) >= 1.6 * T || Math.abs(lcy - bty) > 1.4 * T;
+          if (leadAwayFromBtn && isFlatPathSafe(w, buddy.kind, bcx, btx, footRow)) {
+            targetX = btx;
+            goal = 'button';
+            break;
+          }
+        }
+      }
+    }
+
+    // 4. Nearby own-element gem on the same floor along the way
+    if (goal === 'follow') {
+      var bestGemD = 3.2 * T;
+      for (var gi = 0; gi < w.gems.length; gi++) {
+        var gm = w.gems[gi];
+        if (gm.got || gm.kind !== buddy.kind) continue;
+        if (Math.abs(bcy - (gm.y + 12)) <= 1.8 * T) {
+          var gd = Math.abs(gm.x - bcx);
+          if (gd < bestGemD && Math.abs(gm.x - lcx) <= 7.5 * T && isFlatPathSafe(w, buddy.kind, bcx, gm.x, footRow)) {
+            bestGemD = gd;
+            targetX = gm.x;
+            goal = 'gem';
+          }
+        }
+      }
+    }
+
+    // 5. If leader climbed to a higher floor, route buddy to the nearest reachable step/ledge/lift
+    var climbDir = 0;
+    if (goal === 'follow' && lcy < bcy - 1.4 * T) {
+      var climb = findClimbTarget(w, buddy, footRow, lcx);
+      if (climb) {
+        var takeX = (climb.col + 0.5) * T;
+        goal = 'climb';
+        if (climb.overhead) {
+          // Step cleanly into the open takeoff column before launching onto the overhead ledge
+          if (buddy.grounded && Math.abs(bcx - takeX) <= 8) {
+            targetX = climb.x;
+            climbJump = true;
+            climbDir = climb.stepDir;
+          } else {
+            targetX = takeX;
+          }
+        } else {
+          targetX = climb.x;
+          if (buddy.grounded && Math.abs(bcx - takeX) <= 22 && climb.stepDir !== 0) {
+            climbJump = true;
+            climbDir = climb.stepDir;
+          }
+        }
+      }
+    }
+
+    // Riding a moving platform over hazards: wait safely on the platform until near a safe bank
+    if (buddy.grounded && buddy.onPlatform >= 0) {
+      var curPl = w.platforms[buddy.onPlatform];
+      if (curPl && Math.abs(curPl.dx) + Math.abs(curPl.dy) > 0.25) {
+        var pDir = targetX >= bcx ? 1 : -1;
+        var edgeCol = Math.floor((pDir > 0 ? curPl.x + curPl.w + 8 : curPl.x - 8) / T);
+        if (columnSafety(w, buddy.kind, edgeCol, footRow) === 'deadly') {
+          var plMid = curPl.x + curPl.w / 2;
+          if (Math.abs(bcx - plMid) > 10) {
+            out.l = bcx > plMid;
+            out.r = bcx < plMid;
+          }
+          return out;
+        }
+      }
+    }
+
+    var dx = targetX - bcx;
+    var stopTol = goal === 'follow' ? 40 : (goal === 'climb' ? 3 : (goal === 'door' || goal === 'button' ? 5 : 8));
+    if (goal === 'door' && buddy.inDoor && Math.abs(dx) <= 8) return out;
+    if (buddy.grounded && Math.abs(dx) <= stopTol && !climbJump) return out;
+
+    var dir = climbDir || (dx >= 0 ? 1 : -1);
+    if (climbJump) {
+      out.j = true;
+      if (dir > 0) out.r = true; else out.l = true;
+      return out;
+    }
+
+    // Airborne: keep holding jump while rising for full arc and steer toward landing target (or preserve climb momentum)
+    if (!buddy.grounded) {
+      if (buddy.vy < -50) out.j = true;
+      var airDir = Math.abs(dx) > 4 ? dir : (buddy.vx > 10 ? 1 : buddy.vx < -10 ? -1 : buddy.face);
+      if (lcy < bcy - 1.4 * T) {
+        var cCol = Math.floor(bcx / T);
+        var fFace = buddy.face || (buddy.vx >= 0 ? 1 : -1);
+        var stepAhead = isSolidTile(tileAt(w, cCol + fFace, footRow)) || isSolidTile(tileAt(w, cCol + fFace, footRow + 1));
+        if (stepAhead && !isSolidTile(tileAt(w, cCol + fFace, footRow - 1))) {
+          airDir = fFace;
+        }
+      }
+      if (airDir > 0) out.r = true; else out.l = true;
+      return out;
+    }
+
+    // Grounded: inspect step/wall and floor hazard just ahead
+    var frontX = dir > 0 ? (buddy.x + buddy.w + 6) : (buddy.x - 6);
+    var frontCol = Math.floor(frontX / T);
+    var wallAhead = isSolidTile(tileAt(w, frontCol, footRow - 1));
+    if (wallAhead) {
+      var canStep1 = !isSolidTile(tileAt(w, frontCol, footRow - 2));
+      var canStep2 = !isSolidTile(tileAt(w, frontCol, footRow - 3)) && !isSolidTile(tileAt(w, Math.floor(bcx / T), footRow - 3));
+      if (canStep1 || canStep2) {
+        out.j = true;
+        if (dir > 0) out.r = true; else out.l = true;
+        return out;
+      }
+      return out;
+    }
+
+    var aheadHaz = columnSafety(w, buddy.kind, frontCol, footRow);
+    if (aheadHaz === 'deadly') {
+      if (canJumpOver(w, buddy, dir, footRow)) {
+        out.j = true;
+        if (dir > 0) out.r = true; else out.l = true;
+        return out;
+      }
+      // Unjumpable deadly hazard ahead: stay safely on the stone bank!
+      return out;
+    }
+
+    // Brake one tile early if moving fast toward an unjumpable deadly pool
+    var nextCol = frontCol + dir;
+    if (Math.abs(buddy.vx) > 130 && columnSafety(w, buddy.kind, nextCol, footRow) === 'deadly' && !canJumpOver(w, buddy, dir, footRow)) {
+      return out;
+    }
+
+    if (dir > 0) out.r = true; else out.l = true;
+    return out;
+  }
+
   var FI = root.FI || {};
   FI.T = T;
   FI.PW = PW;
@@ -959,6 +1290,7 @@
   FI.PH = PH;
   FI.build = build;
   FI.step = step;
+  FI.buddyInput = buddyInput;
   FI.starsFor = starsFor;
   FI.tileAt = tileAt;
   FI.isSolidTile = isSolidTile;

@@ -109,12 +109,15 @@
         sfx('coin', Math.min(5, ev.got));
         if (view) view.burst(ev.x, ev.y, ev.kind, 12);
         syncHudCounters();
+        markTutorialDone();
       } else if (ev.t === 'lever') {
         sfx('toggle', ev.on);
         if (view) view.burst(ev.x, ev.y, 'lever', 9);
+        markTutorialDone();
       } else if (ev.t === 'btn') {
         sfx('tap');
         if (view && ev.down) view.burst(ev.x, ev.y, 'btn', 6);
+        if (ev.down) markTutorialDone();
       } else if (ev.t === 'door') {
         if (ev.on) {
           sfx('chime', 1);
@@ -123,7 +126,7 @@
       } else if (ev.t === 'dead') {
         onDeath(ev);
       } else if (ev.t === 'respawn') {
-        // the first wing: a fall puts the hero back on the last stone, and the level goes on
+        // gentle levels (L1-L8): a fall puts the hero back on the last stone, and the level goes on
         sfx('pop', 0.5);
         if (view) view.burst(ev.x, ev.y, ev.cause === 'goo' ? 'goo' : ev.kind, 14);
         var whoR = ev.kind === 'fire' ? 'شعلة' : 'ثلجة';
@@ -141,6 +144,12 @@
   /* -------------------------------------------------------- telemetry */
   function roundId() {
     return 'L' + (levelIdx + 1) + (save.solo ? '' : '-2p');
+  }
+
+  function markTutorialDone() {
+    if (!tutStarted || tutDone) return;
+    tutDone = true;
+    Kit.stats.tutorial('done');
   }
 
   function beginRound() {
@@ -212,7 +221,7 @@
     coachPill.hidden = !show;
     if (!show) return;
     if (save.solo) {
-      coachPill.innerHTML = '<span class="coach-fire">حركة <kbd dir="ltr">←</kbd><kbd dir="ltr">↑</kbd><kbd dir="ltr">→</kbd></span><span class="coach-sep">•</span><span class="coach-ice">تبديل البطل <kbd dir="ltr">Tab</kbd></span>';
+      coachPill.innerHTML = '<span class="coach-fire">حركة <kbd dir="ltr">←</kbd><kbd dir="ltr">↑</kbd><kbd dir="ltr">→</kbd></span><span class="coach-sep">•</span><span class="coach-ice">تبديل <kbd dir="ltr">Space</kbd> أو انقر البطل</span>';
     } else {
       coachPill.innerHTML = '<span class="coach-fire">شعلة <kbd dir="ltr">←</kbd><kbd dir="ltr">↑</kbd><kbd dir="ltr">→</kbd></span><span class="coach-sep">•</span><span class="coach-ice">ثلجة <kbd dir="ltr">A</kbd><kbd dir="ltr">W</kbd><kbd dir="ltr">D</kbd></span>';
     }
@@ -370,14 +379,21 @@
     persistSave();
   }
 
-  function switchHero() {
+  function selectHero(kind) {
     if (!save.solo || mode !== 'play') return;
-    activeHero = activeHero === 'fire' ? 'ice' : 'fire';
+    if (kind !== 'fire' && kind !== 'ice') return;
+    if (activeHero === kind) return;
+    activeHero = kind;
     syncSoloChip();
     sfx('pop', activeHero === 'fire' ? 0.6 : 0.35);
     var h = activeHero === 'fire' ? world.fire : world.ice;
     if (view) view.burst(h.x + h.w / 2, h.y, activeHero, 8);
     dirty = true;
+  }
+
+  function switchHero() {
+    if (!save.solo || mode !== 'play') return;
+    selectHero(activeHero === 'fire' ? 'ice' : 'fire');
   }
 
   function onDeath(ev) {
@@ -429,10 +445,7 @@
       if (ht.stars > prevStars && ht.stars <= newStars) unlockedNow = ht;
     }
 
-    if (levelIdx === 0 && !tutDone) {
-      tutDone = true;
-      Kit.stats.tutorial('done');
-    }
+    if (levelIdx === 0) markTutorialDone();
     finishRound('win', res.stars);
 
     winBadge.textContent = levelIdx === FI.LEVELS.length - 1 ? 'أتممت كل المعابد!' : (res.stars === 3 ? 'أداء أسطوري!' : 'عمل جماعي رائع!');
@@ -462,10 +475,10 @@
       var mv = {
         l: k.anyDown(['ArrowLeft', 'KeyA']),
         r: k.anyDown(['ArrowRight', 'KeyD']),
-        j: k.anyDown(['ArrowUp', 'KeyW', 'Space'])
+        j: k.anyDown(['ArrowUp', 'KeyW'])
       };
-      var zero = { l: false, r: false, j: false };
-      return activeHero === 'fire' ? { fire: mv, ice: zero } : { fire: zero, ice: mv };
+      var buddy = FI.buddyInput(world, activeHero);
+      return activeHero === 'fire' ? { fire: mv, ice: buddy } : { fire: buddy, ice: mv };
     }
     return {
       fire: { l: k.down('ArrowLeft'), r: k.down('ArrowRight'), j: k.down('ArrowUp') },
@@ -480,11 +493,15 @@
   /* --------------------------------------------------- fixed update */
   function stepSim(dt) {
     if (mode === 'play' && world) {
-      if (save.solo && Kit.keys.pressed('Tab')) {
+      if (save.solo && (Kit.keys.pressed('Tab') || Kit.keys.pressed('Space'))) {
         switchHero();
       }
       var inp = readInputs();
-      if (!movedOnLevel && (inp.fire.l || inp.fire.r || inp.fire.j || inp.ice.l || inp.ice.r || inp.ice.j)) {
+      var activeInp = save.solo ? (activeHero === 'fire' ? inp.fire : inp.ice) : null;
+      var playerMoved = save.solo
+        ? (activeInp.l || activeInp.r || activeInp.j)
+        : (inp.fire.l || inp.fire.r || inp.fire.j || inp.ice.l || inp.ice.r || inp.ice.j);
+      if (!movedOnLevel && playerMoved) {
         movedOnLevel = true;
         syncCoach();
       }
@@ -563,6 +580,12 @@
   $('pauseBtn').addEventListener('click', function () { sfx('tap'); pauseGame(); });
   $('hudRestartBtn').addEventListener('click', function () { sfx('tap'); startLevel(levelIdx); });
   soloChip.addEventListener('click', function () { switchHero(); try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ } });
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || mode !== 'play' || !save.solo || !view || !world) return;
+    try { canvas.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    var picked = view.pickHero && view.pickHero(world, e.clientX, e.clientY, activeHero);
+    if (picked) selectHero(picked);
+  });
 
   $('resumeBtn').addEventListener('click', resumeGame);
   $('restartBtn').addEventListener('click', function () { sfx('select'); startLevel(levelIdx); });
@@ -739,6 +762,10 @@
       },
       particles: function () { return view ? view.particleCount() : 0; },
       draws: function () { return view ? view.drawCount() : 0; },
+      heroPoint: function (kind) {
+        if (!view || !world || !view.projectHero) return null;
+        return view.projectHero(kind === 'ice' ? world.ice : world.fire);
+      },
       bench: function (n) {
         var steps = Math.max(1, n | 0);
         for (var i = 0; i < steps; i++) stepSim(1 / 60);
