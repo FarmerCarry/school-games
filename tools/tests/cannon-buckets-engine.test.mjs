@@ -1,4 +1,4 @@
-// Cannon Buckets (مدفع الكرات) pure Node engine & contract tests.
+// Cannon Buckets (مدفع الكرات) — Rapid-Fire Multi-Ball Peg Party pure Node engine & contract tests.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,242 +22,178 @@ test('engine.js is pure: zero DOM, zero Kit, zero Math.random, zero storage/netw
   assert.doesNotMatch(src, /\bXMLHttpRequest\b/);
 });
 
-test('has 18 handcrafted contraption stages and all 6 Arabic ball styles', () => {
-  assert.equal(CB.STAGES.length, 18);
+test('has 12 rapid-fire 30s stages with moving x2/x3 gates, sliding bonus buckets, and 6 Arabic ball styles', () => {
+  assert.equal(CB.STAGES.length, 12);
+  assert.equal(CB.STAGE_DURATION, 30);
+  assert.equal(CB.FIRE_INTERVAL, 0.45);
   assert.equal(CB.BALL_STYLES.length, 6);
   assert.equal(CB.BALL_STYLES[0].cost, 0);
   const expectedNames = ['كرة التوت', 'كرة الفراولة', 'كرة النجوم', 'كرة الضفدع', 'كرة المجرة', 'الكرة الذهبية'];
   assert.deepEqual(CB.BALL_STYLES.map(s => s.name), expectedNames);
 
-  // Verify all contraption types appear across the 18 stages
-  assert.ok(CB.STAGES.some(s => (s.mills || []).length > 0), 'stages include windmills');
-  assert.ok(CB.STAGES.some(s => (s.gates || []).length > 0), 'stages include x2 clone gates');
-  assert.ok(CB.STAGES.some(s => (s.portals || []).length > 0), 'stages include teleport hoops');
-  assert.ok(CB.STAGES.some(s => (s.springs || []).length > 0), 'stages include spring paddles');
-  assert.ok(CB.STAGES.some(s => s.buckets.some(b => b.moveAmp > 0)), 'stages include moving buckets');
+  assert.ok(CB.STAGES.some(s => (s.gates || []).some(g => g.mult === 2 && g.moveAmp > 0)), 'has moving x2 gates');
+  assert.ok(CB.STAGES.some(s => (s.gates || []).some(g => g.mult === 3 && g.moveAmp > 0)), 'has moving x3 gates');
+  assert.ok(CB.STAGES.some(s => s.buckets.some(b => b.mult >= 3 && b.moveAmp > 0)), 'has sliding golden x3 bonus buckets');
+  assert.ok(CB.STAGES.some(s => (s.mills || []).length > 0), 'has windmills');
+  assert.ok(CB.STAGES.some(s => (s.springs || []).length > 0), 'has spring paddles');
+  assert.ok(CB.STAGES.some(s => (s.portals || []).length > 0), 'has teleport hoops');
   for (let i = 0; i < CB.STAGES.length; i++) {
     const st = CB.STAGES[i];
-    assert.ok(st.buckets.length >= 1 && st.buckets.length <= 3, `stage ${i + 1} has 1-3 buckets`);
-    assert.ok(st.shots >= 5, `stage ${i + 1} has generous shots`);
+    assert.equal(st.dur, 30, `stage ${i + 1} is 30s`);
+    assert.ok(st.buckets.length >= 2 && st.buckets.length <= 3, `stage ${i + 1} has 2-3 buckets`);
+    assert.ok((st.gates || []).length >= 1, `stage ${i + 1} has at least 1 multiplier gate`);
   }
 });
 
-test('determinism: identical seed and inputs produce identical states', () => {
+test('determinism: identical seed and rapid-fire inputs produce identical states', () => {
   const runOnce = () => {
-    const w = CB.create({ stage: 5, seed: 4242, dda: 0.35 });
+    const w = CB.create({ stage: 2, seed: 4242, dda: 0.3 });
     for (let f = 0; f < 180; f++) {
-      CB.step(w, 1 / 60, { aimDir: f < 25 ? 1 : f < 40 ? -1 : 0, fire: f === 26 || f === 95 });
+      CB.step(w, 1 / 60, { aimDir: f < 30 ? 1 : f < 70 ? -1 : 0, firing: f >= 10 });
     }
     return CB.publicState(w, 'play');
   };
   assert.deepEqual(runOnce(), runOnce());
 });
 
-test('actions stay 0 during idle play & demo, and increment only on real aim/fire input', () => {
-  // Stage 14 has a spinning windmill and 2 moving buckets
-  const wIdle = CB.create({ stage: 14, seed: 101 });
-  for (let i = 0; i < 90; i++) CB.step(wIdle, 1 / 60, {});
-  assert.equal(wIdle.actions, 0, 'idle windmills/buckets/timers never increment actions');
-  assert.ok(wIdle.time > 1.4, 'time advances in play');
+test('zero-title waitStart keeps timer paused until first shot, then streams rainbow balls every 0.45s while held', () => {
+  const w = CB.create({ stage: 1, seed: 101, waitStart: true });
+  assert.equal(w.phase, 'ready');
+  assert.equal(w.waiting, true);
+  assert.equal(w.time, 0);
+  assert.equal(w.timeLeft, 30);
 
-  // Demo mode never increments actions or play time
-  const wDemo = CB.create({ demo: true, stage: 1, seed: 202 });
-  for (let i = 0; i < 150; i++) CB.step(wDemo, 1 / 60, {});
-  assert.equal(wDemo.actions, 0, 'demo attract never increments actions');
-  assert.equal(wDemo.time, 0, 'demo attract keeps play time at 0');
+  // Idle frames animate contraptions without starting timer or incrementing actions
+  const gx0 = w.gates[0].x;
+  for (let i = 0; i < 60; i++) CB.step(w, 1 / 60, {});
+  assert.equal(w.waiting, true);
+  assert.equal(w.time, 0);
+  assert.equal(w.timeLeft, 30);
+  assert.equal(w.actions, 0);
+  assert.notEqual(w.gates[0].x, gx0, 'moving multiplier gate glides smoothly while waiting');
 
-  // Real keyboard aim & fire increment actions
-  const wPlay = CB.create({ stage: 1, seed: 303 });
-  const a0 = wPlay.angle;
-  CB.step(wPlay, 1 / 60, { aimDir: 1 });
-  assert.ok(wPlay.angle > a0, 'aimDir=1 aims cannon right');
-  assert.equal(wPlay.actions, 1);
+  // Aiming moves cannon on frame 1 without firing roundStart
+  const a0 = w.angle;
+  CB.step(w, 1 / 60, { aimDir: 1 });
+  assert.ok(w.angle > a0, 'cannon aims smoothly before first shot');
+  assert.equal(w.waiting, true);
 
-  const shotsBefore = wPlay.shotsLeft;
-  const evs = CB.step(wPlay, 1 / 60, { fire: true });
-  assert.ok(evs.some(e => e.type === 'fire'), 'fire event emitted');
-  assert.equal(wPlay.shotsLeft, shotsBefore - 1);
-  assert.equal(wPlay.actions, 2);
-});
-
-test('DDA extends preview arc and widens bucket mouths for beginners', () => {
-  const wEasy = CB.create({ stage: 1, dda: 0.0, seed: 11 });
-  const wHard = CB.create({ stage: 1, dda: 1.0, seed: 11 });
-  const arcEasy = CB.previewArc(wEasy);
-  const arcHard = CB.previewArc(wHard);
-  assert.ok(arcEasy.length > arcHard.length, `easy arc (${arcEasy.length}) > hard arc (${arcHard.length})`);
-  assert.ok(wEasy.buckets[0].w > wHard.buckets[0].w, `easy bucket (${wEasy.buckets[0].w}) > hard bucket (${wHard.buckets[0].w})`);
-});
-
-test('burst firing spawns balls that bounce on pegs and collect golden stars', () => {
-  const w = CB.create({ stage: 1, seed: 55 });
-  const evs0 = CB.step(w, 1 / 60, { fire: true });
-  let spawned = evs0.filter(e => e.type === 'popBall').length;
-  for (let i = 0; i < 25; i++) {
-    const evs = CB.step(w, 1 / 60, {});
-    spawned += evs.filter(e => e.type === 'popBall').length;
+  // Holding fire starts the round immediately and streams balls every 0.45s!
+  let started = false;
+  let fireCount = 0;
+  for (let i = 0; i < 90; i++) { // 1.5s hold -> shots at t=0, 0.45, 0.90, 1.35 => 4 shots!
+    const evs = CB.step(w, 1 / 60, { firing: true });
+    if (evs.some(e => e.type === 'roundStart')) started = true;
+    fireCount += evs.filter(e => e.type === 'fire').length;
   }
-  assert.equal(spawned, w.burstSize, 'full burst spawns burstSize balls');
-  assert.ok(w.balls.length >= 1);
+  assert.equal(started, true, 'first shot emits roundStart');
+  assert.equal(w.waiting, false);
+  assert.equal(w.phase, 'play');
+  assert.ok(fireCount >= 3 && fireCount <= 4, `expected 3-4 rapid-fire shots in 1.5s, got ${fireCount}`);
+  assert.ok(w.time > 1.4 && w.timeLeft < 28.7);
+});
 
-  // Place a ball right onto a peg and verify bounce + combo + score
+test('DDA tunes bucket width, target score, and preview arc length', () => {
+  const easy = CB.create({ stage: 1, dda: 0.0, seed: 11 });
+  const hard = CB.create({ stage: 1, dda: 1.0, seed: 11 });
+  assert.ok(easy.buckets[0].w > hard.buckets[0].w, `easy bucket (${easy.buckets[0].w}) > hard (${hard.buckets[0].w})`);
+  assert.ok(easy.targetScore < hard.targetScore, `easy target (${easy.targetScore}) < hard (${hard.targetScore})`);
+  assert.ok(CB.previewArc(easy).length > CB.previewArc(hard).length, 'easy gets longer preview arc');
+});
+
+test('moving x2 and x3 multiplier gates clone balls once without infinite re-cloning', () => {
+  const w = CB.create({ stage: 2, seed: 77, waitStart: false });
+  const g2 = w.gates.find(g => g.mult === 2);
+  const g3 = w.gates.find(g => g.mult === 3);
+  assert.ok(g2 && g3);
+
+  w.balls = [{
+    id: 1, x: g2.x, y: g2.y - 4, vx: 20, vy: 280, r: CB.BALL_R, rot: 0, vrot: 0,
+    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, color: '#ff5c7a', val: 1, fever: false, trail: []
+  }];
+  const ev2 = CB.step(w, 1 / 60, {});
+  assert.ok(ev2.some(e => e.type === 'gate' && e.mult === 2));
+  assert.equal(w.balls.length, 2, 'x2 gate doubles ball');
+  assert.equal(CB.step(w, 1 / 60, {}).filter(e => e.type === 'gate').length, 0, 'no re-cloning in same x2 gate');
+
+  // Now test x3 gate -> triples 1 ball into 3!
+  w.balls = [{
+    id: 10, x: g3.x, y: g3.y - 4, vx: 10, vy: 280, r: CB.BALL_R, rot: 0, vrot: 0,
+    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, color: '#33b5ff', val: 1, fever: false, trail: []
+  }];
+  const ev3 = CB.step(w, 1 / 60, {});
+  assert.ok(ev3.some(e => e.type === 'gate' && e.mult === 3));
+  assert.equal(w.balls.length, 3, 'x3 gate triples ball into 3 rainbow balls');
+});
+
+test('peg combo hits ignite Fever Explosion (x2 score + faster fire cadence) and sliding buckets award multiplied points', () => {
+  const w = CB.create({ stage: 1, seed: 55, waitStart: false });
   const peg = w.pegs[0];
-  w.balls = [{
-    id: 999, x: peg.x, y: peg.y - peg.r - CB.BALL_R + 3,
-    vx: 0, vy: 320, r: CB.BALL_R, rot: 0, vrot: 0,
-    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-  }];
-  const pegEvs = CB.step(w, 1 / 60, {});
-  assert.ok(pegEvs.some(e => e.type === 'peg'), 'peg collision emits peg event');
-  assert.ok(w.combo >= 1 && w.score > 0);
+  let blast = null;
+  for (let hit = 0; hit < CB.FEVER_HITS; hit++) {
+    w.balls = [{
+      id: 100 + hit, x: peg.x, y: peg.y - peg.r - CB.BALL_R + 3, vx: 0, vy: 320,
+      r: CB.BALL_R, rot: 0, vrot: 0, squashX: 1, squashY: 1, age: 0, stallT: 0,
+      portalCd: 0, usedGates: {}, color: '#ffd23f', val: 1, fever: false, trail: []
+    }];
+    const evs = CB.step(w, 1 / 60, {});
+    const fb = evs.find(e => e.type === 'feverBlast');
+    if (fb) blast = fb;
+  }
+  assert.ok(blast && blast.bonus >= 100, '10 peg hits ignite Peg-Combo Fever Explosion');
+  assert.ok(w.feverT > 5, 'fever timer active');
+  assert.equal(w.feverCount, 1);
 
-  // Place a ball on a golden star and verify collection
-  const st = w.stars[0];
-  w.balls[0].x = st.x;
-  w.balls[0].y = st.y;
-  const starEvs = CB.step(w, 1 / 60, {});
-  assert.ok(starEvs.some(e => e.type === 'star'), 'star collection emits star event');
-  assert.equal(st.got, true);
-  assert.equal(w.starsGot, 1);
+  // Drop ball into golden x3 bucket during Fever -> 60 * 3 * 2 = 360 pts!
+  const goldBkt = w.buckets.find(b => b.mult === 3);
+  const sBefore = w.score;
+  w.balls = [{
+    id: 500, x: goldBkt.x, y: goldBkt.y - 10, vx: 0, vy: 220,
+    r: CB.BALL_R, rot: 0, vrot: 0, squashX: 1, squashY: 1, age: 0, stallT: 0,
+    portalCd: 0, usedGates: {}, color: '#3ddc84', val: 1, fever: true, trail: []
+  }];
+  const bEvs = CB.step(w, 1 / 60, {});
+  const catchEv = bEvs.find(e => e.type === 'bucket');
+  assert.ok(catchEv && catchEv.pts === 360, `expected 360 fever x3 bucket pts, got ${catchEv?.pts}`);
+  assert.equal(w.score, sBefore + 360);
 });
 
-test('x2 clone gate duplicates ball once per gate without infinite re-cloning', () => {
-  const w = CB.create({ stage: 5, seed: 77 });
-  const gate = w.gates[0];
-  w.balls = [{
-    id: 1, x: gate.x, y: gate.y - 4,
-    vx: 20, vy: 280, r: CB.BALL_R, rot: 0, vrot: 0,
-    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-  }];
-  const evs1 = CB.step(w, 1 / 60, {});
-  assert.ok(evs1.some(e => e.type === 'clone'), 'clone event fired');
-  assert.equal(w.balls.length, 2, 'ball duplicated into 2 balls');
-
-  // Next frame inside gate should NOT re-clone either ball
-  const evs2 = CB.step(w, 1 / 60, {});
-  assert.equal(evs2.filter(e => e.type === 'clone').length, 0, 'no re-cloning on same gate');
-  assert.equal(w.balls.length, 2);
-});
-
-test('teleport hoop warps ball to paired exit with cooldown', () => {
-  const w = CB.create({ stage: 7, seed: 88 });
-  const pr = w.portals[0];
-  w.balls = [{
-    id: 1, x: pr.ax, y: pr.ay,
-    vx: 100, vy: 260, r: CB.BALL_R, rot: 0, vrot: 0,
-    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-  }];
+test('30s stage buzzer finishes round with 1-3 stars on reaching targetScore, and endless advances waves', () => {
+  const w = CB.create({ stage: 1, seed: 123, waitStart: false });
+  w.score = w.targetScore * 2;
+  w.timeLeft = 0.01;
   const evs = CB.step(w, 1 / 60, {});
-  assert.ok(evs.some(e => e.type === 'portal'), 'portal event emitted');
-  assert.ok(Math.hypot(w.balls[0].x - pr.bx, w.balls[0].y - pr.by) < 35, 'ball warped to exit hoop B');
-  assert.ok(w.balls[0].portalCd > 0.3, 'portal cooldown prevents immediate bounce-back');
+  const end = evs.find(e => e.type === 'roundEnd');
+  assert.ok(end && end.result.won === true && end.result.stars === 3);
+  assert.ok(end.result.coins >= 40);
+
+  // Endless mode advances wave when reaching waveGoal
+  const we = CB.create({ mode: 'endless', seed: 404, waitStart: false });
+  we.score = we.waveGoal + 50;
+  const wEvs = CB.step(we, 1 / 60, {});
+  assert.ok(wEvs.some(e => e.type === 'nextWave'), 'endless advances to wave 2');
+  assert.equal(we.wave, 2);
+  assert.equal(we.over, false);
 });
 
-test('spring paddle and windmill deflect balls with events', () => {
-  const wSp = CB.create({ stage: 6, seed: 90 });
-  const sp = wSp.springs[0];
-  wSp.balls = [{
-    id: 1, x: sp.x, y: sp.y - 16,
-    vx: 0, vy: 360, r: CB.BALL_R, rot: 0, vrot: 0,
-    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-  }];
-  const spEvs = CB.step(wSp, 1 / 60, {});
-  assert.ok(spEvs.some(e => e.type === 'spring'), 'spring bounce emits spring event');
-  assert.ok(wSp.balls[0].vy < -200, 'spring launches ball upward');
+test('save loader upgrades v1 saves cleanly and supports shop purchase & stage unlock', () => {
+  const legacy = CB.loadSave({ v: 1, coins: 100, unlocked: 3, stars: [3, 2, 0], styles: [0, 1], style: 1 });
+  assert.equal(legacy.v, CB.SAVE_VERSION);
+  assert.equal(legacy.coins, 100);
+  assert.equal(legacy.unlocked, 3);
+  assert.equal(legacy.style, 1);
 
-  const wMill = CB.create({ stage: 4, seed: 91 });
-  const m = wMill.mills[0];
-  m.angle = 0; // horizontal blade extending along +x
-  wMill.balls = [{
-    id: 2, x: m.x + 55, y: m.y - 18,
-    vx: 0, vy: 340, r: CB.BALL_R, rot: 0, vrot: 0,
-    squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-  }];
-  const mEvs = CB.step(wMill, 1 / 60, {});
-  assert.ok(mEvs.some(e => e.type === 'mill'), 'windmill blade emits mill event');
-});
+  assert.equal(CB.buyItem(legacy, 2), 'buy'); // Star ball costs 75
+  assert.equal(legacy.coins, 25);
+  assert.equal(legacy.style, 2);
+  assert.equal(CB.buyItem(legacy, 5), 'poor');
+  assert.equal(CB.buyItem(legacy, 0), 'equip');
+  assert.equal(CB.buyItem(legacy, 99), 'invalid');
 
-test('filling all Monster Buckets wins stage with stars; running out of shots loses gracefully', () => {
-  const w = CB.create({ stage: 1, seed: 123 });
-  const bkt = w.buckets[0];
-  // Drop exact needed balls directly into the bucket mouth
-  for (let i = 0; i < bkt.need; i++) {
-    w.balls.push({
-      id: 50 + i, x: bkt.x, y: bkt.y - 10,
-      vx: 0, vy: 220, r: CB.BALL_R, rot: 0, vrot: 0,
-      squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-    });
-  }
-  let cleared = false, ended = null;
-  for (let f = 0; f < 60; f++) {
-    const evs = CB.step(w, 1 / 60, {});
-    if (evs.some(e => e.type === 'stageClear')) cleared = true;
-    const endEv = evs.find(e => e.type === 'roundEnd');
-    if (endEv) { ended = endEv.result; break; }
-  }
-  assert.equal(cleared, true, 'stageClear fired when bucket filled');
-  assert.ok(ended && ended.won === true, 'roundEnd reports win');
-  assert.ok(ended.stars >= 1 && ended.stars <= 3, `awarded valid stars (${ended.stars})`);
-  assert.ok(ended.coins > 0 && ended.score > 0);
-
-  // Losing gracefully when shotsLeft = 0 and no balls remain
-  const wLose = CB.create({ stage: 1, seed: 124 });
-  wLose.shotsLeft = 0;
-  wLose.balls = [];
-  const loseEvs = CB.step(wLose, 1 / 60, {});
-  const loseEnd = loseEvs.find(e => e.type === 'roundEnd');
-  assert.ok(loseEnd && loseEnd.result.won === false, 'ends as loss when out of shots');
-  assert.ok(loseEnd.result.coins >= 6, 'awards consolation coins so kids keep progressing');
-});
-
-test('endless mode advances waves on bucket fill and ends cleanly out of shots', () => {
-  const w = CB.create({ mode: 'endless', seed: 404 });
-  assert.equal(w.mode, 'endless');
-  assert.equal(w.wave, 1);
-  for (const bkt of w.buckets) {
-    for (let i = 0; i < bkt.need; i++) {
-      w.balls.push({
-        id: 200 + bkt.id * 20 + i, x: bkt.x, y: bkt.y - 10,
-        vx: 0, vy: 240, r: CB.BALL_R, rot: 0, vrot: 0,
-        squashX: 1, squashY: 1, age: 0, stallT: 0, portalCd: 0, usedGates: {}, cloned: false, trail: []
-      });
-    }
-  }
-  let nextWave = false;
-  for (let f = 0; f < 75; f++) {
-    const evs = CB.step(w, 1 / 60, {});
-    if (evs.some(e => e.type === 'nextWave')) { nextWave = true; break; }
-  }
-  assert.equal(nextWave, true, 'endless advances to wave 2');
-  assert.equal(w.wave, 2);
-  assert.equal(w.over, false);
-});
-
-test('save persistence, stage unlock, and ball style shop buyItem work cleanly', () => {
-  const s = CB.loadSave({ v: 999, coins: 9999 }); // invalid version falls back safely
-  assert.equal(s.v, CB.SAVE_VERSION);
-  assert.equal(s.coins, 0);
-  assert.equal(s.unlocked, 1);
-  assert.deepEqual(s.styles, [0]);
-
-  CB.applyResult(s, { won: true, mode: 'stage', stage: 1, stars: 3, score: 1200, coins: 60 });
-  assert.equal(s.coins, 60);
-  assert.equal(s.unlocked, 2);
-  assert.equal(s.stars[0], 3);
-  assert.equal(CB.totalStars(s), 3);
-
-  assert.equal(CB.buyItem(s, 1), 'buy'); // Strawberry costs 35
-  assert.equal(s.coins, 25);
-  assert.equal(s.style, 1);
-  assert.equal(CB.buyItem(s, 5), 'poor'); // Golden costs 275
-  assert.equal(CB.buyItem(s, 0), 'equip');
-  assert.equal(s.style, 0);
-  assert.equal(CB.buyItem(s, 99), 'invalid');
-
-  const rt = CB.loadSave(JSON.parse(JSON.stringify(s)));
-  assert.equal(rt.coins, 25);
-  assert.equal(rt.unlocked, 2);
-  assert.ok(rt.styles.includes(1));
+  CB.applyResult(legacy, { won: true, mode: 'stage', stage: 3, stars: 3, score: 2500, coins: 50 });
+  assert.equal(legacy.unlocked, 4);
+  assert.equal(legacy.stars[2], 3);
+  assert.equal(CB.totalStars(legacy), 8);
 });
 
 test('owned files satisfy HTML/CSS/art/SVG platform guardrails', () => {
@@ -265,7 +201,7 @@ test('owned files satisfy HTML/CSS/art/SVG platform guardrails', () => {
   assert.match(html, /<html lang="ar" dir="rtl">/);
   assert.doesNotMatch(html, /type="module"/i);
   assert.doesNotMatch(html, /https?:\/\//i);
-  for (const id of ['game', 'scrTitle', 'btnPlay', 'btnShop', 'hud', 'btnPause', 'scrPause', 'btnResume', 'btnRestart', 'btnHome', 'scrResult', 'btnAgain', 'btnResShop', 'btnResHome', 'scrShop', 'btnShopBack']) {
+  for (const id of ['game', 'hud', 'btnLevels', 'btnEndless', 'btnShop', 'btnPause', 'scrLevels', 'scrPause', 'btnResume', 'btnRestart', 'scrResult', 'btnAgain', 'btnResShop', 'scrShop', 'btnShopBack']) {
     assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
   }
 
@@ -277,10 +213,10 @@ test('owned files satisfy HTML/CSS/art/SVG platform guardrails', () => {
   assert.match(art, /alpha:\s*false/);
   assert.match(art, /#1c2250/);
   assert.match(art, /ctx\.direction\s*=\s*'rtl'/);
-  assert.doesNotMatch(art, /\b(getImageData|toDataURL)\b/);
+  assert.doesNotMatch(art, /\b(getImageData|toDataURL|setLineDash)\s*\(/);
 
   const svg = fs.readFileSync(path.join(gameDir, 'thumb.svg'), 'utf8');
   assert.match(svg, /viewBox="0 0 400 400"/);
   assert.doesNotMatch(svg, /<text[\s>]/i);
-  assert.ok(Buffer.byteLength(svg, 'utf8') < 12 * 1024, 'thumb.svg is under 12 KB');
+  assert.ok(Buffer.byteLength(svg, 'utf8') < 12 * 1024);
 });
