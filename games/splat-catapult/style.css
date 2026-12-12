@@ -143,9 +143,15 @@ body {
   left: 18px;
   right: auto;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   pointer-events: none;
+}
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .hud-swap {
   background: linear-gradient(180deg, #ffe869, #ffae00);
@@ -153,6 +159,16 @@ body {
   padding: 9px 16px;
   height: 54px;
 }
+.hud-mini {
+  font-size: 15px;
+  padding: 5px 12px;
+  height: 40px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff, #e4ecff);
+}
+.hud-mini svg { width: 20px; height: 20px; }
+.hud-mini.hud-duel { background: linear-gradient(180deg, #ff6b98, #e62666); color: #ffffff; }
+.hud-mini.hud-shop { background: linear-gradient(180deg, #ffe97a, #ffb703); padding: 5px 10px; }
 
 /* Screens */
 .screen {

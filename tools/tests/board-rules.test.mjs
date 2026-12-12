@@ -99,12 +99,14 @@ test('AI wins immediately and blocks immediate losses in each game', () => {
   }
 });
 
-test('tic-tac-toe AI cannot lose as either player against every legal opponent move', () => {
+test('tic-tac-toe Hard AI plays exact minimax outside its ~12% opening slip and creates winnable fork openings on slip', () => {
+  // Without opening slip (random >= 0.12), Hard AI still cannot lose against any legal move sequence.
+  const noSlip = () => 0.99;
   function visit(state, ai) {
     assert.notEqual(state.winner, 3 - ai);
     if (state.winner || state.draw) return;
     if (state.turn === ai) {
-      const move = rules.chooseMove(state);
+      const move = rules.chooseMove(state, 'hard', noSlip);
       assert.ok(rules.legalMoves(state).includes(move));
       visit(rules.play(state, move), ai);
     } else {
@@ -113,6 +115,13 @@ test('tic-tac-toe AI cannot lose as either player against every legal opponent m
   }
   visit(rules.create('tic-tac-toe'), 1);
   visit(rules.create('tic-tac-toe'), 2);
+
+  // When the ~12% opening slip fires on move 1 (e.g. human opens corner 0), Hard plays a suboptimal
+  // human-like reply instead of center 4, opening a real fork path to victory!
+  const afterCorner = rules.play(rules.create('tic-tac-toe'), 0);
+  const slipMove = rules.chooseMove(afterCorner, 'hard', () => 0.05);
+  assert.notEqual(slipMove, 4, 'opening slip avoids the invincible center reply');
+  assert.ok(rules.legalMoves(afterCorner).includes(slipMove));
 });
 
 // A small seeded generator keeps the level checks repeatable.
@@ -139,7 +148,7 @@ test('easy and medium computers always choose a legal move without changing the 
   }
 });
 
-test('kid-style players can beat the easy computer but rarely the hard one', () => {
+test('kid-style players can beat easy often and occasionally crack hard thanks to the ~12% TTT opening slip', () => {
   const random = seeded(7);
   // Wins and blocks when it can, otherwise a random move (centre columns in Connect 4).
   function kid(state) {
@@ -164,7 +173,8 @@ test('kid-style players can beat the easy computer but rarely the hard one', () 
   assert.ok(kidWins('connect-four', 'easy', 200) >= 0.25);
   assert.ok(kidWins('connect-four', 'hard', 200) <= 0.05);
   assert.ok(kidWins('tic-tac-toe', 'easy', 200) > 0);
-  assert.equal(kidWins('tic-tac-toe', 'hard', 100), 0);
+  const tttHard = kidWins('tic-tac-toe', 'hard', 400);
+  assert.ok(tttHard > 0 && tttHard <= 0.15, `tic-tac-toe hard is rarely beaten but winnable (${(tttHard * 100).toFixed(1)}%)`);
 });
 
 test('Vanishing tic-tac-toe caps each player at 3 marks, removes oldest before win check and never draws', () => {

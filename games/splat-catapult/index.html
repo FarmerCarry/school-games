@@ -26,13 +26,28 @@
 
 <div id="ui">
   <div id="hud" hidden>
-    <button type="button" id="btnPause" class="sc-btn sc-round" aria-label="استراحة" title="استراحة (P)">
-      <svg aria-hidden="true"><use href="#i-pause"/></svg>
-    </button>
-    <button type="button" id="btnSwap" class="sc-btn hud-swap" aria-label="تبديل القذيفة" title="تبديل القذيفة (C)">
-      <svg aria-hidden="true"><use href="#i-swap"/></svg>
-      <span>تبديل</span>
-    </button>
+    <div class="hud-row">
+      <button type="button" id="btnPause" class="sc-btn sc-round" aria-label="استراحة" title="استراحة (P)">
+        <svg aria-hidden="true"><use href="#i-pause"/></svg>
+      </button>
+      <button type="button" id="btnSwap" class="sc-btn hud-swap" aria-label="تبديل القذيفة" title="تبديل القذيفة (C)">
+        <svg aria-hidden="true"><use href="#i-swap"/></svg>
+        <span>تبديل</span>
+      </button>
+    </div>
+    <div class="hud-row hud-nav">
+      <button type="button" id="btnHudLevels" class="sc-btn hud-mini" aria-label="العوالم والمراحل" title="العوالم والمراحل">
+        <svg aria-hidden="true"><use href="#i-levels"/></svg>
+        <span>المراحل</span>
+      </button>
+      <button type="button" id="btnHudDuel" class="sc-btn hud-mini hud-duel" aria-label="مبارزة القلعتين" title="تبديل لاعبان / فردي">
+        <svg aria-hidden="true"><use href="#i-duel"/></svg>
+        <span id="hudDuelLbl">لاعبان</span>
+      </button>
+      <button type="button" id="btnHudShop" class="sc-btn hud-mini hud-shop" aria-label="ورشة المقلاع" title="ورشة المقلاع">
+        <svg aria-hidden="true"><use href="#i-shop"/></svg>
+      </button>
+    </div>
   </div>
 
   <section id="scrTitle" class="screen title-screen" aria-label="مقلاع الألوان">

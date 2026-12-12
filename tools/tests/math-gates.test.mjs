@@ -56,7 +56,7 @@ async function openGame(t, { save, dda = 0.2, reducedMotion = 'no-preference', s
       }
     }
     let kit;
-    const mg = window.mg = { results: [], failSave: false };
+    const mg = window.mg = { results: [], tutorials: [], failSave: false };
     Object.defineProperty(window, 'Kit', {
       configurable: true,
       get: () => kit,
@@ -67,6 +67,8 @@ async function openGame(t, { save, dda = 0.2, reducedMotion = 'no-preference', s
           mg.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
           return { stop() {} };
         };
+        const origTut = kit.stats.tutorial;
+        kit.stats.tutorial = step => { mg.tutorials.push(step); return origTut.call(kit.stats, step); };
         const make = kit.dda;
         kit.dda = (slug, opts) => {
           const control = make.call(kit, slug, Object.assign({}, opts, { start: dda }));
@@ -247,6 +249,7 @@ test('full stage victory: optimal holo-gates + Boss Clash earn 3 stars, coins, D
   assert.equal(saved.stars[0], 3);
   assert.ok(saved.coins > 0);
   assert.deepEqual(await results(page), [1]);
+  assert.deepEqual(await page.evaluate(() => mg.tutorials), ['start', 'done']);
 
   // Enter advances to stage 1 (1-2)
   await page.keyboard.press('Enter');

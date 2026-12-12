@@ -120,6 +120,13 @@ test('every tuning knob moves one way from tier 1 to tier 5, in the direction th
     assert.equal(intro.live, 1, `world ${w + 1} intro stays 1 cloud live`);
     assert.equal(intro.guide, true, `world ${w + 1} intro keeps key guide on`);
   }
+  // Level 1-1 (w=0, l=0) always starts as a gentle single-letter warm-up with waiting clouds across all tiers.
+  for (const lang of TT.LANGS) for (let tier = 1; tier <= TT.TIERS; tier++) {
+    const warmup = TT.plan(lang, 0, 0, tier);
+    assert.equal(warmup.wait, true, `${lang} 1-1 tier ${tier} waits gently`);
+    assert.equal(warmup.live, 1);
+    assert.equal(warmup.guide, true);
+  }
 });
 
 test('the first letter of a word in the sky locks onto that cloud (the one nearest the town first)', () => {

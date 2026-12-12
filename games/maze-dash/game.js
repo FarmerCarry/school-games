@@ -78,15 +78,19 @@
     s.bestScore = s.bestScore | 0;
     s.tips = s.tips || {};
     s.runs = s.runs | 0;
+    s.lastTs = typeof s.lastTs === 'number' && isFinite(s.lastTs) ? s.lastTs : 0;
     return s;
   })();
   // A blocked or full localStorage shows the shared Arabic warning with a retry
   // button; progress stays playable in memory and Retry writes it again.
   var saveUi = Kit.saveStatus({ retry: persist });
   function persist() {
+    save.lastTs = max(Date.now(), Kit.period ? Kit.period.start : 0);
     if (store.set('save', save) === false) saveUi.failed();
     else saveUi.saved();
   }
+  function isFreshPeriod() { return !!(Kit.period && Kit.period.isFresh(save.lastTs)); }
+  var periodResumeLevel = 0;
   function levelInfo(n) { return save.lv[n] || null; }
   function starCount(n) { var l = save.lv[n]; if (!l) return 0; return (l.s & 1 ? 1 : 0) + (l.s & 2 ? 1 : 0) + (l.s & 4 ? 1 : 0); }
   function totalStars() { var t = 0; for (var i = 1; i <= LEVELS.length; i++) t += starCount(i); return t; }
@@ -422,7 +426,21 @@
     22: 'الصندوق يصعد وينزل... استخدمه كمصعد!'
   };
 
-  function startLevel(n) {
+  function syncResumePill() {
+    var btn = $('btn-resume-saved');
+    if (!btn) return;
+    var show = G.screen === 'play' && G.mode === 'level' && G.levelN === 1 && !G.firstMoveDone && periodResumeLevel > 1;
+    btn.hidden = !show;
+    if (show) btn.textContent = 'تابع ' + periodResumeLevel + ' ▶';
+  }
+  function ensureRoundStarted() {
+    if (G.roundOpen || !G.pendingRoundId) return;
+    Kit.stats.round(G.pendingRoundId);
+    G.roundOpen = true;
+  }
+
+  function startLevel(n, opts) {
+    opts = opts || {};
     n = max(1, min(LEVELS.length, n));
     G.mode = 'level'; G.levelN = n; G.def = LEVELS[n - 1];
     var r = worldFromLevel(G.def);
@@ -438,14 +456,18 @@
     G.pal = WORLDS[wi];
     resetPlayer(r.L.start.x, r.L.start.y);
     G.firstMoveDone = false;
+    G.roundOpen = false;
+    G.pendingRoundId = 'L' + n;
+    if (n !== 1) periodResumeLevel = 0;
     // Play statistics: every level try (play, retry, restart, next) is a round.
     // Level 1's first-move arrows are the tutorial until level 1 is first won.
     if (n === 1 && !save.lv[1]) Kit.stats.tutorial('start');
-    Kit.stats.round('L' + n);
+    if (!opts.deferRound) ensureRoundStarted();
     G.cam = camTarget();
     if (TIPS[n]) banner(TIPS[n], n === 1 ? 6 : 4.2);
     else banner(G.def.name, 2.2, '#fff');
     hideAll();
+    syncResumePill();
     try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
@@ -465,10 +487,14 @@
     G.height = 0; G.maxHeight = 0; G.nextMilestone = 50;
     G.bestLine = save.bestH; G.beatBest = false; G.bonus = 0;
     G.firstMoveDone = false;
-    Kit.stats.round('endless');
+    G.roundOpen = false;
+    G.pendingRoundId = 'endless';
+    periodResumeLevel = 0;
+    ensureRoundStarted();
     G.cam = camTarget();
     banner(save.runs < 2 ? 'اصعد بسرعة! الهلام يرتفع!' : 'انطلق!', 3);
     hideAll();
+    syncResumePill();
     try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
@@ -509,8 +535,11 @@
       P.sx = D.dx ? 0.85 : 1.1; P.sy = D.dy ? 0.85 : 1.1; sfx.bump();
       return;
     }
+    ensureRoundStarted();
     if (!G.firstMoveDone) {
       G.firstMoveDone = true;
+      periodResumeLevel = 0;
+      syncResumePill();
       if (G.mode === 'endless') G.gooStarted = true;
       else if (G.levelN === 1 && !save.lv[1]) Kit.stats.tutorial('done');
     }
@@ -650,7 +679,7 @@
     G.deathKind = kind;
     if (G.hearts <= 0) {
       if (G.mode === 'endless') commitOver();
-      else Kit.stats.end('lose');
+      else { ensureRoundStarted(); Kit.stats.end('lose'); G.roundOpen = false; G.pendingRoundId = ''; }
     }
   }
 
@@ -1550,7 +1579,9 @@
     persist();
     checkMaskUnlocks(starsBefore, totalStars(), -1);
     if (!prev.done && n % 10 === 0 && n < LEVELS.length) toast('فتحت عالمًا جديدًا: ' + WORLDS[n / 10].name + '!');
+    ensureRoundStarted();
     Kit.stats.end('win', got.filter(Boolean).length);
+    G.roundOpen = false; G.pendingRoundId = '';
     G.result = { got: got, starBonus: starBonus, newBestTime: !!prev.done && newBestTime };
   }
   function showWin() {
@@ -1746,6 +1777,13 @@
   on('btn-restart', restart);
   on('btn-hud-pause', pause);
   on('btn-hud-restart', restart);
+  on('btn-hud-levels', openLevels);
+  on('btn-resume-saved', function () {
+    var tgt = periodResumeLevel;
+    periodResumeLevel = 0;
+    if (tgt > 1) startLevel(tgt);
+    else syncResumePill();
+  });
   $('play-btns').addEventListener('pointerdown', function (e) { e.stopPropagation(); });
   on('btn-pause-menu', toTitle);
   on('btn-next', goNext);
@@ -1862,7 +1900,11 @@
 
   /* -------------------------------------------------------------- loop */
   refreshTitle();
-  showScreen('title');
+  var bootSavedNext = nextLevelToPlay();
+  var bootStartN = (bootSavedNext > 1 && !isFreshPeriod()) ? bootSavedNext : 1;
+  periodResumeLevel = (bootStartN === 1 && bootSavedNext > 1) ? bootSavedNext : 0;
+  startLevel(bootStartN, { deferRound: true });
+  syncResumePill();
   Kit.loop(function (dt) {
     for (var i = 0; i < G.speed; i++) {
       tick(dt);

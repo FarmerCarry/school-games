@@ -20,6 +20,14 @@ body { background: #07020f; }
 }
 .md-hud-btn:hover { background: rgba(62, 20, 114, 0.96); transform: scale(1.06); }
 .md-hud-btn:active { transform: scale(0.95); }
+.md-resume-pill {
+  height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--md-yel);
+  background: rgba(62, 20, 114, 0.92); color: #fff; font: inherit; font-weight: 700; font-size: 16px;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 0 14px rgba(180, 77, 255, 0.55); transition: transform 0.1s ease, background 0.15s ease;
+}
+.md-resume-pill:hover { background: rgba(110, 36, 190, 0.98); transform: scale(1.04); }
+.md-resume-pill[hidden] { display: none; }
 
 .md-title-wrap {
   text-align: center;
