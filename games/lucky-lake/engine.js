@@ -3,7 +3,7 @@
   'use strict';
   const LL = window.LL = window.LL || {}, O = Object.assign, M = Math, abs = M.abs, min = M.min, max = M.max, flr = M.floor, rnd = M.round, sin = M.sin, pow = M.pow, hyp = M.hypot;
   O(LL, { W: 1280, H: 720, TIERS: 5, DUO_SECONDS: 120, DUO_TIER: 2, OVERTIME: 12, AIM_SPEED: 430, ZONE_V: .96, TUNE: {}, HARDER: {}, byId: {}, JUNK: {}, RODS: ['zone', 'reel', 'lure', 'bait'], ROD_MAX: 3, JUNK_IDS: ['boot', 'duck', 'teapot', 'chest'], ROD: [{ x: 330, y: 66 }, { x: 990, y: 92 }], ROD_COST: { zone: [25, 60, 120], reel: [25, 60, 120], lure: [40, 90, 160], bait: [30, 70, 130] } });
-  'bite:-1:1.4,1.1,.85,.6,.4;nibMin:1:0,0,1,1,1;nibMax:1:1,2,2,3,3;zone:-1:.44,.37,.31,.27,.24;snap:-1:12,9,7,5.5,4.5;dart:1:.5,.7,.9,1.1,1.3;rest:-1:1.6,1.3,1.05,.85,.7;fill:-1:.5,.42,.36,.32,.3;drain:1:.1,.15,.2,.24,.28;meter0:-1:.45,.4,.35,.3,.28;reach:-1:300,270,240,210,185;eager:-1:1.6,1.25,1,.85,.7;swim:1:.8,.9,1,1.1,1.2;current:1:5,8,11,14,17'
+  'bite:-1:1.4,1.1,.85,.6,.4;nibMin:1:0,0,1,1,1;nibMax:1:1,2,2,3,3;zone:-1:.44,.37,.31,.27,.24;snap:-1:12,9,7,5.5,4.5;dart:1:.5,.7,.9,1.1,1.3;rest:-1:1.6,1.3,1.05,.85,.7;fill:-1:.5,.42,.36,.32,.3;drain:1:.1,.15,.2,.24,.28;meter0:-1:.45,.4,.35,.3,.28;reach:-1:340,310,275,245,215;eager:-1:2.2,1.8,1.45,1.15,.9;swim:1:.8,.9,1,1.1,1.2;current:1:5,8,11,14,17'
     .split(';').forEach(s => { const [k, d, v] = s.split(':'); LL.HARDER[k] = +d; LL.TUNE[k] = v.split(',').map(Number); });
   LL.PULL = [[.07, 1.4, 2.4, .14, 0], [.22, 1, 1.8, .3, 0], [.36, .6, 1.2, .42, .12], [.5, .4, .85, .52, .25], [.56, .32, .7, .56, .3]].map(([v, a, b, jump, dash]) => ({ v, rest: [a, b], jump, dash }));
 
@@ -66,7 +66,7 @@
     if (!any) f.leave = false; ev(w, 'spawn', { id: f.id }); return f;
   }
   function release(w, f, flee, cool) { const p = f.p >= 0 ? w.players[f.p] : null; if (p && p.fish === f.id) p.fish = 0; f.p = -1; f.cool = cool; if (flee) { f.state = 'flee'; f.st = 1.3; if (p) f.dir = f.x < p.hook.x ? -1 : 1; f.wig = 1; } else f.state = 'swim'; }
-  function stick(f, p, dt) { const s = spOf(f), L = s.len * f.size, m = topM(s), hk = p.hook, tx = m ? hk.x : hk.x - f.dir * L * .46, ty = m ? hk.y + L * .22 : hk.y - L * .04, dx = tx - f.x, dy = ty - f.y, d = hyp(dx, dy), st = max(60, s.speed * 1.4) * dt; if (d <= st || d < .5) { f.x = tx; f.y = ty; return 1; } f.x += dx / d * st; f.y += dy / d * st; return 0; }
+  function stick(f, p, dt) { const s = spOf(f), L = s.len * f.size, m = topM(s), hk = p.hook, tx = m ? hk.x : hk.x - f.dir * L * .46, ty = m ? hk.y + L * .22 : hk.y - L * .04, dx = tx - f.x, dy = ty - f.y, d = hyp(dx, dy), st = max(85, s.speed * 1.75) * dt; if (d <= st || d < .5) { f.x = tx; f.y = ty; return 1; } f.x += dx / d * st; f.y += dy / d * st; return 0; }
   function updFish(w, f, dt) {
     const s = spOf(f), P = w.P; let p = f.p >= 0 ? w.players[f.p] : null;
     f.t += dt; if (f.cool > 0) f.cool -= dt; if (f.wig > 0) f.wig = max(0, f.wig - dt * .8);
@@ -79,13 +79,13 @@
       if ((f.turn -= dt) <= 0) { f.turn = bet(w, 3, 9); if (w.rand() < .3 && f.x > P.x0 && f.x < P.x1) f.dir = -f.dir; if (s.move !== 'bed') f.tby = clamp(f.by + (w.rand() - .5) * 70, depthY(w, s, s.d0), depthY(w, s, s.d1)); }
       if ((f.x < P.x0 - 50 && f.dir < 0) || (f.x > P.x1 + 40 && f.dir > 0)) { if (f.leave) f.gone = true; else { f.dir = -f.dir; f.leave = w.rand() < .3; } }
     } else if (st === 'notice') { f.dir = p.hook.x >= f.x ? 1 : -1; if ((f.st -= dt) <= 0) { f.state = 'approach'; f.st = 6; } }
-    else if (st === 'approach') { f.dir = p.hook.x >= f.x ? 1 : -1; if (stick(f, p, dt)) { f.state = 'nibble'; f.st = bet(w, .55, 1.05); f.nib = knob(w, 'nibMin') + flr(w.rand() * (knob(w, 'nibMax') - knob(w, 'nibMin') + 1)); ev(w, 'arrive', { p: p.i, id: f.id }); } else if ((f.st -= dt) <= 0) release(w, f, 0, 4); }
-    else if (st === 'nibble') { stick(f, p, dt); if ((f.st -= dt) <= 0) { if (f.nib > 0) { f.nib--; f.st = bet(w, .75, 1.3); p.dip = 1; ev(w, 'nibble', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y }); } else { f.state = 'bite'; p.state = 'bite'; p.biteT = knob(w, 'bite'); p.t = 0; ev(w, 'bite', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y, junk: false }); } } }
+    else if (st === 'approach') { f.dir = p.hook.x >= f.x ? 1 : -1; if (stick(f, p, dt)) { f.state = 'nibble'; f.st = bet(w, .38, .72); f.nib = knob(w, 'nibMin') + flr(w.rand() * (knob(w, 'nibMax') - knob(w, 'nibMin') + 1)); ev(w, 'arrive', { p: p.i, id: f.id }); } else if ((f.st -= dt) <= 0) release(w, f, 0, 4); }
+    else if (st === 'nibble') { stick(f, p, dt); if ((f.st -= dt) <= 0) { if (f.nib > 0) { f.nib--; f.st = bet(w, .5, .9); p.dip = 1; ev(w, 'nibble', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y }); } else { f.state = 'bite'; p.state = 'bite'; p.biteT = knob(w, 'bite'); p.t = 0; ev(w, 'bite', { p: p.i, id: f.id, x: p.bob.x, y: p.bob.y, junk: false }); } } }
     else if (st === 'bite') stick(f, p, dt);
     else if (st === 'flee') { f.x += f.dir * max(90, s.speed * 2) * dt; f.y += sin(f.t * 18) * 30 * dt * f.wig; if ((f.st -= dt) <= 0) { f.state = 'swim'; f.leave = true; f.by = f.y; f.tby = clamp(f.y, depthY(w, s, s.d0), depthY(w, s, s.d1)); } if (f.x < -120 || f.x > 1400) f.gone = true; }
   }
   const fillJunk = (w, j) => { if (j.float && w.P.holes) { j.kind = ''; return; } const o = j.float ? ['duck'] : w.P.night ? ['boot', 'teapot', 'chest', 'chest'] : ['boot', 'teapot', 'boot', 'teapot', 'chest']; j.kind = o[flr(w.rand() * o.length)]; j.t = w.rand() * 6; };
-  const cast = (w, p) => { const to = LL.aimTarget(w, p), dx = to.x - p.rod.x; O(p, { state: 'cast', t: 0, recast: false, from: { ...p.rod }, to, dur: .36 + hyp(dx, w.P.surface - p.rod.y) / 2100, arc: LL.arcHeight(dx), snag: 0, fish: 0, junk: null }); p.casts++; ev(w, 'cast', { p: p.i, x: to.x, y: to.y }); };
+  const cast = (w, p) => { const to = LL.aimTarget(w, p), dx = to.x - p.rod.x; O(p, { state: 'cast', t: 0, recast: false, from: { ...p.rod }, to, dur: .28 + hyp(dx, w.P.surface - p.rod.y) / 2500, arc: LL.arcHeight(dx), snag: 0, fish: 0, junk: null }); p.casts++; ev(w, 'cast', { p: p.i, x: to.x, y: to.y }); };
   const reelBack = (w, p, rc) => { O(p, { state: 'back', t: 0, recast: !!rc, from: { ...p.hook } }); const f = p.fish && byId(w, p.fish); if (f) release(w, f, 0, 3); p.fish = 0; p.junk = null; ev(w, 'back', { p: p.i }); };
   const lose = (w, p) => { const f = p.fish ? byId(w, p.fish) : null; if (f) { f.state = 'swim'; release(w, f, 1, 8); } else if (p.junk) p.junk.taken = false; p.streak = 0; ev(w, 'escape', { p: p.i, junk: !f, sp: f ? f.sp : -1, x: f ? f.x : p.hook.x, y: f ? f.y : p.hook.y, peak: p.reel.peak }); O(p, { state: 'lost', t: 0, fish: 0, junk: null }); };
   function updPlayer(w, p, dt, inp) {
@@ -106,17 +106,17 @@
     }
     const st = p.state;
     if (st === 'cast') { const k = min(1, p.t / p.dur), a = LL.arcPoint(p.from, p.to, P.surface, p.arc, k); bb.x = hk.x = a.x; bb.y = hk.y = a.y; if (k >= 1) { p.state = 'sink'; p.t = 0; bb.y = hk.y = P.surface; ev(w, 'splash', { p: p.i, x: bb.x, y: P.surface }); } }
-    else if (st === 'sink') { if ((hk.y += 470 * dt) >= p.to.y) { hk.y = p.to.y; p.state = 'wait'; p.t = 0; ev(w, 'sunk', { p: p.i, x: hk.x, y: hk.y }); } }
+    else if (st === 'sink') { if ((hk.y += 620 * dt) >= p.to.y) { hk.y = p.to.y; p.state = 'wait'; p.t = 0; ev(w, 'sunk', { p: p.i, x: hk.x, y: hk.y }); } }
     else if (st === 'wait' || st === 'bite') {
       if (P.current) bb.x = hk.x = min(P.x1 - 20, hk.x + knob(w, 'current') * dt);
       if (st === 'bite') { if ((p.biteT -= dt) <= 0) { const f = p.fish ? byId(w, p.fish) : null; if (f) release(w, f, 1, 6); O(p, { junk: null, state: 'wait', t: 0, calm: .8, snag: 0, fish: 0 }); ev(w, 'late', { p: p.i, id: f ? f.id : 0, junk: !f, x: f ? f.x : hk.x, y: f ? f.y : hk.y }); } }
       else if (!p.fish && p.calm <= 0 && !(w.duo && w.left <= 0)) {
         const j = w.junk.find(u => u.kind && !u.taken && abs(u.x - hk.x) < 74 && abs(u.y - hk.y) < (u.float ? 110 : 74));
-        if (j) { if ((p.snag += dt) > 1.5) { O(p, { snag: 0, junk: j, state: 'bite', biteT: knob(w, 'bite') + .6, t: 0 }); ev(w, 'bite', { p: p.i, id: 0, x: bb.x, y: bb.y, junk: true, kind: j.kind }); } }
+        if (j) { if ((p.snag += dt) > 1) { O(p, { snag: 0, junk: j, state: 'bite', biteT: knob(w, 'bite') + .6, t: 0 }); ev(w, 'bite', { p: p.i, id: 0, x: bb.x, y: bb.y, junk: true, kind: j.kind }); } }
         else {
           p.snag = 0; const R = knob(w, 'reach') * w.mods.bait; let best = null, near = 1e9;
           w.fish.forEach(f => { if (f.state !== 'swim' || f.cool > 0 || f.gone || f.x < P.x0 - 10 || f.x > 1260) return; const m = mouth(f), dx = abs(m.x - hk.x), dy = abs(m.y - hk.y); if (dx <= R && dy <= R * .5 && dx + dy * 1.5 < near) { near = dx + dy * 1.5; best = f; } });
-          if (best && w.rand() < knob(w, 'eager') * w.mods.bait * (spOf(best).legend ? .5 : spOf(best).rarity === 3 ? .8 : 1) * dt) { best.state = 'notice'; best.st = .6; best.p = p.i; p.fish = best.id; ev(w, 'notice', { p: p.i, id: best.id, x: best.x, y: best.y }); }
+          if (best && w.rand() < knob(w, 'eager') * w.mods.bait * (spOf(best).legend ? .5 : spOf(best).rarity === 3 ? .8 : 1) * dt) { best.state = 'notice'; best.st = .42; best.p = p.i; p.fish = best.id; ev(w, 'notice', { p: p.i, id: best.id, x: best.x, y: best.y }); }
         }
       }
     } else if (st === 'reel') {
@@ -145,9 +145,9 @@
         if (ff) { ff.x = gx + sin(w.t * 9) * 10.8 * (1 - m * .6); ff.y = gy + M.cos(w.t * 7) * 8; ff.dir = p.side * (sin(w.t * 2.3) > -.3 ? -1 : 1); }
         hk.x = ff ? mouth(ff).x : gx; hk.y = ff ? mouth(ff).y : gy; bb.x = hk.x; bb.y = P.surface;
       }
-    } else if (st === 'land') { if (p.t >= .9) { p.state = 'ready'; p.t = 0; p.reel = null; } }
-    else if (st === 'lost') { if (p.t >= .5) { reelBack(w, p, 0); p.reel = null; } }
-    else if (st === 'back') { const b = min(1, p.t / .32); bb.x = hk.x = p.from.x + (p.rod.x - p.from.x) * b; bb.y = hk.y = p.from.y + (p.rod.y - p.from.y) * b; if (b >= 1) { if (p.recast) cast(w, p); else { p.state = 'ready'; p.t = 0; } } }
+    } else if (st === 'land') { if (p.t >= .65) { p.state = 'ready'; p.t = 0; p.reel = null; } }
+    else if (st === 'lost') { if (p.t >= .35) { reelBack(w, p, 0); p.reel = null; } }
+    else if (st === 'back') { const b = min(1, p.t / .22); bb.x = hk.x = p.from.x + (p.rod.x - p.from.x) * b; bb.y = hk.y = p.from.y + (p.rod.y - p.from.y) * b; if (b >= 1) { if (p.recast) cast(w, p); else { p.state = 'ready'; p.t = 0; } } }
     else { hk.x = bb.x = p.rod.x; hk.y = bb.y = p.rod.y; }
   }
 
@@ -161,7 +161,7 @@
     w.players.forEach((p, i) => updPlayer(w, p, dt, inputs && inputs[i]));
     w.fish.forEach(f => updFish(w, f, dt)); w.fish = w.fish.filter(f => !f.gone);
     w.junk.forEach(j => { j.t += dt; if (!j.kind && j.wait > 0 && (j.wait -= dt) <= 0) fillJunk(w, j); });
-    if ((w.spawnT -= dt) <= 0 && w.fish.length < w.want) { spawn(w, 0); w.spawnT = bet(w, 1.2, 2.6); }
+    if ((w.spawnT -= dt) <= 0 && w.fish.length < w.want) { spawn(w, 0); w.spawnT = bet(w, .7, 1.6); }
     return w;
   };
   LL.duoWinner = w => { const a = w.players[0].total, b = w.players[1] ? w.players[1].total : 0; return a === b ? 0 : a > b ? 1 : 2; };

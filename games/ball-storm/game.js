@@ -36,7 +36,7 @@
   function params(level) {
     if (!level) return { level: 0, speed: ddaEndless.value(400, 560), paddle: ddaEndless.value(190, 150), drop: 0.08, magnet: ddaEndless.value(0.5, 0), descent: ddaEndless.value(3.4, 7.5), seed: seed() };
     // The capsule magnet eases off over levels 1-3 instead of vanishing after level 2.
-    return { level: level, speed: dda.value(380, 560), paddle: dda.value(200, 150), drop: dda.value(0.12, 0.05), magnet: M.max(dda.value(0.6, 0), [0.9, 0.9, 0.6][level - 1] || 0), seed: seed() };
+    return { level: level, speed: dda.value(380, 535), paddle: dda.value(200, 158), drop: dda.value(0.12, 0.065), magnet: M.max(dda.value(0.6, 0), [0.9, 0.9, 0.6][level - 1] || 0), seed: seed() };
   }
 
   /* --------------------------------------------------------------- state */

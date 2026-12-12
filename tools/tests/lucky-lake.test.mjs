@@ -238,3 +238,42 @@ test('rods shop, fish book, QuotaExceededError retry, damaged saves, and 2P derb
   assert.ok(await until(page, "s.screen === 'duoEnd'", 60 * 140));
   assert.equal(await page.locator('#scrDuoEnd').isVisible(), true);
 });
+
+test('Wave 5: quick-cast aims & casts in 1 click, 1-click next-lake transitions cleanly, and Kit.period starts gently at pond 1 without wiping book or rods', async t => {
+  const richSave = SAVE({
+    coins: 90, caught: 12,
+    book: { pebble: 3, catfish: 25, pike: 42 },
+    rods: { zone: 2, reel: 1, lure: 1, bait: 0 },
+    places: places([3, 2, 0, 0, 0])
+  });
+  // Fresh school period: periodStart is newer than lastTs -> Play defaults gently to Pond 1 while preserving book/rods.
+  const page = await game(t, { save: richSave, dda: TIER[1] });
+  await page.evaluate(() => {
+    localStorage.setItem('sg:lucky-lake:lastTs', JSON.stringify(Date.now() - 3600 * 1000));
+    Kit.period.mark(Date.now());
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.ll.step);
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  let s = await state(page);
+  assert.equal(s.screen, 'play');
+  assert.equal(s.place, 0, 'fresh school period starts gently at Pond 1');
+  const savedAfter = await page.evaluate(() => __game.save);
+  assert.deepEqual(savedAfter.book, richSave.book, 'fish book preserved across fresh period');
+  assert.deepEqual(savedAfter.rods, richSave.rods, 'rod upgrades preserved across fresh period');
+
+  // 1-click Quick-Cast button casts immediately toward a fish
+  assert.equal(await page.locator('#btnQuick').isVisible(), true);
+  await page.locator('#btnQuick').click();
+  assert.ok(await until(page, "s.p1.casts === 1 && (s.p1.state === 'wait' || s.p1.state === 'bite')", 300));
+
+  // 1-click "انتقل للبحيرة التالية" jumps straight to Place 1 (River)
+  assert.equal(await page.locator('#btnNextLake').isVisible(), true);
+  assert.match(await page.locator('#btnNextLake').textContent(), /انتقل للبحيرة التالية/);
+  await page.locator('#btnNextLake').click();
+  await step(page, 2);
+  s = await state(page);
+  assert.equal(s.place, 1, '1-click next lake enters River');
+  assert.equal(s.p1.casts, 0);
+});
