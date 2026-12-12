@@ -20,7 +20,8 @@
     if (!T) throw new Error('three.js is unavailable');
     opts = opts || {};
     var gfx = opts.gfx;
-    var wgl = Kit.webgl.createRenderer(canvas, { software: !!opts.software, gfx: gfx });
+    var MAX_DPR = 1.25;
+    var wgl = Kit.webgl.createRenderer(canvas, { software: !!opts.software, gfx: gfx, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
     var software = wgl.software, renderer = wgl.renderer;
     renderer.setScissorTest(false);
     var scene = new T.Scene();
@@ -895,6 +896,9 @@
           var co = tr.coins && tr.coins[e.i];
           if (co) { tf(tr, co.s, co.x, co.y, tmp); emitP(tmp[0], tmp[1], tmp[2], 8, { speed: 2.4, up: 2.2, g: 6, colors: [0xffd23f, 0xffffff], size: 0.08, life: 0.45 }); }
           break;
+        case 'balCoin':
+          if (r) { tf(tr, r.s, r.x, 1.5 + r.y, tmp); emitP(tmp[0], tmp[1], tmp[2], 14, { speed: 3.0, up: 2.8, g: 4, colors: [0xffd23f, 0x5ee36a, 0xffffff], size: 0.09, life: 0.6 }); }
+          break;
         case 'heal':
           if (r) { tf(tr, r.s, r.x, 1.4, tmp); emitP(tmp[0], tmp[1], tmp[2], 12, { speed: 2.6, up: 2.6, g: 3, colors: [0x5ee36a, 0xffffff, 0xffd23f], size: 0.09, life: 0.65 }); }
           break;
@@ -967,8 +971,9 @@
     view.snap = function () { snapCam = true; };
     view.shake = function (p) { shaker.add(p); };
     view.applyGfx = function () {
-      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: software }));
+      renderer.setPixelRatio(Kit.webgl.pixelRatio({ gfx: gfx, software: software, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 }));
     };
+    view.perfInfo = function () { return { light: !!(gfx && gfx.light), software: software, maxDpr: MAX_DPR, pixelRatio: renderer.getPixelRatio() }; };
     view.info = function () { return renderer.info.render; };
     view.particleCount = function () { return pLive; };
     view.gl = renderer.getContext();

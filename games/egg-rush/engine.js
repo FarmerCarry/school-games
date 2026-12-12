@@ -1,7 +1,8 @@
-/* Egg Rush (سباق البيض): the pure race simulation. A school sports-day egg-and-spoon race.
- * Tracks, runners, the egg balancing on the spoon, obstacles, CPU runners (rubber band),
- * checkpoints, golden eggs, places and stars. No Kit, no DOM: game.js passes difficulty
- * in (from Kit.dda) and Node tests load this file directly. */
+/* Egg Rush (سباق البيض — Sports-Day Obstacle Relay): pure race simulation.
+ * No frustrating egg-drop full-stops on steering; instead, keeping the egg centered
+ * awards Golden Balance Bonus Coins & speed boost! Crisp 1-hand steering + jump,
+ * snappy 25-30s sprints, 1P & 2P local side-by-side relay, and DDA rubber-banding.
+ * No Kit, no DOM: game.js passes difficulty in (from Kit.dda) and Node tests load directly. */
 (function (root) {
   'use strict';
   var ER = {};
@@ -10,16 +11,18 @@
   /* ------------------------------------------------------------ constants */
   ER.HALF = 3.5;          // furthest a runner's centre may go from the middle of the track
   ER.TRACK_W = 4.3;       // half width of the running surface
-  ER.V_JOG = 10.5;        // automatic jog (m/s)
-  ER.V_SPRINT = 14.2;     // ↑ / W
-  ER.V_SLOW = 6.5;        // ↓ / S
-  ER.V_TURBO = 18.2;      // turbo speed pad boost
-  ER.VX_MAX = 6.2;        // sideways speed
-  ER.JUMP_V = 8.4;
-  ER.RAMP_V = 11.4;
+  ER.V_JOG = 11.6;        // brisk base relay jog (m/s)
+  ER.V_BALANCE = 13.6;    // Golden Balance centered speed boost
+  ER.V_SPRINT = 14.2;     // peak sprint / bonus momentum
+  ER.V_TURBO = 18.6;      // turbo speed pad boost
+  ER.VX_MAX = 7.4;        // snappy sideways weaving speed
+  ER.JUMP_V = 9.0;
+  ER.RAMP_V = 11.8;
   ER.GRAVITY = 24;
-  ER.COUNTDOWN = 0.8;
-  var K_LEAN = 2.75, K_AX = 0.022, K_TURN = 0.24, RIM = 0.65, RIM_PUSH = 1.55;
+  ER.COUNTDOWN = 0;       // instant sports-day launch (no waiting countdown!)
+  ER.BAL_ZONE = 0.36;     // |e| <= 0.36 earns Golden Balance boost & bonus coins
+  ER.BAL_PERIOD = 2.0;    // seconds in Golden Balance per bonus coin
+  var K_LEAN = 1.65, K_AX = 0.012, K_TURN = 0.055, RIM_MAX = 0.9;
 
   /* ------------------------------------------------------------ worlds */
   ER.WORLDS = [
@@ -28,7 +31,7 @@
     { name: 'الشاطئ', kinds: ['ball', 'critters', 'sprinkler', 'hurdleFull', 'slalom', 'puddle', 'hurdleHalf'] }
   ];
   ER.TRACK_COUNT = 9;
-  var LENGTHS = [220, 240, 260, 260, 280, 300, 300, 320, 350];
+  var LENGTHS = [240, 260, 280, 280, 300, 315, 320, 335, 355];
   ER.trackId = function (i) { return 'w' + (M.floor(i / 3) + 1) + '-' + (i % 3 + 1); };
 
   /* ------------------------------------------------------------ helpers */
@@ -54,12 +57,11 @@
     if (cache[i]) return cache[i];
     var world = M.floor(i / 3), local = i % 3, d = i / 8, len = LENGTHS[i];
     var R = rng(1000 + i * 7919);
-    // Curvature, one value per metre: straight start and finish, alternating bends between.
     var n = len + 1, kap = new Float32Array(n), pieces = [], s = 28, sign = R() < 0.5 ? -1 : 1;
     while (s < len - 38) {
       var straight = lerp(26, 16, d) * (0.7 + R() * 0.5);
       s += straight;
-      var bend = lerp(28, 46, R()), k = sign * lerp(0.007, 0.012 + 0.01 * d, R());
+      var bend = lerp(28, 46, R()), k = sign * lerp(0.007, 0.012 + 0.009 * d, R());
       if (s + bend > len - 32) break;
       pieces.push([s, s + bend, k]);
       s += bend; sign = -sign;
@@ -72,7 +74,6 @@
       }
       kap[m] = v;
     }
-    // Centre line: heading th, position (px, pz). Forward = (sin th, -cos th).
     var px = new Float32Array(n), pz = new Float32Array(n), th = new Float32Array(n);
     for (m = 1; m < n; m++) {
       th[m] = th[m - 1] + (kap[m - 1] + kap[m]) / 2;
@@ -80,15 +81,13 @@
       px[m] = px[m - 1] + M.sin(h);
       pz[m] = pz[m - 1] - M.cos(h);
     }
-    // Checkpoints: joyful healing/boost arches roughly every 58 m.
-    var cps = [0], nc = M.max(3, M.round(len / 58));
+    var cps = [0], nc = M.max(3, M.round(len / 64));
     for (var c = 1; c < nc; c++) cps.push(M.round(len * c / nc));
-    // Obstacles + turbo speed pads + jump ramps: dense arcade rhythm!
     var kinds = ER.WORLDS[world].kinds.slice(0, M.min(7, 3 + local * 2 + (world > 0 ? 1 : 0)));
-    var items = [], last = '', gap = lerp(21, 13, d), stepIdx = 0;
+    var items = [], last = '', gap = lerp(21, 13.5, d), stepIdx = 0;
     function nearCp(at) { for (var q = 1; q < cps.length; q++) if (M.abs(cps[q] - at) < 7) return true; return false; }
     var script = i === 0 ? [['pad', 1], ['cone1', 0], ['ramp', 2], ['cones2', 1], ['hurdleFull', 0], ['pad', 2]] : [['pad', R() < 0.5 ? 1 : 2]];
-    s = 25;
+    s = 24;
     while (s < len - 24) {
       if (nearCp(s)) { s += 5; continue; }
       var kind, lane = R();
@@ -103,7 +102,6 @@
     items = items.filter(function (it) { return it.s > 20 && it.s < len - 20; });
     items.sort(function (x, y) { return x.s - y.s; });
     items.forEach(function (it, idx) { it.i = idx; });
-    // Coin arcs: opening line, soaring arcs over jump ramps, and streaks after turbo pads!
     var coins = [];
     for (var c0 = 0; c0 < 4; c0++) coins.push({ s: 10 + c0 * 2.8, x: 0, y: 0.9 });
     items.forEach(function (it) {
@@ -119,7 +117,6 @@
         }
       }
     });
-    // Golden eggs: three per track, over a hurdle/ramp (jump for it) or out at the edge.
     var gold = [];
     [0.28, 0.58, 0.85].forEach(function (f) {
       var want = len * f, best = null;
@@ -145,8 +142,7 @@
     return o;
   }
   var LANES = [-2.4, -0.8, 0.8, 2.4];
-  // Adds one pattern at s and returns where it ends.
-  function addPattern(items, kind, s, lane, R, d, len) {
+  function addPattern(items, kind, s, lane, R, d) {
     var L = LANES[M.floor(lane * 4) % 4];
     switch (kind) {
       case 'cone1': items.push(item('cone', s, lane === 0 ? 0 : L, 0.35, 0.35, 0.6)); return s;
@@ -192,11 +188,9 @@
     return s;
   }
 
-  // Where an item is (sideways) at race time t, and whether it is active.
   ER.itemX = function (it, t) {
     if (it.k === 'ball') return it.amp * M.sin(t * 6.2832 / it.per + it.ph);
     if (it.k === 'critter') {
-      // Walks across and back between the edges (a triangle wave).
       var span = 7, p = ((t + it.ph) * it.sp) % (span * 2);
       return p < span ? -3.5 + p : 3.5 - (p - span);
     }
@@ -205,7 +199,6 @@
   ER.critterDir = function (it, t) { var p = ((t + it.ph) * it.sp) % 14; return p < 7 ? 1 : -1; };
   ER.sprinklerOn = function (it, t) { return ((t + it.ph) % it.per + it.per) % it.per < it.on; };
 
-  // Curvature, heading and the centre line at distance s (interpolated).
   ER.kappa = function (tr, s) { var i = clamp(M.floor(s), 0, tr.len); return tr.kap[i]; };
   ER.frame = function (tr, s, out) {
     var c = clamp(s, 0, tr.len), i = M.min(tr.len - 1, M.floor(c)), f = c - i;
@@ -213,12 +206,10 @@
     out = out || {};
     out.x = tr.px[i] + (tr.px[i + 1] - tr.px[i]) * f;
     out.z = tr.pz[i] + (tr.pz[i + 1] - tr.pz[i]) * f;
-    // Beyond the finish the line goes straight on.
     if (s > tr.len) { out.x += M.sin(th) * (s - tr.len); out.z -= M.cos(th) * (s - tr.len); }
     out.th = th;
     return out;
   };
-  // World position of track point (s, lateral x).
   ER.toWorld = function (tr, s, x, out) {
     out = ER.frame(tr, s, out);
     out.x += M.cos(out.th) * x;
@@ -227,16 +218,18 @@
   };
 
   /* ------------------------------------------------------------ difficulty */
-  // level 0..1 (from Kit.dda in game.js) -> the knobs the race uses.
+  // level 0..1 (from Kit.dda in game.js) -> rubber-banding, hurdle clearance, wobble feel.
   ER.tuning = function (level) {
     var l = clamp(level || 0, 0, 1);
     return {
-      cpuSpeed: lerp(0.84, 1.08, l),    // CPU jog speed relative to the player's
-      sens: lerp(0.42, 0.98, l),        // how strongly running shakes the egg
-      cradle: lerp(3.4, 1.1, l),        // how much the spoon pulls the egg back to the middle
-      damp: lerp(2.1, 1.2, l),
-      hurdleH: lerp(0.35, 0.52, l),
-      cpuSkill: lerp(0.55, 0.92, l)     // how often CPUs see an obstacle in time
+      cpuSpeed: lerp(0.84, 1.07, l),    // CPU base speed relative to player's jog
+      rubberLo: lerp(0.78, 0.88, l),    // minimum CPU rubber-band factor when ahead
+      rubberHi: lerp(1.10, 1.22, l),    // maximum CPU rubber-band factor when behind
+      sens: lerp(0.28, 0.68, l),        // visual wobble liveliness (never causes drop!)
+      cradle: lerp(4.4, 2.4, l),        // spoon self-centering pull
+      damp: lerp(2.8, 1.8, l),
+      hurdleH: lerp(0.32, 0.48, l),
+      cpuSkill: lerp(0.50, 0.88, l)
     };
   };
 
@@ -244,7 +237,7 @@
   ER.CPU = [
     { name: 'زوزو', skin: 2 }, { name: 'لولو', skin: 4 }, { name: 'سوسو', skin: 3 }
   ];
-  // opts: { humans: 1|2, cpus, tune (ER.tuning), seed, skins: [p1, p2], demo }
+  // opts: { humans: 1|2, cpus, tune (ER.tuning), seed, skins: [p1, p2], demo, ready }
   ER.create = function (trackIndex, opts) {
     opts = opts || {};
     var tr = ER.track(trackIndex), demo = !!opts.demo;
@@ -253,9 +246,7 @@
     var tune = opts.tune || ER.tuning(0.35), R = rng(opts.seed == null ? 77 : opts.seed);
     var count = humans + cpus, runners = [];
     var lanes = count === 4 ? [-2.4, -0.8, 0.8, 2.4] : [-1.6, 0, 1.6];
-    // Players start in the middle lanes.
     var order = count === 4 ? (humans === 2 ? [1, 2, 0, 3] : [1, 0, 2, 3]) : [1, 0, 2];
-    // CPU looks: never the same outfit as a player.
     var taken = [], cpuSkins = [];
     for (var h = 0; h < M.max(1, humans); h++) taken.push((opts.skins && opts.skins[h]) || 0);
     [2, 4, 3, 1, 5, 6, 0].forEach(function (sk) { if (taken.indexOf(sk) < 0 && cpuSkins.length < 4) cpuSkins.push(sk); });
@@ -267,6 +258,7 @@
         s: 0, x: lanes[order[i]], v: 0, vx: 0, y: 0, vy: 0, air: false, lean: 0,
         e: 0, ev: 0, ph: R() * 6.28, state: 'run', timer: 0, stun: 0, ghost: 0, slow: 0, splash: 0, boost: 0, jumpBuf: 0,
         cracks: 0, coins: 0, combo: 0, comboT: 0,
+        centered: true, balT: 0, balCoins: 0, balStreak: 0,
         cp: 0, drops: 0, gold: 0, hits: 0, jumps: 0, cleared: 0, finished: false, finishT: 0, place: 0, warn: false,
         lastHit: -1, hitCd: 0, phase: 0,
         ai: human ? null : { speed: tune.cpuSpeed * (0.97 + 0.06 * R()), tx: lanes[order[i]], seen: {}, react: {}, think: 0, jumpAt: -1 }
@@ -274,28 +266,33 @@
     }
     return {
       track: tr, tune: tune, humans: humans, demo: demo, runners: runners, rng: R,
-      phase: demo ? 'race' : 'count', clock: 0, t: 0,
+      phase: opts.ready ? 'ready' : 'race', clock: 0, t: 0,
       goldTaken: tr.gold.map(function () { return -1; }),
       coinsTaken: tr.coins.map(function () { return -1; }),
-      finishers: 0, over: false, overT: 0, ev: [], lastCount: 4
+      finishers: 0, over: false, overT: 0, ev: [], lastCount: 0
     };
+  };
+
+  ER.launch = function (race) {
+    if (!race || race.phase !== 'ready') return false;
+    race.phase = 'race';
+    race.t = 0;
+    for (var i = 0; i < race.runners.length; i++) race.runners[i].v = ER.V_JOG * 0.55;
+    return true;
   };
 
   function emit(race, e) { if (race.ev.length < 64) race.ev.push(e); }
 
-  // inputs[i] for each human: { steer: -1..1, up, down, jump (pressed this step) }
+  // inputs[i] for each human: { steer: -1..1, jump (pressed this step) }
   ER.step = function (race, dt, inputs) {
     race.clock += dt;
-    if (race.phase === 'count') {
-      var left = ER.COUNTDOWN - race.clock;
-      var n = left > ER.COUNTDOWN * 0.66 ? 3 : left > ER.COUNTDOWN * 0.33 ? 2 : left > 0 ? 1 : 0;
-      if (n < race.lastCount && n > 0) { race.lastCount = n; emit(race, { t: 'count', n: n }); }
-      // Wiggle in place while waiting: steering only, no running.
+    if (race.phase === 'ready') {
+      // Waiting silently on starting line until the child moves or jumps!
       for (var w = 0; w < race.humans; w++) {
         var rr = race.runners[w], inp0 = (inputs && inputs[w]) || {};
-        rr.lean = approach(rr.lean, (inp0.steer || 0) * 0.5, dt * 8);
+        rr.lean = approach(rr.lean, (inp0.steer || 0) * 0.4, dt * 8);
       }
-      if (left <= 0) { race.phase = 'race'; race.t = 0; emit(race, { t: 'count', n: 0 }); }
+      places(race);
       return;
     }
     race.t += dt;
@@ -315,13 +312,10 @@
   };
 
   function think(race, r, dt, lead) {
-    var a = r.ai, tr = race.track, t = race.t, inp = { steer: 0, jump: false };
-    // Rubber band: CPUs far ahead of the players ease off, CPUs behind speed up.
-    var gap = lead ? lead.s - r.s : 0, end = r.s > tr.len * 0.85 ? 0.5 : 1;
-    var band = clamp(1 + gap * 0.012 * end, 0.82, 1.18);
-    if (lead && lead.state === 'splat') band = M.min(band, 1);
+    var a = r.ai, tr = race.track, t = race.t, tune = race.tune, inp = { steer: 0, jump: false };
+    var gap = lead ? lead.s - r.s : 0, end = r.s > tr.len * 0.85 ? 0.45 : 1;
+    var band = clamp(1 + gap * 0.013 * end, tune.rubberLo || 0.8, tune.rubberHi || 1.18);
     a.vt = ER.V_JOG * a.speed * band;
-    // Look ahead and pick a lane that is clear, or plan a jump.
     a.think -= dt;
     if (a.think <= 0) {
       a.think = 0.12;
@@ -333,7 +327,7 @@
           if (M.abs(it.x - want) < 2.2 && ds > 3) want = it.x;
           continue;
         }
-        if (a.react[k] == null) a.react[k] = race.rng() < race.tune.cpuSkill;
+        if (a.react[k] == null) a.react[k] = race.rng() < tune.cpuSkill;
         if (!a.react[k]) continue;
         var arrive = t + ds / M.max(1, r.v), ix = ER.itemX(it, arrive);
         if (it.k === 'sprinkler' && !ER.sprinklerOn(it, arrive) && !ER.sprinklerOn(it, arrive + 0.3)) continue;
@@ -341,7 +335,6 @@
         if (!blocked) continue;
         if (it.k === 'hurdle' && (it.full || ds < 6)) { jumpAt = it.s; continue; }
         if ((it.k === 'puddle' || it.k === 'critter') && ds < 5) { jumpAt = it.s; continue; }
-        // Nearest clear lane.
         var best = want, bestCost = 1e9;
         for (var c = -3; c <= 3; c++) {
           var cx = c * 1.1;
@@ -367,14 +360,6 @@
     var tr = race.track, tune = race.tune;
     r.hitCd = M.max(0, r.hitCd - dt);
     r.ghost = M.max(0, r.ghost - dt);
-    if (r.state === 'splat') {
-      r.timer -= dt;
-      r.v = M.max(0, r.v - 16 * dt);
-      r.s += r.v * dt;
-      r.vx = 0;
-      if (r.timer <= 0) respawn(race, r);
-      return;
-    }
     var stunned = r.stun > 0;
     r.stun = M.max(0, r.stun - dt);
     r.slow = M.max(0, r.slow - dt);
@@ -382,45 +367,49 @@
     r.boost = M.max(0, r.boost - dt);
     r.comboT = M.max(0, r.comboT - dt);
     if (r.comboT <= 0) r.combo = 0;
-    // Forward speed.
+
+    // Golden Balance speed boost: centered egg glides faster automatically (zero speed-key overload!).
     var vt;
     if (r.finished) vt = 3.5;
-    else if (r.human) vt = r.boost > 0 ? ER.V_TURBO : (inp.up ? ER.V_SPRINT : inp.down ? ER.V_SLOW : ER.V_JOG);
-    else vt = r.boost > 0 ? ER.V_TURBO * 0.92 : r.ai.vt;
-    if (r.slow > 0) vt *= 0.65;
-    if (stunned) vt *= 0.45;
-    r.v = approach(r.v, vt, (vt > r.v ? (r.boost > 0 ? 18 : 10) : 14) * dt);
-    // Sideways: smooth steering + gentle inward cushion bounce on wall contact (never deadlocks!).
-    var steer = stunned || r.finished ? 0 : clamp(inp.steer || 0, -1, 1);
+    else if (r.human) {
+      var balBonus = r.centered ? ER.V_BALANCE + M.min(1.0, r.balStreak * 0.35) : ER.V_JOG;
+      vt = r.boost > 0 ? ER.V_TURBO : balBonus;
+    } else {
+      vt = r.boost > 0 ? ER.V_TURBO * 0.92 : r.ai.vt;
+    }
+    if (r.slow > 0) vt *= 0.72;
+    if (stunned) vt *= 0.62;
+    r.v = approach(r.v, vt, (vt > r.v ? (r.boost > 0 ? 20 : 12) : 14) * dt);
+
+    // Sideways weaving: crisp 1-hand steering with soft track curbs.
+    var steer = r.finished ? 0 : clamp(inp.steer || 0, -1, 1);
     var vxPrev = r.vx, wallBounce = 0;
-    r.vx = approach(r.vx, steer * ER.VX_MAX, 34 * dt);
+    r.vx = approach(r.vx, steer * ER.VX_MAX, 42 * dt);
     r.x += r.vx * dt;
     if (r.x > ER.HALF) {
       r.x = ER.HALF;
-      r.vx = -M.max(1.8, M.abs(r.vx) * 0.45);
+      r.vx = -M.max(1.2, M.abs(r.vx) * 0.35);
       wallBounce = 1;
     } else if (r.x < -ER.HALF) {
       r.x = -ER.HALF;
-      r.vx = M.max(1.8, M.abs(r.vx) * 0.45);
+      r.vx = M.max(1.2, M.abs(r.vx) * 0.35);
       wallBounce = -1;
     }
     var ax = wallBounce ? 0 : (r.vx - vxPrev) / dt;
-    if (wallBounce && r.e * wallBounce > 0.2) {
-      // Soft curb cushion nudges egg inward off the wall instead of trapping it.
-      r.ev -= wallBounce * 1.45;
-      r.e = clamp(r.e, -0.82, 0.82);
-    }
-    // Jump (with a short buffer so an early press still counts).
-    // Helper: after two trips on the same hurdle the runner hops it by itself (nobody gets stuck).
+
+    // Jump (with generous buffer + auto-hop helper after 2 trips on the same hurdle).
     if (r.human && !r.air && r.trips) {
       for (var hk in r.trips) {
         var hi = tr.items[hk], dh = hi.s - r.s;
-        if (r.trips[hk] >= 2 && dh > 0 && dh < 1.8 + r.v * 0.12 && M.abs(hi.x - r.x) < hi.hw + 0.4) { inp = { steer: inp.steer, up: inp.up, down: inp.down, jump: true }; r.helped = true; }
+        if (r.trips[hk] >= 2 && dh > 0 && dh < 1.8 + r.v * 0.12 && M.abs(hi.x - r.x) < hi.hw + 0.4) {
+          inp = { steer: inp.steer, jump: true };
+          r.helped = true;
+        }
       }
     }
-    if (inp.jump) r.jumpBuf = 0.2;
+    if (inp.jump) r.jumpBuf = 0.22;
     else r.jumpBuf = M.max(0, r.jumpBuf - dt);
-    if (r.jumpBuf > 0 && !r.air && !stunned && !r.finished) {
+    if (r.jumpBuf > 0 && !r.air && !r.finished) {
       r.air = true; r.vy = ER.JUMP_V; r.jumpBuf = 0; r.jumps++;
       emit(race, { t: 'jump', r: r.i });
     }
@@ -429,25 +418,25 @@
       r.y += r.vy * dt;
       if (r.y <= 0) {
         r.y = 0; r.air = false; r.vy = 0;
-        if (!r.finished) r.ev += (race.rng() - 0.5) * 0.75 * tune.sens;
+        if (!r.finished) r.ev += (race.rng() - 0.5) * 0.35 * tune.sens;
         emit(race, { t: 'land', r: r.i });
       }
     }
+
     var s0 = r.s;
     r.s += r.v * dt;
     r.phase += r.v * dt * 1.35;
-    // The egg on the spoon (counter-lean driven directly by player steer input!).
-    if (!r.finished) egg(race, r, dt, ax, steer);
-    if (r.state !== 'run') return;
+
+    // Playful egg wobble + Golden Balance Bonus Coins (NEVER stops/drops on steering!).
+    if (!r.finished) eggBalance(race, r, dt, ax, steer);
     if (!r.finished) {
       collide(race, r, s0);
-      if (r.state !== 'run') return;
       if (r.human) collect(race, r);
       for (var c = r.cp + 1; c < tr.cps.length; c++) {
         if (r.s >= tr.cps[c]) {
           r.cp = c;
-          r.boost = M.max(r.boost, 0.55);
-          if (r.cracks > 0) { r.cracks = 0; emit(race, { t: 'heal', r: r.i }); }
+          r.boost = M.max(r.boost, 0.65);
+          r.e *= 0.4; r.ev *= 0.4;
           emit(race, { t: 'cp', r: r.i, i: c });
         }
       }
@@ -461,44 +450,44 @@
     }
   }
 
-  function egg(race, r, dt, ax, steer) {
+  function eggBalance(race, r, dt, ax, steer) {
     var tune = race.tune, t = race.t;
-    var target;
-    // Drive counter-lean from player input (inp.steer), NEVER from clamped r.vx!
-    if (r.human) target = steer;
-    else target = clamp(1.6 * r.e + 0.5 * r.ev, -1, 1) * (0.35 + 0.5 * race.tune.cpuSkill) + (r.vx / ER.VX_MAX) * 0.2;
-    r.lean = approach(r.lean, target, dt * 11);
+    var target = r.human ? steer * 0.55 : clamp(1.2 * r.e + 0.4 * r.ev, -0.7, 0.7);
+    r.lean = approach(r.lean, target, dt * 10);
     var v = M.min(1.15, r.v / ER.V_SPRINT);
-    var noise = 0.55 * M.sin(4.3 * t + r.ph) + 0.35 * M.sin(9.1 * t + 1.7 * r.ph) + 0.3 * M.sin(1.9 * t + 2.3 * r.ph);
-    var amp = tune.sens * (0.28 + 1.05 * v * v);
-    if (r.boost > 0) amp *= 0.55;
-    if (r.splash > 0) amp *= 1.75;
-    var acc = -r.lean * K_LEAN - ax * K_AX - ER.kappa(race.track, r.s) * r.v * r.v * K_TURN + noise * amp;
-    var ae = M.abs(r.e);
-    acc += -tune.cradle * r.e + (ae > RIM ? RIM_PUSH * (ae - RIM) * (r.e > 0 ? 1 : -1) : 0);
+    var noise = 0.45 * M.sin(4.1 * t + r.ph) + 0.3 * M.sin(8.7 * t + 1.7 * r.ph);
+    var amp = tune.sens * (0.18 + 0.65 * v * v);
+    if (r.boost > 0) amp *= 0.45;
+    if (r.splash > 0) amp *= 1.45;
+    // Gentle spring wobble: steering never penalizes with a drop!
+    var acc = -r.lean * K_LEAN - ax * K_AX - ER.kappa(race.track, r.s) * r.v * r.v * K_TURN + noise * amp - tune.cradle * r.e;
     r.ev += acc * dt;
     r.ev -= r.ev * tune.damp * dt;
     r.e += r.ev * dt;
-    var warn = M.abs(r.e) > 0.7;
-    if (warn && !r.warn) emit(race, { t: 'wobble', r: r.i });
-    r.warn = warn;
-    if (M.abs(r.e) > 1) drop(race, r);
+    // Soft rubber rim cushion: egg bounces playfully back onto the spoon instead of dropping!
+    if (r.e > RIM_MAX) { r.e = RIM_MAX; r.ev = M.min(0, -r.ev * 0.4); }
+    else if (r.e < -RIM_MAX) { r.e = -RIM_MAX; r.ev = M.max(0, -r.ev * 0.4); }
+
+    r.warn = M.abs(r.e) > 0.68;
+    r.centered = M.abs(r.e) <= ER.BAL_ZONE && r.stun <= 0;
+    if (r.human) {
+      if (r.centered) {
+        r.balT += dt;
+        if (r.balT >= ER.BAL_PERIOD) {
+          r.balT -= ER.BAL_PERIOD;
+          r.balCoins++;
+          r.coins++;
+          r.balStreak++;
+          r.boost = M.max(r.boost, r.balStreak >= 2 ? 0.55 : 0.25);
+          emit(race, { t: 'balCoin', r: r.i, streak: r.balStreak, s: r.s, x: r.x });
+        }
+      } else {
+        r.balT = M.max(0, r.balT - dt * 0.5);
+      }
+    }
   }
 
-  function drop(race, r) {
-    r.state = 'splat'; r.timer = 0.55; r.drops++; r.cracks = 0;
-    emit(race, { t: 'drop', r: r.i, side: r.e > 0 ? 1 : -1, s: r.s, x: r.x, human: r.human });
-  }
-
-  function respawn(race, r) {
-    // Quick in-place recovery (at most 2 m step-back — ZERO rage-quit 75 m rollbacks!).
-    r.s = M.max(0, r.s - 2); r.x = clamp(r.x, -2.5, 2.5); r.v = ER.V_JOG * 0.55; r.vx = 0; r.y = 0; r.vy = 0; r.air = false;
-    r.e = 0; r.ev = 0; r.lean = 0; r.cracks = 0; r.state = 'run'; r.ghost = 1.6; r.stun = 0; r.slow = 0; r.splash = 0; r.warn = false;
-    if (r.ai) { r.ai.tx = 0; r.ai.jumpAt = -1; r.ai.react = {}; }
-    emit(race, { t: 'respawn', r: r.i });
-  }
-
-  var IMPULSE = { cone: 1.15, hurdle: 1.45, ball: 1.75, critter: 1.4, sprinkler: 1.55 };
+  var IMPULSE = { cone: 1.05, hurdle: 1.25, ball: 1.5, critter: 1.25, sprinkler: 1.35 };
   function collide(race, r, s0) {
     var tr = race.track, t = race.t, items = tr.items, tune = race.tune;
     for (var k = 0; k < items.length; k++) {
@@ -507,13 +496,13 @@
       if (it.s + it.hd + 0.3 < s0) continue;
       var ix = ER.itemX(it, t);
       if (M.abs(r.x - ix) > it.hw + 0.35) continue;
-      // Helpful pads and jump ramps always trigger even while ghost-protected!
+      // Turbo speed pads & jump ramps always trigger!
       if (it.k === 'pad') {
         if (r.y < 0.6 && !(r.lastHit === k && r.hitCd > 0)) {
           r.lastHit = k; r.hitCd = 0.5;
-          r.boost = M.max(r.boost, 1.55);
-          r.v = M.max(r.v, ER.V_TURBO * 0.92);
-          r.e *= 0.6; r.ev *= 0.4;
+          r.boost = M.max(r.boost, 1.65);
+          r.v = M.max(r.v, ER.V_TURBO * 0.94);
+          r.e *= 0.45; r.ev *= 0.35;
           emit(race, { t: 'pad', r: r.i, s: it.s, x: ix });
         }
         continue;
@@ -522,9 +511,9 @@
         if (!r.air && !(r.lastHit === k && r.hitCd > 0)) {
           r.lastHit = k; r.hitCd = 0.6;
           r.air = true; r.vy = ER.RAMP_V; r.jumps++;
-          r.boost = M.max(r.boost, 0.95);
+          r.boost = M.max(r.boost, 1.05);
           r.v = M.max(r.v, ER.V_SPRINT);
-          r.e *= 0.65; r.ev *= 0.45;
+          r.e *= 0.5; r.ev *= 0.35;
           emit(race, { t: 'ramp', r: r.i, s: it.s, x: ix });
         }
         continue;
@@ -533,33 +522,33 @@
       var h = it.k === 'hurdle' ? tune.hurdleH : it.h;
       if (it.k === 'sprinkler' && !ER.sprinklerOn(it, t)) continue;
       if (r.y > h) {
-        if (it.k === 'hurdle' && r.lastHit !== k) { r.lastHit = k; r.cleared++; emit(race, { t: 'clear', r: r.i, k: it.k }); }
+        if ((it.k === 'hurdle' || it.k === 'puddle' || it.k === 'critter') && r.lastHit !== k) {
+          r.lastHit = k; r.cleared++;
+          r.boost = M.max(r.boost, 0.35);
+          emit(race, { t: 'clear', r: r.i, k: it.k });
+        }
         continue;
       }
       if (r.lastHit === k && r.hitCd > 0) continue;
       r.lastHit = k; r.hitCd = 0.7;
       if (it.k === 'puddle') {
-        r.slow = 0.55; r.splash = 0.55;
+        r.slow = 0.45; r.splash = 0.45; r.balStreak = 0;
         emit(race, { t: 'splash', r: r.i, s: it.s, x: ix });
         continue;
       }
       var side = r.x === ix ? (race.rng() < 0.5 ? -1 : 1) : (r.x > ix ? 1 : -1);
-      r.ev += side * IMPULSE[it.k] * (0.8 + 0.35 * race.rng());
+      r.ev += side * IMPULSE[it.k] * (0.85 + 0.3 * race.rng());
       r.hits++;
+      r.balStreak = 0; r.balT = 0;
+      r.ghost = 0.75;
+      r.stun = 0.22;
+      r.v *= 0.7;
       if (it.k === 'hurdle') {
-        // Funny bounce + brief wobble + 2-crack egg shield instead of instant 75 m rollback!
         r.trips = r.trips || {}; r.trips[k] = (r.trips[k] || 0) + 1;
-        r.cracks++;
-        r.stun = 0.25;
-        r.v *= 0.58;
         r.air = true; r.vy = 4.6;
-        emit(race, { t: 'hit', r: r.i, k: it.k, i: k, s: it.s, x: ix, human: r.human, crack: r.cracks });
-        if (r.cracks >= 2) { r.e = side * 1.01; drop(race, r); return; }
-        continue;
+      } else if (it.k === 'sprinkler' || it.k === 'ball') {
+        r.vx = side * 3.2;
       }
-      r.stun = 0.28;
-      r.v *= 0.62;
-      if (it.k === 'sprinkler' || it.k === 'ball') r.vx = side * 3.6;
       emit(race, { t: 'hit', r: r.i, k: it.k, i: k, s: it.s, x: ix, human: r.human });
     }
   }
@@ -568,7 +557,7 @@
     var g = race.track.gold;
     for (var k = 0; k < g.length; k++) {
       if (race.goldTaken[k] >= 0) continue;
-      if (M.abs(g[k].s - r.s) < 1.25 && M.abs(g[k].x - r.x) < 1.15 && r.y >= g[k].need) {
+      if (M.abs(g[k].s - r.s) < 1.35 && M.abs(g[k].x - r.x) < 1.25 && r.y >= g[k].need) {
         race.goldTaken[k] = r.i; r.gold++;
         emit(race, { t: 'gold', r: r.i, i: k });
       }
@@ -576,16 +565,15 @@
     var cs = race.track.coins;
     for (k = 0; k < cs.length; k++) {
       if (race.coinsTaken[k] >= 0) continue;
-      if (M.abs(cs[k].s - r.s) < 1.3 && M.abs(cs[k].x - r.x) < 1.25 && M.abs(cs[k].y - (r.y + 0.85)) < 1.5) {
+      if (M.abs(cs[k].s - r.s) < 1.4 && M.abs(cs[k].x - r.x) < 1.35 && M.abs(cs[k].y - (r.y + 0.85)) < 1.6) {
         race.coinsTaken[k] = r.i; r.coins++;
         r.combo = r.comboT > 0 ? r.combo + 1 : 1;
-        r.comboT = 2.2;
+        r.comboT = 2.4;
         emit(race, { t: 'coin', r: r.i, i: k, combo: r.combo });
       }
     }
   }
 
-  // Live places: finishers by finish order, then by distance.
   function places(race) {
     var list = race.runners.slice().sort(function (a, b) {
       if (a.finished && b.finished) return a.place - b.place;
@@ -598,21 +586,24 @@
   ER.progress = function (race, r) { return clamp(r.s / race.track.len, 0, 1); };
 
   /* ------------------------------------------------------------ results */
-  // Stars: 1 = finished, 2 = first place, 3 = never dropped the egg.
+  // Stars: 1 = finished, 2 = first place, 3 = Golden Balance (<=1 hit or >=3 Golden Balance coins).
+  ER.starFlags = function (r) {
+    var f = !!r.finished;
+    var bal = f && ((r.hits || 0) <= 1 || (r.balCoins || 0) >= 3);
+    return [f, f && r.place === 1, bal];
+  };
   ER.stars = function (r) {
     if (!r.finished) return 0;
-    return 1 + (r.place === 1 ? 1 : 0) + (r.drops === 0 ? 1 : 0);
+    var fl = ER.starFlags(r);
+    return (fl[0] ? 1 : 0) + (fl[1] ? 1 : 0) + (fl[2] ? 1 : 0);
   };
-  ER.starFlags = function (r) { return [r.finished, r.finished && r.place === 1, r.finished && r.drops === 0]; };
-  // 0..1 for Kit.dda (one-player races only).
   ER.outcome = function (r) {
-    var p = [1, 0.7, 0.4, 0.15][clamp(r.place - 1, 0, 3)];
-    return clamp(p * 0.75 + M.max(0, 0.25 - r.drops * 0.1), 0, 1);
+    var p = [1, 0.72, 0.44, 0.2][clamp((r.place || 4) - 1, 0, 3)];
+    return clamp(p * 0.75 + clamp(0.25 - (r.hits || 0) * 0.05 + (r.balCoins || 0) * 0.03, 0, 0.25), 0, 1);
   };
-  ER.reward = function (r) { return (r.gold || 0) + M.floor((r.coins || 0) / 8) + [3, 2, 1, 1][clamp(r.place - 1, 0, 3)]; };
+  ER.reward = function (r) { return (r.gold || 0) + M.floor((r.coins || 0) / 5) + [3, 2, 1, 1][clamp((r.place || 4) - 1, 0, 3)]; };
 
   /* ------------------------------------------------------------ skins + save */
-  // Runner looks: shirt, shorts, hair, extra (hat kind), price in golden eggs.
   ER.RUNNERS = [
     ['رياضي', '#ff4d4d', '#2b59c3', '#3b2416', 'cap', '#ffd23f', 0],
     ['كتكوت', '#ffd23f', '#ff9f1c', '#ffd23f', 'crest', '#ff5a36', 5],
@@ -632,7 +623,6 @@
     return { v: 2, stars: zeros(9), best: zeros(9), gold: zeros(9), eggs: 0, runner: 0, egg: 0, ownR: [0, 2], ownE: [0], coach: false, duo: false };
   };
   function zeros(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
-  // Old saves (other shapes) are ignored; bad values are cleaned up.
   ER.loadSave = function (raw) {
     var s = ER.newSave();
     if (!raw || typeof raw !== 'object' || raw.v !== 2) return s;
@@ -658,14 +648,13 @@
     for (i = 1; i < 9; i++) if (save.stars[i] < save.stars[low]) low = i;
     return low;
   };
-  // Records a finished one-player race; returns what changed.
   ER.record = function (save, i, r) {
     var stars = ER.stars(r), out = { stars: stars, newStars: M.max(0, stars - save.stars[i]), newBest: false, reward: ER.reward(r) };
     if (!r.finished) return out;
     var wasOpen = i < 8 ? ER.isOpen(save, i + 1) : true;
     save.stars[i] = M.max(save.stars[i], stars);
     if (!save.best[i] || r.finishT < save.best[i]) { out.newBest = !!save.best[i]; save.best[i] = M.round(r.finishT * 100) / 100; }
-    save.gold[i] = M.max(save.gold[i], r.gold);
+    save.gold[i] = M.max(save.gold[i], r.gold || 0);
     save.eggs += out.reward;
     out.unlocked = i < 8 && !wasOpen && ER.isOpen(save, i + 1);
     return out;

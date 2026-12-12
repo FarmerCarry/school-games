@@ -7,18 +7,17 @@
   <link rel="stylesheet" href="../../shared/game.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="title">
-  <canvas id="scene" tabindex="0" aria-label="جزيرة الفوضى"></canvas>
+<body data-mode="play">
+  <canvas id="scene" tabindex="0" aria-label="جزيرة الفوضى — سباق الكنوز"></canvas>
 
-  <!-- In-game HUD -->
-  <div id="hud" hidden>
+  <!-- In-game HUD (always visible on zero-title instant island boot) -->
+  <div id="hud">
     <div class="hud-top">
       <div class="hud-left">
-        <div class="chip chip-round" id="hudRound" aria-label="الجولة">🏝️ <b>1/5</b></div>
-        <div class="chip chip-p1" id="hudP1" aria-label="قلوب اللاعب الأول"><span class="p-tag">1</span><span id="hudP1Hearts">❤️❤️❤️</span></div>
-        <div class="chip chip-p2" id="hudP2" hidden aria-label="قلوب اللاعب الثاني"><span class="p-tag">2</span><span id="hudP2Hearts">❤️❤️❤️</span></div>
-        <div class="chip chip-coin" id="hudCoins" aria-label="العملات">🪙 <b>0</b></div>
-        <div class="chip chip-score" id="hudScore" aria-label="النقاط">⭐ <b>0</b></div>
+        <div class="chip chip-time" id="hudTime" aria-label="الوقت">⏱ <b dir="ltr">45</b></div>
+        <div class="chip chip-p1" id="hudP1" aria-label="نجوم اللاعب الأول"><span class="p-tag">1</span>⭐ <b id="hudP1Stars">0</b></div>
+        <div class="chip chip-p2" id="hudP2" hidden aria-label="نجوم اللاعب الثاني"><span class="p-tag">2</span>⭐ <b id="hudP2Stars">0</b></div>
+        <div class="chip chip-rival" id="hudRival" aria-label="المنافس">👑 <b id="hudRivalStars">0</b></div>
       </div>
 
       <div class="disaster-pill" id="disasterPill" hidden>
@@ -27,53 +26,29 @@
         <span class="pill-track"><span class="pill-fill" id="pillFill"></span></span>
       </div>
 
-      <button type="button" class="ico-btn pause-btn" id="btnPause" aria-label="إيقاف مؤقت" title="استراحة (P / Esc)">⏸</button>
+      <div class="hud-right">
+        <button type="button" class="hud-pill" id="btnDuo" aria-pressed="false" title="تبديل لاعب واحد / لاعبان">👥 لاعبان</button>
+        <button type="button" class="hud-pill hud-shop" id="btnShop" title="الألوان والقبعات">👑</button>
+        <button type="button" class="ico-btn" id="btnPause" aria-label="إيقاف مؤقت" title="استراحة (P / Esc)">⏸</button>
+      </div>
     </div>
 
-    <!-- Big visual disaster announcement card -->
+    <!-- Non-blocking disaster warning toast -->
     <div class="disaster-card" id="disasterCard" hidden role="status" aria-live="polite">
       <div class="card-ico" id="cardIcon"></div>
       <div class="card-txt">
-        <div class="card-round" id="cardRound">الجولة 1 من 5</div>
         <div class="card-name" id="cardName">وابل النيازك</div>
         <div class="card-hint" id="cardHint">اهرب من الدوائر!</div>
       </div>
     </div>
 
-    <!-- Quick round-clear toast -->
+    <!-- Treasure Fever / Crown drop toast -->
     <div class="round-toast" id="roundToast" hidden></div>
 
-    <!-- First-time / idle animated control hint -->
-    <div class="ghost-hint" id="ghostHint" hidden>
-      <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span><span class="sg-key">مسافة</span></span>
-      <span class="ghost-lbl">تحرّك واقفز!</span>
-    </div>
-  </div>
-
-  <!-- Minimal floating Title Screen over live 3D island -->
-  <div class="screen scr-title" id="scrTitle">
-    <div class="title-stats">
-      <span class="mini-pill" id="titleCoins">🪙 <b>0</b></span>
-      <span class="mini-pill" id="titleBest">🏆 <b>0</b></span>
-      <span class="mini-pill" id="titleStars">⭐ <b>0/3</b></span>
-    </div>
-
-    <div class="logo-wrap">
-      <h1 class="game-logo">جزيرة الفوضى</h1>
-    </div>
-
-    <div class="title-actions">
-      <button type="button" class="play-btn" id="btnPlay">▶ العب!</button>
-      <div class="sub-btns">
-        <button type="button" class="pill-btn" id="btnDuo" aria-pressed="false">👤 لاعب واحد</button>
-        <button type="button" class="pill-btn pill-endless" id="btnEndless">∞ بلا نهاية</button>
-        <button type="button" class="pill-btn pill-shop" id="btnShop">👑 المظهر</button>
-      </div>
-      <div class="controls-bar" id="controlsBar">
-        <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span> / <span class="sg-key">A</span><span class="sg-key">D</span></span> حركة
-        <span class="sep">·</span>
-        <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">↑</span></span> قفز
-      </div>
+    <!-- Zero-title ready control pill (vanishes on first move!) -->
+    <div class="ghost-hint" id="ghostHint">
+      <span id="hintKeys" dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span> / 🖱️ · <span class="sg-key">مسافة</span></span>
+      <span class="ghost-lbl">اجمع النجوم والتيجان!</span>
     </div>
   </div>
 
@@ -99,7 +74,7 @@
       <div class="panel-btns">
         <button type="button" class="sg-btn good" id="btnResume">متابعة</button>
         <button type="button" class="sg-btn" id="btnRestart">إعادة</button>
-        <button type="button" class="sg-btn secondary" id="btnHome">الرئيسية</button>
+        <button type="button" class="sg-btn secondary" id="btnPauseShop">👑 المظهر</button>
       </div>
     </div>
   </div>
@@ -108,7 +83,7 @@
   <div class="sg-overlay" id="scrResult" hidden>
     <div class="sg-panel ci-panel res-panel">
       <div class="new-best" id="resNewBest" hidden>🎉 رقم قياسي جديد!</div>
-      <h2 class="panel-title" id="resTitle">بطل الجزيرة!</h2>
+      <h2 class="panel-title" id="resTitle">ملك الكنوز!</h2>
       <div class="res-stars" id="resStars" aria-label="النجوم">
         <span class="star" data-i="1">★</span>
         <span class="star" data-i="2">★</span>
@@ -116,14 +91,14 @@
       </div>
       <div class="res-sub" id="resSub"></div>
       <div class="res-stats">
-        <div class="res-stat"><span class="lbl">الجولات</span><b id="resRounds">0/5</b></div>
-        <div class="res-stat"><span class="lbl">النقاط</span><b id="resScore">0</b></div>
+        <div class="res-stat"><span class="lbl">نجومك</span><b id="resP1">0</b></div>
+        <div class="res-stat"><span class="lbl" id="resOppLbl">المنافس</span><b id="resOpp">0</b></div>
         <div class="res-stat"><span class="lbl">العملات</span><b id="resCoins">+0</b></div>
       </div>
       <div class="panel-btns">
         <button type="button" class="sg-btn good" id="btnAgain">العب مجددًا</button>
-        <button type="button" class="sg-btn" id="btnResShop">👑 المظهر</button>
-        <button type="button" class="sg-btn secondary" id="btnResHome">الرئيسية</button>
+        <button type="button" class="sg-btn" id="btnResDuo">👥 لاعبان</button>
+        <button type="button" class="sg-btn secondary" id="btnResShop">👑 المظهر</button>
       </div>
     </div>
   </div>

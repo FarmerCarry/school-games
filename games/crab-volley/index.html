@@ -11,67 +11,41 @@
 <body>
 <canvas id="game" tabindex="0" aria-label="ملعب طائرة السلطعون الشاطئي"></canvas>
 
-<!-- Live Gameplay HUD -->
-<header id="hud" class="cv-hud" hidden>
+<header id="hud" class="cv-hud">
   <div class="score-bar" dir="ltr">
     <div class="team p1"><span id="p1Tag" dir="rtl">أنت</span><b id="scLeft">0</b></div>
-    <div id="hudTimer" class="timer-pill">60</div>
+    <div id="hudTimer" class="timer-pill">50</div>
     <div class="team p2"><b id="scRight">0</b><span id="p2Tag" dir="rtl">السلطعون الصغير</span></div>
   </div>
-  <div id="hudTwist" class="twist-pill">كرة الشاطئ 🏐</div>
-  <div id="kickoffTip" class="cv-kickoff" hidden role="status">تحرك بـ A/D أو الأسهم، اقفز بـ W، واضغط مسافة لضربة المخلب! ⚡</div>
+  <div id="hudTwist" class="twist-pill">كرة الشاطئ العملاقة 🏖️</div>
 </header>
-<button id="btnPause" class="cv-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
 
-<!-- Title Screen over Live Animated Tropical Beach -->
-<section id="scrTitle" class="cv-title">
-  <div class="title-top">
-    <div class="title-pills">
-      <span class="sg-pill">🐚 <b id="titleShells" dir="ltr">0</b></span>
-      <span class="sg-pill">🏆 <b id="titleWins" dir="ltr">0</b></span>
-    </div>
-    <h1 class="cv-logo">طائرة السلطعون</h1>
-    <p class="cv-tag">اقفز واضرب كرة الشاطئ بمخالبك فوق الشبكة!</p>
-  </div>
+<button id="btnPause" class="cv-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
 
-  <div class="title-bottom">
-    <div class="cta-row">
-      <div class="cv-play-wrap">
-        <div id="titleCue" class="cv-title-cue" hidden aria-hidden="true">اضغط العب للبدء! 👇</div>
-        <button id="btnPlay" class="sg-btn good cv-play" type="button">العب! ▶</button>
-      </div>
-      <button id="btnDuo" class="sg-btn cv-duo" type="button">👥 لاعبان</button>
-      <button id="btnShop" class="sg-btn secondary cv-shop-btn" type="button"><span id="titleStyleIco">🦀</span> متجر الشاطئ</button>
-    </div>
-    <div class="keys-hint">
-      <span>حركة: <span dir="ltr"><span class="sg-key">A</span><span class="sg-key">D</span> / <span class="sg-key">←</span><span class="sg-key">→</span></span></span>
-      <span>· قفز: <span dir="ltr"><span class="sg-key">W</span> / <span class="sg-key">↑</span></span></span>
-      <span>· ضربة المخلب: <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">انقر</span></span></span>
-    </div>
-  </div>
-</section>
+<div id="hudTools" class="cv-tools">
+  <button id="btnDuo" class="cv-pill duo" type="button" aria-pressed="false">👥 لاعبان</button>
+  <button id="btnShop" class="cv-pill shop" type="button"><span id="hudStyleIco">🦀</span> <b id="hudShells" dir="ltr">0</b> 🐚</button>
+</div>
 
-<!-- Pause Overlay -->
 <section id="scrPause" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
   <div class="sg-panel cv-panel">
     <h2 class="sg-title">استراحة الشاطئ 🏖️</h2>
     <div class="cv-actions">
       <button id="btnResume" class="sg-btn good" type="button">تابع اللعب ▶</button>
-      <button id="btnRestart" class="sg-btn" type="button">مباراة جديدة</button>
-      <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnRestart" class="sg-btn" type="button">مباراة جديدة ↻</button>
+      <button id="btnPauseDuo" class="sg-btn secondary" type="button">👥 وضع لاعبين</button>
     </div>
   </div>
 </section>
 
-<!-- Result Card -->
 <section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة المباراة">
   <div class="sg-panel cv-panel">
     <h2 id="resTitle" class="sg-title">فوز شاطئي رائع! 🏆</h2>
     <p id="resSub" class="sg-sub">أنت بطل طائرة السلطعون!</p>
     <div class="res-score" dir="ltr">
-      <span class="rs p1" id="resScoreLeft">7</span>
+      <span class="rs p1" id="resScoreLeft">5</span>
       <span class="rs-sep">-</span>
-      <span class="rs p2" id="resScoreRight">3</span>
+      <span class="rs p2" id="resScoreRight">1</span>
     </div>
     <div class="res-wallet">
       <span>🐚 <b id="resShells" dir="ltr">+50</b></span>
@@ -83,19 +57,18 @@
     </div>
     <div class="cv-actions">
       <button id="btnAgain" class="sg-btn good" type="button">العب مجددًا ▶</button>
-      <button id="btnResShop" class="sg-btn" type="button">🐚 متجر الشاطئ</button>
-      <button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnResDuo" class="sg-btn" type="button">👥 تحدي لاعبين</button>
+      <button id="btnResShop" class="sg-btn secondary" type="button">🐚 متجر الشاطئ</button>
     </div>
   </div>
 </section>
 
-<!-- Beach Shell & Shades Shop -->
 <section id="scrShop" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="متجر الشاطئ">
   <div class="sg-panel cv-panel shop-panel">
     <h2 class="sg-title">متجر الشاطئ 🐚</h2>
     <p class="sg-sub">🐚 رصيدك من الأصداف: <b id="shopShells" dir="ltr">0</b></p>
     <div id="shopGrid" class="shop-grid"></div>
-    <button id="btnShopBack" class="sg-btn secondary" type="button">رجوع</button>
+    <button id="btnShopBack" class="sg-btn secondary" type="button">تابع اللعب</button>
   </div>
 </section>
 

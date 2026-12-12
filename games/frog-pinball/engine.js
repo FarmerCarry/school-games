@@ -34,6 +34,7 @@
   FP.MINP = 1020;          // launch speed for the shortest pull, and the longest
   FP.MAXP = 1580;
   FP.BALLS = 3;
+  FP.MULTI_BUMPS = 5;      // 5 pop-bumper hits unleash 3-ball Frog Multiball!
 
   /* -------------------------------------------------------------- table */
   // Table coordinates. The playfield is x 20..502, the plunger lane 502..540.
@@ -45,7 +46,7 @@
     ducks: [[322, 268], [353, 282], [384, 296]], duckDir: [0.915, 0.404], duckHalf: 13, duckR: 5,
     head: { x: 261, y: 148, rx: 96, ry: 66 }, eyes: [[215, 90], [307, 90]], eyeR: 26, peak: [261, 56],
     mouth: [261, 226], release: [261, 246],
-    post: [261, 676, 8],
+    post: [261, 673, 11],
     laneY: 262, spinY: 232, lanes: [[20, 64], [458, 540]],
     // the mouths of the two side lanes: [x, y] of the middle, then [ux, uy] the way up the lane
     mouths: [[83, 372, -0.643, -0.766], [439, 372, 0.643, -0.766]],
@@ -121,7 +122,7 @@
     return pts;
   };
   FP.wallPoints = function (wall) { return wall.arch ? FP.archPoints(wall.arch) : wall.pts; };
-  // The static colliders. post: the little lily bud between the flippers (easy levels);
+  // The static colliders. post: the bouncy lily-pad guard between the flippers (Stages 1-4 + gentle DDA);
   // pit: the gate that drops balls from the orbit into the bumpers.
   FP.build = function (post, pit) {
     var s = [], c = [];
@@ -129,22 +130,18 @@
     T.slings.forEach(function (tri, i) { solid(s, tri, [1, 1, 2], 0.6, 3, i); });
     solid(s, FP.headHull(), [0], 0.5, 0, 9);
     T.bumpers.forEach(function (b, i) { c.push({ x: b[0], y: b[1], r: T.bumperR, k: 1, i: i, e: 0.55 }); });
-    if (post) c.push({ x: T.post[0], y: T.post[1], r: T.post[2], k: 2, i: 0, e: 0.6 });
+    if (post) c.push({ x: T.post[0], y: T.post[1], r: T.post[2], k: 2, i: 0, e: 0.65 });
     if (pit) path(s, T.pit, 3, 0.5, 2);
     return { segs: s, circles: c };
   };
 
   /* ------------------------------------------------------------- levels */
-  // m: the mission; goal: how many. save: ball-save seconds per ball (-1: the whole level,
-  // 0: from the UI's difficulty). kick: 2 kickbacks always lit, 1 lit at every new ball,
-  // 0 lit only by the ducks. post: the centre lily bud. pit: the gate into the bumpers.
-  // lane: lit springs in the side lanes' mouths (a ball going roughly into one goes up it).
-  // slope: gravity factor. stars: the scores for 2 and 3 stars once the mission is done.
+  // Center Lily-Pad Drain Guard (post: true) active across Stages 1-4!
   FP.LEVELS = [
     { m: 'bump', goal: 10, save: -1, kick: 2, post: true, pit: true, slope: 0.85, mouth: 36, stars: [6500, 9500] },
     { m: 'duck', goal: 3, save: 20, kick: 1, post: true, slope: 0.9, mouth: 34, stars: [7500, 15000] },
     { m: 'feed', goal: 1, save: 20, kick: 1, post: true, slope: 0.93, mouth: 34, stars: [7000, 11000] },
-    { m: 'score', goal: 5000, save: 0, kick: 0, post: false, slope: 1, mouth: 30, stars: [7500, 10000] },
+    { m: 'score', goal: 5000, save: 16, kick: 1, post: true, slope: 0.96, mouth: 32, stars: [7500, 10000] },
     { m: 'orbit', goal: 1, save: 0, kick: 0, post: false, lane: true, slope: 1, mouth: 30, stars: [9000, 18000] },
     { m: 'feed', goal: 3, save: 0, kick: 0, post: false, slope: 1, mouth: 30, stars: [12000, 25000] },
     { m: 'mult', goal: 3, save: 0, kick: 0, post: false, slope: 1, mouth: 30, stars: [15000, 30000] },
@@ -226,17 +223,19 @@
 
   /* -------------------------------------------------------------- world */
   // o: { level 1..10, gravity px/s² (before the level's slope), save seconds (levels with
-  // save 0), kick (bumper kick px/s), seed }.
+  // save 0), kick (bumper kick px/s), post (optional DDA guard), waitInput (defer auto-launch), seed }.
   FP.create = function (o) {
     o = o || {};
     var lv = int(o.level, 1, FP.FREE, 1), L = FP.LEVELS[lv - 1];
     var g = typeof o.gravity === 'number' && o.gravity > 0 ? o.gravity : 1100;
+    var hasPost = o.post != null ? !!o.post : !!L.post;
     var w = {
-      lv: lv, L: L, ev: [], t: 0, rnd: rng(o.seed == null ? 1 : o.seed), geo: FP.build(L.post, L.pit),
+      lv: lv, L: L, hasPost: hasPost, waitInput: !!o.waitInput,
+      ev: [], t: 0, rnd: rng(o.seed == null ? 1 : o.seed), geo: FP.build(hasPost, L.pit),
       g: g * L.slope, kickV: typeof o.kick === 'number' ? o.kick : 400,
       saveFor: L.save === -1 ? 1 / 0 : L.save || (typeof o.save === 'number' ? o.save : 10), saveT: 0,
       score: 0, mult: 1, ballsLeft: FP.BALLS, prog: L.m === 'mult' ? 1 : 0, over: '', overT: 0, nextT: 0,
-      balls: [], ids: 0, launches: 0,
+      balls: [], ids: 0, launches: 0, bumperCharge: 0,
       flippers: T.flippers.map(function (f) { return { side: f.side, x: f.x, y: f.y, ang: T.rest, w: 0, held: false, press: false, minT: 0 }; }),
       bumpers: T.bumpers.map(function () { return { lit: 0, cd: 0 }; }),
       ducks: T.ducks.map(function () { return { up: true, t: 0 }; }), bankT: 0,
@@ -376,16 +375,28 @@
           w.combo = w.comboT > 0 ? w.combo + 1 : 1; w.comboT = 1.5;
           var p = add(w, FP.SCORE.bump);
           emit(w, { type: 'bumper', i: c.i, x: c.x + nx * c.r, y: c.y + ny * c.r, score: p, combo: w.combo });
+          if (!w.over && FP.liveCount(w) < 3 && !w.frog.queue && !w.frog.multi) {
+            w.bumperCharge++;
+            if (w.bumperCharge >= FP.MULTI_BUMPS) {
+              w.bumperCharge = 0;
+              var extra = M.max(0, 3 - w.balls.length);
+              if (extra > 0) { w.frog.queue = M.max(w.frog.queue, extra); w.frog.qT = 0.18; }
+              w.frog.open = 1;
+              w.multis++;
+              w.saveT = M.max(w.saveT, 8);
+              var mp = add(w, FP.SCORE.multi);
+              emit(w, { type: 'multiball', via: 'bumpers', score: mp, x: T.mouth[0], y: T.mouth[1] });
+            }
+          }
           check(w);
         }
-      } else if (c.k === 2 && ny < -0.2) {
-        // the lily bud between the flippers springs a ball back up onto a flipper, so a ball
-        // never rests (or gets stuck) on it
+      } else if (c.k === 2 && ny < -0.15) {
+        // the center lily-pad drain guard springs balls back up onto the flippers
         var out = b.vx * nx + b.vy * ny;
-        if (out < 420 && w.budCd <= 0) {
-          var a = (w.rnd() - 0.5) * 0.8, ca = M.cos(a), sa = M.sin(a), kx = nx * ca - ny * sa, ky = nx * sa + ny * ca;
-          b.vx += kx * (420 - out); b.vy += ky * (420 - out);
-          w.budCd = 0.1;
+        if (out < 460 && w.budCd <= 0) {
+          var a = (w.rnd() - 0.5) * 0.75, ca = M.cos(a), sa = M.sin(a), kx = nx * ca - ny * sa, ky = nx * sa + ny * ca;
+          b.vx += kx * (460 - out); b.vy += ky * (460 - out);
+          w.budCd = 0.09;
           emit(w, { type: 'bud', x: b.x, y: b.y });
         }
       } else if (imp > 320) emit(w, { type: 'wall', p: M.min(1, imp / 1400), x: b.x, y: b.y });
@@ -508,8 +519,8 @@
     for (var s = 0; s < 2; s++) {
       var m = T.mouths[s], ux = m[2], uy = m[3], dx = b.x - m[0], dy = b.y - m[1];
       var along = dx * ux + dy * uy, off = dy * ux - dx * uy, v = M.sqrt(b.vx * b.vx + b.vy * b.vy);
-      if (along < -24 || along > 6 || off * off > 144 || v < 250 || b.vx * ux + b.vy * uy < 0.6 * v) continue;
-      v = M.max(v, 950); b.vx = ux * v; b.vy = uy * v;
+      if (along < -28 || along > 8 || off * off > 289 || v < 230 || b.vx * ux + b.vy * uy < 0.52 * v) continue;
+      v = M.max(v, 980); b.vx = ux * v; b.vy = uy * v;
       b.x += uy * off; b.y -= ux * off;
       w.boostLit[s] = 0.5;
     }
@@ -597,6 +608,14 @@
   FP.step = function (w, dt, input) {
     input = input || {};
     var i, b, f;
+    if (w.waitInput) {
+      if (input.left || input.right || input.pull) {
+        w.waitInput = false;
+        if (!input.pull) w.autoT = M.min(w.autoT, 1.5);
+      } else {
+        return w;
+      }
+    }
     if (!w.over) w.t += dt; else w.overT += dt;
     // A press flips all the way up even when the button is let go at once.
     for (i = 0; i < 2; i++) {

@@ -252,7 +252,7 @@ test('no ball ever escapes, tunnels or sinks into a solid in thousands of random
 test('no ball stays stuck: with nobody playing, every ball rolls down to the drain; the frog shakes one off its head', () => {
   const rnd = FP.rng(77);
   for (let k = 0; k < 300; k++) {
-    const w = table(k % 2 ? 4 : FP.FREE, { gravity: 960 + rnd() * 340, seed: k });
+    const w = table(k % 2 ? 5 : FP.FREE, { gravity: 960 + rnd() * 340, seed: k });
     let x, y;
     do { x = 30 + rnd() * 460; y = 40 + rnd() * 560; } while (inConvex(HULL, x, y) || !underArch(x, y, R + 2) || T.bumpers.some(c => Math.hypot(x - c[0], y - c[1]) < T.bumperR + R + 2) || T.slings.some(t => inConvex(t, x, y)));
     const first = ball(w, x, y, (rnd() - 0.5) * 600, (rnd() - 0.5) * 600);
@@ -503,24 +503,24 @@ test('level 5 lights springs in the lane mouths: a shot a little off the lane go
   for (const side of [0, 1]) for (const turn of [-15, 15]) for (const sp of [800, 1100, 1400]) {
     const m = T.mouths[side], a = turn * Math.PI / 180, ux = m[2] * Math.cos(a) - m[3] * Math.sin(a), uy = m[2] * Math.sin(a) + m[3] * Math.cos(a);
     const up = {};
-    for (const lv of [4, 5]) {
+    for (const lv of [6, 5]) {
       const o = table(lv);
       ball(o, m[0] - m[2] * 60, m[1] - m[3] * 60, ux * sp, uy * sp);
       const ev = run(o, { seconds: 1 });
       up[lv] = ev.some(e => e.type === 'boost' && e.lane === side);
       if (lv === 5) assert.equal(count(run(o, { seconds: 3, until: w => w.orbits > 0 }), 'orbit'), 1, `the loop: lane ${side}, ${turn}°, ${sp}`);
     }
-    assert.deepEqual(up, { 4: false, 5: true }, `lane ${side}, ${turn}°, ${sp}`);
+    assert.deepEqual(up, { 6: false, 5: true }, `lane ${side}, ${turn}°, ${sp}`);
   }
   // a ball coming down out of a lane, or a slow one rolling at a mouth, is left alone
   for (const side of [0, 1]) for (const [dir, sp] of [[-1, 700], [1, 150]]) {
     const m = T.mouths[side], path = {};
-    for (const lv of [4, 5]) {
+    for (const lv of [6, 5]) {
       const o = table(lv), b = ball(o, m[0] + m[2] * 4, m[1] + m[3] * 4, m[2] * dir * sp, m[3] * dir * sp);
       run(o, { seconds: 0.5 });
       path[lv] = [b.x, b.y, b.vx, b.vy];
     }
-    assert.deepEqual(path[5], path[4], `lane ${side}, ${dir * sp}`);
+    assert.deepEqual(path[5], path[6], `lane ${side}, ${dir * sp}`);
   }
 });
 
@@ -728,3 +728,39 @@ test('L1 and L8 star targets are achievable: bot earns 2-3 stars on L1 and clean
   assert.ok(l1TwoPlus >= 6, `L1 bot earned 2+ stars in ${l1TwoPlus}/12`);
   assert.ok(l1Three >= 2, `L1 bot earned 3 stars in ${l1Three}/12`);
 });
+
+test('Stages 1-4 keep center Lily-Pad Drain Guard active, 5 bumper hits trigger 3-ball Frog Multiball, and waitInput stays silent', () => {
+  for (const lv of [1, 2, 3, 4]) {
+    const w = FP.create({ level: lv, seed: 1 });
+    assert.equal(w.hasPost, true, `Stage ${lv} has center Lily-Pad Drain Guard`);
+    assert.ok(w.geo.circles.some(c => c.k === 2), `Stage ${lv} physics includes lily-pad guard collider`);
+  }
+  const ddaGuard = FP.create({ level: 6, post: true, seed: 1 });
+  assert.equal(ddaGuard.hasPost, true, 'DDA can grant Lily-Pad Drain Guard on higher levels');
+
+  // 5 bumper hits trigger 3-ball Frog Multiball immediately
+  const wm = table(FP.FREE, { seed: 3 });
+  const [bx, by] = T.bumpers[2];
+  let multiEvs = [];
+  for (let hit = 0; hit < 5; hit++) {
+    wm.bumpers[2].cd = 0;
+    const b = wm.balls[0] || ball(wm, bx, by - 45, 0, 260);
+    b.st = 'live'; b.x = bx; b.y = by - 45; b.vx = 0; b.vy = 260;
+    multiEvs.push(...run(wm, { seconds: 0.25 }));
+  }
+  multiEvs.push(...run(wm, { seconds: 1.0 }));
+  assert.ok(multiEvs.some(e => e.type === 'multiball' && e.via === 'bumpers'), '5 bumper hits trigger multiball');
+  assert.equal(wm.multis, 1);
+  assert.ok(wm.balls.length + wm.drains + wm.saves >= 3, 'spawns up to 3 live balls');
+
+  // waitInput holds timer & plunger silent until first input
+  const ww = FP.create({ level: 1, waitInput: true, seed: 5 });
+  ww.ev.length = 0;
+  const idle = run(ww, { seconds: 5 });
+  assert.equal(ww.t, 0);
+  assert.equal(idle.length, 0);
+  assert.equal(FP.launched(ww), false);
+  FP.step(ww, DT, { left: true });
+  assert.equal(ww.waitInput, false);
+});
+

@@ -1,5 +1,7 @@
-/* Chaos Island (جزيرة الفوضى) — pure deterministic simulation engine.
- * UMD export (window.ChaosEngine + module.exports for Node unit testing).
+/* Chaos Island (جزيرة الفوضى — Treasure Drop Dash): pure deterministic simulation engine.
+ * 45-second Golden Star & Rainbow Crown scramble on a 3D tropical island!
+ * Stars & crowns constantly rain onto platforms while 1 clear, telegraphed disaster
+ * (flood, meteor, wind, coconuts) sweeps every 12 seconds. 1P vs lively bots or 2P local duel.
  * Zero DOM, zero Kit, zero Math.random: all randomness flows through a seeded PRNG. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -7,12 +9,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var SAVE_VERSION = 4;
-  var MATCH_ROUNDS = 5;
-  var CARD_TIME = 2.0;
-  var ROUND_TIME = 10.8;
-  var CLEAR_TIME = 1.8;
-  var MAX_HEARTS = 3;
+  var SAVE_VERSION = 5;
+  var MATCH_TIME = 45.0;
+  var DISASTER_EVERY = 12.0;
+  var DISASTER_WARN = 1.6;
+  var DISASTER_DUR = 7.2;
 
   var ISLAND_MIN_X = -10.0;
   var ISLAND_MAX_X = 10.0;
@@ -20,15 +21,14 @@
   var GROUND_Y = 0.3;
 
   var GRAVITY = 30.0;
-  var MOVE_SPEED = 7.5;
-  var JUMP_V = 14.0;
-  var DRUM_BOUNCE_V = 15.8;
-  var COYOTE_TIME = 0.12;
-  var JUMP_BUFFER = 0.14;
+  var MOVE_SPEED = 8.4;
+  var JUMP_V = 14.4;
+  var DRUM_BOUNCE_V = 16.4;
+  var COYOTE_TIME = 0.13;
+  var JUMP_BUFFER = 0.15;
   var ACTOR_R = 0.44;
   var ACTOR_H = 1.25;
 
-  // Climbable island platforms (ground is solid; upper decks/crates/bridges are one-way).
   var PLATFORMS = [
     { id: 'ground',         x1: -10.0, x2: 10.0, y: 0.30, solid: true,  tier: 0 },
     { id: 'crate_w1',       x1: -9.2,  x2: -7.2, y: 1.65, solid: false, tier: 1 },
@@ -43,58 +43,61 @@
     { id: 'east_top',       x1:  5.8,  x2:  8.4, y: 4.85, solid: false, tier: 3 }
   ];
 
-  // Central stone shelter shields players inside from tornado pull and lightning bolts.
   var SHELTER = { x1: -1.5, x2: 1.5, y1: 0.3, y2: 2.92 };
-  // Bouncy tropical drum launches players straight onto the mid/upper decks.
-  var DRUM = { x: 2.75, y: 0.3, r: 0.95 };
+  var DRUM = { x: 2.75, y: 0.3, r: 1.0 };
 
+  // Four super clear, telegraphed tropical disasters sweeping every 12 seconds!
   var DISASTERS = [
-    { id: 'meteor',    name: 'وابل النيازك',    hint: 'اهرب من الدوائر!', color: '#ff5238' },
-    { id: 'flood',     name: 'طوفان الحمم',     hint: 'اصعد للأعلى!',     color: '#ff7a1a' },
-    { id: 'tornado',   name: 'الإعصار الدوّار', hint: 'اختبئ أو اركض!',   color: '#2ad4ff' },
-    { id: 'lightning', name: 'عاصفة البرق',     hint: 'تجنّب الصواعق!',   color: '#ffd22e' },
-    { id: 'coconuts',  name: 'جوز الهند العملاق', hint: 'اقفز فوقها!',    color: '#c97b38' },
-    { id: 'quake',     name: 'الزلزال الكبير',  hint: 'ابتعد عن الشقوق!', color: '#ff3b6b' }
+    { id: 'meteor',   name: 'وابل النيازك',      hint: 'اهرب من الدوائر الحمراء!', color: '#ff5238' },
+    { id: 'flood',    name: 'طوفان الحمم',       hint: 'اصعد للمنصّات العالية!',    color: '#ff7a1a' },
+    { id: 'wind',     name: 'إعصار الرياح',      hint: 'اختبئ أو اقفز فوقه!',       color: '#2ad4ff' },
+    { id: 'coconuts', name: 'جوز الهند العملاق', hint: 'اقفز فوق الكرات!',          color: '#c97b38' }
   ];
   var DISASTER_MAP = {};
   for (var di = 0; di < DISASTERS.length; di++) DISASTER_MAP[DISASTERS[di].id] = DISASTERS[di];
 
   var COLORS = [
-    { id: 'blue',    name: 'أزرق البحر',    hex: 0x2ea8ff, cost: 0 },
-    { id: 'coral',   name: 'مرجاني',        hex: 0xff5a7a, cost: 0 },
-    { id: 'sunny',   name: 'أصفر الشمس',    hex: 0xffc824, cost: 30 },
-    { id: 'mint',    name: 'أخضر الغابة',   hex: 0x38d878, cost: 45 },
-    { id: 'berry',   name: 'بنفسجي التوت',  hex: 0x9b5cff, cost: 60 },
-    { id: 'mango',   name: 'برتقالي المانجو', hex: 0xff8524, cost: 80 },
-    { id: 'pink',    name: 'فلامنغو',       hex: 0xff6ec7, cost: 100 },
-    { id: 'cyan',    name: 'فيروزي',        hex: 0x1ee3cf, cost: 130 }
+    { id: 'blue',  name: 'أزرق البحر',    hex: 0x2ea8ff, cost: 0 },
+    { id: 'coral', name: 'مرجاني',        hex: 0xff5a7a, cost: 0 },
+    { id: 'sunny', name: 'أصفر الشمس',    hex: 0xffc824, cost: 25 },
+    { id: 'mint',  name: 'أخضر الغابة',   hex: 0x38d878, cost: 40 },
+    { id: 'berry', name: 'بنفسجي التوت',  hex: 0x9b5cff, cost: 55 },
+    { id: 'mango', name: 'برتقالي المانجو', hex: 0xff8524, cost: 75 },
+    { id: 'pink',  name: 'فلامنغو',       hex: 0xff6ec7, cost: 95 },
+    { id: 'cyan',  name: 'فيروزي',        hex: 0x1ee3cf, cost: 120 }
   ];
 
   var HATS = [
-    { id: 'none',    name: 'بلا قبعة',      cost: 0 },
-    { id: 'leaf',    name: 'ورقة نخيل',     cost: 25 },
-    { id: 'shades',  name: 'نظارة شمس',     cost: 40 },
-    { id: 'pirate',  name: 'قبعة قراصنة',   cost: 65 },
-    { id: 'party',   name: 'قبعة حفلة',     cost: 80 },
-    { id: 'viking',  name: 'خوذة الفايكنغ', cost: 105 },
-    { id: 'dino',    name: 'قبعة ديناصور',  cost: 135 },
-    { id: 'crown',   name: 'تاج الجزيرة',   cost: 180 }
+    { id: 'none',   name: 'بلا قبعة',      cost: 0 },
+    { id: 'leaf',   name: 'ورقة نخيل',     cost: 20 },
+    { id: 'shades', name: 'نظارة شمس',     cost: 35 },
+    { id: 'pirate', name: 'قبعة قراصنة',   cost: 55 },
+    { id: 'party',  name: 'قبعة حفلة',     cost: 70 },
+    { id: 'viking', name: 'خوذة الفايكنغ', cost: 95 },
+    { id: 'dino',   name: 'قبعة ديناصور',  cost: 120 },
+    { id: 'crown',  name: 'تاج الجزيرة',   cost: 160 }
   ];
 
   var BOT_LOOKS = [
     { color: 2, hat: 1 },
     { color: 3, hat: 4 },
-    { color: 4, hat: 2 },
-    { color: 5, hat: 3 }
+    { color: 4, hat: 2 }
   ];
 
-  /* ---------------------------------------------------------- deterministic RNG */
+  // Rich star/crown drop zones across all tiers of the island.
+  var DROP_SPOTS = [
+    { x: -8.2, y: 2.3, tier: 1 }, { x: -6.0, y: 3.7, tier: 2 }, { x: -5.9, y: 5.35, tier: 3 },
+    { x: -3.0, y: 3.7, tier: 2 }, { x:  0.0, y: 3.7, tier: 2 }, { x:  0.0, y: 5.65, tier: 3 },
+    { x:  2.75, y: 2.2, tier: 1 }, { x:  5.0, y: 2.45, tier: 1 }, { x:  7.0, y: 4.0, tier: 2 },
+    { x:  7.1, y: 5.55, tier: 3 }, { x: -5.6, y: 1.05, tier: 0 }, { x:  5.6, y: 1.05, tier: 0 },
+    { x: -1.8, y: 1.05, tier: 0 }, { x:  1.4, y: 1.05, tier: 0 }, { x: -8.0, y: 1.05, tier: 0 },
+    { x:  8.0, y: 1.05, tier: 0 }
+  ];
+
   function makeRng(seed) {
     var s = (seed >>> 0) || 0x9e3779b9;
     return function () {
-      s ^= s << 13;
-      s ^= s >>> 17;
-      s ^= s << 5;
+      s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
       return ((s >>> 0) % 1000000) / 1000000;
     };
   }
@@ -104,14 +107,8 @@
   /* ---------------------------------------------------------- save helpers */
   function defaultSave() {
     return {
-      v: SAVE_VERSION,
-      coins: 0,
-      bestScore: 0,
-      bestStars: 0,
-      bestWaves: 0,
-      wins: 0,
-      color: 0,
-      hat: 0,
+      v: SAVE_VERSION, coins: 0, bestScore: 0, bestStars: 0, wins: 0,
+      color: 0, hat: 0,
       ownedColors: [1, 1, 0, 0, 0, 0, 0, 0],
       ownedHats: [1, 0, 0, 0, 0, 0, 0, 0],
       coachDone: false
@@ -124,14 +121,9 @@
     if (typeof raw.coins === 'number' && raw.coins >= 0 && isFinite(raw.coins)) s.coins = Math.floor(raw.coins);
     if (typeof raw.bestScore === 'number' && raw.bestScore >= 0 && isFinite(raw.bestScore)) s.bestScore = Math.floor(raw.bestScore);
     if (typeof raw.bestStars === 'number' && raw.bestStars >= 0 && isFinite(raw.bestStars)) s.bestStars = clamp(Math.floor(raw.bestStars), 0, 3);
-    if (typeof raw.bestWaves === 'number' && raw.bestWaves >= 0 && isFinite(raw.bestWaves)) s.bestWaves = Math.floor(raw.bestWaves);
     if (typeof raw.wins === 'number' && raw.wins >= 0 && isFinite(raw.wins)) s.wins = Math.floor(raw.wins);
-    if (Array.isArray(raw.ownedColors)) {
-      for (var i = 0; i < COLORS.length; i++) if (raw.ownedColors[i]) s.ownedColors[i] = 1;
-    }
-    if (Array.isArray(raw.ownedHats)) {
-      for (var j = 0; j < HATS.length; j++) if (raw.ownedHats[j]) s.ownedHats[j] = 1;
-    }
+    if (Array.isArray(raw.ownedColors)) for (var i = 0; i < COLORS.length; i++) if (raw.ownedColors[i]) s.ownedColors[i] = 1;
+    if (Array.isArray(raw.ownedHats)) for (var j = 0; j < HATS.length; j++) if (raw.ownedHats[j]) s.ownedHats[j] = 1;
     var ci = typeof raw.color === 'number' ? Math.floor(raw.color) : 0;
     if (ci >= 0 && ci < COLORS.length && s.ownedColors[ci]) s.color = ci;
     var hi = typeof raw.hat === 'number' ? Math.floor(raw.hat) : 0;
@@ -157,25 +149,21 @@
   }
 
   /* ---------------------------------------------------------- difficulty knobs */
-  function difficultyParams(tier, level, waveIndex) {
-    var t = clamp(typeof level === 'number' ? level : ((tier || 2) - 1) / 4, 0, 1);
-    var extra = Math.min(0.6, Math.max(0, (waveIndex || 0) - 4) * 0.08);
-    var d = clamp(t + extra, 0, 1.35);
+  function difficultyParams(tier, level) {
+    var d = clamp(typeof level === 'number' ? level : ((tier || 2) - 1) / 4, 0, 1);
     return {
-      telegraph: lerp(1.38, 0.88, Math.min(1, d)),
-      meteorEvery: lerp(0.88, 0.44, Math.min(1, d)),
-      lightningEvery: lerp(0.98, 0.50, Math.min(1, d)),
-      coconutEvery: lerp(1.12, 0.62, Math.min(1, d)),
-      coconutSpeed: lerp(7.4, 11.4, Math.min(1, d)),
-      tornadoPull: lerp(21.0, 31.0, Math.min(1, d)),
-      tornadoSpeed: lerp(4.8, 7.2, Math.min(1, d)),
-      quakeEvery: lerp(1.65, 1.05, Math.min(1, d)),
-      floodPeak: lerp(2.38, 2.55, Math.min(1, d)),
-      botSkill: lerp(0.55, 0.82, Math.min(1, t))
+      telegraph: lerp(1.52, 0.88, d),
+      meteorEvery: lerp(0.95, 0.52, d),
+      coconutEvery: lerp(1.20, 0.68, d),
+      coconutSpeed: lerp(7.2, 10.6, d),
+      windPull: lerp(18.0, 27.0, d),
+      windSpeed: lerp(4.6, 6.8, d),
+      floodPeak: lerp(2.32, 2.52, d),
+      botSkill: lerp(0.36, 0.84, d),
+      botSpeed: lerp(0.62, 0.96, d)
     };
   }
 
-  /* ---------------------------------------------------------- helpers */
   function inShelter(a) {
     return a.x >= SHELTER.x1 && a.x <= SHELTER.x2 && a.y >= SHELTER.y1 - 0.1 && a.y <= SHELTER.y2;
   }
@@ -189,42 +177,34 @@
     return list;
   }
 
+  function surfaceYAt(x, nearY) {
+    var best = GROUND_Y, bestDist = Infinity;
+    for (var i = 0; i < PLATFORMS.length; i++) {
+      var p = PLATFORMS[i];
+      if (x >= p.x1 && x <= p.x2) {
+        if (nearY != null) {
+          var d = Math.abs(p.y - nearY);
+          if (d < bestDist) { bestDist = d; best = p.y; }
+        } else if (p.y > best) {
+          best = p.y;
+        }
+      }
+    }
+    return best;
+  }
+
   function makeActor(opts) {
     return {
-      id: opts.id,
-      slot: opts.slot,
-      isHuman: !!opts.isHuman,
+      id: opts.id, slot: opts.slot, isHuman: !!opts.isHuman,
       humanIndex: opts.humanIndex != null ? opts.humanIndex : -1,
-      colorIndex: opts.colorIndex,
-      hatIndex: opts.hatIndex,
-      x: opts.x,
-      y: opts.y,
-      zOff: opts.zOff || 0,
-      vx: 0,
-      vy: 0,
-      facing: opts.facing || 1,
-      ground: true,
-      platId: 'ground',
-      coyote: 0,
-      jumpBuf: 0,
-      jumpHeld: false,
-      dropT: 0,
-      hearts: MAX_HEARTS,
-      maxHearts: MAX_HEARTS,
-      alive: true,
-      ghost: false,
-      invuln: 0,
-      hurtT: 0,
-      bumpCd: 0,
-      squash: 1,
-      runPhase: 0,
-      walk: 0,
-      coins: 0,
-      survived: 0,
-      score: 0,
-      sheltered: false,
-      aiTargetX: opts.x,
-      aiDecideT: 0
+      colorIndex: opts.colorIndex, hatIndex: opts.hatIndex,
+      x: opts.x, y: opts.y, zOff: opts.zOff || 0,
+      vx: 0, vy: 0, facing: opts.facing || 1,
+      ground: true, platId: 'ground', coyote: 0, jumpBuf: 0, jumpHeld: false, dropT: 0,
+      alive: true, ghost: false, invuln: 0, hurtT: 0, bumpCd: 0,
+      squash: 1, runPhase: 0, walk: 0,
+      stars: 0, crowns: 0, coins: 0, score: 0, combo: 0, comboT: 0,
+      sheltered: false, aiTargetX: opts.x, aiThink: 0
     };
   }
 
@@ -234,103 +214,62 @@
     var seed = (opts.seed != null ? opts.seed : 1337) >>> 0;
     var rng = makeRng(seed);
     var duo = !!opts.duo;
-    var endless = !!opts.endless;
-    var demo = !!opts.demo;
     var tier = clamp(opts.tier || 2, 1, 5);
     var level = typeof opts.level === 'number' ? clamp(opts.level, 0, 1) : (tier - 1) / 4;
     var p1Color = opts.p1Color != null ? opts.p1Color : 0;
     var p1Hat = opts.p1Hat != null ? opts.p1Hat : 0;
     var p2Color = p1Color === 1 ? 0 : 1;
     var p2Hat = opts.p2Hat != null ? opts.p2Hat : 0;
-
     var schedule = Array.isArray(opts.schedule) && opts.schedule.length ? opts.schedule.slice() : shuffleIds(rng);
-    var actors = [];
 
-    if (demo) {
-      var demoXs = [-6.2, -2.6, 0.2, 3.6, 6.8];
-      for (var d = 0; d < demoXs.length; d++) {
-        actors.push(makeActor({
-          id: 'b' + d, slot: d, isHuman: false,
-          colorIndex: d % COLORS.length, hatIndex: (d + 1) % HATS.length,
-          x: demoXs[d], y: GROUND_Y, zOff: ((d % 3) - 1) * 0.45,
-          facing: d < 2 ? 1 : -1
-        }));
-      }
-    } else {
-      // P1 spawns at x = -3.6 (open deck, NOT inside shelter!), P2 at x = +3.8.
+    var actors = [];
+    actors.push(makeActor({ id: 'p1', slot: 0, isHuman: true, humanIndex: 0, colorIndex: p1Color, hatIndex: p1Hat, x: -3.2, y: GROUND_Y, facing: 1 }));
+    if (duo) {
+      actors.push(makeActor({ id: 'p2', slot: 1, isHuman: true, humanIndex: 1, colorIndex: p2Color, hatIndex: p2Hat, x: 3.4, y: GROUND_Y, facing: -1 }));
+    }
+    var botCount = duo ? 2 : 3;
+    var botXs = duo ? [-7.6, 7.6] : [-7.8, 0.2, 7.6];
+    for (var b = 0; b < botCount; b++) {
+      var look = BOT_LOOKS[b % BOT_LOOKS.length];
       actors.push(makeActor({
-        id: 'p1', slot: 0, isHuman: true, humanIndex: 0,
-        colorIndex: p1Color, hatIndex: p1Hat,
-        x: -3.6, y: GROUND_Y, zOff: 0, facing: 1
+        id: 'bot' + b, slot: actors.length, isHuman: false,
+        colorIndex: look.color === p1Color ? (look.color + 2) % COLORS.length : look.color,
+        hatIndex: look.hat, x: botXs[b], y: GROUND_Y,
+        zOff: ((b % 3) - 1) * 0.38, facing: botXs[b] < 0 ? 1 : -1
       }));
-      if (duo) {
-        actors.push(makeActor({
-          id: 'p2', slot: 1, isHuman: true, humanIndex: 1,
-          colorIndex: p2Color, hatIndex: p2Hat,
-          x: 3.8, y: GROUND_Y, zOff: 0, facing: -1
-        }));
-      }
-      var botCount = duo ? 3 : 4;
-      var botXs = duo ? [-7.8, 0.2, 7.6] : [-7.8, -0.5, 4.4, 7.8];
-      for (var b = 0; b < botCount; b++) {
-        var look = BOT_LOOKS[b % BOT_LOOKS.length];
-        actors.push(makeActor({
-          id: 'bot' + b, slot: actors.length, isHuman: false,
-          colorIndex: look.color === p1Color ? (look.color + 2) % COLORS.length : look.color,
-          hatIndex: look.hat,
-          x: botXs[b], y: GROUND_Y, zOff: ((b % 3) - 1) * 0.42,
-          facing: botXs[b] < 0 ? 1 : -1
-        }));
-      }
     }
 
     var world = {
-      seed: seed,
-      rng: rng,
-      duo: duo,
-      endless: endless,
-      demo: demo,
-      tier: tier,
-      level: level,
-      maxRounds: endless ? 9999 : MATCH_ROUNDS,
-      round: 0,
-      phase: demo ? 'demo' : 'card',
-      t: 0,
-      frames: 0,
-      disaster: schedule[0],
-      schedule: schedule,
-      bag: schedule.slice(1),
+      seed: seed, rng: rng, duo: duo, tier: tier, level: level,
+      phase: opts.ready ? 'ready' : 'scramble',
+      matchTime: MATCH_TIME, t: 0, timeLeft: MATCH_TIME, frames: 0,
+      wave: 0, disaster: '', disasterState: 'calm', disasterT: 0,
+      nextDisasterAt: 8.5, // first clear telegraphed sweep arrives at ~8.5s, then every 12s!
+      schedule: schedule, bag: schedule.slice(),
       actors: actors,
-      coins: [],
-      meteors: [],
-      bolts: [],
-      coconuts: [],
-      cracks: [],
-      tornado: null,
-      lavaY: -1.65,
-      lavaTargetY: -1.65,
-      drumBounceT: 0,
-      quakeShake: 0,
-      spawnAcc: 0,
-      subAcc: 0,
-      coinAcc: 0,
-      humanMoved: false,
-      finished: false,
-      result: null,
-      events: []
+      coins: [], // Golden Stars (kind='star', val=1) & Rainbow Crowns (kind='crown', val=5)
+      nextCoinId: 1,
+      starAcc: 0, crownAcc: 9.0,
+      meteors: [], bolts: [], coconuts: [], cracks: [], tornado: null,
+      lavaY: -1.65, lavaTargetY: -1.65, drumBounceT: 0, quakeShake: 0,
+      spawnAcc: 0, fever: false,
+      humanMoved: false, finished: false, result: null, events: []
     };
 
-    if (!demo) {
-      spawnRoundCoins(world);
-      world.events.push({ type: 'disasterCard', disaster: world.disaster, round: 0 });
-    }
+    seedInitialTreasures(world);
     return world;
   }
 
-  /* ---------------------------------------------------------- round management */
+  function launch(world) {
+    if (!world || world.phase !== 'ready') return false;
+    world.phase = 'scramble';
+    world.t = 0;
+    world.timeLeft = world.matchTime;
+    return true;
+  }
+
   function nextDisasterId(world) {
     if (!world.bag.length) world.bag = shuffleIds(world.rng);
-    // Avoid immediate repeat across bag boundaries.
     if (world.bag[0] === world.disaster && world.bag.length > 1) {
       var tmp = world.bag[0]; world.bag[0] = world.bag[1]; world.bag[1] = tmp;
     }
@@ -346,323 +285,258 @@
     world.lavaTargetY = -1.65;
     world.quakeShake = 0;
     world.spawnAcc = 0;
-    world.subAcc = 0;
   }
 
-  function spawnRoundCoins(world) {
-    world.coins.length = 0;
-    var spots = [
-      [-8.2, 2.5], [-6.0, 3.9], [-5.9, 5.55], [-3.0, 3.9], [0.0, 3.9],
-      [0.0, 5.85], [2.75, 2.3], [5.0, 2.65], [7.0, 4.2], [7.1, 5.75],
-      [-5.2, 1.2], [5.2, 1.2]
-    ];
-    // Pick 6 deterministic coin locations per round.
-    var picked = [];
-    for (var i = 0; i < spots.length; i++) picked.push(i);
-    for (var k = picked.length - 1; k > 0; k--) {
-      var j = Math.floor(world.rng() * (k + 1));
-      var tmp = picked[k]; picked[k] = picked[j]; picked[j] = tmp;
-    }
-    for (var c = 0; c < 6; c++) {
-      var sp = spots[picked[c]];
-      world.coins.push({ id: world.round * 20 + c, x: sp[0], y: sp[1], taken: false, phase: c * 1.1 });
-    }
+  /* ---------------------------------------------------------- treasure rain */
+  function addTreasure(world, x, targetY, kind, fromSky) {
+    var startY = fromSky ? targetY + 8.5 + world.rng() * 3.5 : targetY;
+    var c = {
+      id: world.nextCoinId++,
+      kind: kind || 'star', // 'star' (+1) or 'crown' (+5 rainbow!)
+      val: kind === 'crown' ? 5 : 1,
+      x: clamp(x, -9.2, 9.2),
+      y: startY,
+      targetY: targetY,
+      vx: 0,
+      vy: fromSky ? -1.5 : 0,
+      landed: !fromSky,
+      taken: false,
+      phase: world.rng() * 6.28,
+      ttl: kind === 'crown' ? 14.0 : 16.0
+    };
+    world.coins.push(c);
+    return c;
   }
 
-  function resetActorsForNextRound(world) {
-    var spawns = world.duo ? [-3.6, 3.8, -7.8, 0.2, 7.6] : [-3.6, -7.8, -0.5, 4.4, 7.8];
-    for (var i = 0; i < world.actors.length; i++) {
-      var a = world.actors[i];
-      if (!world.endless) {
-        a.hearts = MAX_HEARTS;
-        a.alive = true;
-        a.ghost = false;
-      } else if (a.alive) {
-        a.hearts = Math.min(MAX_HEARTS, a.hearts + 1);
-      } else if (!a.isHuman) {
-        // Respawn bots in endless so the island stays lively.
-        a.hearts = MAX_HEARTS;
-        a.alive = true;
-        a.ghost = false;
+  function seedInitialTreasures(world) {
+    // Immediate tempting stars right beside P1/P2 + a glowing Rainbow Crown on center roof!
+    addTreasure(world, -1.6, 1.15, 'star', false);
+    addTreasure(world,  1.6, 1.15, 'star', false);
+    addTreasure(world, -5.8, 3.7,  'star', false);
+    addTreasure(world,  6.8, 4.0,  'star', false);
+    addTreasure(world, -8.2, 2.3,  'star', false);
+    addTreasure(world,  5.0, 2.45, 'star', false);
+    addTreasure(world,  0.0, 3.85, 'crown', false);
+  }
+
+  function spawnFallingTreasure(world, kind) {
+    var highOnly = world.disaster === 'flood' && world.disasterState !== 'calm';
+    var pool = [];
+    for (var i = 0; i < DROP_SPOTS.length; i++) {
+      var sp = DROP_SPOTS[i];
+      if (highOnly && sp.tier < 2) continue;
+      if (kind === 'crown' && sp.tier < 1) continue;
+      var crowded = false;
+      for (var j = 0; j < world.coins.length; j++) {
+        if (!world.coins[j].taken && Math.hypot(world.coins[j].x - sp.x, world.coins[j].targetY - sp.y) < 1.8) { crowded = true; break; }
       }
-      if (a.alive) {
-        if (a.y < GROUND_Y) {
-          a.x = spawns[i % spawns.length];
-          a.y = GROUND_Y + 0.2;
+      if (!crowded) pool.push(sp);
+    }
+    var pick = pool.length ? pool[Math.floor(world.rng() * pool.length)] : DROP_SPOTS[Math.floor(world.rng() * DROP_SPOTS.length)];
+    var c = addTreasure(world, pick.x + (world.rng() - 0.5) * 0.6, pick.y, kind, true);
+    if (kind === 'crown') world.events.push({ type: 'crownDrop', x: c.x, y: c.targetY });
+  }
+
+  function updateTreasures(world, dt) {
+    var activeStars = 0, activeCrowns = 0;
+    for (var i = world.coins.length - 1; i >= 0; i--) {
+      var c = world.coins[i];
+      if (c.taken) { world.coins.splice(i, 1); continue; }
+      c.ttl -= dt;
+      if (c.ttl <= 0 && world.phase === 'scramble') { world.coins.splice(i, 1); continue; }
+      if (!c.landed) {
+        c.vy = Math.max(-9.5, c.vy - 12.0 * dt);
+        c.x = clamp(c.x + c.vx * dt, -9.2, 9.2);
+        c.vx *= Math.max(0, 1 - 2.5 * dt);
+        c.y += c.vy * dt;
+        if (c.y <= c.targetY) {
+          c.y = c.targetY;
+          c.vy = 0; c.vx = 0; c.landed = true;
         }
-        a.vx = 0; a.vy = 0;
-        a.invuln = 0.8;
       }
+      if (c.kind === 'crown') activeCrowns++; else activeStars++;
+    }
+    if (world.phase !== 'scramble') return;
+    // Constant joyful star rain (faster during final 10s Treasure Fever!)
+    var maxStars = world.fever ? 11 : 8;
+    var rate = world.fever ? 0.55 : 0.95;
+    world.starAcc -= dt;
+    if (world.starAcc <= 0 && activeStars < maxStars) {
+      world.starAcc = rate;
+      spawnFallingTreasure(world, 'star');
+    }
+    world.crownAcc -= dt;
+    if (world.crownAcc <= 0 && activeCrowns < (world.fever ? 2 : 1)) {
+      world.crownAcc = world.fever ? 6.5 : 11.5;
+      spawnFallingTreasure(world, 'crown');
     }
   }
 
-  /* ---------------------------------------------------------- damage & coins */
-  function damageActor(world, a, knockX, knockY, reason) {
+  /* ---------------------------------------------------------- bonk / spill */
+  function bonkActor(world, a, knockX, knockY, reason) {
     if (!a.alive || a.invuln > 0) return false;
-    a.hearts = Math.max(0, a.hearts - 1);
-    a.invuln = 1.15;
+    a.invuln = 1.4;
     a.hurtT = 0.45;
     a.vx = clamp(knockX || 0, -9.5, 9.5);
-    a.vy = Math.max(5.5, knockY || 7.2);
+    a.vy = Math.max(6.2, knockY || 8.0);
     a.ground = false;
     a.squash = 0.62;
-    world.events.push({ type: 'hit', actorId: a.id, isHuman: a.isHuman, humanIndex: a.humanIndex, x: a.x, y: a.y, reason: reason, hearts: a.hearts });
-
-    if (a.hearts <= 0) {
-      a.alive = false;
-      a.ghost = true;
-      a.vx = 0;
-      a.vy = 2.5;
-      world.events.push({ type: 'ko', actorId: a.id, isHuman: a.isHuman, humanIndex: a.humanIndex, x: a.x, y: a.y, reason: reason });
+    a.combo = 0; a.comboT = 0;
+    // Spill up to 2 loose golden stars onto the island instead of eliminating the player!
+    var dropCount = Math.min(2, a.stars);
+    a.stars -= dropCount;
+    a.score = Math.max(0, a.score - dropCount * 10);
+    for (var s = 0; s < dropCount; s++) {
+      var sx = clamp(a.x + (s === 0 ? -1.4 : 1.4), -8.8, 8.8);
+      var sy = surfaceYAt(sx, a.y) + 0.85;
+      var sc = addTreasure(world, sx, sy, 'star', false);
+      sc.y = a.y + 1.1; sc.vy = 5.5; sc.vx = (s === 0 ? -2.4 : 2.4); sc.landed = false;
     }
+    world.events.push({ type: 'hit', actorId: a.id, isHuman: a.isHuman, humanIndex: a.humanIndex, x: a.x, y: a.y, reason: reason, dropped: dropCount });
     return true;
   }
 
   function rescueFromSea(world, a) {
-    var ok = damageActor(world, a, -Math.sign(a.x || 1) * 4.0, 9.0, 'sea');
-    if (a.alive) {
-      a.x = clamp(a.x, -7.0, 7.0);
-      a.y = Math.max(3.6, world.lavaY + 1.8);
-      a.vx = 0;
-      a.vy = 3.5;
-      a.invuln = 1.6;
-    } else if (!ok) {
-      // Already invuln while falling into sea -> still teleport back safely.
-      a.x = clamp(a.x, -7.0, 7.0);
-      a.y = Math.max(3.6, world.lavaY + 1.8);
-      a.vx = 0;
-      a.vy = 3.5;
-    }
+    bonkActor(world, a, -Math.sign(a.x || 1) * 3.5, 9.0, 'sea');
+    a.x = clamp(a.x, -6.5, 6.5);
+    a.y = Math.max(3.6, world.lavaY + 1.8);
+    a.vx = 0; a.vy = 3.5;
+    a.invuln = 1.6;
   }
 
   /* ---------------------------------------------------------- disasters */
-  function pickTargetX(world, preferOutsideShelter) {
+  function pickTargetX(world) {
     var cands = [];
     for (var i = 0; i < world.actors.length; i++) {
       var a = world.actors[i];
       if (!a.alive) continue;
-      if (preferOutsideShelter && inShelter(a)) continue;
       cands.push(a);
-      // Weight human players slightly higher so standing still is always challenged.
       if (a.isHuman) cands.push(a);
     }
     if (!cands.length) return lerp(-8.8, 8.8, world.rng());
-    var picked = cands[Math.floor(world.rng() * cands.length)];
-    return clamp(picked.x + (world.rng() - 0.5) * 0.9, -9.2, 9.2);
-  }
-
-  function surfaceYAt(x, nearY) {
-    var best = GROUND_Y;
-    var bestDist = Infinity;
-    for (var i = 0; i < PLATFORMS.length; i++) {
-      var p = PLATFORMS[i];
-      if (x >= p.x1 && x <= p.x2) {
-        if (nearY != null) {
-          var d = Math.abs(p.y - nearY);
-          if (d < bestDist) { bestDist = d; best = p.y; }
-        } else if (p.y > best) {
-          best = p.y;
-        }
-      }
-    }
-    return best;
+    var p = cands[Math.floor(world.rng() * cands.length)];
+    return clamp(p.x + (world.rng() - 0.5) * 1.1, -9.0, 9.0);
   }
 
   function spawnMeteor(world, params) {
-    var targeted = world.rng() < 0.62;
-    var tx = targeted ? pickTargetX(world, false) : lerp(-9.2, 9.2, world.rng());
-    var ty = GROUND_Y;
-    if (targeted) {
-      // Match the height of the nearest alive actor around tx.
-      var near = null, nd = 2.5;
-      for (var i = 0; i < world.actors.length; i++) {
-        var a = world.actors[i];
-        if (a.alive && Math.abs(a.x - tx) < nd) { nd = Math.abs(a.x - tx); near = a; }
-      }
-      ty = near ? surfaceYAt(tx, near.y) : surfaceYAt(tx, null);
-    } else {
-      ty = world.rng() < 0.45 ? surfaceYAt(tx, null) : GROUND_Y;
-    }
-    var tel = params.telegraph;
-    world.meteors.push({
-      x: tx, y: ty + 16.0, tx: tx, ty: ty,
-      t: 0, telegraph: tel, hit: false, fade: 0, r: 1.48
-    });
+    var tx = world.rng() < 0.55 ? pickTargetX(world) : lerp(-9.0, 9.0, world.rng());
+    var ty = world.rng() < 0.45 ? surfaceYAt(tx, null) : GROUND_Y;
+    world.meteors.push({ x: tx, y: ty + 16.0, tx: tx, ty: ty, t: 0, telegraph: params.telegraph, hit: false, fade: 0, r: 1.42 });
     world.events.push({ type: 'telegraph', kind: 'meteor', x: tx, y: ty });
-  }
-
-  function spawnLightning(world, params) {
-    var targeted = world.rng() < 0.65;
-    var tx = targeted ? pickTargetX(world, false) : lerp(-9.2, 9.2, world.rng());
-    var ty = GROUND_Y;
-    // Lightning stops on shelter roof if targeting above the shelter.
-    if (tx >= SHELTER.x1 && tx <= SHELTER.x2) ty = 3.0;
-    else ty = surfaceYAt(tx, null);
-    world.bolts.push({
-      x: tx, y: ty, t: 0, telegraph: params.telegraph * 0.92,
-      struck: false, fade: 0, r: 1.38
-    });
-    world.events.push({ type: 'telegraph', kind: 'lightning', x: tx, y: ty });
   }
 
   function spawnCoconut(world, params) {
     var dir = world.rng() < 0.5 ? 1 : -1;
-    var startX = dir > 0 ? -10.4 : 10.4;
-    // Mostly roll along the ground deck; occasionally drop on the upper bridge!
-    var high = world.rng() < 0.24;
-    var startY = high ? 3.0 + 0.85 : GROUND_Y + 0.92;
-    if (high) startX = dir > 0 ? -7.4 : 8.6;
-    world.coconuts.push({
-      x: startX, y: startY, vx: dir * params.coconutSpeed, vy: 0,
-      r: 0.92, rot: 0, warnT: 0.72, dir: dir, alive: true
-    });
+    var high = world.rng() < 0.25;
+    var startX = high ? (dir > 0 ? -7.4 : 8.6) : (dir > 0 ? -10.4 : 10.4);
+    var startY = high ? 3.85 : GROUND_Y + 0.92;
+    world.coconuts.push({ x: startX, y: startY, vx: dir * params.coconutSpeed, vy: 0, r: 0.92, rot: 0, warnT: 0.78, dir: dir, alive: true });
     world.events.push({ type: 'telegraph', kind: 'coconuts', x: startX, y: startY, dir: dir });
   }
 
-  function spawnQuakeWave(world, params) {
-    // Place 3 glowing magma fissures; always place one right under an alive human!
-    var centers = [];
-    for (var i = 0; i < world.actors.length; i++) {
-      var a = world.actors[i];
-      if (a.isHuman && a.alive && a.y < 3.6) centers.push(clamp(a.x, -8.5, 8.5));
+  function stepDisasterCycle(world, dt, params) {
+    if (world.disasterState === 'calm') {
+      world.lavaTargetY = -1.65;
+      if (world.t >= world.nextDisasterAt && world.timeLeft > 4.0) {
+        world.wave += 1;
+        world.disaster = nextDisasterId(world);
+        world.disasterState = 'warn';
+        world.disasterT = 0;
+        world.events.push({ type: 'disasterWarn', disaster: world.disaster, wave: world.wave });
+      }
+      return;
     }
-    while (centers.length < 3) {
-      var cx = lerp(-8.4, 8.4, world.rng());
-      var ok = true;
-      for (var j = 0; j < centers.length; j++) if (Math.abs(centers[j] - cx) < 2.6) ok = false;
-      if (ok) centers.push(cx);
-    }
-    for (var k = 0; k < centers.length; k++) {
-      var x = centers[k];
-      var y = k === 0 && world.actors[0] && world.actors[0].alive && world.actors[0].y > 2.4 && world.actors[0].y < 3.6
-        ? surfaceYAt(x, world.actors[0].y) : GROUND_Y;
-      world.cracks.push({
-        x: x, y: y, w: 2.75, t: 0,
-        telegraph: params.telegraph * 0.95, eruptDur: 1.15,
-        erupted: false, done: false
-      });
-    }
-    world.quakeShake = 0.55;
-    world.events.push({ type: 'telegraph', kind: 'quake', x: centers[0], y: GROUND_Y });
-  }
 
-  function stepDisaster(world, dt, params) {
+    world.disasterT += dt;
+    if (world.disasterState === 'warn') {
+      if (world.disasterT >= DISASTER_WARN) {
+        world.disasterState = 'active';
+        world.disasterT = 0;
+        world.spawnAcc = 0.15;
+        world.events.push({ type: 'disasterStart', disaster: world.disaster, wave: world.wave });
+      }
+      return;
+    }
+
+    // Active sweep (7.2s)
     var d = world.disaster;
-
     if (d === 'meteor') {
       world.spawnAcc -= dt;
-      if (world.spawnAcc <= 0 && world.t < ROUND_TIME - 1.2) {
+      if (world.spawnAcc <= 0 && world.disasterT < DISASTER_DUR - 1.1) {
         world.spawnAcc = params.meteorEvery * (0.85 + world.rng() * 0.3);
         spawnMeteor(world, params);
       }
     } else if (d === 'flood') {
-      // Rise smoothly from t = 0.2 to t = 4.0 (3.8s climb warning), hold high until t = 9.0, then recede.
-      if (world.t < 4.0) {
-        var u = clamp((world.t - 0.2) / 3.8, 0, 1);
+      if (world.disasterT < 2.6) {
+        var u = clamp(world.disasterT / 2.6, 0, 1);
         world.lavaTargetY = lerp(-1.65, params.floodPeak, u * u * (3 - 2 * u));
-      } else if (world.t < ROUND_TIME - 1.8) {
-        world.lavaTargetY = params.floodPeak + Math.sin(world.t * 3.5) * 0.12;
+      } else if (world.disasterT < DISASTER_DUR - 1.4) {
+        world.lavaTargetY = params.floodPeak + Math.sin(world.disasterT * 3.5) * 0.12;
       } else {
-        var r = clamp((world.t - (ROUND_TIME - 1.8)) / 1.8, 0, 1);
+        var r = clamp((world.disasterT - (DISASTER_DUR - 1.4)) / 1.4, 0, 1);
         world.lavaTargetY = lerp(params.floodPeak, -1.65, r);
       }
-      // Sizzle any actor submerged in lava!
       for (var fi = 0; fi < world.actors.length; fi++) {
         var fa = world.actors[fi];
-        if (fa.alive && fa.y < world.lavaY - 0.08) {
-          damageActor(world, fa, (world.rng() - 0.5) * 3.0, 9.8, 'flood');
-        }
+        if (fa.alive && fa.y < world.lavaY - 0.08) bonkActor(world, fa, (world.rng() - 0.5) * 3.0, 11.2, 'flood');
       }
-    } else if (d === 'tornado') {
+    } else if (d === 'wind') {
       if (!world.tornado) {
-        var startDir = world.rng() < 0.5 ? 1 : -1;
-        world.tornado = {
-          x: startDir > 0 ? -9.4 : 9.4,
-          vx: startDir * params.tornadoSpeed,
-          r: 1.55,
-          t: 0,
-          active: false
-        };
-        world.events.push({ type: 'telegraph', kind: 'tornado', x: world.tornado.x, y: GROUND_Y });
+        var sDir = world.rng() < 0.5 ? 1 : -1;
+        world.tornado = { x: sDir > 0 ? -9.4 : 9.4, vx: sDir * params.windSpeed, r: 1.5, t: 0, active: false };
+        world.events.push({ type: 'telegraph', kind: 'wind', x: world.tornado.x, y: GROUND_Y });
       }
       var tor = world.tornado;
       tor.t += dt;
-      tor.active = tor.t > 0.75;
+      tor.active = tor.t > 0.65;
       if (tor.active) {
         tor.x += tor.vx * dt;
-        if (tor.x > 8.6) { tor.x = 8.6; tor.vx = -Math.abs(params.tornadoSpeed); }
-        if (tor.x < -8.6) { tor.x = -8.6; tor.vx = Math.abs(params.tornadoSpeed); }
+        if (tor.x > 8.6) { tor.x = 8.6; tor.vx = -Math.abs(params.windSpeed); }
+        if (tor.x < -8.6) { tor.x = -8.6; tor.vx = Math.abs(params.windSpeed); }
         for (var ti = 0; ti < world.actors.length; ti++) {
           var ta = world.actors[ti];
-          if (!ta.alive) continue;
-          if (inShelter(ta)) continue; // Stone shelter protects from tornado pull!
-          var dx = tor.x - ta.x;
-          var adx = Math.abs(dx);
-          if (adx < 8.5) {
-            var pull = (1 - adx / 8.5) * params.tornadoPull;
-            ta.vx += Math.sign(dx || 1) * pull * dt;
-          }
-          if (adx < tor.r && ta.y < 4.5) {
-            damageActor(world, ta, Math.sign(ta.x - tor.x || tor.vx || 1) * 7.8, 10.2, 'tornado');
-          }
+          if (!ta.alive || inShelter(ta)) continue;
+          var dx = tor.x - ta.x, adx = Math.abs(dx);
+          if (adx < 8.0) ta.vx += Math.sign(dx || 1) * (1 - adx / 8.0) * params.windPull * dt;
+          if (adx < tor.r && ta.y < 4.2) bonkActor(world, ta, Math.sign(ta.x - tor.x || tor.vx || 1) * 7.5, 10.0, 'wind');
         }
-      }
-    } else if (d === 'lightning') {
-      world.spawnAcc -= dt;
-      if (world.spawnAcc <= 0 && world.t < ROUND_TIME - 1.2) {
-        world.spawnAcc = params.lightningEvery * (0.85 + world.rng() * 0.3);
-        spawnLightning(world, params);
       }
     } else if (d === 'coconuts') {
       world.spawnAcc -= dt;
-      if (world.spawnAcc <= 0 && world.t < ROUND_TIME - 1.0) {
+      if (world.spawnAcc <= 0 && world.disasterT < DISASTER_DUR - 1.0) {
         world.spawnAcc = params.coconutEvery * (0.85 + world.rng() * 0.3);
         spawnCoconut(world, params);
       }
-    } else if (d === 'quake') {
-      world.spawnAcc -= dt;
-      if (world.spawnAcc <= 0 && world.t < ROUND_TIME - 1.5) {
-        world.spawnAcc = params.quakeEvery;
-        spawnQuakeWave(world, params);
-      }
     }
 
-    // Endless high-wave twist: bonus stray meteors on waves >= 5 (round index >= 5).
-    if (world.endless && world.round >= 5 && d !== 'meteor') {
-      world.subAcc -= dt;
-      if (world.subAcc <= 0 && world.t < ROUND_TIME - 1.5) {
-        world.subAcc = 2.4;
-        spawnMeteor(world, params);
-      }
+    if (world.disasterT >= DISASTER_DUR) {
+      clearHazards(world);
+      world.disasterState = 'calm';
+      world.disasterT = 0;
+      world.nextDisasterAt = world.t + (DISASTER_EVERY - DISASTER_DUR - DISASTER_WARN);
+      world.events.push({ type: 'disasterEnd', disaster: d, wave: world.wave });
     }
   }
 
   function updateHazards(world, dt) {
-    // Smooth lava level
     world.lavaY = lerp(world.lavaY, world.lavaTargetY, Math.min(1, dt * 7));
     if (world.quakeShake > 0) world.quakeShake = Math.max(0, world.quakeShake - dt * 1.1);
 
-    // Meteors
     for (var mi = world.meteors.length - 1; mi >= 0; mi--) {
       var m = world.meteors[mi];
       m.t += dt;
       if (!m.hit) {
         var prog = clamp(m.t / m.telegraph, 0, 1);
-        // Drop smoothly from sky once past 45% of telegraph
         var fallU = prog < 0.45 ? 0 : (prog - 0.45) / 0.55;
         m.y = lerp(m.ty + 17.0, m.ty + 0.5, fallU * fallU);
         if (m.t >= m.telegraph) {
-          m.hit = true;
-          m.y = m.ty + 0.4;
+          m.hit = true; m.y = m.ty + 0.4;
           world.events.push({ type: 'impact', kind: 'meteor', x: m.tx, y: m.ty });
           for (var ai = 0; ai < world.actors.length; ai++) {
             var a = world.actors[ai];
             if (!a.alive) continue;
-            var dx = a.x - m.tx;
-            var dy = (a.y + 0.5) - (m.ty + 0.5);
-            if (Math.hypot(dx, dy) < m.r + ACTOR_R * 0.7) {
-              damageActor(world, a, Math.sign(dx || (world.rng() - 0.5)) * 7.2, 8.6, 'meteor');
-            }
+            var dx = a.x - m.tx, dy = (a.y + 0.5) - (m.ty + 0.5);
+            if (Math.hypot(dx, dy) < m.r + ACTOR_R * 0.65) bonkActor(world, a, Math.sign(dx || 1) * 7.0, 8.6, 'meteor');
           }
         }
       } else {
@@ -671,189 +545,82 @@
       }
     }
 
-    // Lightning bolts
-    for (var bi = world.bolts.length - 1; bi >= 0; bi--) {
-      var b = world.bolts[bi];
-      b.t += dt;
-      if (!b.struck) {
-        if (b.t >= b.telegraph) {
-          b.struck = true;
-          world.events.push({ type: 'impact', kind: 'lightning', x: b.x, y: b.y });
-          for (var aj = 0; aj < world.actors.length; aj++) {
-            var a2 = world.actors[aj];
-            if (!a2.alive) continue;
-            if (inShelter(a2) && b.y >= 2.8) continue; // Shelter roof absorbs bolt!
-            if (Math.abs(a2.x - b.x) < b.r && a2.y >= b.y - 0.5) {
-              damageActor(world, a2, Math.sign(a2.x - b.x || 1) * 6.5, 8.2, 'lightning');
-            }
-          }
-        }
-      } else {
-        b.fade += dt;
-        if (b.fade > 0.36) world.bolts.splice(bi, 1);
-      }
-    }
-
-    // Giant rolling coconuts
     for (var ci = world.coconuts.length - 1; ci >= 0; ci--) {
       var c = world.coconuts[ci];
-      if (c.warnT > 0) {
-        c.warnT -= dt;
-        continue;
-      }
+      if (c.warnT > 0) { c.warnT -= dt; continue; }
       c.vy -= GRAVITY * dt;
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
+      c.x += c.vx * dt; c.y += c.vy * dt;
       c.rot -= (c.vx * dt) / c.r;
-      // Support on platforms & ground
       for (var pi = 0; pi < PLATFORMS.length; pi++) {
         var pl = PLATFORMS[pi];
         if (c.x >= pl.x1 - 0.2 && c.x <= pl.x2 + 0.2 && c.vy <= 0) {
           var surf = pl.y + c.r;
-          if (c.y <= surf && c.y >= surf - 0.75) {
-            c.y = surf;
-            c.vy = Math.abs(c.vy) > 4.0 ? Math.abs(c.vy) * 0.42 : 0;
-          }
+          if (c.y <= surf && c.y >= surf - 0.75) { c.y = surf; c.vy = Math.abs(c.vy) > 4.0 ? Math.abs(c.vy) * 0.42 : 0; }
         }
       }
-      // Hit actors
       for (var ak = 0; ak < world.actors.length; ak++) {
         var a3 = world.actors[ak];
         if (!a3.alive) continue;
-        var cdx = a3.x - c.x;
-        var cdy = (a3.y + 0.55) - c.y;
-        if (Math.hypot(cdx, cdy) < c.r + ACTOR_R * 0.72) {
-          damageActor(world, a3, Math.sign(c.vx || cdx || 1) * 8.4, 8.4, 'coconuts');
+        if (Math.hypot(a3.x - c.x, (a3.y + 0.55) - c.y) < c.r + ACTOR_R * 0.68) {
+          bonkActor(world, a3, Math.sign(c.vx || 1) * 8.2, 8.6, 'coconuts');
         }
       }
       if (c.x < -12.8 || c.x > 12.8 || c.y < -3.0) world.coconuts.splice(ci, 1);
     }
-
-    // Earthquake magma cracks
-    for (var qi = world.cracks.length - 1; qi >= 0; qi--) {
-      var q = world.cracks[qi];
-      q.t += dt;
-      if (!q.erupted && q.t >= q.telegraph) {
-        q.erupted = true;
-        world.quakeShake = Math.max(world.quakeShake, 0.85);
-        world.events.push({ type: 'impact', kind: 'quake', x: q.x, y: q.y });
-      }
-      if (q.erupted) {
-        var et = q.t - q.telegraph;
-        if (et < q.eruptDur) {
-          for (var al = 0; al < world.actors.length; al++) {
-            var a4 = world.actors[al];
-            if (!a4.alive) continue;
-            if (Math.abs(a4.x - q.x) < q.w * 0.5 + 0.15 && Math.abs(a4.y - q.y) < 1.35) {
-              damageActor(world, a4, Math.sign(a4.x - q.x || 1) * 5.8, 9.5, 'quake');
-            }
-          }
-        } else {
-          world.cracks.splice(qi, 1);
-        }
-      }
-    }
   }
 
   /* ---------------------------------------------------------- actor physics */
-  function stepActor(world, a, dt, input) {
+  function stepActor(world, a, dt, input, speedMult) {
     if (a.invuln > 0) a.invuln = Math.max(0, a.invuln - dt);
     if (a.hurtT > 0) a.hurtT = Math.max(0, a.hurtT - dt);
     if (a.bumpCd > 0) a.bumpCd = Math.max(0, a.bumpCd - dt);
     if (a.dropT > 0) a.dropT = Math.max(0, a.dropT - dt);
+    if (a.comboT > 0) { a.comboT -= dt; if (a.comboT <= 0) a.combo = 0; }
     a.squash = lerp(a.squash, 1, Math.min(1, dt * 14));
-
-    if (!a.alive) {
-      // Cute cheering ghost bobbing gently over the island!
-      a.x += Math.sin(world.frames * 0.03 + a.slot * 1.7) * 0.8 * dt;
-      a.x = clamp(a.x, -8.5, 8.5);
-      a.y = lerp(a.y, 6.2 + Math.sin(world.frames * 0.06 + a.slot) * 0.45, Math.min(1, dt * 3));
-      a.sheltered = false;
-      return;
-    }
 
     var mx = clamp(input.moveX || 0, -1, 1);
     var jumpPressed = !!input.jumpPressed;
     var jumpDown = !!input.jumpDown;
     var downPressed = !!input.downPressed;
 
-    // Record intentional human movement/jump ONLY (never external forces!).
     if (a.isHuman) {
-      if (Math.abs(mx) > 0.05) {
-        a.walk += Math.abs(mx) * 60 * dt;
-        world.humanMoved = true;
-      }
-      if (jumpPressed) {
-        a.walk += 12;
-        world.humanMoved = true;
-      }
+      if (Math.abs(mx) > 0.05) { a.walk += Math.abs(mx) * 60 * dt; world.humanMoved = true; }
+      if (jumpPressed) { a.walk += 12; world.humanMoved = true; }
     }
-
     if (mx !== 0) a.facing = mx > 0 ? 1 : -1;
 
-    var targetVx = mx * MOVE_SPEED;
-    var accel = a.ground ? (mx !== 0 ? 58 : 44) : (mx !== 0 ? 34 : 7);
-    var dv = targetVx - a.vx;
-    var maxDv = accel * dt;
-    a.vx += clamp(dv, -maxDv, maxDv);
-    a.vx = clamp(a.vx, -12.0, 12.0);
+    var targetVx = mx * MOVE_SPEED * (speedMult || 1);
+    var accel = a.ground ? (mx !== 0 ? 64 : 46) : (mx !== 0 ? 38 : 8);
+    a.vx += clamp(targetVx - a.vx, -accel * dt, accel * dt);
+    a.vx = clamp(a.vx, -12.5, 12.5);
 
-    // Coyote time & jump buffer
-    if (a.ground) a.coyote = COYOTE_TIME;
-    else a.coyote = Math.max(0, a.coyote - dt);
+    if (a.ground) a.coyote = COYOTE_TIME; else a.coyote = Math.max(0, a.coyote - dt);
+    if (jumpPressed) a.jumpBuf = JUMP_BUFFER; else a.jumpBuf = Math.max(0, a.jumpBuf - dt);
 
-    if (jumpPressed) a.jumpBuf = JUMP_BUFFER;
-    else a.jumpBuf = Math.max(0, a.jumpBuf - dt);
-
-    // Drop through one-way platforms
     if (downPressed && a.ground && a.platId !== 'ground') {
-      a.dropT = 0.24;
-      a.ground = false;
-      a.coyote = 0;
-      a.y -= 0.08;
-      a.vy = -2.2;
+      a.dropT = 0.24; a.ground = false; a.coyote = 0; a.y -= 0.08; a.vy = -2.4;
     }
-
-    // Execute buffered/coyote jump
     if (a.jumpBuf > 0 && a.coyote > 0) {
-      a.vy = JUMP_V;
-      a.ground = false;
-      a.coyote = 0;
-      a.jumpBuf = 0;
-      a.squash = 1.28;
+      a.vy = JUMP_V; a.ground = false; a.coyote = 0; a.jumpBuf = 0; a.squash = 1.28;
       world.events.push({ type: 'jump', actorId: a.id, isHuman: a.isHuman, x: a.x, y: a.y });
     }
-
-    // Variable jump height cut when button released early
-    if (!jumpDown && a.jumpHeld && a.vy > 5.0) {
-      a.vy *= 0.58;
-    }
+    if (!jumpDown && a.jumpHeld && a.vy > 5.0) a.vy *= 0.6;
     a.jumpHeld = jumpDown;
 
-    // Gravity & integrate
     var prevY = a.y;
     a.vy = Math.max(-22.0, a.vy - GRAVITY * dt);
-    a.x += a.vx * dt;
-    a.y += a.vy * dt;
+    a.x += a.vx * dt; a.y += a.vy * dt;
 
-    // Platform landing collision (one-way & solid ground)
     var wasGround = a.ground;
-    a.ground = false;
-    a.platId = '';
+    a.ground = false; a.platId = '';
     if (a.vy <= 0) {
       for (var i = 0; i < PLATFORMS.length; i++) {
         var p = PLATFORMS[i];
         if (!p.solid && a.dropT > 0) continue;
         if (a.x + ACTOR_R * 0.65 >= p.x1 && a.x - ACTOR_R * 0.65 <= p.x2) {
-          if (prevY >= p.y - 0.12 && a.y <= p.y + 0.02) {
-            a.y = p.y;
-            a.vy = 0;
-            a.ground = true;
-            a.platId = p.id;
-            if (!wasGround) {
-              a.squash = 0.78;
-              world.events.push({ type: 'land', actorId: a.id, isHuman: a.isHuman, x: a.x, y: a.y });
-            }
+          if (prevY >= p.y - 0.14 && a.y <= p.y + 0.03) {
+            a.y = p.y; a.vy = 0; a.ground = true; a.platId = p.id;
+            if (!wasGround) { a.squash = 0.78; world.events.push({ type: 'land', actorId: a.id, isHuman: a.isHuman, x: a.x, y: a.y }); }
             break;
           }
         }
@@ -862,100 +629,63 @@
 
     // Bouncy Tiki Drum
     if (a.vy <= 0.5 && Math.abs(a.x - DRUM.x) <= DRUM.r && a.y >= DRUM.y - 0.15 && a.y <= DRUM.y + 0.65) {
-      a.vy = DRUM_BOUNCE_V;
-      a.ground = false;
-      a.coyote = 0;
-      a.squash = 1.38;
+      a.vy = DRUM_BOUNCE_V; a.ground = false; a.coyote = 0; a.squash = 1.38;
       world.drumBounceT = 0.35;
       world.events.push({ type: 'bounce', actorId: a.id, isHuman: a.isHuman, x: DRUM.x, y: DRUM.y });
     }
 
-    // Keep characters near island bounds softly unless knocked off
-    if (a.x < -12.5) a.x = -12.5;
-    if (a.x > 12.5) a.x = 12.5;
+    if (a.x < -12.0) a.x = -12.0;
+    if (a.x > 12.0) a.x = 12.0;
+    if (a.y < SEA_KILL_Y) rescueFromSea(world, a);
 
-    // Sea fall rescue
-    if (a.y < SEA_KILL_Y) {
-      rescueFromSea(world, a);
-    }
-
-    // Shelter indicator
     a.sheltered = inShelter(a);
-
-    // Run cycle animation
     if (a.ground && Math.abs(a.vx) > 0.6) a.runPhase += Math.abs(a.vx) * dt * 2.1;
     else a.runPhase *= 0.85;
 
-    // Collect coins
-    for (var ci = 0; ci < world.coins.length; ci++) {
-      var c = world.coins[ci];
-      if (c.taken) continue;
-      if (Math.hypot(a.x - c.x, (a.y + 0.6) - c.y) < 1.05) {
-        c.taken = true;
-        a.coins += 1;
-        a.score += 15;
-        world.events.push({ type: 'coin', actorId: a.id, isHuman: a.isHuman, x: c.x, y: c.y });
+    // Collect Golden Stars & Rainbow Crowns (generous magnetic pickup radius!)
+    if (world.phase === 'scramble') {
+      for (var ci = 0; ci < world.coins.length; ci++) {
+        var c = world.coins[ci];
+        if (c.taken) continue;
+        var rad = c.kind === 'crown' ? 1.55 : 1.35;
+        if (Math.hypot(a.x - c.x, (a.y + 0.65) - c.y) < rad) {
+          c.taken = true;
+          a.stars += c.val;
+          if (c.kind === 'crown') a.crowns += 1;
+          a.coins += c.val;
+          a.combo = a.comboT > 0 ? a.combo + 1 : 1;
+          a.comboT = 2.6;
+          a.score += c.val * 10 + (a.combo >= 3 ? 5 : 0);
+          world.events.push({ type: c.kind === 'crown' ? 'crown' : 'coin', actorId: a.id, isHuman: a.isHuman, humanIndex: a.humanIndex, x: c.x, y: c.y, val: c.val, combo: a.combo });
+        }
       }
     }
   }
 
-  /* ---------------------------------------------------------- playful bumping */
   function resolveBumps(world) {
     var list = world.actors;
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
-      if (!a.alive) continue;
       for (var j = i + 1; j < list.length; j++) {
         var b = list[j];
-        if (!b.alive) continue;
-        var dx = b.x - a.x;
-        var dy = b.y - a.y;
-        var adx = Math.abs(dx);
-        var ady = Math.abs(dy);
+        var dx = b.x - a.x, dy = b.y - a.y, adx = Math.abs(dx), ady = Math.abs(dy);
         if (adx < ACTOR_R * 1.95 && ady < ACTOR_H * 0.78) {
-          // Head bounce!
           if (dy > 0.45 && b.vy < -1.0) {
-            b.vy = 8.4;
-            b.squash = 1.22;
-            a.squash = 0.74;
-            if (b.bumpCd <= 0) {
-              b.bumpCd = 0.35;
-              world.events.push({ type: 'bump', x: (a.x + b.x) * 0.5, y: b.y, human: a.isHuman || b.isHuman });
-            }
+            b.vy = 8.6; b.squash = 1.22; a.squash = 0.74;
+            if (b.bumpCd <= 0) { b.bumpCd = 0.35; world.events.push({ type: 'bump', x: (a.x + b.x) * 0.5, y: b.y, human: a.isHuman || b.isHuman }); }
             continue;
           }
           if (dy < -0.45 && a.vy < -1.0) {
-            a.vy = 8.4;
-            a.squash = 1.22;
-            b.squash = 0.74;
-            if (a.bumpCd <= 0) {
-              a.bumpCd = 0.35;
-              world.events.push({ type: 'bump', x: (a.x + b.x) * 0.5, y: a.y, human: a.isHuman || b.isHuman });
-            }
+            a.vy = 8.6; a.squash = 1.22; b.squash = 0.74;
+            if (a.bumpCd <= 0) { a.bumpCd = 0.35; world.events.push({ type: 'bump', x: (a.x + b.x) * 0.5, y: a.y, human: a.isHuman || b.isHuman }); }
             continue;
           }
-          // Gentle horizontal boing (never shove a sheltered player out of cover!)
-          var dir = dx >= 0 ? 1 : -1;
-          var overlap = ACTOR_R * 1.95 - adx;
-          var aShel = inShelter(a), bShel = inShelter(b);
-          if (aShel && !bShel) {
-            b.x += dir * overlap * 0.8;
-          } else if (bShel && !aShel) {
-            a.x -= dir * overlap * 0.8;
-          } else {
-            a.x -= dir * overlap * 0.45;
-            b.x += dir * overlap * 0.45;
-            if (aShel) a.x = clamp(a.x, SHELTER.x1 + 0.12, SHELTER.x2 - 0.12);
-            if (bShel) b.x = clamp(b.x, SHELTER.x1 + 0.12, SHELTER.x2 - 0.12);
-          }
-          if (a.bumpCd <= 0 && b.bumpCd <= 0 && !aShel && !bShel && Math.abs(a.vx - b.vx) > 2.2) {
-            var impulse = clamp(Math.abs(a.vx - b.vx) * 0.42, 1.8, 4.6);
-            a.vx -= dir * impulse;
-            b.vx += dir * impulse;
-            a.squash = 0.82;
-            b.squash = 0.82;
-            a.bumpCd = 0.35;
-            b.bumpCd = 0.35;
+          var dir = dx >= 0 ? 1 : -1, overlap = ACTOR_R * 1.95 - adx;
+          a.x -= dir * overlap * 0.45; b.x += dir * overlap * 0.45;
+          if (a.bumpCd <= 0 && b.bumpCd <= 0 && Math.abs(a.vx - b.vx) > 2.4) {
+            var imp = clamp(Math.abs(a.vx - b.vx) * 0.4, 1.8, 4.4);
+            a.vx -= dir * imp; b.vx += dir * imp;
+            a.bumpCd = 0.35; b.bumpCd = 0.35;
             world.events.push({ type: 'bump', x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 + 0.5, human: a.isHuman || b.isHuman });
           }
         }
@@ -965,126 +695,67 @@
 
   /* ---------------------------------------------------------- bot & coach AI */
   function planActorAI(world, a, skill) {
-    skill = skill == null ? 0.75 : skill;
+    skill = skill == null ? 0.65 : skill;
     var out = { moveX: 0, jumpPressed: false, jumpDown: false, downPressed: false };
-    if (!a.alive) return out;
+    var goalX = a.x, wantHigh = false, urgentJump = false;
 
-    // Title demo: playful island exploration
-    if (world.demo) {
-      if (Math.abs(a.aiTargetX - a.x) < 0.8 || world.frames % 120 === (a.slot * 23) % 120) {
-        a.aiTargetX = lerp(-8.0, 8.0, world.rng());
-      }
-      out.moveX = Math.abs(a.aiTargetX - a.x) > 0.35 ? Math.sign(a.aiTargetX - a.x) : 0;
-      if (a.ground && (Math.abs(a.x - DRUM.x) < 1.0 || (world.frames + a.slot * 37) % 95 === 0)) {
-        out.jumpPressed = true; out.jumpDown = true;
-      }
-      return out;
-    }
-
-    var d = world.disaster;
-    var goalX = a.x;
-    var wantHigh = false;
-    var urgentJump = false;
-
-    if (d === 'flood') {
-      wantHigh = true;
-      // Climb toward nearest upper deck (West, Center, or East)
-      if (a.y < 2.9) {
+    // 1) Avoid active disaster if threatening
+    if (world.disasterState !== 'calm') {
+      var d = world.disaster;
+      if (d === 'flood' && a.y < 2.9) {
+        wantHigh = true;
         if (a.x < -4.2) goalX = a.y < 1.5 ? -8.2 : -5.8;
         else if (a.x < 1.5) goalX = a.y < 1.5 ? -2.6 : 0.0;
         else goalX = a.y < 1.5 ? 2.75 : 6.8;
-        if (a.ground && Math.abs(goalX - a.x) < 1.9) urgentJump = true;
-      } else {
-        // Safe on upper deck; collect nearby upper coin or center on deck
-        goalX = a.x < -1.6 ? -5.8 : (a.x > 4.0 ? 7.0 : 0.0);
-      }
-    } else if (d === 'tornado') {
-      // Shelter inside central stone pillars if close, else run opposite tornado!
-      if (Math.abs(a.x) < 5.5 && a.y < 3.5) {
-        goalX = 0.0;
-        if (a.y > 2.6 && a.ground) out.downPressed = true;
-      } else if (world.tornado) {
-        var away = a.x >= world.tornado.x ? 1 : -1;
-        goalX = clamp(a.x + away * 4.5, -8.5, 8.5);
-        if (Math.abs(a.x - world.tornado.x) < 2.8 && a.ground) urgentJump = true;
-      }
-    } else if (d === 'coconuts') {
-      // Jump over oncoming coconuts or hop onto crates!
-      var closest = null, bestDist = 4.2;
-      for (var ci = 0; ci < world.coconuts.length; ci++) {
-        var c = world.coconuts[ci];
-        if (c.warnT > 0.25) continue;
-        var approaching = (c.vx > 0 && c.x < a.x + 0.5) || (c.vx < 0 && c.x > a.x - 0.5);
-        var dist = Math.abs(c.x - a.x);
-        if (approaching && Math.abs(c.y - (a.y + 0.8)) < 1.6 && dist < bestDist) {
-          bestDist = dist; closest = c;
+        if (a.ground && Math.abs(goalX - a.x) < 2.0) urgentJump = true;
+      } else if (d === 'wind' && world.tornado && Math.abs(a.x - world.tornado.x) < 3.6 && !inShelter(a)) {
+        goalX = Math.abs(a.x) < 4.5 ? 0.0 : clamp(a.x + Math.sign(a.x - world.tornado.x || 1) * 4.0, -8.5, 8.5);
+        if (Math.abs(a.x - world.tornado.x) < 2.4 && a.ground) urgentJump = true;
+      } else if (d === 'coconuts') {
+        for (var ci = 0; ci < world.coconuts.length; ci++) {
+          var cc = world.coconuts[ci];
+          if (cc.warnT > 0.2) continue;
+          if (Math.abs(cc.x - a.x) < 2.6 && Math.abs(cc.y - (a.y + 0.8)) < 1.6 && a.ground) urgentJump = true;
         }
-      }
-      if (closest && bestDist < 2.6 && a.ground) {
-        urgentJump = true;
-        goalX = a.x - Math.sign(closest.vx || 1) * 1.5;
-      } else if (a.y < 2.8) {
-        goalX = a.x < 0 ? -2.6 : 2.75;
-        if (a.ground && Math.abs(goalX - a.x) < 1.4) urgentJump = true;
-      }
-    } else {
-      // Meteor, Lightning, Quake: step away from active telegraphs!
-      var danger = 0;
-      for (var mi = 0; mi < world.meteors.length; mi++) {
-        var m = world.meteors[mi];
-        if (!m.hit && Math.abs(a.x - m.tx) < 2.1 && Math.abs(a.y - m.ty) < 2.0) {
-          danger += Math.sign(a.x - m.tx || (a.x > 0 ? -1 : 1));
-        }
-      }
-      for (var bi = 0; bi < world.bolts.length; bi++) {
-        var b = world.bolts[bi];
-        if (!b.struck && !inShelter(a) && Math.abs(a.x - b.x) < 2.0) {
-          danger += Math.sign(a.x - b.x || (a.x > 0 ? -1 : 1));
-        }
-      }
-      for (var qi = 0; qi < world.cracks.length; qi++) {
-        var q = world.cracks[qi];
-        if (Math.abs(a.x - q.x) < q.w * 0.65 && Math.abs(a.y - q.y) < 1.5) {
-          danger += Math.sign(a.x - q.x || (a.x > 0 ? -1 : 1));
-          if (a.ground && q.t > q.telegraph * 0.6) urgentJump = true;
-        }
-      }
-      if (d === 'lightning' && danger === 0 && Math.abs(a.x) < 4.0) {
-        goalX = 0.0;
-        if (a.y > 2.6 && a.ground) out.downPressed = true;
-      } else if (danger !== 0) {
-        goalX = clamp(a.x + Math.sign(danger) * 3.8, -8.8, 8.8);
-      } else {
-        // Chase nearest untaken coin gently
-        var nearC = null, cd = 5.5;
-        for (var k = 0; k < world.coins.length; k++) {
-          var coin = world.coins[k];
-          if (!coin.taken && Math.abs(coin.x - a.x) < cd && Math.abs(coin.y - a.y) < 2.6) {
-            cd = Math.abs(coin.x - a.x); nearC = coin;
+      } else if (d === 'meteor') {
+        for (var mi = 0; mi < world.meteors.length; mi++) {
+          var m = world.meteors[mi];
+          if (!m.hit && Math.abs(a.x - m.tx) < 2.0 && Math.abs(a.y - m.ty) < 2.0) {
+            goalX = clamp(a.x + Math.sign(a.x - m.tx || 1) * 3.5, -8.5, 8.5);
           }
         }
-        if (nearC) {
-          goalX = nearC.x;
-          if (nearC.y > a.y + 0.9 && a.ground && Math.abs(nearC.x - a.x) < 1.8) urgentJump = true;
-        } else {
-          goalX = clamp(a.x + Math.sin(world.t * 1.4 + a.slot * 2.1) * 1.6, -8.5, 8.5);
-        }
       }
     }
 
-    // Keep away from island cliffs
+    // 2) Actively scramble for the best nearby Rainbow Crown or Golden Star!
+    if (!wantHigh && goalX === a.x) {
+      var best = null, bestScore = -1e9;
+      for (var k = 0; k < world.coins.length; k++) {
+        var c = world.coins[k];
+        if (c.taken) continue;
+        var dist = Math.abs(c.x - a.x) + Math.abs(c.targetY - a.y) * 1.4;
+        var sc = (c.kind === 'crown' ? 14 : 4) - dist;
+        if (sc > bestScore) { bestScore = sc; best = c; }
+      }
+      if (best) {
+        goalX = best.x;
+        if (best.targetY > a.y + 1.0 && a.ground) {
+          // Use Tiki Drum or crates to climb toward high treasures
+          if (best.targetY > 3.2 && a.y < 1.5 && Math.abs(a.x - DRUM.x) < 4.0) goalX = DRUM.x;
+          else if (Math.abs(best.x - a.x) < 2.5) urgentJump = true;
+        }
+        if (best.targetY < a.y - 1.2 && a.ground && a.platId !== 'ground') out.downPressed = true;
+      } else {
+        goalX = clamp(a.x + Math.sin(world.t * 1.5 + a.slot * 2.1) * 2.5, -8.2, 8.2);
+      }
+    }
+
     if (a.x < -8.6) goalX = Math.max(goalX, -6.5);
     if (a.x > 8.6) goalX = Math.min(goalX, 6.5);
-
     var diff = goalX - a.x;
-    if (Math.abs(diff) > 0.25) out.moveX = Math.sign(diff) * (skill < 0.9 ? (0.72 + 0.28 * skill) : 1);
-    if (urgentJump && (skill >= 0.95 || world.rng() < skill)) {
-      out.jumpPressed = true;
-      out.jumpDown = true;
-    }
-    if (wantHigh && a.y < 3.0 && a.ground && Math.abs(a.vx) > 2.0 && (Math.abs(a.x + 8.0) < 1.2 || Math.abs(a.x + 2.6) < 1.2 || Math.abs(a.x - 5.0) < 1.2)) {
-      out.jumpPressed = true;
-      out.jumpDown = true;
+    if (Math.abs(diff) > 0.25) out.moveX = Math.sign(diff);
+    if (urgentJump && (skill >= 0.92 || world.rng() < 0.35 + skill * 0.65)) {
+      out.jumpPressed = true; out.jumpDown = true;
     }
     return out;
   }
@@ -1093,53 +764,34 @@
   function buildResult(world) {
     var p1 = world.actors[0];
     var p2 = world.duo ? world.actors[1] : null;
-    var bestSurvived = p2 ? Math.max(p1.survived, p2.survived) : p1.survived;
-    var totalCoins = p2 ? (p1.coins + p2.coins) : p1.coins;
-    var totalScore = p2 ? Math.max(p1.score, p2.score) : p1.score;
+    var ranked = world.actors.slice().sort(function (a, b) { return b.stars - a.stars || b.score - a.score; });
+    var p1Rank = ranked.indexOf(p1) + 1;
+    var bestStars = p2 ? Math.max(p1.stars, p2.stars) : p1.stars;
+    var totalCoins = p2 ? (p1.stars + p2.stars) : p1.stars;
+    var topScore = p2 ? Math.max(p1.score, p2.score) : p1.score;
 
-    var stars = 0;
-    var won = false;
-    var bonusCoins = 0;
-
-    if (world.endless) {
-      won = world.humanMoved && bestSurvived >= 1;
-      stars = !world.humanMoved ? 0 : (bestSurvived >= 8 ? 3 : bestSurvived >= 4 ? 2 : bestSurvived >= 1 ? 1 : 0);
-      bonusCoins = world.humanMoved ? bestSurvived * 8 : 0;
-    } else {
-      // Strict anti-AFK rule: never award stars or win if the player never moved!
-      if (world.humanMoved) {
-        if (bestSurvived >= MATCH_ROUNDS) stars = 3;
-        else if (bestSurvived >= 3) stars = 2;
-        else if (bestSurvived >= 1) stars = 1;
-        won = stars >= 1;
-        bonusCoins = bestSurvived * 10 + stars * 10;
-      }
+    var stars = 0, won = false, bonusCoins = 0;
+    if (world.humanMoved) {
+      if (p1Rank === 1 || (p2 && ranked[0] === p2)) stars = 3;
+      else if (p1Rank === 2 || bestStars >= 10) stars = 2;
+      else if (bestStars >= 3) stars = 1;
+      won = stars >= 1;
+      bonusCoins = stars * 10 + (p1Rank === 1 ? 15 : 0);
     }
-
-    var earnedCoins = world.humanMoved ? (totalCoins + bonusCoins) : 0;
-    var ddaOutcome = !world.humanMoved ? 0 :
-      (world.endless ? clamp(bestSurvived / 6, 0, 1) : clamp(p1.survived / MATCH_ROUNDS, 0, 1));
-
+    var earnedCoins = world.humanMoved ? (totalCoins * 2 + bonusCoins) : 0;
+    var ddaOutcome = !world.humanMoved ? 0 : clamp((p1Rank === 1 ? 0.95 : p1Rank === 2 ? 0.68 : p1Rank === 3 ? 0.42 : 0.2), 0, 1);
     var winner = null;
     if (world.duo && p2) {
-      if (p1.survived > p2.survived || (p1.survived === p2.survived && p1.score > p2.score)) winner = 'p1';
-      else if (p2.survived > p1.survived || (p2.survived === p1.survived && p2.score > p1.score)) winner = 'p2';
-      else winner = 'tie';
+      winner = p1.stars > p2.stars ? 'p1' : p2.stars > p1.stars ? 'p2' : (p1.score > p2.score ? 'p1' : p2.score > p1.score ? 'p2' : 'tie');
     }
-
     return {
-      won: won,
-      stars: stars,
-      roundsSurvived: bestSurvived,
-      p1Survived: p1.survived,
-      p2Survived: p2 ? p2.survived : 0,
-      score: world.humanMoved ? totalScore : 0,
+      won: won, stars: stars, rank: p1Rank,
+      p1Stars: p1.stars, p2Stars: p2 ? p2.stars : 0,
+      topBotStars: ranked.filter(function (a) { return !a.isHuman; })[0] ? ranked.filter(function (a) { return !a.isHuman; })[0].stars : 0,
+      score: world.humanMoved ? topScore : 0,
       coins: earnedCoins,
-      humanMoved: world.humanMoved,
-      ddaOutcome: ddaOutcome,
-      endless: world.endless,
-      duo: world.duo,
-      winner: winner
+      humanMoved: world.humanMoved, ddaOutcome: ddaOutcome,
+      duo: world.duo, winner: winner
     };
   }
 
@@ -1149,117 +801,52 @@
     if (world.finished) return world.events;
     dt = clamp(dt || 1 / 60, 0, 0.05);
     world.frames++;
-    world.t += dt;
     if (world.drumBounceT > 0) world.drumBounceT = Math.max(0, world.drumBounceT - dt);
 
-    var params = difficultyParams(world.tier, world.level, world.round);
+    if (world.phase === 'ready') {
+      // Waiting silently on the live island until first move: zero bot stealing, zero hazards, zero sound!
+      for (var r0 = 0; r0 < world.actors.length; r0++) {
+        world.actors[r0].squash = lerp(world.actors[r0].squash, 1, Math.min(1, dt * 10));
+      }
+      return world.events;
+    }
 
-    // Step actors (human inputs or AI)
+    world.t += dt;
+    world.timeLeft = Math.max(0, world.matchTime - world.t);
+    if (!world.fever && world.timeLeft <= 10.0) {
+      world.fever = true;
+      world.events.push({ type: 'fever' });
+    }
+
+    var params = difficultyParams(world.tier, world.level);
     for (var i = 0; i < world.actors.length; i++) {
       var a = world.actors[i];
-      var inp;
-      if (a.isHuman) {
-        inp = (inputs && inputs[a.humanIndex]) || { moveX: 0, jumpPressed: false, jumpDown: false, downPressed: false };
-      } else {
-        inp = planActorAI(world, a, params.botSkill);
-      }
-      stepActor(world, a, dt, inp);
+      var inp = a.isHuman
+        ? ((inputs && inputs[a.humanIndex]) || { moveX: 0, jumpPressed: false, jumpDown: false, downPressed: false })
+        : planActorAI(world, a, params.botSkill);
+      stepActor(world, a, dt, inp, a.isHuman ? 1.0 : params.botSpeed);
     }
     resolveBumps(world);
+    updateTreasures(world, dt);
+    stepDisasterCycle(world, dt, params);
+    updateHazards(world, dt);
 
-    if (world.demo) {
-      world.lavaY = -1.65;
-      return world.events;
+    if (world.timeLeft <= 0) {
+      clearHazards(world);
+      world.phase = 'over';
+      world.finished = true;
+      world.result = buildResult(world);
+      world.events.push({ type: 'matchEnd', result: world.result });
     }
-
-    if (world.phase === 'card') {
-      world.lavaY = lerp(world.lavaY, -1.65, Math.min(1, dt * 6));
-      if (world.t >= CARD_TIME) {
-        world.phase = 'active';
-        world.t = 0;
-        world.spawnAcc = 0.12;
-        world.subAcc = 1.6;
-        world.events.push({ type: 'disasterStart', disaster: world.disaster, round: world.round });
-      }
-      return world.events;
-    }
-
-    if (world.phase === 'active') {
-      stepDisaster(world, dt, params);
-      updateHazards(world, dt);
-
-      // Check if all human players are eliminated in this round
-      var anyHumanAlive = false;
-      for (var h = 0; h < world.actors.length; h++) {
-        if (world.actors[h].isHuman && world.actors[h].alive) anyHumanAlive = true;
-      }
-
-      // In endless, if all humans KO, end immediately!
-      if (world.endless && !anyHumanAlive) {
-        clearHazards(world);
-        world.phase = 'over';
-        world.finished = true;
-        world.result = buildResult(world);
-        world.events.push({ type: 'matchEnd', result: world.result });
-        return world.events;
-      }
-
-      // In match mode, if all humans KO early, shorten remaining wait so kids aren't bored!
-      var earlyEnd = !world.endless && !anyHumanAlive && world.t > 2.2;
-      if (world.t >= ROUND_TIME || earlyEnd) {
-        clearHazards(world);
-        // Award survival points to every alive actor!
-        for (var s = 0; s < world.actors.length; s++) {
-          var sa = world.actors[s];
-          if (sa.alive) {
-            sa.survived += 1;
-            var perfect = sa.hearts === MAX_HEARTS ? 25 : 0;
-            sa.score += 100 + perfect;
-            sa.coins += 5;
-          }
-        }
-        world.phase = 'clear';
-        world.t = 0;
-        world.events.push({
-          type: 'roundClear',
-          round: world.round,
-          p1Alive: world.actors[0].alive,
-          p2Alive: world.duo ? world.actors[1].alive : false
-        });
-      }
-      return world.events;
-    }
-
-    if (world.phase === 'clear') {
-      world.lavaY = lerp(world.lavaY, -1.65, Math.min(1, dt * 7));
-      if (world.t >= CLEAR_TIME) {
-        if (!world.endless && world.round + 1 >= MATCH_ROUNDS) {
-          world.phase = 'over';
-          world.finished = true;
-          world.result = buildResult(world);
-          world.events.push({ type: 'matchEnd', result: world.result });
-          return world.events;
-        }
-        world.round += 1;
-        world.disaster = nextDisasterId(world);
-        world.phase = 'card';
-        world.t = 0;
-        resetActorsForNextRound(world);
-        spawnRoundCoins(world);
-        world.events.push({ type: 'disasterCard', disaster: world.disaster, round: world.round });
-      }
-    }
-
     return world.events;
   }
 
   return {
     SAVE_VERSION: SAVE_VERSION,
-    MATCH_ROUNDS: MATCH_ROUNDS,
-    CARD_TIME: CARD_TIME,
-    ROUND_TIME: ROUND_TIME,
-    CLEAR_TIME: CLEAR_TIME,
-    MAX_HEARTS: MAX_HEARTS,
+    MATCH_TIME: MATCH_TIME,
+    DISASTER_EVERY: DISASTER_EVERY,
+    DISASTER_WARN: DISASTER_WARN,
+    DISASTER_DUR: DISASTER_DUR,
     GROUND_Y: GROUND_Y,
     ISLAND_MIN_X: ISLAND_MIN_X,
     ISLAND_MAX_X: ISLAND_MAX_X,
@@ -1276,6 +863,7 @@
     difficultyParams: difficultyParams,
     inShelter: inShelter,
     create: create,
+    launch: launch,
     step: step,
     planCoach: planActorAI
   };
