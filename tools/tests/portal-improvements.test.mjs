@@ -128,16 +128,34 @@ test('storefront shelves, conditional starter, bento hero, hover hearts, roulett
   assert.equal(await fresh.locator('#chips a[href="#/favorites"] .chip-cnt').textContent(), '1');
   assert.equal(await fresh.locator('#homeFavsWrap .favorites-grid .tile[data-slug="drift-king"]').count(), 1);
 
-  // Returning PC (has recent history): starter banner hides; recent & favorites shelves appear cleanly.
+  // Returning PC (has recent history): starter banner hides; recent & favorites shelves appear cleanly,
+  // and hidden catalog entries stay excluded from shelves and Surprise.
   const page = await pageFor(t);
   await page.addInitScript(() => {
-    localStorage.setItem('sg:site:recent', '["pool-party","critter-mart"]');
-    localStorage.setItem('sg:site:favs', '["drift-king","critter-mart"]');
+    localStorage.setItem('sg:site:recent', '["pool-party","hidden-dud-fixture"]');
+    localStorage.setItem('sg:site:favs', '["drift-king","hidden-dud-fixture"]');
+    let storedGames;
+    Object.defineProperty(window, 'GAMES', {
+      configurable: true,
+      get() { return storedGames; },
+      set(arr) {
+        storedGames = arr;
+        if (Array.isArray(arr) && !arr.some(g => g && g.slug === 'hidden-dud-fixture')) {
+          arr.push({
+            slug: 'hidden-dud-fixture', roundMinutes: [1, 2], inputStyle: 'mixed',
+            title: 'لعبة مخفية', en: 'Hidden Fixture', cats: ['arcade'], players: '1',
+            color: '#888888', hidden: true, blurb: 'اختبار مخفي',
+            controls: [{ keys: ['انقر'], action: 'العب' }]
+          });
+        }
+      }
+    });
   });
   await page.goto(origin);
   assert.equal(await page.locator('#app > a.starter').count(), 0, 'starter banner hides once the PC has play history');
   assert.deepEqual(await page.locator('.recent-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['pool-party'], 'hidden duds stay out of recent shelf');
   assert.deepEqual(await page.locator('#homeFavsWrap .favorites-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['drift-king'], 'hidden duds stay out of favorites shelf');
+  assert.equal(await page.locator('.catalog-grid .tile[data-slug="critter-mart"]').count(), 1, 'rebuilt critter-mart is visible in the catalog');
   await page.locator('#chips a[href="#/favorites"]').click();
   await page.waitForFunction(() => document.body.className === 'route-favorites');
   assert.deepEqual(await page.locator('.favorites-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['drift-king']);
