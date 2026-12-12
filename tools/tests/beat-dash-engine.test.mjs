@@ -103,11 +103,12 @@ test('the beat clock is level time: a slowed try slows its beat with it', () => 
 // were won, and most tries crashed on the first spikes of Neon Steps.
 const songAt = level => BD.forgivingAt(level, LEVELS[0].slowest, LEVELS[0].pace);
 
-test('the first song is slower and gentler than Neon Steps: single spikes, no pads, more time for every press', () => {
+test('the first song is slower and gentler than Neon Steps: widened runway, single spikes, no pads, more time for every press', () => {
   for (const level of [1, 0]) {
     const s = BD.newState(firstSong), opt = songAt(level);
     while (!s.dead && s.tick < 5000) BD.tick(firstSong, s, false, false, opt);
-    assert.ok(s.tick / 60 > 2.2 && s.tick / 60 < 5.0, `brisk welcoming run-up at difficulty ${level}: ${(s.tick / 60).toFixed(2)} s to the first spike`);
+    assert.ok(s.x > 36, `widened welcoming runway puts first spike past 36 cells (${s.x.toFixed(1)})`);
+    assert.ok(s.tick / 60 >= 3.5 / opt.rate * 0.8 && s.tick / 60 < 9.0, `generous welcoming run-up at difficulty ${level}: ${(s.tick / 60).toFixed(2)} s to the first spike`);
   }
   const { s, jumps, events } = beatPlayer(firstSong, songAt(1), 0);
   assert.equal(s.won, true, 'pressing exactly on the beat clears it');
@@ -128,10 +129,16 @@ test('young players clear the first song within a few tries, even with a 120 ms 
   assert.ok(easiest.every(n => n <= 8), `a 120 ms error at the easiest (${easiest})`);
 });
 
-test('Pulse Road opens gently and its pad lifts the cube onto the wall with no press', () => {
+test('Pulse Road caps pace at 0.85, removes impossible triple spikes, and is clearable by human-paced players', () => {
   const def = LEVELS.find(d => d.id === 'pulse-road'), L = BD.compile(def);
+  assert.ok(def.pace <= 0.85 && def.pace >= 0.75, `pulse-road pace capped at <=0.85 (${def.pace})`);
+  assert.equal(def.chunks.flat().some(row => row.includes('^^^')), false, 'no triple spikes (^^^) remain in pulse-road');
+  const prAt = level => BD.forgivingAt(level, def.slowest, def.pace);
+  assert.ok(prAt(1).rate <= 0.85 + 1e-9, `designed rate <= 0.85 (${prAt(1).rate})`);
+  assert.ok(prAt(0).rate <= 0.61, `easiest rate softens to ~0.60 (${prAt(0).rate})`);
+
   const s = BD.newState(L);
-  while (!s.dead && s.tick < 5000) BD.tick(L, s, false, false, BD.forgivingAt(1, def.slowest));
+  while (!s.dead && s.tick < 5000) BD.tick(L, s, false, false, prAt(1));
   assert.ok(s.x > 40, `the first spike is 40 blocks in (${s.x.toFixed(1)})`);
   const pad = L.objs.find(o => o.t === 'pad' && o.kind === 'Y');
   const t = BD.newState(L); t.x = t.px = pad.x1 - 3; t.ev = [];
@@ -139,4 +146,15 @@ test('Pulse Road opens gently and its pad lifts the cube onto the wall with no p
   while (!t.dead && t.x < pad.x1 + 8) { BD.tick(L, t, false, false); seen.push(...t.ev.map(e => e.t)); t.ev.length = 0; }
   assert.equal(t.dead, false, `the pad's arc clears the wall (${seen})`);
   assert.ok(seen.includes('pad'), 'the pad was used');
+
+  // On-beat clears cleanly at designed, starting, and easiest difficulties with fair jump windows.
+  for (const level of [1, 0.35, 0]) {
+    const r = beatPlayer(L, prAt(level), 0);
+    assert.equal(r.s.won, true, `beatPlayer clears pulse-road at difficulty ${level} (x=${r.s.x.toFixed(1)}/${L.finishX})`);
+    const minWin = Math.min(...r.jumps.map(j => ms(j.last - j.first + 1)));
+    assert.ok(minWin >= 200, `pulse-road min jump window at difficulty ${level}: ${minWin.toFixed(0)} ms`);
+  }
+  // Realistic human-paced player (65 ms timing jitter) clears full pulse-road without even using checkpoints.
+  const human = Array.from({ length: 6 }, (_, i) => triesToClear(L, prAt(0.35), 65, 10 + i, 20));
+  assert.ok(human.every(n => n <= 12), `human-paced players clear pulse-road within a few tries (${human})`);
 });
