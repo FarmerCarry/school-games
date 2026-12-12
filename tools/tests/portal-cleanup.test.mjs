@@ -73,7 +73,11 @@ test('a round end offers one play-next game that hides when the next round start
   await page.waitForSelector('#nextCard.show');
   const pick = await page.getAttribute('#nextCard .next-go', 'data-next');
   assert.ok(pick && pick !== 'tunnel-blitz', 'another game is offered');
-  assert.equal(await page.evaluate(s => !!GAMES.find(g => g.slug === s).hot, pick), true, 'the pick is a featured game');
+  assert.equal(await page.evaluate(s => {
+    const cur = GAMES.find(g => g.slug === 'tunnel-blitz');
+    const g = GAMES.find(x => x.slug === s);
+    return !!g && !g.hidden && !g.starter && (g.cats.some(c => cur.cats.includes(c)) || g.inputStyle === cur.inputStyle || !!g.hot);
+  }, pick), true, 'the pick is a visible, non-starter, genre/input/quality-matched game');
   assert.notEqual(await page.evaluate(() => document.activeElement && document.activeElement.closest && document.activeElement.closest('#nextCard')), true, 'the card does not take focus');
   await page.evaluate(`${kit}.stats.round('b')`);
   await page.waitForFunction(() => document.querySelector('#nextCard').hidden);
