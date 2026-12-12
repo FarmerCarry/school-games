@@ -13,7 +13,6 @@
   <symbol id="i-play" viewBox="0 0 64 64"><path d="M22 11 Q18 9 18 14 L18 50 Q18 55 22 53 L52 35 Q56 32 52 29 Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 64 64"><rect x="15" y="12" width="12" height="40" rx="5"/><rect x="37" y="12" width="12" height="40" rx="5"/></symbol>
   <symbol id="i-again" viewBox="0 0 64 64"><path d="M50 30 A19 19 0 1 1 41 15" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M33 4 L52 13 L37 27 Z"/></symbol>
-  <symbol id="i-home" viewBox="0 0 64 64"><path d="M8 32 L32 10 L56 32 L49 32 L49 54 L37 54 L37 40 L27 40 L27 54 L15 54 L15 32 Z"/></symbol>
   <symbol id="i-map" viewBox="0 0 64 64"><path d="M6 15 L22 8 L42 15 L58 8 L58 49 L42 56 L22 49 L6 56 Z"/><circle cx="32" cy="30" r="6" fill="#ff5d6c"/></symbol>
   <symbol id="i-star" viewBox="0 0 64 64"><path d="M32 5 L39 23.3 L58.6 24.4 L43.4 36.7 L48.5 55.6 L32 45 L15.5 55.6 L20.6 36.7 L5.4 24.4 L25 23.3 Z" stroke-linejoin="round"/></symbol>
   <symbol id="i-egg" viewBox="0 0 64 64"><path d="M32 4 C46 4 54 26 54 38 C54 52 44 60 32 60 C20 60 10 52 10 38 C10 26 18 4 32 4 Z"/></symbol>
@@ -25,66 +24,50 @@
   <symbol id="i-shirt" viewBox="0 0 64 64"><path d="M22 8 L32 14 L42 8 L58 18 L52 30 L46 27 L46 56 L18 56 L18 27 L12 30 L6 18 Z" stroke-linejoin="round"/></symbol>
   <symbol id="i-flag" viewBox="0 0 64 64"><rect x="12" y="6" width="6" height="54" rx="3"/><path d="M18 8 L54 8 L46 21 L54 34 L18 34 Z"/></symbol>
   <symbol id="i-cup" viewBox="0 0 64 64"><path d="M18 8 L46 8 L46 22 Q46 38 32 38 Q18 38 18 22 Z"/><path d="M18 14 L8 14 Q8 28 20 28 M46 14 L56 14 Q56 28 44 28" fill="none" stroke="currentColor" stroke-width="5"/><rect x="28" y="38" width="8" height="10"/><rect x="18" y="48" width="28" height="8" rx="3"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 64 64"><path d="M32 5 L55 15 V33 C55 47 44 56 32 60 C20 56 9 47 9 33 V15 Z" stroke="#1c2250" stroke-width="5" stroke-linejoin="round"/><path d="M32 13 L47 20 V32 C47 41 40 48 32 52 Z" fill="rgba(255,255,255,0.34)"/><path d="M32 20 C37 20 40 28 40 33 C40 39 36 42 32 42 C28 42 24 39 24 33 C24 28 27 20 32 20 Z" fill="#fffaf0" stroke="#1c2250" stroke-width="3"/></symbol>
   <symbol id="i-clock" viewBox="0 0 64 64"><circle cx="32" cy="34" r="24" fill="#ffffff" stroke="#1c2250" stroke-width="5"/><path d="M32 20 L32 35 L42 41" fill="none" stroke="#1c2250" stroke-width="5" stroke-linecap="round"/><rect x="26" y="3" width="12" height="7" rx="3" fill="#1c2250"/></symbol>
   <symbol id="i-arc" viewBox="0 0 300 160"><path d="M30 150 A120 120 0 0 1 270 150" fill="none" stroke="#1c2250" stroke-width="34" stroke-linecap="round"/><path d="M30 150 A120 120 0 0 1 270 150" fill="none" stroke="url(#mg)" stroke-width="22" stroke-linecap="round"/></symbol>
-  <defs><linearGradient id="mg" x1="0" x2="1"><stop offset="0" stop-color="#ff4d4d"/><stop offset=".22" stop-color="#ffd23f"/><stop offset=".4" stop-color="#5ee36a"/><stop offset=".6" stop-color="#5ee36a"/><stop offset=".78" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff4d4d"/></linearGradient></defs>
+  <defs><linearGradient id="mg" x1="0" x2="1"><stop offset="0" stop-color="#ff8c42"/><stop offset=".24" stop-color="#ffd23f"/><stop offset=".38" stop-color="#5ee36a"/><stop offset=".62" stop-color="#5ee36a"/><stop offset=".76" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff8c42"/></linearGradient></defs>
 </svg>
 
-<canvas id="gl" tabindex="0" aria-label="سباق البيض: اركض بالملعقة وحافظ على البيضة. الأسهم لليمين واليسار للتوازن، السهم للأعلى للإسراع، المسافة للقفز."></canvas>
+<canvas id="gl" tabindex="0" aria-label="سباق البيض: تفادَ العوائق واقفز للفوز! الفأرة أو الأسهم للتوجيه، النقرة أو المسافة أو السهم للأعلى للقفز."></canvas>
 
 <div id="ui">
-  <!-- In-race HUD -->
-  <div id="hud" hidden>
+  <!-- In-race HUD (always visible on instant Track 1 boot) -->
+  <div id="hud">
     <button type="button" id="btnPause" class="er-btn er-round" aria-label="استراحة" title="استراحة (P أو Esc)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
     <div class="place p0" id="place0" dir="ltr"><b>1</b><small>/4</small></div>
     <div class="place p1" id="place1" dir="ltr" hidden><b>1</b><small>/4</small></div>
     <div class="prog" id="prog" aria-hidden="true"><div class="bar"></div><div class="ticks" id="ticks"></div><svg class="flag"><use href="#i-flag"/></svg><div class="dots" id="dots"></div></div>
-    <div class="chips">
+    <div class="hud-tools">
+      <button type="button" id="btnDuo" class="er-btn er-pill" aria-pressed="false" aria-label="لاعبان" title="تبديل لاعب واحد / لاعبان"><svg aria-hidden="true"><use href="#i-two"/></svg><span id="duoLbl">لاعبان</span></button>
+      <button type="button" id="btnMap" class="er-btn er-pill" aria-label="المضامير" title="اختيار المضمار"><svg aria-hidden="true"><use href="#i-map"/></svg><span id="hudTrack">1-1</span></button>
+      <button type="button" id="btnSkins" class="er-btn er-pill" aria-label="الأزياء" title="الأزياء"><svg aria-hidden="true"><use href="#i-shirt"/></svg></button>
       <div class="chip gold"><svg aria-hidden="true"><use href="#i-egg"/></svg><b id="hudGold">0</b></div>
       <div class="chip"><svg aria-hidden="true"><use href="#i-clock"/></svg><b id="hudTime" dir="ltr">0:00</b></div>
     </div>
     <div class="meter m0" id="meter0" aria-hidden="true">
       <svg viewBox="0 0 300 160" class="arc"><use href="#i-arc"/></svg>
       <div class="needle"><svg class="egg" viewBox="0 0 64 64"><use href="#i-egg"/></svg></div>
-      <div class="shields" title="دروع الحماية"><svg class="sh" viewBox="0 0 64 64"><use href="#i-shield"/></svg><svg class="sh" viewBox="0 0 64 64"><use href="#i-shield"/></svg></div>
-      <span class="kc l" dir="ltr">←</span><span class="kc r" dir="ltr">→</span>
+      <div class="bal-badge" id="bal0"><span>⚡ توازن ذهبي</span><b dir="ltr">+0</b></div>
     </div>
     <div class="meter m1" id="meter1" aria-hidden="true" hidden>
       <svg viewBox="0 0 300 160" class="arc"><use href="#i-arc"/></svg>
       <div class="needle"><svg class="egg" viewBox="0 0 64 64"><use href="#i-egg"/></svg></div>
-      <div class="shields" title="دروع الحماية"><svg class="sh" viewBox="0 0 64 64"><use href="#i-shield"/></svg><svg class="sh" viewBox="0 0 64 64"><use href="#i-shield"/></svg></div>
-      <span class="kc l" dir="ltr">←</span><span class="kc r" dir="ltr">→</span>
+      <div class="bal-badge" id="bal1"><span>⚡ توازن ذهبي</span><b dir="ltr">+0</b></div>
     </div>
     <div class="tag t0" id="tag0" hidden>1</div><div class="tag t1" id="tag1" hidden>2</div>
     <div class="splitline" id="splitline" hidden></div>
-    <div class="count" id="count" hidden></div>
+    <div class="ready-pill" id="readyPill" hidden></div>
     <div class="hint" id="hint0" hidden></div>
     <div class="hint" id="hint1" hidden></div>
     <div id="pops"></div>
   </div>
 
-  <!-- Title -->
-  <section id="scrTitle" class="screen" aria-label="سباق البيض">
-    <h1 class="logo"><span>سباق</span><span class="l2">البيض</span><svg class="logo-egg" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-egg"/></svg></h1>
-    <div class="tchips">
-      <div class="chip"><svg aria-hidden="true"><use href="#i-star"/></svg><b id="titleStars">0</b></div>
-      <div class="chip gold"><svg aria-hidden="true"><use href="#i-egg"/></svg><b id="titleEggs">0</b></div>
-    </div>
-    <button type="button" id="btnPlay" class="er-btn er-play" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
-    <div class="side">
-      <button type="button" id="btnDuo" class="er-btn er-side" aria-pressed="false" aria-label="لاعبان" title="لاعبان"><svg aria-hidden="true"><use href="#i-two"/></svg><span>لاعبان</span></button>
-      <button type="button" id="btnSkins" class="er-btn er-side" aria-label="الأزياء" title="الأزياء"><svg aria-hidden="true"><use href="#i-shirt"/></svg><span>الأزياء</span></button>
-    </div>
-    <p class="keys solo" id="keysSolo"><span dir="ltr"><kbd>←</kbd><kbd>→</kbd> / 🖱️</span> توازن <span class="sep"></span><kbd class="wide">مسافة / نقرة</kbd> قفز</p>
-    <p class="keys duo" id="keysDuo" hidden><b class="p1">1</b> <span dir="ltr"><kbd>A</kbd><kbd>W</kbd><kbd>D</kbd></span> <kbd class="wide">مسافة</kbd> <span class="sep"></span> <b class="p2">2</b> <span dir="ltr"><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd></span> <kbd class="wide">Enter</kbd></p>
-  </section>
-
   <!-- Track map -->
-  <section id="scrMap" class="screen" aria-label="المضامير" hidden>
-    <button type="button" id="mapHome" class="er-btn er-round corner" aria-label="البداية"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+  <section id="scrMap" class="screen dim" aria-label="المضامير" hidden>
+    <button type="button" id="mapBack" class="er-btn er-round corner" aria-label="رجوع"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
     <div class="tchips top">
-      <div class="chip"><svg aria-hidden="true"><use href="#i-star"/></svg><b id="mapStars">0</b></div>
+      <div class="chip"><svg aria-hidden="true"><use href="#i-star"/></svg><b id="mapStars">0/27</b></div>
       <div class="chip gold"><svg aria-hidden="true"><use href="#i-egg"/></svg><b id="mapEggs">0</b></div>
     </div>
     <div id="worlds"></div>
@@ -92,7 +75,7 @@
 
   <!-- Skins -->
   <section id="scrSkins" class="screen" aria-label="الأزياء" hidden>
-    <button type="button" id="skinsBack" class="er-btn er-round corner" aria-label="رجوع"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+    <button type="button" id="skinsBack" class="er-btn er-round corner" aria-label="رجوع"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
     <div class="tchips top"><div class="chip gold"><svg aria-hidden="true"><use href="#i-egg"/></svg><b id="skinEggs">0</b></div></div>
     <div class="pickers">
       <div class="picker" id="pickRunner" data-row="0">
