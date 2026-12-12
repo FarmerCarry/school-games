@@ -357,40 +357,30 @@
       ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.strokeText('!', hx + 26, hy - 60); ctx.fillStyle = '#ffe14f'; ctx.fillText('!', hx + 26, hy - 60);
     }
   };
-  C.bunny = function (ctx, o) {
-    for (var s = -1; s <= 1; s += 2) {
-      ctx.save(); ctx.translate(s * 15, -80); ctx.rotate(s * (0.16 + (o.hit ? 0.5 : M.sin(o.t * 4 + s) * 0.05)));
-      ctx.beginPath(); ctx.ellipse(0, -26, 11, 30, 0, 0, TAU); fs(ctx, '#ffffff', 4);
-      ctx.beginPath(); ctx.ellipse(0, -24, 5, 21, 0, 0, TAU); ctx.fillStyle = '#ffb3d1'; ctx.fill();
-      ctx.restore();
-    }
-    blob(ctx, 0, -42, 38, 44); fs(ctx, '#ffffff', 4.5);
-    blob(ctx, -22, -38, 8, 5); ctx.fillStyle = '#ffc2dc'; ctx.fill(); blob(ctx, 22, -38, 8, 5); ctx.fill();
-    if (o.hit) {
-      ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(-20, -62); ctx.lineTo(-10, -56); ctx.lineTo(-20, -50); ctx.moveTo(20, -62); ctx.lineTo(10, -56); ctx.lineTo(20, -50); ctx.stroke();
-      ctx.fillStyle = '#7fd3ff';
-      blob(ctx, -22, -42 + (o.age * 60) % 20, 4, 6); ctx.fill(); blob(ctx, 22, -40 + (o.age * 50) % 20, 4, 6); ctx.fill();
-    } else {
-      blob(ctx, -14, -56, 8, 9); ctx.fillStyle = INK; ctx.fill(); blob(ctx, 14, -56, 8, 9); ctx.fill();
-      ctx.fillStyle = '#ffffff'; blob(ctx, -16, -59, 3, 3); ctx.fill(); blob(ctx, 12, -59, 3, 3); ctx.fill();
-    }
-    ctx.beginPath(); ctx.moveTo(-5, -44); ctx.lineTo(5, -44); ctx.lineTo(0, -38); ctx.closePath(); ctx.fillStyle = '#ff7aa8'; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = INK;
-    ctx.beginPath(); ctx.moveTo(0, -38); ctx.quadraticCurveTo(-5, -31, -10, -34); ctx.moveTo(0, -38); ctx.quadraticCurveTo(5, -31, 10, -34); ctx.stroke();
-    // the flower it holds
-    ctx.strokeStyle = '#3c9a3c'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(18, -8); ctx.lineTo(30, -40); ctx.stroke();
-    for (var p = 0; p < 5; p++) { var a = p * TAU / 5 + o.t; blob(ctx, 30 + M.cos(a) * 8, -44 + M.sin(a) * 8, 6.5, 6.5); fs(ctx, '#ff8cc6', 2.5); }
-    blob(ctx, 30, -44, 5, 5); fs(ctx, '#ffe14f', 2.5);
-    blob(ctx, 18, -12, 8, 7); fs(ctx, '#ffffff', 3);
+  C.crown = function (ctx, o) {
+    // Sparkling Golden Crown Mole — bonking ignites x3 Golden Crown Fever!
+    ctx.beginPath(); ctx.moveTo(-40, -6);
+    ctx.bezierCurveTo(-50, -56, -28, -94, 0, -92);
+    ctx.bezierCurveTo(32, -94, 48, -58, 40, -12);
+    ctx.bezierCurveTo(38, 12, -36, 14, -40, -6); ctx.closePath();
+    fs(ctx, '#ffd23f', 4.5);
+    ctx.fillStyle = '#fff3a8'; blob(ctx, -14, -64, 14, 10); ctx.fill();
+    // Royal jeweled Golden Crown on top!
+    ctx.beginPath();
+    ctx.moveTo(-30, -86); ctx.lineTo(-36, -120); ctx.lineTo(-14, -104);
+    ctx.lineTo(0, -128); ctx.lineTo(14, -104); ctx.lineTo(36, -120); ctx.lineTo(30, -86);
+    ctx.closePath(); fs(ctx, '#ffe14f', 4);
+    blob(ctx, 0, -104, 6, 6); fs(ctx, '#ff4f6d', 2.5);
+    blob(ctx, -18, -98, 4.5, 4.5); fs(ctx, '#4fd8ff', 2);
+    blob(ctx, 18, -98, 4.5, 4.5); fs(ctx, '#4fd8ff', 2);
+    arms(ctx, o, -40, 38, '#ffe14f');
+    eyes(ctx, o, -14, -58, 13, 14, -59, 12);
+    mouth(ctx, 0, -32, 14, o);
     if (!o.hit) {
-      // friendly hearts float up
-      for (var k = 0; k < 2; k++) {
-        var f = (o.t * 0.6 + k * 0.5) % 1;
-        ctx.globalAlpha = 1 - f;
-        BG.heart(ctx, -30 + k * 56, -110 - f * 40, 9, '#ff6fa8');
+      for (var s = 0; s < 4; s++) {
+        var a = o.t * 3 + s * TAU / 4, r = 64 + M.sin(o.t * 6 + s) * 6;
+        BG.star(ctx, M.cos(a) * r, -74 + M.sin(a) * r * 0.65, 8 + 3 * M.sin(o.t * 8 + s), s % 2 ? '#ffffff' : '#ffe14f', o.t * 3);
       }
-      ctx.globalAlpha = 1;
     }
   };
   C.crab = function (ctx, o) {
@@ -527,7 +517,7 @@
 
   /* ------------------------------------------------------------------ the view */
   BG.createView = function (canvas, ctx) {
-    var v = { calm: false, world: -1, cols: 0, holes: null, bg: null, bgCtx: null, pw: 0, ph: 0, flying: [], puffs: [], bursts: [], splats: [] };
+    var v = { calm: false, world: -1, cols: 0, duo: false, holes: null, bg: null, bgCtx: null, pw: 0, ph: 0, flying: [], puffs: [], bursts: [], splats: [] };
     var splatSprite = null;
     function makeBg() {
       if (!v.bg) { v.bg = document.createElement('canvas'); v.bgCtx = v.bg.getContext('2d'); }
@@ -539,12 +529,18 @@
       paintSky(c, th, v.world);
       paintGround(c, th, v.world, v.holes);
       paintHorizon(c, th, v.world);
+      if (v.duo) {
+        // Wooden garden fence divider splitting P1 Left Garden & P2 Right Garden
+        rrect(c, 632, HORIZON + 4, 16, H - HORIZON - 14, 8); fs(c, '#fff6df', 4);
+        c.fillStyle = '#4fa8ff'; c.fillRect(622, HORIZON + 20, 10, H - HORIZON - 40);
+        c.fillStyle = '#ff5f7e'; c.fillRect(648, HORIZON + 20, 10, H - HORIZON - 40);
+      }
       for (var i = 0; i < v.holes.length; i++) paintHole(c, th, v.world, v.holes[i]);
     }
-    // world: 0 garden, 1 beach, 2 moon; holes from BG.layout.
-    v.scene = function (world, holes) {
-      if (world === v.world && holes.length === v.cols && v.pw === canvas.width && v.ph === canvas.height) return;
-      v.world = world; v.holes = holes; v.cols = holes.length;
+    v.scene = function (world, holes, duo) {
+      duo = !!duo;
+      if (world === v.world && holes.length === v.cols && duo === v.duo && v.pw === canvas.width && v.ph === canvas.height) return;
+      v.world = world; v.holes = holes; v.cols = holes.length; v.duo = duo;
       makeBg();
     };
     v.resize = function () { if (v.holes) makeBg(); };
@@ -654,12 +650,12 @@
     // w: a world (or the title's demo world). o: { t, look: {x, y}, keys: 0..1 alpha, lit: hole index }
     v.render = function (w, o) {
       var t = o.t, i;
-      v.scene(w.spec.world, w.holes);
+      v.scene(w.spec.world, w.holes, w.spec.duo);
       ctx.drawImage(v.bg, 0, 0, W, H);
       for (i = 0; i < w.holes.length; i++) {
         var h = w.holes[i];
         if (h.c) drawHoleCritter(h, h.c, t, o.look);
-        if (o.keys > 0) keycap(h, o.keys, o.lit === i);
+        if (o.keys > 0) keycap(h, o.keys, o.lit === i || o.lit2 === i);
       }
     };
     // Effects over the field: dust and flying helmets (the comic bursts and the cream are

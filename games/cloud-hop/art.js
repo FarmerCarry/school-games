@@ -574,17 +574,23 @@
       }
     }
     function tramp(p, x, y, hit) {
-      var push = hit < 0.4 && !v.calm ? 14 * M.exp(-hit * 8) * M.cos(hit * 24) : 0, hw = p.w * 0.36;
+      var push = hit < 0.4 && !v.calm ? 14 * M.exp(-hit * 8) * M.cos(hit * 24) : 0, hw = p.w * 0.38;
       ctx.lineWidth = 4; ctx.strokeStyle = INK;
-      // springs
       for (var k = -1; k <= 1; k += 2) {
-        ctx.beginPath(); ctx.moveTo(x + k * hw, y - 18); for (var z = 0; z < 4; z++) ctx.lineTo(x + k * hw + (z % 2 ? 7 : -7), y - 14 + z * 4); ctx.stroke();
+        ctx.strokeStyle = '#ffbe2e'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(x + k * hw, y - 18); for (var z = 0; z < 4; z++) ctx.lineTo(x + k * hw + (z % 2 ? 8 : -8), y - 14 + z * 4); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
       }
       ctx.beginPath(); ctx.moveTo(x - hw - 10, y - 18); ctx.quadraticCurveTo(x, y - 18 + push * 2, x + hw + 10, y - 18);
-      ctx.lineTo(x + hw + 10, y - 30); ctx.quadraticCurveTo(x, y - 30 + push * 2, x - hw - 10, y - 30); ctx.closePath();
-      ctx.fillStyle = '#ff4f6d'; ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff';
-      for (var s = 0; s < 4; s++) { var sx = x - hw + (s + 0.25) * hw / 2; ctx.fillRect(sx, y - 28 + push * 1.6, hw / 4.5, 8); }
+      ctx.lineTo(x + hw + 10, y - 32); ctx.quadraticCurveTo(x, y - 32 + push * 2, x - hw - 10, y - 32); ctx.closePath();
+      ctx.fillStyle = '#ff5fa2'; ctx.fill();
+      var rb = ['#ff5fa2', '#ff9f2e', '#ffe14f', '#4fe0b0', '#6ec8ff', '#a77bff'];
+      var bw = (hw * 2 + 12) / rb.length;
+      for (var s = 0; s < rb.length; s++) {
+        ctx.fillStyle = rb[s];
+        ctx.fillRect(x - hw - 6 + s * bw, y - 30 + push * 1.6, bw + 0.5, 10);
+      }
+      ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
     }
     function jelly(p, x, y, t, hit) {
       var wob = hit < 1.2 && !v.calm ? M.exp(-hit * 3.5) * M.sin(hit * 26) : 0, idle = v.calm ? 0 : M.sin(t * 3 + p.id) * 0.02;
@@ -646,10 +652,12 @@
       var arms = m.power ? 1 : m.vy > 0 ? 0.9 : 0.2;
       springEyes(dt, -m.vx / CH.VX * 0.7, m.vy > 0 ? 0.5 : -0.6);
       var flick = m.inv > 0 && w.phase === 'play' && M.floor(t * 16) % 2 === 0;
+      var worldW = w.W || W;
+      var readyHop = w.phase === 'ready' && !v.calm ? M.abs(M.sin(t * 4.2)) * 22 : 0;
+      if (w.phase === 'ready') sq = v.calm ? 0 : (readyHop < 4 ? -0.18 : 0.10);
       for (var copy = -1; copy <= 1; copy++) {
-        var x = sx + copy * W;
-        if (x < -100 || x > W + 100) continue;
-        // speed lines on big boings
+        var x = sx + copy * worldW;
+        if (x < -100 || x > worldW + 100) continue;
         if (m.vy > 1050 && !v.calm) {
           ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
           ctx.beginPath();
@@ -666,7 +674,7 @@
           power(ctx, 'balloon', bx, by, 74, t);
         }
         if (flick) ctx.globalAlpha = 0.4;
-        CH.drawChar(ctx, o.char, x, sy, s, { t: t, sq: sq, eyes: v.eyes, mood: mood, arms: arms });
+        CH.drawChar(ctx, o.char, x, sy - readyHop, s, { t: t, sq: sq, eyes: v.eyes, mood: mood, arms: arms });
         ctx.globalAlpha = 1;
         if (m.power === 'hat') power(ctx, 'hat', x, sy - s * (1 + M.max(0, sq)) - 4, 56, t);
         if (m.power === 'rocket') power(ctx, 'rocket', x, sy - 4, 34, t);
@@ -680,14 +688,33 @@
       }
       v.marshyAt.x = sx; v.marshyAt.y = sy - s * 0.6;
     }
-    // w: the world; o: { t, dt, char, theme, theme2, mix }
+    function boostRing(c, x, y, t) {
+      var pul = v.calm ? 1 : 1 + M.sin(t * 6) * 0.06;
+      c.save(); c.translate(x, y); c.scale(pul, pul);
+      blob(c, 0, 0, 52, 24); c.fillStyle = 'rgba(255,225,79,0.22)'; c.fill();
+      c.lineWidth = 11; c.strokeStyle = INK; c.stroke();
+      c.lineWidth = 7; c.strokeStyle = '#ff5fa2'; c.stroke();
+      c.setLineDash([12, 12]); c.lineDashOffset = v.calm ? 0 : -t * 40;
+      c.strokeStyle = '#ffe14f'; c.lineWidth = 6; c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = '#fff';
+      star(c, -46, -6, 8, t * 3); c.fill();
+      star(c, 46, 6, 8, -t * 3); c.fill();
+      c.restore();
+    }
+    // w: the world; o: { t, dt, char, theme, theme2, mix, offsetX }
     v.render = function (w, o) {
-      var t = w.t, cam = w.cam, m = w.m, dt = o.dt || 0;
+      var t = w.phase === 'ready' ? (o.t || 0) : w.t, cam = w.cam, m = w.m, dt = o.dt || 0;
+      var worldW = w.W || W, ox = o.offsetX || 0;
       var Y = function (y) { return H - (y - cam); };
+      ctx.save();
+      if (worldW < W) {
+        ctx.beginPath(); ctx.rect(ox, 0, worldW, H); ctx.clip();
+        ctx.translate(ox, 0);
+      }
       sky(o.theme, cam, 1);
       if (o.mix > 0) sky(o.theme2, cam, o.mix);
       var mx = m.x, my = Y(m.y + 32);
-      // UFO beams behind everything
       var i, f;
       for (i = 0; i < w.foes.length; i++) {
         f = w.foes[i];
@@ -697,18 +724,16 @@
         ctx.fillStyle = 'rgba(140,255,110,0.3)';
         ctx.beginPath(); ctx.moveTo(f.x - 30, uy + 14); ctx.lineTo(f.x + 30, uy + 14); ctx.lineTo(f.x + 46 + 280 * 0.36, uy + 280); ctx.lineTo(f.x - 46 - 280 * 0.36, uy + 280); ctx.closePath(); ctx.fill();
       }
-      // platforms, the castle building first
       for (i = 0; i < w.plats.length; i++) {
         var p = w.plats[i], sy = Y(p.y);
         if (sy < -80 || sy > H + 60) { if (!(p.kind === 'castle' && sy > -80 && sy < H + 520)) continue; }
-        if (p.kind === 'castle') { castleAt(p, p.x, sy, t, w); }
+        if (p.kind === 'castle') { castleAt(p, worldW / 2, sy, t, w); }
       }
       for (i = 0; i < w.plats.length; i++) {
         var q = w.plats[i], qy = Y(q.y);
         if (qy < -80 || qy > H + 70) continue;
-        platform(q, q.kind === 'ground' || q.kind === 'castle' ? W / 2 : q.x, qy, t, mx, my);
+        platform(q, q.kind === 'ground' || q.kind === 'castle' ? worldW / 2 : q.x, qy, t, mx, my);
       }
-      // crumbs
       for (i = v.debris.length - 1; i >= 0; i--) {
         var d = v.debris[i];
         d.life -= dt; d.vy -= 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += dt * 6;
@@ -718,7 +743,6 @@
         ctx.fillStyle = '#6b3a1f'; blob(ctx, d.s * 0.2, -d.s * 0.1, 3, 2.5); ctx.fill();
         ctx.restore();
       }
-      // candies and power-ups
       for (i = 0; i < w.items.length; i++) {
         var it = w.items[i];
         if (it.got) continue;
@@ -729,59 +753,32 @@
           ctx.save(); ctx.translate(it.x, iy + bob); ctx.rotate(v.calm ? 0 : M.sin(t * 2 + it.ph) * 0.35);
           put(ctx, candySprite(M.floor(it.ph * 10) % 5), 0, 0, 0.9, 0.9);
           ctx.restore();
-        } else if (it.kind === 'star') goldStar(ctx, it.x, iy + bob, 28, t);
+        } else if (it.kind === 'boostRing') boostRing(ctx, it.x, iy + bob, t);
+        else if (it.kind === 'star') goldStar(ctx, it.x, iy + bob, 28, t);
         else {
           ctx.fillStyle = 'rgba(255,255,255,0.4)'; blob(ctx, it.x, iy + bob, 40 + (v.calm ? 0 : M.sin(t * 6) * 4), 40); ctx.fill();
           power(ctx, it.kind, it.x, iy + bob - (it.kind === 'balloon' ? 8 : 0), it.kind === 'rocket' ? 50 : 62, t);
         }
       }
-      // foes
       for (i = 0; i < w.foes.length; i++) {
         f = w.foes[i];
         var fy = Y(f.y);
         if (fy < -80 || fy > H + 80 || (f.dead && f.dt > 1.6)) continue;
         if (f.flee) ctx.globalAlpha = M.max(0, 1 - f.dt / 1.4);
         for (var c2 = -1; c2 <= 1; c2++) {
-          var fx = f.x + c2 * W;
-          if (fx < -90 || fx > W + 90) continue;
+          var fx = f.x + c2 * worldW;
+          if (fx < -90 || fx > worldW + 90) continue;
           if (f.kind === 'pigeon') pigeon(ctx, fx, fy, 76, t + f.ph, f.vx, f.dead);
           else ufo(ctx, fx, fy + (v.calm ? 0 : M.sin(t * 3 + f.ph) * 4), 96, t, f.dead);
         }
         ctx.globalAlpha = 1;
       }
-      // Marshy (in a bubble while being rescued)
       var msy = Y(m.y);
       if (w.phase === 'rescue') {
         drawMarshy(w, o, m.x, msy, t, dt);
         bubble(ctx, m.x, msy - 36, 62, t);
       } else drawMarshy(w, o, m.x, msy, t, dt);
-    };
-    // The title scene: a sky, a few clouds and a big Marshy bouncing on its cloud.
-    v.title = function (o) {
-      var t = o.t;
-      sky(0, t * 40 * (v.calm ? 0 : 1), 1);
-      var cs = [[150, 600, 230, 1], [440, 650, 170, 0], [1170, 560, 200, 2], [640, 700, 260, 0]];
-      for (var i = 0; i < cs.length; i++) put(ctx, platSprite('cloud', cs[i][2]), cs[i][0], cs[i][1] + (v.calm ? 0 : M.sin(t * 1.3 + i) * 5));
-      for (var k = 0; k < cs.length; k++) if (cs[k][3]) face(ctx, cs[k][0] - 12, cs[k][1] + 10 + (v.calm ? 0 : M.sin(t * 1.3 + k) * 5), cs[k][3], t, 900, 300, 9);
-      // Marshy's bounce on its own cloud
-      var period = 1.05, ph = v.calm ? 0.5 : (t % period) / period, hgt = 4 * ph * (1 - ph) * 210;
-      var cx = 905, cy = 520, since = ph * period, sq = since < 0.1 ? -0.3 * (1 - since / 0.1) : ph < 0.5 ? 0.18 * (1 - ph * 2) : -0.04;
-      var hit = v.calm ? 9 : since;
-      put(ctx, platSprite('cloud', 250), cx, cy + (hit < 0.3 ? 6 * M.exp(-hit * 10) : 0));
-      springEyes(o.dt || 0, M.sin(t * 1.7) * 0.6, ph < 0.5 ? 0.5 : -0.5);
-      // Orbiting candies depth-sorted around Marshy's waist/feet so back-arc passes behind him and front-arc never crosses his eyes
-      var oy = (cy - hgt) - 22, cIdx, ca;
-      for (cIdx = 0; cIdx < 5; cIdx++) {
-        ca = t * (v.calm ? 0 : 1.2) + cIdx * TAU / 5;
-        if (M.sin(ca) >= 0) continue;
-        ctx.save(); ctx.globalAlpha = 0.88; ctx.translate(cx + M.cos(ca) * 164, oy + M.sin(ca) * 48); put(ctx, candySprite(cIdx), 0, 0, 0.78, 0.78); ctx.restore();
-      }
-      CH.drawChar(ctx, o.char, cx, cy - hgt, 150, { t: t, sq: v.calm ? 0 : sq, eyes: v.eyes, mood: ph > 0.45 && ph < 0.6 ? 'wow' : 'happy', arms: ph < 0.5 ? 0.9 : 0.3 });
-      for (cIdx = 0; cIdx < 5; cIdx++) {
-        ca = t * (v.calm ? 0 : 1.2) + cIdx * TAU / 5;
-        if (M.sin(ca) < 0) continue;
-        ctx.save(); ctx.translate(cx + M.cos(ca) * 164, oy + M.sin(ca) * 48); put(ctx, candySprite(cIdx), 0, 0, 0.9, 0.9); ctx.restore();
-      }
+      ctx.restore();
     };
     return v;
   };
