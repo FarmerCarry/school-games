@@ -1440,10 +1440,25 @@
         ctx.stroke();
       }
 
-      // Crisp Target Crosshair at (aim.gx, aim.gy)
+      // Crisp Target Crosshair & Visible Curved Target Arc from penalty spot to (aim.gx, aim.gy)
       var pt = goalToScreen(aim.gx || 0, aim.gy != null ? aim.gy : 0.5, 'strike');
       var pulse = reduced ? 1 : (1 + sin(animTime * 6.5) * 0.08);
       var cCol = style === 'super' ? '#00f5d4' : (style === 'panenka' ? '#38bdf8' : (aim.sweetSpot ? '#2ed573' : '#ffd32a'));
+
+      // Visible dotted shot trajectory arc from ball spot to target crosshair
+      var sx0 = STRIKE_GOAL.spotX, sy0 = STRIKE_GOAL.spotY;
+      var arcLift = style === 'panenka' ? 145 : (style === 'super' ? 24 : 68);
+      var ctrlX = (sx0 + pt.x) * 0.5, ctrlY = (sy0 + pt.y) * 0.5 - arcLift;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.setLineDash([12, 12]);
+      ctx.lineDashOffset = reduced ? 0 : -(animTime * 48);
+      ctx.strokeStyle = 'rgba(20,27,61,0.48)'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.quadraticCurveTo(ctrlX, ctrlY, pt.x, pt.y); ctx.stroke();
+      ctx.strokeStyle = cCol; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.quadraticCurveTo(ctrlX, ctrlY, pt.x, pt.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
 
       ctx.save();
       ctx.translate(pt.x, pt.y);
@@ -1505,6 +1520,49 @@
       ctx.strokeStyle = rCol; ctx.lineWidth = 4.5;
       ctx.beginPath(); ctx.arc(0, 0, ringR, 0, TAU); ctx.stroke();
 
+      ctx.restore();
+    }
+
+    // Visible goal-line glove indicator for turn-based 2P keeper (← ↑ →)
+    function drawDuoKeeperIndicator(duoObj, phase, reduced) {
+      if (!duoObj) return;
+      var kLane = duoObj.keeperLane | 0;
+      var kTeam = duoObj.keeper | 0;
+      var teamCol = kTeam === 0 ? '#38bdf8' : '#fb7185';
+      var lanes = [
+        { lane: -1, gx: -0.78, sym: '←' },
+        { lane: 0,  gx: 0,     sym: '↑' },
+        { lane: 1,  gx: 0.78,  sym: '→' }
+      ];
+      var lineY = STRIKE_GOAL.y1 + 22;
+      ctx.save();
+      for (var i = 0; i < lanes.length; i++) {
+        var ln = lanes[i];
+        var lp = goalToScreen(ln.gx, 0.08, 'strike');
+        var active = ln.lane === kLane;
+        var bob = (active && !reduced) ? sin(animTime * 8) * 3 : 0;
+        var rw = active ? 76 : 56, rh = active ? 32 : 24;
+        rRect(ctx, lp.x - rw / 2, lineY - rh / 2 + bob, rw, rh, rh / 2);
+        ctx.fillStyle = active ? teamCol : 'rgba(20,27,61,0.68)';
+        ctx.fill();
+        ctx.lineWidth = active ? 4 : 2.5;
+        ctx.strokeStyle = active ? '#ffffff' : 'rgba(255,255,255,0.4)';
+        ctx.stroke();
+        ctx.font = '700 ' + (active ? '20' : '16') + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(active ? ('🧤 ' + ln.sym) : ln.sym, lp.x, lineY + 1 + bob);
+        if (active) {
+          // Upward pointer chevron toward the goal line
+          ctx.beginPath();
+          ctx.moveTo(lp.x, lineY - rh / 2 - 11 + bob);
+          ctx.lineTo(lp.x - 9, lineY - rh / 2 - 1 + bob);
+          ctx.lineTo(lp.x + 9, lineY - rh / 2 - 1 + bob);
+          ctx.closePath();
+          fillStroke(ctx, '#ffd32a', 2.5);
+        }
+      }
       ctx.restore();
     }
 
@@ -1754,20 +1812,20 @@
       var ball = simState.ball || {};
       var nh = (simState.netHit && simState.netHit.active) ? simState.netHit : (localNetHit.active ? localNetHit : null);
       var duoObj = simState.duo || null;
-      var isDuoSecret = !!(phase === 'duoPick' && duoObj && !duoObj.revealed);
+      var isDuoLive = !attract && simState.mode === 'duo' && !!duoObj;
 
       if (!isKeep) {
         /* ==================== STRIKER VIEW (1P Strike / 2P Duo / Title Attract) ==================== */
         drawStrikerGoalAndNet(nh, reduced);
 
-        // Aim UI (ONLY during active 1P aim — NEVER reveal secret target during duoPick!)
-        if (!attract && !isDuoSecret && phase === 'aim' && role !== 'keep') {
+        // Aim UI (1P Strike AND turn-based 2P Duo — visible target arc!)
+        if (!attract && phase === 'aim' && role !== 'keep') {
           drawStrikeAimUI(simState.aim, simState.superMeter || 0, reduced);
         }
 
         // Boss Keeper (or P2/P1 Keeper in Duo)
-        var lookGx = (!isDuoSecret && simState.aim) ? (simState.aim.gx || 0) : (ball.gx || 0);
-        var lookGy = (!isDuoSecret && simState.aim) ? (simState.aim.gy != null ? simState.aim.gy : 0.5) : (ball.gy != null ? ball.gy : 0.5);
+        var lookGx = simState.aim ? (simState.aim.gx || 0) : (ball.gx || 0);
+        var lookGy = simState.aim ? (simState.aim.gy != null ? simState.aim.gy : 0.5) : (ball.gy != null ? ball.gy : 0.5);
         var duoKeeperTeam = (simState.mode === 'duo' && duoObj) ? (duoObj.keeper | 0) : null;
         var duoShooterTeam = (simState.mode === 'duo' && duoObj) ? (duoObj.shooter | 0) : null;
 
@@ -1811,13 +1869,13 @@
 
         drawBossKeeper(simState.keeper, mascot, lookGx, lookGy, reduced, duoKeeperTeam);
 
-        // Duo Stare-Down subtle energy spotlight on penalty spot (no peeking!)
-        if (isDuoSecret) {
-          ctx.drawImage(stamps.gold, STRIKE_GOAL.spotX - 76, STRIKE_GOAL.spotY - 76, 152, 152);
+        // Visible goal-line glove indicator for 2P keeper during aim, runup & flight
+        if (isDuoLive && (phase === 'aim' || phase === 'runup' || phase === 'flight')) {
+          drawDuoKeeperIndicator(duoObj, phase, reduced);
         }
 
         // Foreground Cartoon Striker
-        drawForegroundStriker(simState.striker, isDuoSecret ? null : simState.aim, duoShooterTeam, reduced);
+        drawForegroundStriker(simState.striker, simState.aim, duoShooterTeam, reduced);
 
         if (bz >= 0 && bVis) {
           drawTrail(bStyle);

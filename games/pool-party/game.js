@@ -18,6 +18,7 @@
     owned: obj(store.get('owned', null), { cues: ['classic'], felts: ['green'] }),
     cue: store.get('cue', 'classic'), felt: store.get('felt', 'green'),
     aim: store.get('aim', 'big') === 'pro' ? 'pro' : 'big',
+    rack: store.get('rack', 'quick') === 'full' ? 'full' : 'quick',
     wins: obj(store.get('wins', null), { easy: 0, medium: 0, hard: 0 }),
     losses: obj(store.get('losses', null), { easy: 0, medium: 0, hard: 0 }),
     stars: Array.isArray(store.get('stars', null)) ? store.get('stars', []) : [],
@@ -285,7 +286,7 @@
   function newMatch(kind, oppId) {
     G = baseSession(kind);
     if (kind === 'cpu') G.opp = oppById(oppId);
-    G.mini = !!(G.opp && G.opp.id === 'easy');
+    G.mini = (kind === 'cpu' || kind === 'pvp') && save.rack === 'quick';
     G.st = P.rack(null, G.mini);
     wireState(G.st);
     if (kind === 'cpu') {
@@ -1499,10 +1500,12 @@
     buildOpps(); updatePlayLabel(); syncCoins();
     $('streakTxt').textContent = 'أفضل سلسلة فوز: ' + save.bestStreak;
     $('trickStars').innerHTML = '<span dir="ltr">★ ' + starTotal() + '/' + (LV.length * 3) + '</span>';
-    aimLabels();
+    aimLabels(); rackLabels();
   }
   function aimLabels() { $('btnAim').textContent = 'خط التصويب: ' + (save.aim === 'big' ? 'طويل' : 'قصير (محترف)'); $('pAim').textContent = $('btnAim').textContent; }
   function toggleAim() { save.aim = save.aim === 'big' ? 'pro' : 'big'; persistKey('aim'); aimLabels(); frameDirty = true; }
+  function rackLabels() { $('btnRack').textContent = 'الطاولة: ' + (save.rack === 'quick' ? '3 كرات (سريع)' : '8 كرات (كامل)'); }
+  function toggleRack() { save.rack = save.rack === 'quick' ? 'full' : 'quick'; persistKey('rack'); rackLabels(); }
 
   function startCpu() { newMatch('cpu', save.opp); show('game'); }
   // The title opens with buttons where 'القائمة' was (match over, pause): a double-click
@@ -1511,6 +1514,7 @@
   on('btn2p', function (e) { if (e.detail > 1) return; newMatch('pvp'); show('game'); });
   on('btnTrick', function (e) { if (e.detail > 1) return; show('levels'); });
   on('btnShop', function (e) { if (e.detail > 1) return; show('shop'); });
+  on('btnRack', function (e) { if (e.detail > 1) return; toggleRack(); });
   on('btnAim', function (e) { if (e.detail > 1) return; toggleAim(); });
 
   // ---- levels

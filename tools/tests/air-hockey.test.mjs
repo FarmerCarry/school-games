@@ -95,11 +95,14 @@ test('AHEngine: power-ups (multi, big, mini) apply cleanly and AHAI tracks pucks
   assert.ok(ctrl.spd > 0);
   assert.ok(AHData.LADDER.length >= 4 && AHData.TABLES.length >= 3);
 
-  // Wave 2 balance checks: snappy serve/goal timers, 5-goal duo, looser rung 0-1 defense
+  // Wave 2 & 3 balance checks: snappy serve/goal timers, 5-goal cap across all ladder rungs & duo, softened cpu2
   const fresh = AHEngine.create({ seed: 1 });
   assert.equal(fresh.firstServe, 0.9);
+  assert.equal(fresh.target, 5, 'default match target shortened from 7 to 5 goals');
   assert.equal(+(fresh.goalDelay + fresh.serveDelay).toFixed(2), 1.0);
   assert.equal(AHData.DUO_GOALS, 5);
+  assert.ok(AHData.LADDER.every(L => L.goals <= 5), 'every ladder rung caps match target at <= 5 goals');
+  assert.ok(AHData.LADDER[1].hi <= 0.20, `cpu2 (kitty) softened to hi <= 0.20 (got ${AHData.LADDER[1].hi})`);
   const easyAi = AHAI.create(1, 0.1, 5), sharpAi = AHAI.create(1, 0.6, 5);
   const cEasy = { x: 0, y: 0, spd: 0 }, cSharp = { x: 0, y: 0, spd: 0 };
   p.alive = true; p.x = 0; p.y = 100; p.vx = 0; p.vy = 200; // moving away from top goal -> home mode
@@ -175,6 +178,18 @@ test('Air Hockey 3D browser: title, play, mouse & keyboard control, pause/resume
     await page.keyboard.down('KeyD');
     await page.waitForFunction(bx => window.__game.state().mallets[0][0] > bx + 15, duoStart, { timeout: 5000 });
     await page.keyboard.up('KeyD');
+
+    // Kit.gfx + maxDpr <= 1.25 check
+    const perf = await page.evaluate(() => {
+      const p0 = window.__game.perfInfo();
+      window.__game.setLight(true);
+      const pLight = window.__game.perfInfo();
+      return { hasGfx: typeof window.Kit.gfx === 'function', p0, pLight };
+    });
+    assert.equal(perf.hasGfx, true, 'air-hockey loads shared/gfx.js');
+    assert.ok(perf.p0.maxDpr <= 1.25, `maxDpr capped at <= 1.25 (got ${perf.p0.maxDpr})`);
+    assert.equal(perf.pLight.light, true);
+    assert.ok(perf.pLight.pixelRatio <= 0.75, `light mode DPR <= 0.75 (got ${perf.pLight.pixelRatio})`);
 
     assert.deepEqual(errors, [], `unexpected browser errors: ${errors.join('; ')}`);
   } finally {

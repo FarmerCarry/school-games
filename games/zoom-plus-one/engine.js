@@ -41,17 +41,20 @@
   // How many key rows a stage has.
   ZP.rows = function (n) { return 40 + 6 * M.min(n, 20) + 2 * M.max(0, M.min(n, 60) - 20); };
   // The speed needed to fly over the gap at the end of stage n.
-  ZP.need = function (n) { return nice(25 * M.pow(2.05, n - 1)); };
+  // Smooth growth through stage 10 avoids the old st6-st10 cliff; later stages accelerate for rebirths.
+  ZP.need = function (n) {
+    return n <= 10 ? nice(25 * M.pow(1.78, n - 1)) : nice(25 * M.pow(1.78, 9) * M.pow(1.92, n - 10));
+  };
   // Trophies for clearing stage n (before the trophy multiplier).
-  ZP.reward = function (n) { return M.round(1 + n + 0.3 * n * n); };
+  ZP.reward = function (n) { return M.round(2 + 1.2 * n + 0.35 * n * n); };
   // The visible gap: longer for later stages (only for show; the need decides).
   ZP.gap = function (n) { return 8 + M.min(10, n); };
   // Run speed in rows per second for a speed stat: fast at once, then slower growth.
   ZP.vmax = function (speed) { return M.min(30, 5 + 2.2 * M.log(1 + M.max(0, speed) / 10) / M.LN2); };
 
   // Bouncy shoes: speed per step for each level, and the price of the next level.
-  ZP.shoesGain = function (L) { return L <= 2 ? L + 1 : M.round(3 * M.pow(1.5, L - 2)); };
-  ZP.shoesCost = function (L) { return nice(8 * M.pow(1.85, L)); };
+  ZP.shoesGain = function (L) { return L <= 2 ? L + 1 : M.round(3 * M.pow(1.56, L - 2)); };
+  ZP.shoesCost = function (L) { return L === 0 ? 8 : L === 1 ? 15 : nice(15 * M.pow(1.70, L - 1)); };
   ZP.SHOES_MAX = 30;
   // The trophy multiplier.
   ZP.WINX = [1, 2, 3, 5, 8, 12, 20];

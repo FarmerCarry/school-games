@@ -53,7 +53,7 @@
     opts = opts || {};
     var w = {
       T: T,
-      target: Math.max(1, opts.target | 0 || 7),
+      target: Math.max(1, opts.target | 0 || 5),
       powerUps: !!opts.powerUps,
       rand: mulberry(opts.seed == null ? 1 : opts.seed),
       score: [0, 0],
