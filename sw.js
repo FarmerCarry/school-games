@@ -22,11 +22,16 @@ self.addEventListener('activate', function (event) {
     var names = await caches.keys();
     await Promise.all(names.filter(function (k) { return k.indexOf(CACHE_PREFIX) === 0; }).map(function (k) { return caches.delete(k); }));
     await cleanLegacyCaches(names);
-    await self.registration.unregister();
+    await self.clients.claim().catch(function () {});
     var list = await self.clients.matchAll({ type: 'window' });
+    await self.registration.unregister();
     await Promise.all(list.map(function (c) {
       if (c.frameType === 'nested') return;
-      return c.navigate(c.url.split('#')[0]).catch(function () {});
+      return c.navigate(c.url.split('#')[0]).then(function (nav) {
+        if (!nav) try { c.postMessage({ type: 'sg:offline-kill' }); } catch (e) {}
+      }, function () {
+        try { c.postMessage({ type: 'sg:offline-kill' }); } catch (e) {}
+      });
     }));
   })());
 });

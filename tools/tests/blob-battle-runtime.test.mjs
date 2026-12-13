@@ -109,11 +109,23 @@ test('Blob Battle Left-Click and Space trigger Dash-Bite, forgiving bumper shiel
     const afterSpace = __game.info();
 
     // Forgiving bumper knockback: giant bot overlaps player -> loses 25% mass & gains ~2s invuln (stays alive!)
+    // Isolate from unrelated pellets/stars/bots, prior dash velocity, or hitstop so the bump math is deterministic.
     const eng = __game.engine();
+    Kit.hitstop.reset();
     __game.setMass(100);
-    eng.player.invuln = 0;
+    eng.player.x = 800; eng.player.y = 800;
+    eng.player.vx = 0; eng.player.vy = 0; eng.player.bx = 0; eng.player.by = 0;
+    eng.player.dashT = 0; eng.player.invuln = 0;
+    eng.blobs.length = 0; eng.rainbow = null;
+    for (const pel of eng.pellets) {
+      if (Math.hypot(pel.x - 800, pel.y - 800) < 300) { pel.x = 120; pel.y = 120; }
+    }
     const bot = eng.slimes.find(s => s.isBot && s.alive);
+    for (const s of eng.slimes) {
+      if (s.isBot && s !== bot) { s.x = 120; s.y = 120; s.vx = 0; s.vy = 0; s.bx = 0; s.by = 0; }
+    }
     bot.m = 250; bot.r = BB_ENGINE.radius(250);
+    bot.vx = 0; bot.vy = 0; bot.bx = 0; bot.by = 0;
     bot.x = eng.player.x + 12; bot.y = eng.player.y;
     runtime.step(2);
     const afterBump = __game.info();

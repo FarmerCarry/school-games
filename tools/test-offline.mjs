@@ -173,7 +173,8 @@ async function openOfflineGame(page, slug) {
 async function kill(inspector, page, scope, killBuild) {
   const base = new URL(scope).pathname;
   mounts.set(base, killBuild.dir);
-  const navigated = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+  const navigated = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && !frame.url().includes('#') });
+  navigated.catch(() => {});
   // Updating from the stable inspector avoids the kill switch's forced navigation
   // interrupting the evaluate call on a controlled application page.
   await inspector.evaluate(async scope => {
@@ -415,7 +416,10 @@ try {
     check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && !window.promptSentinel && location.hash === '#/play/connect-four' &&
       document.getElementById('updateNote').hidden, v3.version), 'a tap reloads into the new version and reopens the same game');
     staleWorker = null;
-    await page.evaluate(() => { location.hash = '#/'; });
+    await Promise.all([
+      page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() }),
+      page.evaluate(() => { location.hash = '#/'; })
+    ]);
     await page.waitForFunction(() => document.body.className === 'route-home' && !document.querySelector('#stage iframe'));
 
     await kill(inspector, page, origin + BASE, killBuild);
