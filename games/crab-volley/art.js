@@ -974,23 +974,25 @@
   }
 
   function drawCoach(ctx, w, idleSec, screen) {
-    if (screen !== 'play' || w.phase !== 'play' || idleSec < 2.2 || w.actions > 0) return;
+    if (screen !== 'play' || (w.phase !== 'ready' && (w.phase !== 'play' || idleSec < 2.2 || w.actions > 0))) return;
     ctx.save();
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    var pulse = 1 + Math.sin(w.animTime * 7) * 0.06;
-    var c = w.crabs[0];
-    ctx.translate(Math.max(175, Math.min(460, c.x)), c.y - c.r * 2.55);
+    var pulse = 1 + Math.sin(w.animTime * 6) * 0.05;
+    ctx.translate(CV.W * 0.5, 168);
     ctx.scale(pulse, pulse);
-    ctx.fillStyle = 'rgba(28, 34, 80, 0.90)';
+    ctx.fillStyle = 'rgba(28, 34, 80, 0.92)';
     ctx.strokeStyle = '#ffd23f';
-    ctx.lineWidth = 3.5;
-    roundRect(ctx, -148, -26, 296, 52, 26);
+    ctx.lineWidth = 4;
+    var msg = w.duo
+      ? 'اللاعب 1: A/D + W  ·  اللاعب 2: ←/→ + ↑ 🏐'
+      : 'حرّك بالفأرة أو الأسهم · انقر أو مسافة للقفز والسحق! 🏐';
+    roundRect(ctx, -290, -28, 580, 56, 28);
     ctx.fill(); ctx.stroke();
-    ctx.font = '700 21px Fredoka, sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('تحرك بالأسهم واقفز للضربة!', 0, 1);
+    ctx.font = '700 22px Fredoka, sans-serif';
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText(msg, 0, 1);
     ctx.restore();
   }
 

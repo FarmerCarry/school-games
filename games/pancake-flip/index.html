@@ -12,49 +12,29 @@
 <canvas id="game" tabindex="0" aria-label="ساحة فطائر السماء"></canvas>
 
 <!-- Live Gameplay HUD -->
-<header id="hud" class="pf-hud" hidden>
+<header id="hud" class="pf-hud">
   <div class="hud-bar">
-    <div class="hud-chip order-chip"><span id="hudMode">الطلبية 1</span> · <b id="hudStack" dir="ltr">0/2</b> 🥞</div>
+    <button id="btnLevels" class="hud-chip hud-btn order-chip" type="button" title="اختيار المرحلة">🗺 <span id="hudMode">المرحلة 1</span></button>
+    <div class="hud-chip stack-chip">🥞 <b id="hudStack" dir="ltr">0/10</b></div>
+    <div class="hud-chip syrup-chip" id="hudSyrupWrap">🍁 <b id="hudSyrup" dir="ltr">×1</b></div>
     <div class="hud-chip score-chip">⭐ <b id="hudScore" dir="ltr">0</b></div>
-    <div class="hud-chip coin-chip">🪙 <b id="hudCoins" dir="ltr">0</b></div>
-    <div id="hudLives" class="hud-chip lives-chip" aria-label="الملاعق المتبقية">🥄🥄🥄</div>
+    <div class="hud-chip timer-chip" id="hudTimerWrap">⏱ <b id="hudTimer" dir="ltr">30</b></div>
+    <button id="btnEndless" class="hud-chip hud-btn endless-chip" type="button" aria-pressed="false" title="برج الفطائر اللانهائي">☁️</button>
+    <button id="btnShop" class="hud-chip hud-btn shop-chip" type="button" title="متجر المقالي"><span id="hudPanIco">🍳</span> <b id="hudCoins" dir="ltr">0</b></button>
   </div>
   <div id="hudFever" class="fever-pill" hidden>حماس الشيف 🔥 ×2</div>
-  <div id="hudBanner" class="banner-pill" hidden role="status">اضغط مطولًا لتشحن المقلاة ثم اترك لتطير الفطيرة! 🥞</div>
 </header>
-<button id="btnPause" class="pf-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
+<button id="btnPause" class="pf-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
 
-<!-- Title Screen over Live Diner & Cloud Attract World -->
-<section id="scrTitle" class="pf-title">
-  <div class="title-top">
-    <div class="title-pills">
-      <span class="sg-pill">🪙 <b id="titleCoins" dir="ltr">0</b></span>
-      <span class="sg-pill">🏆 <b id="titleBest" dir="ltr">0</b></span>
-      <span class="sg-pill">🥞 <b id="titleOrders" dir="ltr">1/12</b></span>
-    </div>
-    <h1 class="pf-logo">فطائر السماء</h1>
-    <p class="pf-tag">اقلب الفطيرة نحو طبق الدب الطاهي في الغيوم!</p>
-  </div>
-
-  <div class="title-bottom">
-    <div id="titleCue" class="pf-title-cue" hidden aria-hidden="true">اضغط العب للبدء! 👇</div>
-    <div class="order-picker">
-      <button id="btnOrderPrev" class="order-nav" type="button" aria-label="الطلبية السابقة">◀</button>
-      <div class="order-label">
-        <span id="titleOrderNum">الطلبية 1</span> · <b id="titleOrderName">فطور الصباح</b>
-      </div>
-      <button id="btnOrderNext" class="order-nav" type="button" aria-label="الطلبية التالية">▶</button>
-    </div>
-
-    <div class="cta-row">
-      <button id="btnPlay" class="sg-btn good pf-play" type="button">العب! ▶</button>
-      <button id="btnEndless" class="sg-btn pf-endless" type="button">☁️ برج الفطائر</button>
-      <button id="btnShop" class="sg-btn secondary pf-shop-btn" type="button"><span id="titlePanIco">🍳</span> متجر المقالي</button>
-    </div>
-
-    <div class="keys-hint">
-      <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">↑</span> / <span class="sg-key">W</span> / <span class="sg-key">انقر</span></span>
-      <span>اضغط مطولًا للشحن ثم اترك للقلب، وامسك عند الهبوط!</span>
+<!-- Stage Picker Overlay -->
+<section id="scrLevels" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="اختيار المرحلة">
+  <div class="sg-panel pf-panel levels-panel">
+    <h2 class="sg-title">طلبيات مطبخ السماء 🗺</h2>
+    <p class="sg-sub">كدّس برجًا من 10 فطائر ذهبية على طبق الدب الطاهي!</p>
+    <div id="levelsGrid" class="levels-grid"></div>
+    <div class="pf-actions">
+      <button id="btnLevelsEndless" class="sg-btn pf-endless" type="button">☁️ برج بلا نهاية</button>
+      <button id="btnLevelsBack" class="sg-btn secondary" type="button">رجوع</button>
     </div>
   </div>
 </section>
@@ -63,11 +43,12 @@
 <section id="scrPause" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="استراحة">
   <div class="sg-panel pf-panel">
     <h2 class="sg-title">استراحة 🥞</h2>
-    <p class="sg-sub">الفطائر بانتظارك فوق المقلاة الساخنة!</p>
+    <p id="pauseOrderInfo" class="sg-sub">الفطائر بانتظارك فوق طبق الدب الطاهي!</p>
     <div class="pf-actions">
       <button id="btnResume" class="sg-btn good" type="button">تابع اللعب ▶</button>
       <button id="btnRestart" class="sg-btn" type="button">إعادة الجولة</button>
-      <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnPauseLevels" class="sg-btn secondary" type="button">🗺 المراحل</button>
+      <button id="btnPauseShop" class="sg-btn secondary" type="button">🍳 المتجر</button>
     </div>
   </div>
 </section>
@@ -75,12 +56,13 @@
 <!-- Result Card -->
 <section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة الجولة">
   <div class="sg-panel pf-panel">
-    <h2 id="resTitle" class="sg-title">طلبية جاهزة! 🥞</h2>
+    <h2 id="resTitle" class="sg-title">برج رائع! 🥞</h2>
     <p id="resSub" class="sg-sub">الدب الطاهي سعيد جدًا بفطائرك الذهبية!</p>
+    <div id="resStars" class="res-stars" dir="ltr">★★★</div>
     <div class="res-stats">
       <div class="res-box"><span>النقاط</span><b id="resScore" dir="ltr">0</b></div>
       <div class="res-box"><span>البرج</span><b id="resStack" dir="ltr">0</b></div>
-      <div class="res-box"><span>أعلى سلسلة</span><b id="resChain" dir="ltr">0</b></div>
+      <div class="res-box"><span>أعلى شراب</span><b id="resMult" dir="ltr">×1</b></div>
     </div>
     <div class="res-wallet">
       <span>🪙 <b id="resCoins" dir="ltr">+0</b></span>
@@ -91,9 +73,10 @@
       <div class="next-pan-bar"><div id="resNextFill" class="next-pan-fill"></div></div>
     </div>
     <div class="pf-actions">
-      <button id="btnAgain" class="sg-btn good" type="button">الطلبية التالية ▶</button>
-      <button id="btnResShop" class="sg-btn" type="button">🍳 متجر المقالي</button>
-      <button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnNextOrder" class="sg-btn good" type="button" hidden>المرحلة التالية ▶</button>
+      <button id="btnAgain" class="sg-btn good" type="button">العب مجددًا ▶</button>
+      <button id="btnResLevels" class="sg-btn" type="button">🗺 المراحل</button>
+      <button id="btnResShop" class="sg-btn secondary" type="button">🍳 متجر المقالي</button>
     </div>
   </div>
 </section>

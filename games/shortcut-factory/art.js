@@ -573,7 +573,7 @@
   }
 
   function drawCoach(ctx, w, idleSec, screen) {
-    if (screen !== 'play' || idleSec < 1.8 || w.drops > 0) return;
+    if (screen !== 'play' || idleSec < 0.4 || w.drops > 0) return;
     ctx.save();
     var pulse = 1 + Math.sin(w.time * 7) * 0.08;
     ctx.translate(w.claw.x, SF.CLAW_HOME_Y + 94);

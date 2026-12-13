@@ -12,55 +12,31 @@
 <canvas id="game" tabindex="0" aria-label="ساحة مدفع الكرات"></canvas>
 
 <!-- Live Gameplay HUD (split left/right so center cannon stays 100% clear) -->
-<header id="hud" class="cb-hud" hidden>
+<header id="hud" class="cb-hud">
   <div class="hud-side hud-right">
-    <span class="sg-pill cb-pill stage-pill" id="hudStage">المرحلة 1</span>
-    <span class="sg-pill cb-pill score-pill">🏆 <b id="hudScore" dir="ltr">0</b></span>
-  </div>
-  <div class="hud-side hud-left">
-    <span class="sg-pill cb-pill shots-pill" id="hudShotsWrap">🎯 <b id="hudShots" dir="ltr">6</b></span>
+    <button id="btnLevels" class="sg-pill cb-pill cb-hud-btn stage-pill" type="button" title="اختيار المرحلة">🗺 <span id="hudStage">المرحلة 1</span></button>
+    <span class="sg-pill cb-pill score-pill">🏆 <b id="hudScore" dir="ltr">0</b><span class="score-sep">/</span><span id="hudTarget" dir="ltr">900</span></span>
     <span class="sg-pill cb-pill stars-pill" id="hudStars" dir="ltr">☆☆☆</span>
   </div>
+  <div class="hud-side hud-left">
+    <span class="sg-pill cb-pill fever-pill" id="hudFever" hidden>🔥 حمّى ×2</span>
+    <span class="sg-pill cb-pill timer-pill" id="hudTimerWrap">⏱ <b id="hudTimer" dir="ltr">30</b></span>
+    <button id="btnEndless" class="sg-pill cb-pill cb-hud-btn endless-pill" type="button" aria-pressed="false" title="الوضع اللانهائي">♾</button>
+    <button id="btnShop" class="sg-pill cb-pill cb-hud-btn shop-pill" type="button" title="متجر الكرات"><span id="hudBallIco">🫐</span> <b id="hudCoins" dir="ltr">0</b></button>
+  </div>
 </header>
-<button id="btnPause" class="cb-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
+<button id="btnPause" class="cb-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
 
-<!-- Title Screen over Live Animated Contraption Attract World -->
-<section id="scrTitle" class="cb-title">
-  <div class="title-top">
-    <div class="title-pills">
-      <span class="sg-pill cb-pill">🪙 <b id="titleCoins" dir="ltr">0</b></span>
-      <span class="sg-pill cb-pill">⭐ <b id="titleStars" dir="ltr">0/54</b></span>
-    </div>
-    <h1 class="cb-logo">مدفع الكرات</h1>
-    <p class="cb-tag">صوّب المدفع واملأ دلاء الوحوش اللطيفة!</p>
-  </div>
-
-  <div class="title-bottom">
-    <div class="cta-row">
-      <div class="cb-play-wrap">
-        <div id="titleCue" class="cb-title-cue" hidden aria-hidden="true">اضغط العب للبدء! 👇</div>
-        <button id="btnPlay" class="sg-btn good cb-play" type="button">العب! ▶</button>
-      </div>
-      <button id="btnLevels" class="sg-btn cb-sub-btn" type="button">🗺 المراحل</button>
-      <button id="btnEndless" class="sg-btn cb-endless-btn" type="button">♾ اللانهائي</button>
-      <button id="btnShop" class="sg-btn secondary cb-shop-btn" type="button"><span id="titleBallIco">🫐</span> متجر الكرات</button>
-    </div>
-    <div class="keys-hint">
-      <span>التصويب:</span>
-      <span dir="ltr"><span class="sg-key">←</span> <span class="sg-key">→</span></span>
-      <span>أو الفأرة · الإطلاق:</span>
-      <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">انقر</span></span>
-    </div>
-  </div>
-</section>
-
-<!-- Stage Select Overlay (keeps screen === 'title' underneath) -->
+<!-- Stage Select Overlay -->
 <section id="scrLevels" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="اختيار المرحلة">
   <div class="sg-panel cb-panel levels-panel">
     <h2 class="sg-title">اختر المرحلة 🗺</h2>
-    <p class="sg-sub">18 مرحلة مليئة بالطبول والطواحين وبوابات ×2!</p>
+    <p class="sg-sub">12 حفلة كرات سريعة بوابات ×2 و ×3 ودلاء متحركة! · ⭐ <b id="levelsStars" dir="ltr">0/36</b></p>
     <div id="levelsGrid" class="levels-grid"></div>
-    <button id="btnLevelsBack" class="sg-btn secondary" type="button">رجوع</button>
+    <div class="cb-actions">
+      <button id="btnLevelsEndless" class="sg-btn cb-endless-btn" type="button">♾ الوضع اللانهائي</button>
+      <button id="btnLevelsBack" class="sg-btn secondary" type="button">رجوع</button>
+    </div>
   </div>
 </section>
 
@@ -72,7 +48,8 @@
     <div class="cb-actions">
       <button id="btnResume" class="sg-btn good" type="button">تابع اللعب ▶</button>
       <button id="btnRestart" class="sg-btn" type="button">أعد المرحلة</button>
-      <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnPauseLevels" class="sg-btn secondary" type="button">🗺 المراحل</button>
+      <button id="btnPauseShop" class="sg-btn secondary" type="button">🛍 المتجر</button>
     </div>
   </div>
 </section>
@@ -81,7 +58,7 @@
 <section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة الجولة">
   <div class="sg-panel cb-panel">
     <h2 id="resTitle" class="sg-title">أحسنت! 🏆</h2>
-    <p id="resSub" class="sg-sub">امتلأت جميع دلاء الوحوش!</p>
+    <p id="resSub" class="sg-sub">حفلة كرات رائعة!</p>
     <div id="resStars" class="res-stars" dir="ltr">★★★</div>
     <div class="res-stats">
       <span class="sg-pill cb-pill">🏆 <b id="resScore" dir="ltr">0</b></span>
@@ -95,8 +72,8 @@
     <div class="cb-actions">
       <button id="btnNextStage" class="sg-btn good" type="button" hidden>المرحلة التالية ▶</button>
       <button id="btnAgain" class="sg-btn good" type="button">العب مجددًا ▶</button>
-      <button id="btnResShop" class="sg-btn" type="button">🛍 متجر الكرات</button>
-      <button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
+      <button id="btnResLevels" class="sg-btn" type="button">🗺 المراحل</button>
+      <button id="btnResShop" class="sg-btn secondary" type="button">🛍 متجر الكرات</button>
     </div>
   </div>
 </section>

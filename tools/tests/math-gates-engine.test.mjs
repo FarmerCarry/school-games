@@ -81,7 +81,8 @@ test('all 4 worlds (12 stages) and Endless Warp Mode are unlocked from the start
   assert.equal(MGEngine.isOpen(save, 99), false);
 });
 
-test('zero dead air: gate cadence is ~1.4-1.6s across easy, normal, and pro with meteors between every gate pair', () => {
+test('zero dead air: gate cadence is ~1.4-1.6s across easy, normal, and pro with 3.0s easy opening runway and meteors between every gate pair', () => {
+  assert.equal(MGEngine.DIFFS.easy.firstRowD, 60, 'easy mode gives ~3.0s opening runway to read gate 1');
   for (const diff of MGEngine.DIFF_KEYS) {
     const run = MGEngine.create({ stage: 0, diff, seed: 42 });
     const cadenceSec = MGEngine.DIFFS[diff].gap / run.speed;

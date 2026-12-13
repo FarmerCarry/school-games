@@ -270,7 +270,26 @@ test('pace: a player who dodges and buys shoes wins the first stages on the firs
   }
   assert.deepEqual(firstTry.slice(0, 5), [1, 2, 3, 4, 5], 'the first five stages fall on the first run');
   assert.ok(cleared[5] < 60, `stage 5 in ${cleared[5]} s`);
-  assert.ok(cleared[10] > 120 && cleared[10] < 8 * 60, `stage 10 in ${cleared[10]} s`);
-  assert.ok(cleared[12] < 15 * 60, `stage 12 in ${cleared[12]} s`);
+  assert.ok(cleared[10] > 45 && cleared[10] < 4 * 60, `stage 10 in ${cleared[10]} s`);
+  assert.ok(cleared[12] < 8 * 60, `stage 12 in ${cleared[12]} s`);
   assert.ok(w.bonks < tries, 'dodging works');
+
+  // A casual player who only buys shoes after falling still clears st6-st10 smoothly (no cliff).
+  const casual = fresh();
+  const cw = ZP.create(casual, 0.5);
+  const stageTries = {};
+  let ct = 0;
+  while (ct < 4 * 60 && casual.stage < 11) {
+    ZP.step(cw, DT, dodge(cw));
+    for (const e of cw.ev) {
+      if (e.type === 'clear' || e.type === 'fall') stageTries[e.stage] = (stageTries[e.stage] || 0) + 1;
+      if (e.type === 'fall') while (ZP.buy(casual, 'shoes')) {}
+    }
+    cw.ev.length = 0;
+    ct += DT;
+  }
+  assert.equal(casual.stage, 11, 'casual player reaches stage 11 smoothly');
+  for (let st = 6; st <= 10; st++) {
+    assert.ok((stageTries[st] || 99) <= 3, `stage ${st} cleared in ${stageTries[st]} tries (<= 3)`);
+  }
 });

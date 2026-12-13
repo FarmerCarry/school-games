@@ -10,15 +10,16 @@
   function wx(px) { return (px - 640) * SCALE; }
   function wy(py) { return (600 - py) * SCALE; }
 
-  function createView(canvas) {
+  function createView(canvas, opts) {
     var T = window.THREE;
     var E = window.HoopHeadsEngine;
     if (!T) throw new Error('three.js unavailable');
+    opts = opts || {};
+    var maxDpr = opts.maxDpr || 1.25;
 
-    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true });
-    var software = wgl.software, renderer = wgl.renderer;
-    var isLight = software || wgl.light || !!(Kit.fit && Kit.fit.isLight && Kit.fit.isLight()) ||
-      !!(document.documentElement && document.documentElement.classList.contains('sg-gfx-light'));
+    var wgl = Kit.webgl.createRenderer(canvas, { srgb: true, gfx: opts.gfx, light: opts.light, max: maxDpr, softRatio: 0.75, lightScale: 0.75 });
+    var software = wgl.software, renderer = wgl.renderer, ratio = wgl.ratio;
+    var isLight = software || wgl.light;
 
     function makeSurfaceMat(opts) {
       if (!isLight) return new T.MeshPhongMaterial(opts);
@@ -1192,18 +1193,27 @@
       scene: scene,
       camera: camera,
       software: software,
+      maxDpr: maxDpr,
       calm: false,
       burst: burst,
       shake: addShake,
       project: projectCourt,
       sync: sync,
       mayDraw: pace.mayDraw,
+      ratio: function () { return ratio; },
+      setLight: function (l) {
+        isLight = software || !!l;
+        ratio = Kit.webgl.pixelRatio({ software: software, light: !!l, max: maxDpr, softRatio: 0.75, lightScale: 0.75 });
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(viewW, viewH, false);
+      },
       render: function () {
         renderer.render(scene, camera);
         pace.markDrawn();
       },
       resize: function (w, h) {
         viewW = w; viewH = h;
+        renderer.setPixelRatio(ratio);
         renderer.setSize(w, h, false);
         camera.aspect = w / Math.max(1, h);
         camera.updateProjectionMatrix();

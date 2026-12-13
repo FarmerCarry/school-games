@@ -37,7 +37,7 @@
       alive: false, home: true, trail: [], pts: [], cx: 0, cy: 0, cells: 0, sumX: 0, sumY: 0,
       kills: 0, respawnT: 0, trailStart: 0, personality: def.personality || 'greedy',
       brain: null, maxCells: 0, deaths: 0, spawnTime: 0, brake: 0,
-      shield: !!def.shield, shieldSave: -1
+      shield: !!def.shield, shieldSave: -1, invuln: 0
     };
     this.agents.push(a);
     return a;
@@ -52,8 +52,8 @@
     if (id) { a = this.agents[id]; a.cells++; a.sumX += x; a.sumY += y; if (a.cells > a.maxCells) a.maxCells = a.cells; }
   };
 
-  World.prototype.spawn = function (a, cx, cy, r) {
-    var N = this.N, cells = [];
+  World.prototype.spawn = function (a, cx, cy, r, keepPeak) {
+    var N = this.N, cells = [], prevMax = keepPeak ? (a.maxCells || 0) : 0;
     r = r || 3.3;
     var ri = Math.ceil(r);
     for (var dy = -ri; dy <= ri; dy++) for (var dx = -ri; dx <= ri; dx++) {
@@ -69,7 +69,8 @@
     a.x = cx + 0.5; a.y = cy + 0.5; a.cx = cx; a.cy = cy;
     a.ang = Math.random() * TAU; a.target = a.ang;
     a.alive = true; a.home = true; a.trail.length = 0; a.pts.length = 0;
-    a.spawnTime = this.time; a.maxCells = a.cells; a.brake = 0;
+    a.spawnTime = this.time; a.maxCells = Math.max(prevMax, a.cells); a.brake = 0;
+    a.invuln = keepPeak ? 2.6 : 0;
     a.brain = PG.newBrain(this, a);
     this.events.push({ type: 'spawn', id: a.id, cells: cells, x: a.x, y: a.y });
   };
@@ -107,6 +108,7 @@
     for (i = 1; i < ags.length; i++) {
       a = ags[i];
       if (a.alive) {
+        if (a.invuln > 0) a.invuln = Math.max(0, a.invuln - dt);
         if (!a.isPlayer) PG.think(this, a, dt);
         this.move(a, dt);
       }
@@ -191,10 +193,11 @@
       if (t === a.id) {
         var L = a.trail.length, recent = false;
         for (var k = L - 1; k >= 0 && k >= L - SELF_GRACE; k--) if (a.trail[k] === c) { recent = true; break; }
-        if (!recent && this.owner[c] !== a.id) this.pending.push({ v: a.id, k: a.id, r: 'self' });
+        if (!recent && this.owner[c] !== a.id && !(a.invuln > 0)) this.pending.push({ v: a.id, k: a.id, r: 'self' });
         return;
       }
-      this.pending.push({ v: t, k: a.id, r: 'cut' });
+      var tv = this.agents[t];
+      if (!tv || !(tv.invuln > 0)) this.pending.push({ v: t, k: a.id, r: 'cut' });
     }
     if (this.owner[c] === a.id) {
       if (a.trail.length) this.capture(a);
@@ -265,7 +268,7 @@
   };
 
   World.prototype.kill = function (a, killer, reason) {
-    if (a.shieldSave === this.time) return;
+    if (a.shieldSave === this.time || a.invuln > 0) return;
     var trail = this.trail, owner = this.owner, i, c;
     if (a.shield && a.cells > 0 && a.trail.length && (reason === 'cut' || reason === 'self')) {
       a.shield = false; a.shieldSave = this.time;

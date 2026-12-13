@@ -154,7 +154,6 @@ test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap acr
 
 test('candy-rope keeps bounded DOM, canvases, timers, listeners, and JS heap across 10 real UI restarts', async t => {
   const { page, cdp } = await openTrackedPage(t, 'candy-rope');
-  await clickControl(page, '#tPlay');
   await page.waitForFunction(() => window.__game?.info().state === 'play', null, { timeout: 5000 });
   let warmup, final;
   for (let r = 1; r <= 10; r++) {

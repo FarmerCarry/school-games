@@ -146,7 +146,6 @@ export async function testTypingTab({ browser, origin }) {
     await page.goto(`${origin}/games/typing-test/`);
     await page.waitForFunction(() => !!window.__game);
     await page.locator('[data-lang="en"]').click();
-    await page.locator('.pebble.next').click();
     await page.waitForFunction(() => __game.state.screen === 'play' && !!__game.state.next);
     await page.keyboard.type(await page.evaluate(() => __game.state.next));
     assert.equal((await state()).keys, 1, 'typing reaches the clouds');

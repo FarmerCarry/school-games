@@ -14,6 +14,9 @@
 }
 .hudbtn span { width: 7px; height: 20px; background: #fff; border-radius: 3px; }
 .hudbtn:hover { background: rgba(30, 20, 70, 0.7); }
+.hud-resume { position: absolute; top: 14px; right: 140px; height: 46px; padding: 0 18px; border-radius: 999px; border: 3px solid #2a1747; background: #ffd21f; color: #2a1747; font: 700 19px var(--sg-font); cursor: pointer; pointer-events: auto; box-shadow: 0 4px 0 #b37800; }
+.hud-resume[hidden], .resume-pill[hidden] { display: none; }
+.resume-pill { margin-top: 8px; background: #ffd21f; color: #2a1747; }
 
 /* ---------- title ---------- */
 #scr-title { background: radial-gradient(ellipse at 50% 38%, rgba(255,255,255,0.0) 30%, rgba(30,10,70,0.25) 100%); }

@@ -1,13 +1,9 @@
 /*
- * Munch Rope - deterministic physics simulation (no DOM).
- * Loaded by the game (window.MunchSim) and by the Node level verifier
- * (module.exports). Everything runs at a fixed 60 steps per second with
- * SUB sub-steps, so a list of (frame, action) pairs always replays the same.
- *
- * Candy physics: position-based dynamics. Each live rope is an inequality
- * distance constraint (candy can never be further than rope.len from its pin).
- * The wiggly rope you see is a separate verlet chain pinned at both ends; it
- * only matters for drawing and for swipe-cut hit tests.
+ * Munch Rope (Magnetic Candy Swing) - deterministic physics simulation (no DOM).
+ * Loaded by the game (window.MunchSim) and by Node tests (module.exports).
+ * Features forgiving bottom Gummy Safety Trampoline (2+ bounces before loss),
+ * generous Magnetic Mouth Capture Ring (r = 220px, DDA-scaled), and interactive
+ * tap-to-bounce pads while preserving 100% deterministic rope-cut physics.
  */
 (function (root) {
   'use strict';
@@ -17,26 +13,28 @@
     W: W, H: H, DT: DT,
     GRAV: 1150,
     CANDY_R: 22,
-    STAR_R: 48,          // candy centre -> star centre distance that collects it
-    EAT_R: 88,           // candy centre -> Munch centre distance that feeds him
-    BUBBLE_R: 46,        // catch distance for a bubble item
-    BUB_RISE: -118,      // px/s rise speed inside a bubble
+    STAR_R: 52,          // forgiving star capture distance
+    EAT_R: 96,           // generous mouth eat distance
+    MAGNET_R: 220,       // default magnetic mouth capture ring radius
+    MAGNET_PULL: 1180,   // default magnetic mouth pull strength
+    GUMMY_Y: 696,        // bottom Gummy Safety Trampoline surface y
+    BUBBLE_R: 48,
+    BUB_RISE: -118,
     PUFF_RANGE: 560,
-    PUFF_CONE: 0.72,     // half angle (rad)
+    PUFF_CONE: 0.72,
     PUFF_POWER: 640,
     BOUNCE_MIN: 850,
-    SPIKE_PAD: 9,
-    SEG: 16              // visual rope segment length
+    SPIKE_PAD: 8,
+    SEG: 16
   };
 
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function dist(ax, ay, bx, by) { var dx = bx - ax, dy = by - ay; return Math.sqrt(dx * dx + dy * dy); }
   function norm(o) {
     if (Array.isArray(o)) return { x: o[0], y: o[1] };
     var r = {}; for (var k in o) r[k] = o[k]; return r;
   }
 
-  // Moving things: {move:{x2,y2,period,phase}} ping-pongs between (x,y) and (x2,y2);
-  // {move:{cx,cy,r,period,phase,dir}} goes round a circle.
   function movePos(o, t) {
     var m = o.move;
     if (!m) return;
@@ -52,7 +50,7 @@
   function segEnds(o) {
     var a = o.a || 0, hw = o.w / 2, c = Math.cos(a), s = Math.sin(a);
     o.x1 = o.x - c * hw; o.y1 = o.y - s * hw; o.x2 = o.x + c * hw; o.y2 = o.y + s * hw;
-    o.nx = s; o.ny = -c; // normal pointing "up" for a=0
+    o.nx = s; o.ny = -c;
   }
 
   function distToSeg(px, py, x1, y1, x2, y2) {
@@ -62,11 +60,29 @@
     return dist(px, py, x1 + dx * t, y1 + dy * t);
   }
 
+  function ddaParams(ddaLevel) {
+    var d = clamp(ddaLevel == null ? 0.35 : ddaLevel, 0, 1);
+    return {
+      magnetR: Math.round(244 - d * 58),        // 244px -> 224px (@0.35) -> 186px
+      magnetPull: Math.round(1360 - d * 440),   // 1360 -> 1206 -> 920
+      gummyMax: d < 0.25 ? 3 : d < 0.8 ? 2 : 1  // 3 easy -> 2 standard -> 1 expert
+    };
+  }
+
   function create(level, opts) {
     opts = opts || {};
+    var dp = ddaParams(opts.dda);
+    var gummyMax = opts.gummyMax != null ? opts.gummyMax : dp.gummyMax;
     var w = {
       level: level, t: 0, frame: 0, visual: opts.visual !== false, events: [],
-      state: 'play', reason: '', starsGot: 0, nearest: 1e9, actions: 0
+      state: 'play', reason: '', starsGot: 0, nearest: 1e9, actions: 0,
+      magnetR: opts.magnetR != null ? opts.magnetR : dp.magnetR,
+      magnetPull: opts.magnetPull != null ? opts.magnetPull : dp.magnetPull,
+      magnetActive: false,
+      gummyMax: gummyMax,
+      gummyLeft: gummyMax,
+      gummyAnim: 0,
+      gummyX: W / 2
     };
     w.candy = { x: level.candy[0], y: level.candy[1], vx: 0, vy: 0, r: C.CANDY_R, rot: 0, bubble: false, alive: true, bubbleT: 0 };
     w.munch = { x: level.munch[0], y: level.munch[1] };
@@ -115,7 +131,6 @@
     return rope;
   }
 
-  // One verlet step for a visual chain. head/tail: objects with x,y to pin to (or null).
   function chainStep(pts, rest, head, tail, grav) {
     var n = pts.length, i, p;
     for (i = 0; i < n; i++) {
@@ -209,9 +224,45 @@
     return true;
   }
 
+  // Interactive bounce pads: tap any trampoline OR the bottom Gummy Trampoline to launch candy toward Munch!
+  function tapPad(w, x, y) {
+    if (w.state !== 'play' || !w.candy.alive) return false;
+    var c = w.candy;
+    for (var i = 0; i < w.tramps.length; i++) {
+      var tp = w.tramps[i];
+      if (distToSeg(x, y, tp.x1, tp.y1, tp.x2, tp.y2) < 42) {
+        tp.anim = 1;
+        w.actions++;
+        if (w.ropes.length === 0 && dist(c.x, c.y, tp.x, tp.y) < 190) {
+          c.vx = tp.nx * C.BOUNCE_MIN * 0.85 + c.vx * 0.35;
+          c.vy = tp.ny * C.BOUNCE_MIN * 0.95 + c.vy * 0.25;
+        }
+        emit(w, 'bounce', tp.x, tp.y, { i: i, tap: true });
+        return true;
+      }
+    }
+    if (w.gummyLeft > 0 && y >= C.GUMMY_Y - 56 && x >= 55 && x <= W - 55) {
+      w.gummyAnim = 1;
+      w.gummyX = clamp(x, 90, W - 90);
+      w.actions++;
+      if (w.ropes.length === 0 && !c.bubble && c.y > 440) {
+        w.gummyLeft--;
+        var dxM = w.munch.x - c.x;
+        c.vy = -880;
+        c.vx = clamp(c.vx * 0.25 + dxM * 1.15, -520, 520);
+        emit(w, 'gummy', c.x, C.GUMMY_Y, { left: w.gummyLeft, tap: true });
+      } else {
+        emit(w, 'bounce', w.gummyX, C.GUMMY_Y, { tap: true, gummy: true });
+      }
+      return true;
+    }
+    return false;
+  }
+
   /* ------------------------------------------------------------ step */
   function step(w) {
     var h = DT / SUB, c = w.candy, i, j;
+    w.magnetActive = false;
     for (var s = 0; s < SUB; s++) {
       w.t += h;
       for (i = 0; i < w.pins.length; i++) movePos(w.pins[i], w.t);
@@ -226,7 +277,6 @@
       }
       if (w.state !== 'play' || !c.alive) continue;
 
-      // integrate
       if (c.bubble) {
         c.bubbleT += h;
         c.vx *= (1 - 0.9 * h);
@@ -235,8 +285,26 @@
         c.vy += C.GRAV * h;
         c.vx *= (1 - 0.04 * h); c.vy *= (1 - 0.04 * h);
       }
+
+      // Generous Magnetic Mouth Capture Ring (r = 220px default) guides released candy right into Munch!
+      var dmPre = dist(c.x, c.y, w.munch.x, w.munch.y);
+      if (w.ropes.length === 0 && !c.bubble && w.actions > 0 && dmPre < w.magnetR && dmPre > 1) {
+        w.magnetActive = true;
+        var kMag = 1 - dmPre / w.magnetR;
+        var pull = w.magnetPull * (0.45 + 0.85 * kMag);
+        var ux = (w.munch.x - c.x) / dmPre, uy = (w.munch.y - c.y) / dmPre;
+        c.vx += ux * pull * h;
+        c.vy += uy * pull * h;
+        if (dmPre < 150) {
+          var damp = Math.max(0, 1 - 3.4 * h);
+          var vr = c.vx * ux + c.vy * uy;
+          var tx = c.vx - ux * vr, ty = c.vy - uy * vr;
+          c.vx = ux * Math.max(vr, 240) + tx * damp;
+          c.vy = uy * Math.max(vr, 240) + ty * damp;
+        }
+      }
+
       var nx = c.x + c.vx * h, ny = c.y + c.vy * h;
-      // rope constraints (candy can't be further than len from its pin)
       if (w.ropes.length) {
         for (var it = 0; it < ITER; it++) {
           var moved = false;
@@ -251,7 +319,7 @@
       c.vx = (nx - c.x) / h; c.vy = (ny - c.y) / h; c.x = nx; c.y = ny;
       c.rot += c.vx * h / c.r * 0.6;
 
-      // trampolines
+      // Level trampolines
       for (i = 0; i < w.tramps.length; i++) {
         var tp = w.tramps[i];
         var rx = c.x - tp.x, ry = c.y - tp.y;
@@ -261,8 +329,8 @@
           var vn = c.vx * tp.nx + c.vy * tp.ny;
           if (vn < 0) {
             var out = Math.max(-vn * 0.95, C.BOUNCE_MIN);
-            var tx = c.vx - tp.nx * vn, ty = c.vy - tp.ny * vn; // tangential part, partly kept
-            c.vx = tp.nx * out + tx * 0.6; c.vy = tp.ny * out + ty * 0.6;
+            var tx2 = c.vx - tp.nx * vn, ty2 = c.vy - tp.ny * vn;
+            c.vx = tp.nx * out + tx2 * 0.6; c.vy = tp.ny * out + ty2 * 0.6;
             c.x += tp.nx * (c.r + 6 - sd); c.y += tp.ny * (c.r + 6 - sd);
             tp.anim = 1;
             if (c.bubble) { c.bubble = false; emit(w, 'pop', c.x, c.y, { auto: true }); }
@@ -271,7 +339,7 @@
         }
       }
 
-      // rings
+      // Rings
       for (i = 0; i < w.rings.length; i++) {
         var g = w.rings[i];
         if (!g.used && dist(c.x, c.y, g.x, g.y) <= g.r) {
@@ -280,7 +348,7 @@
           emit(w, 'attach', g.x, g.y, { key: g.key });
         }
       }
-      // stars
+      // Stars
       for (i = 0; i < w.stars.length; i++) {
         var st = w.stars[i];
         if (!st.got && dist(c.x, c.y, st.x, st.y) < C.STAR_R) {
@@ -288,7 +356,7 @@
           emit(w, 'star', st.x, st.y, { n: w.starsGot, i: i });
         }
       }
-      // bubbles
+      // Bubbles
       for (i = 0; i < w.bubbles.length; i++) {
         var bb = w.bubbles[i];
         if (!bb.used && dist(c.x, c.y, bb.x, bb.y) < C.BUBBLE_R) {
@@ -297,7 +365,7 @@
           emit(w, 'bubble', bb.x, bb.y, { i: i });
         }
       }
-      // spikes
+      // Spikes (checked before safety gummy bounce so spike traps remain honest)
       for (i = 0; i < w.spikes.length; i++) {
         var k = w.spikes[i];
         if (distToSeg(c.x, c.y, k.x1, k.y1, k.x2, k.y2) < c.r + C.SPIKE_PAD) {
@@ -308,6 +376,7 @@
         }
       }
       if (w.state !== 'play') continue;
+
       // Munch
       var dm = dist(c.x, c.y, w.munch.x, w.munch.y);
       if (dm < w.nearest) w.nearest = dm;
@@ -317,7 +386,27 @@
         emit(w, 'eat', c.x, c.y);
         continue;
       }
-      // out of the box
+
+      // Bottom Gummy Safety Trampoline: forgiving recovery bounces curving toward Munch!
+      if (!c.bubble && c.vy > 0 && c.y + c.r >= C.GUMMY_Y && c.x >= 40 && c.x <= W - 40 && w.gummyLeft > 0) {
+        w.gummyLeft--;
+        w.gummyAnim = 1;
+        w.gummyX = clamp(c.x, 90, W - 90);
+        c.y = C.GUMMY_Y - c.r;
+        var dxM2 = w.munch.x - c.x;
+        c.vy = -Math.max(820, Math.min(1020, Math.abs(c.vy) * 0.9 + 250));
+        c.vx = clamp(c.vx * 0.25 + dxM2 * 1.15, -520, 520);
+        emit(w, 'gummy', c.x, C.GUMMY_Y, { left: w.gummyLeft });
+        continue;
+      }
+
+      // Side-wall gentle rubber cushion when gummy trampoline still has charge (keeps novices in play!)
+      if (w.gummyLeft > 0 && !c.bubble && w.ropes.length === 0) {
+        if (c.x < c.r + 12 && c.vx < 0) { c.x = c.r + 12; c.vx = Math.abs(c.vx) * 0.72 + 120; }
+        else if (c.x > W - c.r - 12 && c.vx > 0) { c.x = W - c.r - 12; c.vx = -(Math.abs(c.vx) * 0.72 + 120); }
+      }
+
+      // Out of the box
       if (c.y > H + 70 || c.x < -90 || c.x > W + 90 || c.y < -110) {
         w.state = 'lost'; w.reason = c.y < 0 ? 'float' : 'fell'; c.alive = false;
         dropRopes(w);
@@ -330,6 +419,7 @@
       if (bl.anim > 0) bl.anim = Math.max(0, bl.anim - DT * 4);
     }
     for (i = 0; i < w.tramps.length; i++) if (w.tramps[i].anim > 0) w.tramps[i].anim = Math.max(0, w.tramps[i].anim - DT * 3);
+    if (w.gummyAnim > 0) w.gummyAnim = Math.max(0, w.gummyAnim - DT * 3.4);
     w.frame++;
     if (w.visual) stepVisual(w);
   }
@@ -346,7 +436,6 @@
     }
   }
 
-  // Apply an action from a replay/solution list: ['cut', key] | ['pop'] | ['puff', i]
   function act(w, a) {
     if (a[0] === 'cut') return cut(w, a[1]);
     if (a[0] === 'pop') return pop(w);
@@ -354,7 +443,6 @@
     return false;
   }
 
-  // Steps w until it ends or reaches frame `end`, doing each plan step s frames after its own frame.
   function play(w, plan, s, end) {
     for (var k = 0; w.frame < end && w.state === 'play';) {
       while (k < plan.length && plan[k][0] + s <= w.frame) act(w, plan[k++].slice(1));
@@ -364,13 +452,11 @@
     return w;
   }
 
-  // Runs a whole solution headlessly. plan: [[frame, 'cut', 'p0'], ...]
   function run(level, plan, maxFrames) {
     var w = play(create(level, { visual: false }), plan, 0, maxFrames || 1500);
     return { state: w.state, stars: w.starsGot, frame: w.frame, reason: w.reason, nearest: w.nearest };
   }
 
-  // A physics-only copy of a world: shared objects (a rope's anchor is its pin or ring) stay shared.
   function copy(w) {
     var seen = new Map();
     function cp(o) {
@@ -387,15 +473,11 @@
     return c;
   }
 
-  // Plays plan steps, each moved by s frames, on a copy of w: 0 = lost, 1 + stars = won.
   function tryShift(w, steps, s) {
     w = play(copy(w), steps, s, steps[steps.length - 1][0] + s + 360);
     return w.state === 'won' ? 1 + w.starsGot : 0;
   }
 
-  // res: {shift: tryShift score}, tried every 2 frames. The shift to teach lies in the winning run
-  // nearest s0: the middle of its longest stretch with the most stars that is still 5+ frames wide
-  // (a child is a few frames off), else the middle of the whole run. null when nothing won.
   function pickShift(res, s0) {
     var s = null, k, a, b, sc, x, bx, by;
     for (k in res) if (res[k] && (s === null || Math.abs(k - s0) < Math.abs(s - s0))) s = +k;
@@ -414,8 +496,6 @@
     return a + 2 * Math.round((b - a) / 4);
   }
 
-  // Which plan steps the player's moves ([frame, action, arg], in order) did: each move takes the
-  // first unused step with the same action. late = how many frames after its step the last one came.
   function planRest(plan, moves) {
     var used = [], late = 0;
     moves.forEach(function (m) {
@@ -424,10 +504,6 @@
     return { used: used, late: late, rest: plan.filter(function (a, j) { return !used[j]; }) };
   }
 
-  // When does the rest of a plan still win from world w, with every step moved by the same number of
-  // frames, none before frame `from`? Call work() (one simulation each) until it returns true; then
-  // .shift is the move to teach, or null. It tries `late` and late +-4 first and keeps `late` when all
-  // three score the same; otherwise it scans every 2 frames, 13 shifts at a time, up to 90 frames later.
   function shiftSearch(w, rest, late, from) {
     var base = play(copy(w), [], 0, from);
     var lo = from - rest[0][0], s0 = Math.max(lo, late), c = s0, res = {}, q = [s0, s0 - 4, s0 + 4], wide = false;
@@ -446,7 +522,7 @@
     return job;
   }
 
-  var Sim = { C: C, create: create, step: step, cut: cut, cutRope: cutRope, pop: pop, puff: puff, act: act, run: run, dist: dist, distToSeg: distToSeg, movePos: movePos,
+  var Sim = { C: C, ddaParams: ddaParams, create: create, step: step, cut: cut, cutRope: cutRope, pop: pop, puff: puff, tapPad: tapPad, act: act, run: run, dist: dist, distToSeg: distToSeg, movePos: movePos,
     copy: copy, tryShift: tryShift, pickShift: pickShift, planRest: planRest, shiftSearch: shiftSearch };
   root.MunchSim = Sim;
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;

@@ -111,6 +111,23 @@
   var resultGuard = 0;
   var tutorialShownThisSession = false;
 
+  // Capped reaction-time tracker (15,000 ms max) so idle tabs never inflate rt_mean_ms
+  var MAX_REACT_MS = 15000;
+  var turnCueMs = 0;
+  function armReactionCue() { turnCueMs = performance.now(); }
+  function clearReactionCue() { turnCueMs = 0; }
+  function recordReaction() {
+    if (turnCueMs <= 0) return;
+    var ms = Math.min(MAX_REACT_MS, Math.max(0, Math.round(performance.now() - turnCueMs)));
+    turnCueMs = 0;
+    if (Kit && Kit.track && typeof Kit.track.react === 'function') {
+      Kit.track.react(ms);
+    }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) clearReactionCue();
+  });
+
   // Aim & Glove Local Controllers
   var QUICK_TAP_S = 0.16;
   var aimCtrl = {
@@ -132,12 +149,6 @@
     pointerId: -1,
     startedMs: 0
   };
-
-  // 2P Secret Lock-In Controller (NEVER displayed on screen!)
-  var duoPick = [
-    { col: 1, high: false, panenka: false, lastKey: '', lastTime: 0 },
-    { col: 1, high: false, panenka: false, lastKey: '', lastTime: 0 }
-  ];
 
   // Cached DOM refs (zero per-frame lookup/allocation)
   var scrTitleEl = $('scrTitle');
@@ -638,17 +649,6 @@
   }
 
   /* --------------------------------------------------------------- Round Lifecycle */
-  function resetDuoPick() {
-    for (var p = 0; p < 2; p++) {
-      duoPick[p].col = 1;
-      duoPick[p].high = false;
-      duoPick[p].panenka = false;
-      duoPick[p].lastKey = '';
-      duoPick[p].lastTime = 0;
-    }
-    lastDuoStatusKey = '';
-  }
-
   function resetHeldInputs() {
     chargeState.active = false;
     chargeState.source = '';
@@ -658,7 +658,7 @@
     aimCtrl.charging = false;
     if (sim && screen === 'play') {
       var st = sim.getState();
-      if (st && st.turnRole === 'strike' && st.phase === 'aim') {
+      if (st && (st.turnRole === 'strike' || st.turnRole === 'duo') && st.phase === 'aim') {
         sim.setAim({ charging: false });
       }
     }
@@ -679,9 +679,9 @@
     gloveCtrl.zone = 4;
     gloveCtrl.gx = 0;
     gloveCtrl.gy = 0.24;
-    resetDuoPick();
+    lastDuoStatusKey = '';
     if (sim && st) {
-      if (st.turnRole === 'strike') {
+      if (st.turnRole === 'strike' || st.turnRole === 'duo') {
         sim.setAim({ gx: aimCtrl.gx, gy: aimCtrl.gy, zone: aimCtrl.zone, style: 'power', charging: false });
       } else if (st.turnRole === 'keep') {
         sim.setGloves({ gx: gloveCtrl.gx, gy: gloveCtrl.gy, zone: gloveCtrl.zone });
@@ -690,6 +690,7 @@
   }
 
   function closeOpenRoundAsQuit() {
+    clearReactionCue();
     if (roundOpen) {
       Kit.stats.end('quit');
       roundOpen = false;
@@ -744,7 +745,7 @@
 
     Kit.stats.round(roundId);
     roundOpen = true;
-    Kit.track.cue();
+    armReactionCue();
 
     setScreen('play');
 
@@ -773,6 +774,7 @@
 
   function pauseGame() {
     if (screen !== 'play') return;
+    clearReactionCue();
     resetHeldInputs();
     setScreen('pause');
     say('إيقاف مؤقت');
@@ -782,11 +784,13 @@
     if (screen !== 'pause') return;
     resetHeldInputs();
     Kit.keys.reset();
+    armReactionCue();
     setScreen('play');
     say('متابعة اللعب');
   }
 
   function goHome() {
+    clearReactionCue();
     resetHeldInputs();
     clearPopups();
     closeOpenRoundAsQuit();
@@ -809,6 +813,7 @@
 
   function setStrikeZone(nextZone) {
     if (!sim || !E) return;
+    recordReaction();
     var z = clamp(nextZone | 0, 0, 5);
     var coord = E.zoneToCoord(z);
     if (z !== aimCtrl.zone && J) J.tap();
@@ -820,6 +825,7 @@
 
   function setKeeperZone(nextZone) {
     if (!sim || !E) return;
+    recordReaction();
     var z = clamp(nextZone | 0, 0, 5);
     var coord = E.zoneToCoord(z);
     gloveCtrl.zone = z;
@@ -831,7 +837,8 @@
   function togglePanenka() {
     if (!sim || screen !== 'play') return;
     var st = sim.getState();
-    if (st.turnRole !== 'strike' || st.phase !== 'aim') return;
+    if ((st.turnRole !== 'strike' && st.turnRole !== 'duo') || st.phase !== 'aim') return;
+    recordReaction();
     playerActions++;
     aimCtrl.style = aimCtrl.style === 'panenka' ? 'power' : 'panenka';
     if (J) J.toggle(aimCtrl.style === 'panenka');
@@ -847,6 +854,7 @@
       if (J) J.error();
       return;
     }
+    recordReaction();
     playerActions++;
     aimCtrl.style = aimCtrl.style === 'super' ? 'power' : 'super';
     if (J) J.chime(aimCtrl.style === 'super' ? 2 : 1);
@@ -857,8 +865,9 @@
   function beginCharge(source, key, pointerId) {
     if (!sim || screen !== 'play') return false;
     var st = sim.getState();
-    if (st.turnRole !== 'strike' || st.phase !== 'aim') return false;
+    if ((st.turnRole !== 'strike' && st.turnRole !== 'duo') || st.phase !== 'aim') return false;
     if (chargeState.active) return false;
+    recordReaction();
     chargeState.active = true;
     chargeState.source = source;
     chargeState.key = key || '';
@@ -880,12 +889,12 @@
     aimCtrl.charging = false;
 
     var st = sim.getState();
-    if (st.turnRole !== 'strike' || st.phase !== 'aim') return false;
+    if ((st.turnRole !== 'strike' && st.turnRole !== 'duo') || st.phase !== 'aim') return false;
 
     // Quick taps (< 0.16s) still fire a forgiving, solid mid-ring shot so 5-year-olds score cleanly;
     // keep sim.aim.charging = true into sim.strike() so engine reads wasCharging & timingRing for sweetSpot!
     var shotStyle = aimCtrl.style;
-    if (shotStyle === 'super' && (st.superMeter || 0) < 100) shotStyle = 'power';
+    if (shotStyle === 'super' && (st.mode === 'duo' || (st.superMeter || 0) < 100)) shotStyle = 'power';
     var strikeOpts = {
       gx: aimCtrl.gx,
       gy: aimCtrl.gy,
@@ -899,7 +908,7 @@
     var res = sim.strike(strikeOpts);
     aimCtrl.style = 'power';
     if (res && res.ok) {
-      completeTutorialIfNeeded();
+      if (st.mode !== 'duo') completeTutorialIfNeeded();
       return true;
     }
     return false;
@@ -910,6 +919,7 @@
     var st = sim.getState();
     if (st.turnRole !== 'keep') return false;
     if (st.phase !== 'ready' && st.phase !== 'telegraph' && st.phase !== 'runup' && st.phase !== 'flight') return false;
+    recordReaction();
     playerActions++;
     var ok = sim.parry();
     if (ok) {
@@ -919,90 +929,62 @@
     return ok;
   }
 
-  function handleDuoKey(code, st) {
-    if (!st || !st.duo || st.phase !== 'duoPick') return false;
-    var p1Role = (st.duo.shooter | 0) === 0 ? 'shooter' : 'keeper';
-    var p2Role = (st.duo.shooter | 0) === 1 ? 'shooter' : 'keeper';
-    var p1Locked = p1Role === 'shooter' ? !!st.duo.shooterLocked : !!st.duo.keeperLocked;
-    var p2Locked = p2Role === 'shooter' ? !!st.duo.shooterLocked : !!st.duo.keeperLocked;
-    var now = performance.now();
+  function diveDuoKeeper(lane, gy) {
+    if (!sim || !sim.setDuoKeeper) return false;
+    recordReaction();
+    playerActions++;
+    var prev = sim.getState().duo;
+    sim.setDuoKeeper(gy != null ? { lane: lane, gy: gy } : { lane: lane });
+    if (J && (!prev || prev.keeperLane !== lane)) J.tap();
+    return true;
+  }
 
-    // Player 1: WASD + C (panenka) + Space (lock)
-    if (!p1Locked) {
-      var pk1 = duoPick[0];
-      if (code === 'KeyA' || code === 'KeyS' || code === 'KeyD') {
-        playerActions++;
-        var c1 = code === 'KeyA' ? 0 : code === 'KeyS' ? 1 : 2;
-        pk1.col = c1;
-        if (Kit.keys.down('KeyW')) pk1.high = true;
-        else if (code === 'KeyS') pk1.high = false;
-        if (pk1.lastKey === code && (now - pk1.lastTime) < 420) {
-          var z1d = (pk1.high ? 0 : 3) + pk1.col;
-          sim.lockDuoChoice(p1Role, { zone: z1d, panenka: p1Role === 'shooter' ? pk1.panenka : false });
-          if (J) J.select();
-        }
-        pk1.lastKey = code;
-        pk1.lastTime = now;
-        return true;
-      }
-      if (code === 'KeyW') {
-        playerActions++;
-        pk1.high = true;
-        return true;
-      }
-      if (code === 'KeyC' && p1Role === 'shooter') {
-        playerActions++;
-        pk1.panenka = !pk1.panenka;
-        if (J) J.tap();
-        return true;
-      }
-      if (code === 'Space') {
-        playerActions++;
-        if (Kit.keys.down('KeyW')) pk1.high = true;
-        var z1 = (pk1.high ? 0 : 3) + pk1.col;
-        sim.lockDuoChoice(p1Role, { zone: z1, panenka: p1Role === 'shooter' ? pk1.panenka : false });
-        if (J) J.select();
-        return true;
-      }
+  function handleDuoKey(code, st) {
+    if (!st || !st.duo) return false;
+    var shooter = st.duo.shooter | 0;
+    // During runup/flight the shot is launched: EITHER ←↑↓→ OR WASD dives the keeper live!
+    if (st.phase === 'runup' || st.phase === 'flight') {
+      if (code === 'ArrowLeft' || code === 'KeyA') return diveDuoKeeper(-1);
+      if (code === 'ArrowRight' || code === 'KeyD') return diveDuoKeeper(1);
+      if (code === 'ArrowUp' || code === 'KeyW') return diveDuoKeeper(0, 0.64);
+      if (code === 'ArrowDown' || code === 'KeyS') return diveDuoKeeper(0, 0.30);
+      return false;
+    }
+    if (st.phase !== 'aim') return false;
+
+    var col = aimCtrl.zone % 3;
+    var row = aimCtrl.zone < 3 ? 0 : 1;
+
+    // Active shooter can always shoot with Space/Enter and toggle Panenka with C
+    if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') {
+      playerActions++;
+      return beginCharge('kb', code, -1);
+    }
+    if (code === 'KeyC' || code === 'Slash') {
+      togglePanenka();
+      return true;
     }
 
-    // Player 2: Arrows + Slash (panenka) + Enter (lock)
-    if (!p2Locked) {
-      var pk2 = duoPick[1];
-      if (code === 'ArrowLeft' || code === 'ArrowDown' || code === 'ArrowRight') {
-        playerActions++;
-        var c2 = code === 'ArrowLeft' ? 0 : code === 'ArrowDown' ? 1 : 2;
-        pk2.col = c2;
-        if (Kit.keys.down('ArrowUp')) pk2.high = true;
-        else if (code === 'ArrowDown') pk2.high = false;
-        if (pk2.lastKey === code && (now - pk2.lastTime) < 420) {
-          var z2d = (pk2.high ? 0 : 3) + pk2.col;
-          sim.lockDuoChoice(p2Role, { zone: z2d, panenka: p2Role === 'shooter' ? pk2.panenka : false });
-          if (J) J.select();
-        }
-        pk2.lastKey = code;
-        pk2.lastTime = now;
-        return true;
-      }
-      if (code === 'ArrowUp') {
-        playerActions++;
-        pk2.high = true;
-        return true;
-      }
-      if (code === 'Slash' && p2Role === 'shooter') {
-        playerActions++;
-        pk2.panenka = !pk2.panenka;
-        if (J) J.tap();
-        return true;
-      }
-      if (code === 'Enter' || code === 'NumpadEnter') {
-        playerActions++;
-        if (Kit.keys.down('ArrowUp')) pk2.high = true;
-        var z2 = (pk2.high ? 0 : 3) + pk2.col;
-        sim.lockDuoChoice(p2Role, { zone: z2, panenka: p2Role === 'shooter' ? pk2.panenka : false });
-        if (J) J.select();
-        return true;
-      }
+    if (shooter === 0) {
+      // P1 shoots (WASD + Mouse/Space), P2 positions/dives glove indicator (←↑→)
+      if (code === 'KeyA') { playerActions++; setStrikeZone(row * 3 + Math.max(0, col - 1)); return true; }
+      if (code === 'KeyD') { playerActions++; setStrikeZone(row * 3 + Math.min(2, col + 1)); return true; }
+      if (code === 'KeyW') { playerActions++; setStrikeZone(col); return true; }
+      if (code === 'KeyS') { playerActions++; setStrikeZone(3 + col); return true; }
+      if (code === 'ArrowLeft') return diveDuoKeeper(-1);
+      if (code === 'ArrowRight') return diveDuoKeeper(1);
+      if (code === 'ArrowUp') return diveDuoKeeper(0, 0.64);
+      if (code === 'ArrowDown') return diveDuoKeeper(0, 0.30);
+    } else {
+      // P2 shoots (Mouse/Space/Enter + Arrows), P1 positions/dives glove indicator (A/W/D)
+      if (code === 'ArrowLeft') { playerActions++; setStrikeZone(row * 3 + Math.max(0, col - 1)); return true; }
+      if (code === 'ArrowRight') { playerActions++; setStrikeZone(row * 3 + Math.min(2, col + 1)); return true; }
+      if (code === 'ArrowUp') { playerActions++; setStrikeZone(col); return true; }
+      if (code === 'ArrowDown') { playerActions++; setStrikeZone(3 + col); return true; }
+      if (code === 'KeyA') return diveDuoKeeper(-1);
+      if (code === 'KeyD') return diveDuoKeeper(1);
+      if (code === 'KeyW') return diveDuoKeeper(0, 0.64);
+      if (code === 'KeyS') return diveDuoKeeper(0, 0.30);
     }
     return false;
   }
@@ -1019,7 +1001,7 @@
         stNow = sim.getState();
         syncAimForNewTurn(stNow);
         sfxWhistle();
-        Kit.track.cue();
+        armReactionCue();
         if (stNow.mode === 'duo' && stNow.duo) {
           var sNum = (stNow.duo.shooter | 0) + 1;
           var kNum = 3 - sNum;
@@ -1119,6 +1101,7 @@
   }
 
   function onRoundEnd(ev) {
+    clearReactionCue();
     resetHeldInputs();
     var st = sim.getState();
     var mode = st.mode === 'survival' ? 'endless' : st.mode;
@@ -1251,12 +1234,18 @@
   }
 
   /* --------------------------------------------------------------- HUD Updates (GPU-Composited!) */
-  function renderKickDots(dotEls, history, isActiveSide, isAimOrPick) {
+  function renderKickDots(dotEls, history, isActiveSide, isAimOrPick, maxDots) {
+    var count = maxDots || 5;
     var hist = history || [];
-    var base = hist.length > 5 ? Math.floor((hist.length - 1) / 5) * 5 : 0;
+    var base = hist.length > count ? Math.floor((hist.length - 1) / count) * count : 0;
     var curIdx = hist.length - base;
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < dotEls.length; i++) {
       var dot = dotEls[i];
+      if (i >= count) {
+        dot.hidden = true;
+        continue;
+      }
+      dot.hidden = false;
       var h = hist[base + i];
       if (h === 'goal' || h === true || h === 1) {
         dot.className = 'k-dot goal';
@@ -1309,8 +1298,8 @@
       $('cupRivalName').textContent = st.teamName || (rd ? rd.teamName : 'المنافس');
       $('cupP1Box').className = 'fifa-side p1-side' + (isStrike ? ' active-side' : '');
       $('cupP2Box').className = 'fifa-side p2-side' + (isKeep ? ' active-side' : '');
-      renderKickDots(cupDotEls[0], sh.p1History, isStrike, st.phase === 'aim');
-      renderKickDots(cupDotEls[1], sh.p2History, isKeep, st.phase !== 'celebrate' && st.phase !== 'over');
+      renderKickDots(cupDotEls[0], sh.p1History, isStrike, st.phase === 'aim', 5);
+      renderKickDots(cupDotEls[1], sh.p2History, isKeep, st.phase !== 'celebrate' && st.phase !== 'over', 5);
 
       var roleEl = $('hudRolePill');
       var sdSuffix = sh.suddenDeath ? ' · ⚡ حاسمة!' : '';
@@ -1345,12 +1334,13 @@
       }
     } else if (mode === 'duo' && st.duo) {
       var shooter = st.duo.shooter | 0;
+      var maxDuoDots = sh.maxRegulation || 3;
       $('duoP1Goals').textContent = String(sh.p1Goals | 0);
       $('duoP2Goals').textContent = String(sh.p2Goals | 0);
       $('duoP1Box').className = 'fifa-side p1-side' + (shooter === 0 ? ' active-side' : '');
       $('duoP2Box').className = 'fifa-side p2-side' + (shooter === 1 ? ' active-side' : '');
-      renderKickDots(duoDotEls[0], sh.p1History, shooter === 0, st.phase === 'duoPick');
-      renderKickDots(duoDotEls[1], sh.p2History, shooter === 1, st.phase === 'duoPick');
+      renderKickDots(duoDotEls[0], sh.p1History, shooter === 0, st.phase === 'aim', maxDuoDots);
+      renderKickDots(duoDotEls[1], sh.p2History, shooter === 1, st.phase === 'aim', maxDuoDots);
       var sPlayer = shooter + 1;
       var kPlayer = 2 - shooter;
       var sd = sh.suddenDeath ? ' · ⚡ حاسمة!' : '';
@@ -1362,7 +1352,7 @@
     var showStrikeBar = inPlay && mode !== 'duo' && isStrike && st.phase === 'aim';
     var showKeepBar = inPlay && mode !== 'duo' && isKeep &&
       (st.phase === 'ready' || st.phase === 'telegraph' || st.phase === 'runup' || st.phase === 'flight');
-    var showDuoBar = inPlay && mode === 'duo' && st.phase === 'duoPick' && !!st.duo;
+    var showDuoBar = inPlay && mode === 'duo' && (st.phase === 'aim' || st.phase === 'runup' || st.phase === 'flight') && !!st.duo;
 
     if (shotBarEl) {
       shotBarEl.hidden = !showStrikeBar;
@@ -1384,27 +1374,23 @@
       duoPickBarEl.hidden = !showDuoBar;
       if (showDuoBar && st.duo) {
         var p1IsShooter = (st.duo.shooter | 0) === 0;
-        var p1Done = p1IsShooter ? !!st.duo.shooterLocked : !!st.duo.keeperLocked;
-        var p2Done = p1IsShooter ? !!st.duo.keeperLocked : !!st.duo.shooterLocked;
-        var dKey = (p1Done ? '1' : '0') + (p2Done ? '1' : '0');
+        var dKey = (p1IsShooter ? '1' : '2') + ':' + (st.phase === 'aim' ? 'a' : 'f');
         if (dKey !== lastDuoStatusKey) {
           lastDuoStatusKey = dKey;
           if (duoP1StatusEl) {
-            duoP1StatusEl.className = 'duo-status' + (p1Done ? ' locked' : '');
-            duoP1StatusEl.innerHTML = p1Done
-              ? 'اللاعب 1: جاهز ✓ 🔒'
-              : 'اللاعب 1: <span dir="ltr"><span class="sg-key">WASD</span>+<span class="sg-key">مسافة</span></span>';
+            duoP1StatusEl.className = 'duo-status' + (p1IsShooter ? ' locked' : '');
+            duoP1StatusEl.innerHTML = p1IsShooter
+              ? '⚽ اللاعب 1 يسدّد: الفأرة / <span dir="ltr"><span class="sg-key">مسافة</span></span>'
+              : '🧤 اللاعب 1 يقفز: <span dir="ltr"><span class="sg-key">A</span><span class="sg-key">W</span><span class="sg-key">D</span></span>';
           }
           if (duoP2StatusEl) {
-            duoP2StatusEl.className = 'duo-status' + (p2Done ? ' locked' : '');
-            duoP2StatusEl.innerHTML = p2Done
-              ? 'اللاعب 2: جاهز ✓ 🔒'
-              : 'اللاعب 2: <span dir="ltr"><span class="sg-key">←↓→↑</span>+<span class="sg-key">Enter</span></span>';
+            duoP2StatusEl.className = 'duo-status' + (!p1IsShooter ? ' locked' : '');
+            duoP2StatusEl.innerHTML = p1IsShooter
+              ? '🧤 اللاعب 2 يقفز: <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↑</span><span class="sg-key">→</span></span>'
+              : '⚽ اللاعب 2 يسدّد: الفأرة / <span dir="ltr"><span class="sg-key">مسافة</span></span>';
           }
         }
-        var showTimer = (p1Done || p2Done) && !(p1Done && p2Done) && (st.duo.timer > 0);
-        if (duoTimerPillEl) duoTimerPillEl.hidden = !showTimer;
-        if (showTimer && duoTimerNumEl) duoTimerNumEl.textContent = String(Math.max(1, Math.ceil(st.duo.timer)));
+        if (duoTimerPillEl) duoTimerPillEl.hidden = true;
       }
     }
 
@@ -1591,8 +1577,8 @@
       if (e.repeat) return;
       var st = sim.getState();
 
-      // 2P Secret Lock-In Mode
-      if (st.mode === 'duo' && st.phase === 'duoPick') {
+      // 2P Turn-Based Mode (aim + live keeper dive during runup/flight)
+      if (st.mode === 'duo' && (st.phase === 'aim' || st.phase === 'runup' || st.phase === 'flight')) {
         if (handleDuoKey(code, st)) e.preventDefault();
         return;
       }
@@ -1691,11 +1677,10 @@
   canvas.addEventListener('pointermove', function (e) {
     if (screen !== 'play' || !sim || !view || !view.screenToGoal) return;
     var st = sim.getState();
-    if (st.mode === 'duo') return;
     var pt = view.screenToGoal(e.clientX, e.clientY);
     if (!pt) return;
 
-    if (st.turnRole === 'strike' && st.phase === 'aim') {
+    if ((st.turnRole === 'strike' || st.turnRole === 'duo') && st.phase === 'aim') {
       aimCtrl.gx = pt.gx;
       aimCtrl.gy = pt.gy;
       aimCtrl.zone = pt.zone != null ? pt.zone : (E && E.coordToZone ? E.coordToZone(pt.gx, pt.gy) : aimCtrl.zone);
@@ -1712,11 +1697,10 @@
     if (screen !== 'play' || !sim) return;
     focusCanvas();
     var st = sim.getState();
-    if (st.mode === 'duo') return;
 
-    // Right-click toggles Panenka chip during strike aim!
+    // Right-click toggles Panenka chip during strike/duo aim!
     if (e.button === 2) {
-      if (st.turnRole === 'strike' && st.phase === 'aim') {
+      if ((st.turnRole === 'strike' || st.turnRole === 'duo') && st.phase === 'aim') {
         e.preventDefault();
         togglePanenka();
       }
@@ -1725,7 +1709,7 @@
 
     var pt = (view && view.screenToGoal) ? view.screenToGoal(e.clientX, e.clientY) : null;
 
-    if (st.turnRole === 'strike' && st.phase === 'aim') {
+    if ((st.turnRole === 'strike' || st.turnRole === 'duo') && st.phase === 'aim') {
       playerActions++;
       if (pt) {
         aimCtrl.gx = pt.gx;
@@ -1881,12 +1865,19 @@
       shots: st ? (st.shots | 0) : 0,
       saves: st ? (st.saves | 0) : 0,
       score: st ? (st.score | 0) : 0,
-      actions: playerActions | 0
+      actions: playerActions | 0,
+      duo: st && st.duo ? {
+        shooter: st.duo.shooter | 0,
+        keeper: st.duo.keeper | 0,
+        keeperLane: st.duo.keeperLane | 0,
+        maxRegulation: st.shootout ? (st.shootout.maxRegulation | 0) : 3
+      } : null
     };
   }
 
   window.__game = {
     get state() { return readTestState(); },
+    maxReactMs: MAX_REACT_MS,
     startCup: function (idx) { startRound('cup', idx != null ? idx : selectedStage); },
     startEndless: function () { startRound('endless'); },
     startDuo: function () { startRound('duo'); },

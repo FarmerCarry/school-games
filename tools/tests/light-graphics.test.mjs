@@ -21,24 +21,26 @@ after(async () => {
 });
 
 const GAMES = {
-  'rail-rush': { canvas: 'gl', start: g => { g.god = true; g.restart(); } },
-  'neon-slope': { canvas: 'gl', start: g => { g.god = true; g.start(); } },
-  'road-hopper': { canvas: 'gl', start: g => { g.god(); g.start(); } },
-  'moto-madness': { canvas: 'game', start: g => { g.start(0); } }
+  'rail-rush': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.restart(); } },
+  'neon-slope': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.start(); } },
+  'road-hopper': { canvas: 'gl', webgl: true, start: g => { g.god(); g.start(); } },
+  'moto-madness': { canvas: 'game', webgl: false, start: g => { g.start(0); } },
+  'air-hockey': { canvas: 'game', webgl: true, start: () => { document.getElementById('btnPlay').click(); } },
+  'hoop-heads': { canvas: 'game', webgl: true, start: g => { g.start({ mode: 'cpu', stage: 0 }); } }
 };
 
 async function open(context, slug) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`${server.origin}/games/${slug}/?gfxauto`);
-  await page.waitForFunction(() => window.__game, null, { polling: 50 });
+  await page.goto(`${server.origin}/games/${slug}/?gfxauto`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction(() => !!window.__game, null, { timeout: 60000, polling: 50 });
   return { page, errors };
 }
-const canvasOf = (page, id) => page.evaluate(id => {
-  const c = document.getElementById(id), gl = id === 'gl' && (c.getContext('webgl2') || c.getContext('webgl'));
+const canvasOf = (page, id, webgl = id === 'gl') => page.evaluate(({ id, webgl }) => {
+  const c = document.getElementById(id), gl = webgl && (c.getContext('webgl2') || c.getContext('webgl'));
   return { width: c.width, antialias: gl ? gl.getContextAttributes().antialias : null };
-}, id);
+}, { id, webgl });
 
 async function hardwareContext() {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -61,21 +63,21 @@ for (const [slug, game] of Object.entries(GAMES)) {
     const context = await hardwareContext();
     t.after(() => context.close());
     const first = await open(context, slug);
-    const full = await canvasOf(first.page, game.canvas);
+    const full = await canvasOf(first.page, game.canvas, game.webgl);
     await first.page.evaluate(`(${game.start})(window.__game)`);
     await first.page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
       for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
     });
     await first.page.waitForTimeout(300);
-    const light = await canvasOf(first.page, game.canvas);
+    const light = await canvasOf(first.page, game.canvas, game.webgl);
     assert.ok(light.width < full.width * 0.8, `fewer pixels at once (${full.width} -> ${light.width})`);
     assert.equal(await first.page.locator('.sg-gfx-notice').isVisible(), true, 'a notice says so');
     assert.equal(await first.page.evaluate(s => localStorage.getItem('sg:' + s + ':gfx'), slug), '"light"');
     assert.deepEqual(first.errors, []);
 
     const next = await open(context, slug);
-    const again = await canvasOf(next.page, game.canvas);
+    const again = await canvasOf(next.page, game.canvas, game.webgl);
     assert.equal(again.width, light.width, 'the next start keeps light graphics');
     if (again.antialias !== null) {
       assert.equal(full.antialias, true);

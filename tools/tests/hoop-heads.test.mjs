@@ -291,4 +291,23 @@ test('Hoop Heads 3D unlocks all 5 arenas upfront, floats shot gauge beside playe
     pointerCharging: true,
     pointerShot: true
   });
+
+  // 4. Kit.gfx + maxDpr <= 1.25 + 45s match duration
+  const perf = await page.evaluate(() => {
+    const p0 = window.__game.perfInfo();
+    window.__game.setLight(true);
+    const pLight = window.__game.perfInfo();
+    window.__game.start({ mode: 'cpu', stage: 1 });
+    return {
+      hasGfx: typeof window.Kit.gfx === 'function',
+      p0,
+      pLight,
+      matchDuration: window.__game.match.time
+    };
+  });
+  assert.equal(perf.hasGfx, true, 'hoop-heads loads shared/gfx.js');
+  assert.ok(perf.p0.maxDpr <= 1.25, `maxDpr <= 1.25 (got ${perf.p0.maxDpr})`);
+  assert.equal(perf.pLight.light, true);
+  assert.ok(perf.pLight.pixelRatio <= 0.75, `light mode DPR <= 0.75 (got ${perf.pLight.pixelRatio})`);
+  assert.equal(perf.matchDuration, 45);
 });
