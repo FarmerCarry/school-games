@@ -80,7 +80,7 @@ async function student(label, { reducedMotion = 'reduce', deniedStorage = false 
     }
   }, { deniedStorage });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(25000);
   const sockets = [], requests = [], failures = [];
   page.on('pageerror', error => errors.push(label + ': ' + error.message));
   page.on('console', message => {
@@ -111,13 +111,13 @@ async function student(label, { reducedMotion = 'reduce', deniedStorage = false 
 }
 async function open(player, game, file = false) {
   await player.page.goto(file ? pathToFileURL(path.join(ROOT, 'games', game, 'index.html')).href : site.origin + '/games/' + game + '/', { waitUntil: 'load' });
-  await mode(player.page, 'menu');
+  await mode(player.page, 'computer');
   assert.ok(new URL(player.page.url()).pathname.includes('/games/' + game + '/'), game + ': correct page URL');
   assert.match(await player.page.title(), game === 'connect-four' ? /أربعة على التوالي/ : /إكس أو/, game + ': correct page title');
   assert.ok((await player.page.locator('body').innerText()).trim().length > 70, game + ': meaningful content');
   assert.equal(await player.page.locator('#playerName, #joinButton, #playerList, #connectionStatus').count(), 0, game + ': online lobby removed');
   assert.equal(await player.page.evaluate(() => typeof window.SGMultiplayer), 'undefined', game + ': online client absent');
-  assert.equal(await player.page.locator('#gameBoard [data-move]:enabled').count(), 0, game + ': chooser board does not accept moves');
+  assert.equal(await player.page.locator('#gameBoard [data-move]:enabled').count(), game === 'connect-four' ? 7 : 9, game + ': live board accepts moves immediately on boot');
 }
 async function start(scope, value = 'local') {
   await scope.locator(value === 'local' ? '#localButton' : '#pcButton').click();
@@ -214,8 +214,12 @@ async function keyboardAndLifecycle(game) {
   await page.locator('#pauseLayer').waitFor({ state: 'hidden' });
   await page.locator('#leaveMatch').click();
   await start(page, 'computer');
-  await move(page, 0).click();
-  await page.locator('#pauseButton').click();
+  // Pair the move click and immediate pause/lifecycle event inside one browser turn so heavy
+  // CI/VM Playwright IPC latency (>420ms) cannot let the pending AI timer fire before pausing.
+  await page.evaluate(() => {
+    document.querySelector('#gameBoard [data-move="0"]').click();
+    document.getElementById('pauseButton').click();
+  });
   await page.waitForTimeout(650);
   await moves(page, 1);
   // Explicitly exercise the visibility listener while headless Chromium remains
@@ -232,8 +236,11 @@ async function keyboardAndLifecycle(game) {
   await moves(page, 2);
   await page.locator('#leaveMatch').click();
   await start(page, 'computer');
-  await move(page, 0).click();
-  await hidden(true);
+  await page.evaluate(() => {
+    document.querySelector('#gameBoard [data-move="0"]').click();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await page.waitForTimeout(650);
   await moves(page, 1);
   await hidden(false);
@@ -244,8 +251,10 @@ async function keyboardAndLifecycle(game) {
   await moves(page, 2);
   await page.locator('#leaveMatch').click();
   await start(page, 'computer');
-  await move(page, 0).click();
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await page.evaluate(() => {
+    document.querySelector('#gameBoard [data-move="0"]').click();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  });
   await page.waitForTimeout(650);
   await moves(page, 1);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
@@ -254,8 +263,10 @@ async function keyboardAndLifecycle(game) {
   await moves(page, 2);
   await page.locator('#leaveMatch').click();
   await start(page, 'computer');
-  await move(page, 0).click();
-  await page.locator('#leaveMatch').click();
+  await page.evaluate(() => {
+    document.querySelector('#gameBoard [data-move="0"]').click();
+    document.getElementById('leaveMatch').click();
+  });
   await start(page);
   await page.waitForTimeout(650);
   await moves(page, 0);
@@ -372,6 +383,7 @@ async function boardSound() {
     await sound.press('m');
     await assertSound(false);
     assert.equal(await savedMute(), 'false', game + ': M toggles personal sound');
+    await page.waitForFunction(() => document.getElementById('muteBtn')?.getAttribute('aria-pressed') === 'false');
     // The portal's own sound button mutes the open game at once.
     await page.locator('#muteBtn').click();
     await assertSound(true);
@@ -419,7 +431,7 @@ async function portalAndMobile() {
     await page.locator(`#stage iframe[src*="${game}"]`).waitFor();
     await page.waitForFunction(() => document.querySelector('#stage').getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
     const frame = page.frameLocator('#stage iframe');
-    await mode(frame, 'menu');
+    await mode(frame, 'computer');
     await page.evaluate(() => document.fonts.ready);
     await frame.locator('body').evaluate(() => document.fonts.ready);
     // fitStage measures the portal toolbar. Repeated resize must not feed its

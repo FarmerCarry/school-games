@@ -1,8 +1,4 @@
-// Desk Karts 3D (سباق المكاتب) in real Chromium: sunlit 3D desk racer,
-// idle P1 stationary guarantee (p1Dist === 0 & time === 0), ArrowUp acceleration,
-// drift sparks, pause freeze + zero paused redraws, restart reset, 2 cups / 6 circuits,
-// full 3-lap 1P finish + stars + DDA + save reload, 2P local controls, garage + quota retry,
-// and 1100x620 responsive fit with zero console/page/network errors.
+// Desk Karts 3D (3-Lane Desk Dash Kart) Playwright Chromium browser tests.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
@@ -24,18 +20,18 @@ after(async () => {
 });
 
 const SAVE = (extra = {}) => ({
-  v: 3,
+  v: 4,
   coins: 0,
   bestScore: 0,
   body: 0,
   paint: 0,
   bodies: [1, 0, 0, 0],
   paints: [1, 1, 0, 0, 0, 0],
-  tracks: Array.from({ length: 6 }, () => ({ stars: 0, bestScore: 0, bestTime: 0, bestPlace: 0 })),
+  tracks: Array.from({ length: 3 }, () => ({ stars: 0, bestScore: 0, bestTime: 0, bestPlace: 0 })),
   ...extra
 });
 
-async function openGame(t, { save, dda = 0.25, reducedMotion = 'reduce', size = [1280, 720] } = {}) {
+async function openGame(t, { save, dda = 0.20, reducedMotion = 'reduce', size = [1280, 720] } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion });
   const errors = [], requests = [];
   ctx.on('page', page => {
@@ -51,14 +47,21 @@ async function openGame(t, { save, dda = 0.25, reducedMotion = 'reduce', size = 
 
   await ctx.addInitScript(({ save, dda }) => {
     if (location.protocol !== 'http:') return;
-    if (!sessionStorage.getItem('dk3-seeded')) {
-      sessionStorage.setItem('dk3-seeded', '1');
+    if (!sessionStorage.getItem('dk4-seeded')) {
+      sessionStorage.setItem('dk4-seeded', '1');
       if (save !== undefined) {
-        localStorage.setItem('sg:desk-karts:save3', typeof save === 'string' ? save : JSON.stringify(save));
+        localStorage.setItem('sg:desk-karts:save4', typeof save === 'string' ? save : JSON.stringify(save));
       }
     }
     let kit;
-    const dk = window.dk = { results: [], failSave: false };
+    const dk = window.dk = { rounds: [], ends: [], results: [], failSave: false, audioStarts: 0 };
+    const origStart = window.AudioScheduledSourceNode && window.AudioScheduledSourceNode.prototype.start;
+    if (origStart) {
+      window.AudioScheduledSourceNode.prototype.start = function () {
+        dk.audioStarts++;
+        return origStart.apply(this, arguments);
+      };
+    }
     Object.defineProperty(window, 'Kit', {
       configurable: true,
       get: () => kit,
@@ -67,23 +70,27 @@ async function openGame(t, { save, dda = 0.25, reducedMotion = 'reduce', size = 
         kit.loop = (update, render) => {
           dk.step = (n = 1) => { for (let i = 0; i < n; i++) { update(1 / 60); render(0); } };
           dk.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
+          dk.sim = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); };
           return { stop() {} };
         };
         const make = kit.dda;
         kit.dda = (slug, opts) => {
           const control = make.call(kit, slug, Object.assign({}, opts, { start: dda }));
           const origResult = control.result;
-          control.result = outcome => {
-            dk.results.push(outcome);
-            return origResult.call(control, outcome);
-          };
+          control.result = outcome => { dk.results.push(outcome); return origResult.call(control, outcome); };
           return control;
+        };
+        const origRound = kit.stats.round, origEnd = kit.stats.end;
+        kit.stats.round = id => { dk.rounds.push(id); return origRound.call(kit.stats, id); };
+        kit.stats.end = function (outcome, score) {
+          dk.ends.push({ outcome, score, argc: arguments.length });
+          return origEnd.apply(kit.stats, arguments);
         };
       }
     });
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key) {
-      if (key === 'sg:desk-karts:save3' && window.dk && window.dk.failSave) {
+      if (key === 'sg:desk-karts:save4' && window.dk && window.dk.failSave) {
         throw new DOMException('Full storage fixture', 'QuotaExceededError');
       }
       return write.apply(this, arguments);
@@ -92,7 +99,7 @@ async function openGame(t, { save, dda = 0.25, reducedMotion = 'reduce', size = 
 
   const page = await ctx.newPage();
   await page.goto(`${server.origin}/games/desk-karts/`, { timeout: 90000 });
-  await page.waitForFunction(() => window.__game && window.dk.step, null, { timeout: 25000 });
+  await page.waitForFunction(() => window.__game && window.dk && window.dk.step, null, { timeout: 25000 });
   return page;
 }
 
@@ -100,205 +107,212 @@ const state = page => page.evaluate(() => __game.state);
 const step = (page, n = 1) => page.evaluate(n => dk.step(n), n);
 const run = (page, n = 1) => page.evaluate(n => dk.run(n), n);
 const stored = page => page.evaluate(() => {
-  const raw = localStorage.getItem('sg:desk-karts:save3');
+  const raw = localStorage.getItem('sg:desk-karts:save4');
   return raw ? JSON.parse(raw) : null;
 });
 
-async function driveRace1P(page, maxChunks = 620) {
-  await page.keyboard.down('ArrowUp');
-  let steerHeld = '';
-  try {
-    for (let c = 0; c < maxChunks; c++) {
-      const dec = await page.evaluate(() => {
-        const st = __game.state;
-        if (st.finished || st.screen !== 'play' || !st.aim) return { done: true };
-        const p = st.karts[0];
-        let diff = Math.atan2(st.aim.z - p.z, st.aim.x - p.x) - p.ang;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        return { done: false, steer: diff > 0.12 ? 'ArrowRight' : (diff < -0.12 ? 'ArrowLeft' : ''), useItem: !!p.item };
-      });
-      if (dec.done) break;
-      if (dec.steer !== steerHeld) {
-        if (steerHeld) await page.keyboard.up(steerHeld);
-        if (dec.steer) await page.keyboard.down(dec.steer);
-        steerHeld = dec.steer;
-      }
-      if (dec.useItem) await page.keyboard.press('Space');
-      await run(page, 6);
-    }
-  } finally {
-    if (steerHeld) await page.keyboard.up(steerHeld);
-    await page.keyboard.up('ArrowUp');
-  }
-}
-
-test('low chase cam, auto-gas, separate Shift drift vs Space/E item, pause freeze (0 redraws), and restart', async t => {
+test('zero-title instant Track 1 launch, deferred round, 3-lane switching, auto-drift, pause freeze (0 redraws) & restart', async t => {
   const page = await openGame(t, { size: [1100, 620] });
 
-  // Clean title & responsive 1100x620 fit (no scrollbars)
-  const fit = await page.evaluate(() => ({
-    screen: __game.state.screen,
+  const boot = await page.evaluate(() => ({
+    st: __game.state,
+    rounds: dk.rounds,
+    audio: dk.audioStarts,
     scrollX: document.documentElement.scrollWidth <= window.innerWidth,
     scrollY: document.documentElement.scrollHeight <= window.innerHeight
   }));
-  assert.equal(fit.screen, 'title');
-  assert.equal(fit.scrollX && fit.scrollY, true, 'fits 1100x620 cleanly with zero scrollbars');
+  assert.equal(boot.st.screen, 'play');
+  assert.equal(boot.st.id, '1-1');
+  assert.equal(boot.st.started, false);
+  assert.equal(boot.st.p1Dist, 0);
+  assert.equal(boot.st.laps, 1);
+  assert.deepEqual(boot.rounds, [], 'no ghost round before input');
+  assert.equal(boot.audio, 0, 'zero idle audio on starting grid');
+  assert.equal(boot.scrollX && boot.scrollY, true, 'fits 1100x620 with zero scrollbars');
 
-  // Start track 1-1 -> brief grid window keeps p1Dist===0, then Auto-Gas launches automatically!
-  await page.click('#btnPlay');
-  await step(page, 15);
+  // Top-left (3, 3) unlock click & F2 do NOT launch race
+  await page.keyboard.press('F2');
+  await page.mouse.click(3, 3);
+  await step(page, 10);
+  assert.equal((await state(page)).started, false);
+  assert.deepEqual(await page.evaluate(() => dk.rounds), []);
+
+  // ArrowRight switches lane & launches race + deferred Kit.stats.round('t1-1')!
+  await page.keyboard.press('ArrowRight');
+  await run(page, 20);
   let st = await state(page);
-  assert.equal(st.screen, 'play');
-  assert.equal(st.id, '1-1');
-  assert.equal(st.laps, 2, '2-lap sprint mode');
-  assert.equal(st.p1Dist, 0, 'grid window keeps p1Dist === 0 cleanly');
-  assert.equal(st.time, 0, 'clock stays 0 during grid window');
-  assert.ok(st.cam && st.cam.height < 8 && st.cam.fov >= 58, `low chase cam active (h=${st.cam?.height}, fov=${st.cam?.fov})`);
+  assert.equal(st.started, true);
+  assert.equal(st.lane, 1);
+  assert.ok(st.p1Dist > 3);
+  assert.deepEqual(await page.evaluate(() => dk.rounds), ['t1-1']);
 
-  // Auto-Gas kicks in automatically with ZERO gas key held!
-  await run(page, 60);
+  // Space triggers Turbo Dash when item slot empty
+  await page.keyboard.press('Space');
+  await run(page, 6);
   st = await state(page);
-  assert.ok(st.p1Dist > 6, `Auto-Gas accelerates kart without pressing W/↑ (${st.p1Dist.toFixed(1)})`);
-  assert.ok(st.time > 0.5);
+  assert.ok(st.karts[0].boostT > 0.2, 'Space triggers Turbo Dash');
 
-  // Hold ShiftLeft + turn -> charges drift sparks & releases mini-turbo + FOV kick (and NEVER fires Space items!)
-  const fovBeforeBoost = st.cam.fov;
-  await page.keyboard.down('ArrowLeft');
-  await page.keyboard.down('ShiftLeft');
-  await run(page, 50);
-  const midDrift = await state(page);
-  assert.equal(midDrift.karts[0].drifting, true, 'ShiftLeft engages drift cleanly');
-  assert.ok(midDrift.karts[0].driftStage >= 1, 'drift sparks charged');
-  await page.keyboard.up('ShiftLeft');
-  await page.keyboard.up('ArrowLeft');
-  await run(page, 10);
-  st = await state(page);
-  assert.ok(st.karts[0].boostT > 0.3, 'drift release grants mini-turbo');
-  assert.ok(st.cam.fov > fovBeforeBoost + 2, `dynamic boost FOV kick active (${fovBeforeBoost} -> ${st.cam.fov})`);
-
-  // Drive until P1 collects a mystery item box, then prove ShiftLeft drift NEVER wastes the item,
-  // while KeyE / Space fires it cleanly!
-  let heldItem = null;
-  for (let c = 0; c < 180; c++) {
-    const dec = await page.evaluate(() => {
-      const s = __game.state, p = s.karts[0];
-      if (p.item) return { got: p.item };
-      let d = Math.atan2(s.aim.z - p.z, s.aim.x - p.x) - p.ang;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      return { got: null, steer: d > 0.12 ? 'ArrowRight' : (d < -0.12 ? 'ArrowLeft' : '') };
-    });
-    if (dec.got) { heldItem = dec.got; break; }
-    if (dec.steer) await page.keyboard.down(dec.steer);
-    await run(page, 6);
-    if (dec.steer) await page.keyboard.up(dec.steer);
+  // Auto-drift engages automatically on sweeping corner without Shift!
+  let sawAutoDrift = false;
+  for (let i = 0; i < 45; i++) {
+    await run(page, 15);
+    if ((await state(page)).karts[0].drifting) { sawAutoDrift = true; break; }
   }
-  assert.ok(heldItem, 'collected a mystery pickup item box');
-  await page.keyboard.down('ShiftLeft');
-  await page.keyboard.down('ArrowRight');
-  await run(page, 18);
-  await page.keyboard.up('ShiftLeft');
-  await page.keyboard.up('ArrowRight');
-  st = await state(page);
-  assert.equal(st.karts[0].item, heldItem, 'drifting with ShiftLeft NEVER wastes a held item');
-  await page.keyboard.press('KeyE');
-  await run(page, 4);
-  st = await state(page);
-  assert.equal(st.karts[0].item, null, 'pressing KeyE fires the held item cleanly');
+  assert.equal(sawAutoDrift, true, 'auto-drift engages smoothly around curves');
 
-  // Pause freezes simulation AND stops redraws.
-  const drawsBeforePause = (await state(page)).draws;
+  // Pause freezes simulation, stops redraws, and stays silent
   await page.click('#btnPause');
   await step(page, 2);
-  for (let i = 0; i < 60 && (await state(page)).draws === drawsBeforePause; i++) {
-    await page.waitForTimeout(50);
-    await step(page, 1);
-  }
   const pausedA = await state(page);
-  assert.equal(pausedA.draws, drawsBeforePause + 1, 'the paused frame is drawn once');
+  const a0 = await page.evaluate(() => dk.audioStarts);
   assert.equal(pausedA.screen, 'pause');
   await step(page, 40);
   const pausedB = await state(page);
-  assert.equal(pausedB.worldTime, pausedA.worldTime, 'worldTime frozen on pause');
-  assert.equal(pausedB.p1Dist, pausedA.p1Dist, 'p1Dist frozen on pause');
+  assert.equal(pausedB.worldTime, pausedA.worldTime, 'worldTime frozen');
+  assert.equal(pausedB.p1Dist, pausedA.p1Dist, 'p1Dist frozen');
   assert.equal(pausedB.draws, pausedA.draws, 'zero redundant redraws while paused');
+  assert.equal(await page.evaluate(() => dk.audioStarts), a0, 'zero audio while paused');
 
-  // Restart resets track 1-1 cleanly to p1Dist === 0 & time === 0
+  // Restart resets cleanly to starting grid
   await page.click('#btnRestart');
-  await step(page, 10);
-  const reset = await state(page);
-  assert.equal(reset.screen, 'play');
-  assert.equal(reset.id, '1-1');
-  assert.equal(reset.p1Dist, 0);
-  assert.equal(reset.time, 0);
+  await step(page, 4);
+  const r = await state(page);
+  assert.equal(r.screen, 'play');
+  assert.equal(r.started, false);
+  assert.equal(r.p1Dist, 0);
+  assert.equal(r.lane, 0);
 });
 
-test('full 2-lap race finish records stars, coins, DDA result, and persists across reload', async t => {
-  const page = await openGame(t, { save: SAVE({ coins: 20 }), dda: 0.20 });
-  await page.click('#btnPlay');
-  await driveRace1P(page);
-  await step(page, 4);
+test('full 1-lap sprint records stars, coins, DDA result & Kit.stats.end and persists across reload', async t => {
+  const page = await openGame(t, { save: SAVE({ coins: 20 }), dda: 0.15 });
+  await page.keyboard.press('Space');
+  await run(page, 4);
+
+  // Fast-forward cleanly across the 1-lap sprint avoiding erasers
+  await page.evaluate(() => {
+    const w = __game.world, E = window.DeskKartsEngine;
+    for (let f = 0; f < 60 * 42 && !w.finished; f++) {
+      const k = w.karts[0];
+      let targetLane = k.lane;
+      for (const er of w.erasers) {
+        const ds = E.wrapDelta(er.s - k.s, w.L.len);
+        if (ds > 2 && ds < 18 && er.lane === k.lane) targetLane = k.lane === 0 ? 1 : 0;
+      }
+      if (targetLane !== k.lane) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: targetLane > k.lane ? 'ArrowRight' : 'ArrowLeft' }));
+      }
+      if (k.item || k.dashCd <= 0) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      }
+      dk.sim(4);
+    }
+    dk.run(1);
+  });
 
   const st = await state(page);
-  assert.equal(st.screen, 'result', 'reached result overlay after 2 laps');
+  assert.equal(st.screen, 'result');
   assert.equal(st.finished, true);
-  assert.ok(st.save.coins > 20, 'earned race coins');
+  assert.ok(st.save.coins > 20, 'earned coins');
   assert.ok(st.save.tracks[0].stars >= 1, 'earned track stars');
 
-  const ddaCount = await page.evaluate(() => dk.results.length);
-  assert.equal(ddaCount, 1, 'reported exactly one DDA outcome');
+  const tele = await page.evaluate(() => ({ results: dk.results, ends: dk.ends }));
+  assert.equal(tele.results.length, 1, 'reported 1 DDA outcome');
+  assert.equal(tele.ends[tele.ends.length - 1].outcome, 'win');
 
-  const savedBeforeReload = await stored(page);
-  assert.equal(savedBeforeReload.v, 3);
-  assert.ok(savedBeforeReload.bestScore > 0);
+  const savedBefore = await stored(page);
+  assert.equal(savedBefore.v, 4);
+  assert.ok(savedBefore.bestScore > 0);
 
-  // Reload page and confirm persistence
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.dk.step, null, { timeout: 25000 });
   const afterReload = await state(page);
-  assert.equal(afterReload.save.coins, savedBeforeReload.coins);
-  assert.equal(afterReload.save.bestScore, savedBeforeReload.bestScore);
+  assert.equal(afterReload.save.coins, savedBefore.coins);
+  assert.equal(afterReload.save.bestScore, savedBefore.bestScore);
 });
 
-test('circuits modal opens all 6 tracks (Cup 2-3), 2P split-screen chase cam moves both karts, and garage quota retry recovers', async t => {
+test('non-blocking HUD track tabs switch all 3 worlds, 1-click 2P same-camera duel works, and garage quota retry recovers', async t => {
   const page = await openGame(t, { save: SAVE({ coins: 120 }) });
 
-  // Open Circuits modal -> 6 cards across 2 cups -> launch 2-3 (Principal's Mega Desk)
-  await page.click('#btnTracks');
-  const cardCount = await page.locator('#tracksGrid .track-card').count();
-  assert.equal(cardCount, 6, 'all 6 circuits displayed');
-  await page.locator('#tracksGrid .track-card[data-idx="5"]').click();
+  // Switch directly to Track 3 via HUD tab
+  await page.locator('.tab-btn[data-track="2"]').click();
   await step(page, 4);
-  let st = await state(page);
-  assert.equal(st.screen, 'play');
-  assert.equal(st.id, '2-3');
+  assert.equal((await state(page)).id, '1-3');
 
-  // Return home -> test Garage purchase with QuotaExceededError -> Retry recovers save!
-  await page.click('#btnPause');
-  await page.click('#btnHome');
+  // Garage quota failure & retry recovery
   await page.click('#btnGarage');
   await page.evaluate(() => { dk.failSave = true; });
-  await page.locator('#bodyGrid .shop-item').nth(1).click(); // Buy Pencil Rocket (60 coins)
+  await page.locator('#bodyGrid .shop-item').nth(1).click();
   await page.waitForSelector('.sg-save-status:not([hidden])');
   await page.evaluate(() => { dk.failSave = false; });
   await page.locator('.sg-save-status button').click();
-  const savedAfterRetry = await stored(page);
-  assert.equal(savedAfterRetry.body, 1, 'save retry persisted purchased kart body');
-  assert.equal(savedAfterRetry.coins, 60);
+  const savedAfter = await stored(page);
+  assert.equal(savedAfter.body, 1);
+  assert.equal(savedAfter.coins, 70);
   await page.click('#btnGarageBack');
 
-  // 2P split-screen chase mode: both karts launch cleanly with dedicated split cameras!
+  // 1-click 2P toggle in HUD: same-camera 3D follow with P1 (A/D + W) & P2 (Arrows + Up)
   await page.click('#btnDuo');
-  await page.click('#btnPlay');
-  await page.keyboard.down('KeyW');
-  await page.keyboard.down('ArrowUp');
-  await run(page, 35);
-  await page.keyboard.up('KeyW');
-  await page.keyboard.up('ArrowUp');
-  st = await state(page);
+  await step(page, 4);
+  let st = await state(page);
   assert.equal(st.duo, true);
-  assert.equal(st.cam.split, true, '2P uses true split-screen chase cameras');
-  assert.ok(st.karts[0].speed > 10, 'P1 accelerates with W in 2P mode');
-  assert.ok(st.karts[1].speed > 10, 'P2 accelerates with ArrowUp in 2P mode');
+  assert.equal(st.cam.singleCam, true, '2P uses crisp single follow camera');
+
+  await page.keyboard.press('KeyD');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('KeyW');
+  await page.keyboard.press('ArrowUp');
+  await run(page, 20);
+  st = await state(page);
+  assert.equal(st.started, true);
+  assert.equal(st.karts[0].lane, 0, 'P1 shifted from -1 to 0 with D');
+  assert.equal(st.karts[1].lane, 0, 'P2 shifted from +1 to 0 with ArrowLeft');
+  assert.ok(st.karts[0].boostT > 0 && st.karts[1].boostT > 0, 'both players triggered action boosts');
 });
+
+test('caps DPR <= 1.25 via Kit.gfx and fails gracefully with Kit.fail(..., "webgl") when WebGL is unavailable', async t => {
+  // 1) DPR cap check at 2x display scale
+  const dprCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+  t.after(() => dprCtx.close());
+  const dprPage = await dprCtx.newPage();
+  await dprPage.goto(`${server.origin}/games/desk-karts/?hq`, { waitUntil: 'load' });
+  await dprPage.waitForFunction(() => !!window.__game, null, { timeout: 25000 });
+  const cw = await dprPage.evaluate(() => document.getElementById('scene').width);
+  assert.ok(cw <= 1280 * 1.25 + 2, `WebGL backing width respects <= 1.25 DPR cap (got ${cw})`);
+
+  // 2) Graceful WebGL unavailability fallback
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  t.after(() => ctx.close());
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type) {
+      if (type && /webgl/i.test(type)) return null;
+      return orig.apply(this, arguments);
+    };
+    let kit;
+    window.__sgFails = [];
+    Object.defineProperty(window, 'Kit', {
+      configurable: true,
+      get: () => kit,
+      set(v) {
+        kit = v;
+        const origFail = kit.fail;
+        kit.fail = (err, kind) => {
+          window.__sgFails.push({ err: String(err), kind });
+          return origFail.call(kit, err, kind);
+        };
+      }
+    });
+  });
+  await page.goto(`${server.origin}/games/desk-karts/`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !document.getElementById('scrError').hidden, null, { timeout: 10000 });
+  const res = await page.evaluate(() => ({
+    errVisible: !document.getElementById('scrError').hidden,
+    hudHidden: document.getElementById('hud').hidden,
+    fails: window.__sgFails
+  }));
+  assert.equal(res.errVisible, true, 'shows Arabic WebGL fallback screen');
+  assert.equal(res.hudHidden, true, 'hides HUD on WebGL failure');
+  assert.ok(res.fails.some(f => f.kind === 'webgl'), 'reports webgl kind to Kit.fail');
+});
+

@@ -7,90 +7,111 @@
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="title">
+<body data-mode="play">
 <canvas id="scene" tabindex="0" aria-label="حلبة سباق المكاتب ثلاثية الأبعاد"></canvas>
-<div id="hud" class="hud" hidden>
-<div class="hud-top">
-<div class="hud-stats">
-<button id="btnPause" class="icon-btn" type="button" aria-label="استراحة" title="استراحة (P / Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button>
-<div class="pill place-pill" id="hudPlaceWrap"><span class="ico">🏆</span><b id="hudPlace" dir="ltr">1/4</b></div>
-<div class="pill lap-pill"><span>لفة</span><b id="hudLap" dir="ltr">1/2</b></div>
-<div class="pill coin-pill"><span class="ico">🪙</span><b id="hudCoins">0</b></div>
+
+<!-- Non-Blocking Live Racing HUD -->
+<div id="hud" class="hud">
+  <div class="hud-top">
+    <div class="hud-stats">
+      <button id="btnPause" class="icon-btn" type="button" aria-label="استراحة" title="استراحة (P / Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button>
+      <div class="pill place-pill p1st" id="hudPlaceWrap"><span class="ico">🏆</span><b id="hudPlace" dir="ltr">1/4</b></div>
+      <div class="pill prog-pill"><b id="hudProg" dir="ltr">0%</b></div>
+      <div class="pill coin-pill"><span class="ico">🪙</span><b id="hudCoins" dir="ltr">0</b></div>
+    </div>
+
+    <div class="track-tabs" role="group" aria-label="اختر الحلبة">
+      <button class="tab-btn active" type="button" data-track="0">1 الحساب</button>
+      <button class="tab-btn" type="button" data-track="1">2 الرسم</button>
+      <button class="tab-btn" type="button" data-track="2">3 العلوم</button>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btnDuo" class="chip-btn" type="button" aria-pressed="false" title="تبديل لاعب واحد أو لاعبين">👥 لاعبان</button>
+      <button id="btnGarage" class="chip-btn" type="button" title="كراج السيارات">🎨 الكراج</button>
+    </div>
+  </div>
+
+  <div id="banner" class="banner" hidden role="status"></div>
+
+  <div id="gridCue" class="grid-cue" role="status">
+    <span id="gridCueText">بدّل المسار بـ ← → أو الفأرة · واضغط مسافة للتيربو! 🏎️</span>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="minimap-wrap"><canvas id="minimap" width="136" height="92" aria-hidden="true"></canvas></div>
+    <div class="hud-right-bottom">
+      <button id="p1ItemSlot" class="item-slot dash-ready" type="button" aria-label="سلاح أو تيربو">
+        <span class="item-tag" id="p1ItemTag">تيربو</span>
+        <span class="item-ico" id="p1ItemIco">⚡</span>
+        <span class="item-key" id="p1ItemKey">مسافة / انقر</span>
+      </button>
+      <div class="item-slot p2-slot dash-ready" id="p2ItemSlot" hidden aria-label="سلاح اللاعب 2">
+        <span class="item-tag">2P</span>
+        <span class="item-ico" id="p2ItemIco">⚡</span>
+        <span class="item-key">↑ / Enter</span>
+      </div>
+      <div class="speed-pill" id="hudSpeedWrap">
+        <b id="hudSpeed" dir="ltr">0</b>
+        <span class="speed-unit">كم/س</span>
+        <span class="speed-bolt" aria-hidden="true">⚡</span>
+      </div>
+    </div>
+  </div>
 </div>
-<div class="pill track-pill"><span id="hudTrackId" dir="ltr">1-1</span><span class="track-sep">•</span><span id="hudTrackName">مكتب الحساب</span></div>
-<div class="hud-items">
-<div class="item-slot empty" id="p1ItemSlot" aria-label="سلاح اللاعب 1"><span class="item-tag" id="p1ItemTag">سلاح</span><span class="item-ico" id="p1ItemIco">?</span><span class="item-key" id="p1ItemKey">مسافة / E</span></div>
-<div class="item-slot p2-slot empty" id="p2ItemSlot" hidden aria-label="سلاح اللاعب 2"><span class="item-tag">2P</span><span class="item-ico" id="p2ItemIco">?</span><span class="item-key">Enter</span></div>
+
+<!-- Garage Overlay (Non-blocking modal from HUD) -->
+<div id="scrGarage" class="overlay" hidden aria-modal="true" role="dialog" aria-label="كراج السيارات">
+  <div class="card card-wide">
+    <div class="card-head"><h2>🎨 كراج السيارات</h2><span class="mini-pill" id="garageCoins">🪙 <b>0</b></span></div>
+    <div class="garage-sec"><h3>هيكل السيارة</h3><div id="bodyGrid" class="skin-grid"></div></div>
+    <div class="garage-sec"><h3>لون الطلاء</h3><div id="paintGrid" class="paint-grid"></div></div>
+    <div class="card-foot"><button id="btnGarageBack" class="sg-btn good" type="button">رجوع للسباق ▶</button></div>
+  </div>
 </div>
+
+<!-- Pause Overlay -->
+<div id="scrPause" class="overlay" hidden aria-modal="true" role="dialog" aria-label="استراحة">
+  <div class="card">
+    <h2>⏸ استراحة</h2>
+    <p class="card-sub" id="pauseSub">مكتب الحساب · 3 مسارات سريعة!</p>
+    <p class="keys-sub">
+      <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span> / <span class="sg-key">AD</span> / الفأرة</span> مسار ·
+      <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">↑</span> / انقر</span> سلاح وتيربو
+    </p>
+    <div class="btn-col">
+      <button id="btnResume" class="sg-btn good" type="button">▶ متابعة</button>
+      <button id="btnRestart" class="sg-btn" type="button">🔄 إعادة السباق</button>
+      <button id="btnPauseDuo" class="sg-btn secondary" type="button">👥 وضع لاعبين</button>
+    </div>
+  </div>
 </div>
-<div id="splitline" class="splitline" hidden aria-hidden="true"></div>
-<div id="banner" class="banner" hidden role="status"></div>
-<div id="ghostHint" class="ghost-hint" hidden><span id="ghostText">اضغط للانطلاق!</span><span class="ghost-keys" id="ghostKeys" dir="ltr"><span class="sg-key">↑</span><span class="sg-key">←</span><span class="sg-key">→</span><span class="sg-key">مسافة</span></span></div>
-<div class="hud-bottom">
-<div class="minimap-wrap"><canvas id="minimap" width="136" height="92" aria-hidden="true"></canvas></div>
-<div class="speed-pill" id="hudSpeedWrap"><span class="speed-gauge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17A8 8 0 1 1 20 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 16L16.5 10.5" stroke="#ff4a5e" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="16" r="2" fill="currentColor"/></svg></span><b id="hudSpeed" dir="ltr">0</b><span class="speed-unit">كم/س</span><span class="speed-bolt" aria-hidden="true">⚡</span></div>
+
+<!-- Result Overlay -->
+<div id="scrResult" class="overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة السباق">
+  <div class="card">
+    <div id="resNewBest" class="new-best" hidden>🏆 رقم قياسي جديد!</div>
+    <h2 id="resTitle">المركز الأول! 🏆</h2>
+    <div id="resStars" class="res-stars" aria-label="النجوم"><span class="star" data-i="1">★</span><span class="star" data-i="2">★</span><span class="star" data-i="3">★</span></div>
+    <div class="res-grid">
+      <div class="res-box"><span>المركز</span><b id="resPlace" dir="ltr">1/4</b></div>
+      <div class="res-box"><span>النقاط</span><b id="resScore" dir="ltr">0</b></div>
+      <div class="res-box"><span>العملات</span><b id="resCoins" dir="ltr">+0</b></div>
+    </div>
+    <div class="btn-row">
+      <button id="btnNext" class="sg-btn good" type="button">الحلبة التالية ▶</button>
+      <button id="btnAgain" class="sg-btn" type="button">سباق مجددًا 🔄</button>
+      <button id="btnResGarage" class="sg-btn secondary" type="button">🎨 الكراج</button>
+    </div>
+  </div>
 </div>
-</div>
-<div id="scrTitle" class="overlay overlay-title">
-<div class="title-stats"><span class="mini-pill" id="titleStars">⭐ <b>0/18</b></span><span class="mini-pill" id="titleCoins">🪙 <b>0</b></span><span class="mini-pill" id="titleBest">🏆 <b>0</b></span></div>
-<header class="title-top"><div class="logo-ribbon" aria-hidden="true"></div><h1 class="game-logo">سباق المكاتب</h1></header>
-<div class="title-bottom">
-<div class="title-cta-row">
-<button id="btnDuo" class="chip-btn" type="button" aria-pressed="false">👤 لاعب واحد</button>
-<button id="btnPlay" class="play-btn" type="button">▶ انطلق!</button>
-<button id="btnTracks" class="chip-btn" type="button">🗺️ الحلبات</button>
-<button id="btnGarage" class="chip-btn" type="button">🎨 الكراج</button>
-</div>
-<div id="controlsBar" class="controls-strip"></div>
-</div>
-</div>
-<div id="scrTracks" class="overlay" hidden>
-<div class="card card-wide">
-<div class="card-head"><h2>🗺️ اختر الحلبة</h2><span class="mini-pill" id="tracksStars">⭐ <b>0/18</b></span></div>
-<div id="tracksGrid" class="cups-wrap"></div>
-<div class="card-foot"><button id="btnTracksBack" class="sg-btn secondary" type="button">رجوع</button></div>
-</div>
-</div>
-<div id="scrGarage" class="overlay" hidden>
-<div class="card card-wide">
-<div class="card-head"><h2>🎨 كراج السيارات</h2><span class="mini-pill" id="garageCoins">🪙 <b>0</b></span></div>
-<div class="garage-sec"><h3>هيكل السيارة</h3><div id="bodyGrid" class="skin-grid"></div></div>
-<div class="garage-sec"><h3>لون الطلاء</h3><div id="paintGrid" class="paint-grid"></div></div>
-<div class="card-foot"><button id="btnGarageBack" class="sg-btn secondary" type="button">رجوع</button></div>
-</div>
-</div>
-<div id="scrPause" class="overlay" hidden>
-<div class="card">
-<h2>⏸ استراحة</h2>
-<p class="card-sub" id="pauseSub">سيارتك جاهزة للانطلاق!</p>
-<div class="btn-col">
-<button id="btnResume" class="sg-btn good" type="button">▶ متابعة</button>
-<button id="btnRestart" class="sg-btn" type="button">🔄 إعادة السباق</button>
-<button id="btnHome" class="sg-btn secondary" type="button">🏠 القائمة الرئيسية</button>
-</div>
-</div>
-</div>
-<div id="scrResult" class="overlay" hidden>
-<div class="card">
-<div id="resNewBest" class="new-best" hidden>🏆 رقم قياسي جديد!</div>
-<h2 id="resTitle">المركز الأول! 🏆</h2>
-<div id="resStars" class="res-stars" aria-label="النجوم"><span class="star" data-i="1">★</span><span class="star" data-i="2">★</span><span class="star" data-i="3">★</span></div>
-<div class="res-grid">
-<div class="res-box"><span>المركز</span><b id="resPlace" dir="ltr">1/4</b></div>
-<div class="res-box"><span>النقاط</span><b id="resScore">0</b></div>
-<div class="res-box"><span>العملات</span><b id="resCoins" dir="ltr">+0</b></div>
-</div>
-<div class="btn-row">
-<button id="btnNext" class="sg-btn good" type="button" hidden>الحلبة التالية ◀</button>
-<button id="btnAgain" class="sg-btn" type="button">العب مجددًا</button>
-<button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
-</div>
-</div>
-</div>
+
 <div id="scrError" class="overlay" hidden><div class="card"><h2>⚠️ تعذّر تشغيل العرض ثلاثي الأبعاد</h2><p class="card-sub">متصفح هذا الجهاز لا يدعم WebGL حاليًا. جرّب تحديث الصفحة أو فتحها في متصفح أحدث.</p></div></div>
 <div id="ctxNotice" class="banner banner-warn" hidden>جاري استعادة رسومات الحلبة...</div>
 <div id="live" class="sr-only" aria-live="polite"></div>
+
 <script src="../../shared/kit.js"></script>
+<script src="../../shared/gfx.js"></script>
 <script src="../../shared/webgl.js"></script>
 <script src="../../shared/juice.js"></script>
 <script src="../../lib/three/three.min.js"></script>

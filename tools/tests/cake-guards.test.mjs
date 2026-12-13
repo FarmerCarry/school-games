@@ -141,3 +141,29 @@ test('damaged saves recover safely and endless opens after 2 won levels', async 
   await page.evaluate(() => cg.step(2));
   assert.equal((await state(page)).endless, true);
 });
+
+test('tutorial telemetry fires start on fresh L1, ignores idle auto-wave, and fires done on first build or active wave blast', async t => {
+  const hook = async (page) => page.evaluate(() => {
+    window.__tuts = [];
+    const orig = Kit.stats.tutorial.bind(Kit.stats);
+    Kit.stats.tutorial = step => { window.__tuts.push(step); return orig(step); };
+  });
+  // Path A: fresh L1 -> idle across Wave 1 auto-spawn stays open -> placing a tower completes tutorial
+  const p1 = await game(t);
+  await hook(p1);
+  await p1.locator('#btnPlay').click();
+  await p1.evaluate(() => cg.run(100));
+  assert.deepEqual(await p1.evaluate(() => window.__tuts), ['start'], 'auto-wave alone does not mark tutorial done');
+  await p1.locator('#bar .cg-card[data-type="pop"]').click();
+  await p1.evaluate(() => cg.step(2));
+  assert.deepEqual(await p1.evaluate(() => window.__tuts), ['start', 'done'], 'first tower placement completes tutorial');
+
+  // Path B: fresh L1 -> blasting during Wave 1 also completes tutorial
+  const p2 = await game(t);
+  await hook(p2);
+  await p2.locator('#btnPlay').click();
+  await p2.evaluate(() => cg.run(100));
+  await p2.keyboard.press('Space');
+  await p2.evaluate(() => cg.step(2));
+  assert.deepEqual(await p2.evaluate(() => window.__tuts), ['start', 'done'], 'first Frosting Blast in Wave 1 completes tutorial');
+});

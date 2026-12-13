@@ -264,7 +264,19 @@
   function introBoard() {
     for (var i = 0; i < 64; i++) { placeT[i] = -((i >> 3) + (i & 7)) * 0.035 - 0.1; popMode[i] = 1; }
   }
-  function startClassic(fresh) {
+  var roundOpen = false, pendingRound = '', gameCounted = false;
+  function ensureRoundStarted() {
+    if (roundOpen || !pendingRound) return;
+    Kit.stats.round(pendingRound);
+    roundOpen = true;
+    if (run && run.mode === 'classic' && !gameCounted) {
+      gameCounted = true;
+      save.stats.games++;
+      persistStats();
+    }
+  }
+  function startClassic(fresh, opts) {
+    opts = opts || {};
     resetFx();
     var saved = savedRun();
     run = null;
@@ -273,12 +285,12 @@
     runLevel = -1;
     dispScore = run.score; bestAtStart = save.best; bestCelebrated = run.score > save.best;
     introBoard(); dealAnim(); refreshFits();
-    save.stats.games++; persistStats();
     overUnlockBefore = unlockSnapshot();
+    roundOpen = false; pendingRound = 'classic'; gameCounted = false;
     state = 'play'; show(['hud']);
-    Kit.stats.round('classic'); // new, restarted or continued classic run
+    if (!opts.deferRound) ensureRoundStarted(); // new, restarted or continued classic run
     banner = run.moves ? { t: 0, title: 'تابع اللعب!', sub: 'النقاط: ' + run.score } : { t: 0, title: 'كلاسيكي', sub: 'املأ الصفوف والأعمدة لتفجيرها!' };
-    Snd.button();
+    if (!opts.silent) Snd.button();
     checkStuck();
   }
   function levelGoalText(lv) {
@@ -290,21 +302,24 @@
     if (lv.moves) s += ' في ' + pieces(lv.moves);
     return s + '!';
   }
-  function startLevel(idx) {
+  function startLevel(idx, opts) {
+    opts = opts || {};
     resetFx();
     runLevel = idx;
     run = Rules.newRun('adv', LV.LEVELS[idx], Math.random);
     dispScore = 0;
     introBoard(); dealAnim(); refreshFits();
+    roundOpen = false; pendingRound = 'L' + (idx + 1); gameCounted = true;
     state = 'play'; show(['hud']);
-    Kit.stats.round('L' + (idx + 1));
+    if (!opts.deferRound) ensureRoundStarted();
     banner = { t: 0, title: 'المرحلة ' + (idx + 1), sub: levelGoalText(LV.LEVELS[idx]), world: LV.WORLDS[LV.LEVELS[idx].world] };
-    Snd.button();
+    if (!opts.silent) Snd.button();
   }
   function restart() { if (runLevel >= 0) startLevel(runLevel); else { dropRun(); startClassic(true); } }
 
   /* ------------------------------------------------------------- place */
   function doPlace(slot, r, c) {
+    ensureRoundStarted();
     var piece = run.tray[slot];
     var ev = Rules.place(run, slot, r, c);
     hintIdle = 0;
@@ -384,7 +399,11 @@
       }
     }
     // The run's one end (play stops here); a level reports win/lose, classic its points.
-    if (ev.win || ev.over) Kit.stats.end(ev.win ? 'win' : run.level ? 'lose' : 'end', run.score);
+    if (ev.win || ev.over) {
+      ensureRoundStarted();
+      Kit.stats.end(ev.win ? 'win' : run.level ? 'lose' : 'end', run.score);
+      roundOpen = false; pendingRound = '';
+    }
     if (ev.win) { commitWin(); state = 'ending'; endKind = 'win'; endTimer = 1.1; cancelDrag(); return; }
     if (ev.over) {
       state = 'ending'; endKind = run.level ? 'fail' : 'over'; cancelDrag();
@@ -411,6 +430,7 @@
   function doBomb(r, c) {
     var ev = Rules.useBomb(run, r, c);
     if (!ev) return;
+    ensureRoundStarted();
     hintIdle = 0;
     var cx = cellX(ev.c + 1) + C / 2, cy = cellY(ev.r + 1) + C / 2;
     for (var q = 0; q < ev.cleared.length; q++) {
@@ -433,6 +453,7 @@
   function doShuffle() {
     var ev = Rules.useShuffle(run);
     if (!ev) { Snd.bad(); return; }
+    ensureRoundStarted();
     hintIdle = 0;
     Snd.shuffle();
     for (var i = 0; i < 3; i++) spark(TX[i], TY, '#ffffff', 10, 300, { kind: 2, life: 0.5, g: 0 });
@@ -869,6 +890,8 @@
   onClick('btnAdv', function () { if (!totalStars()) startLevel(0); else openMap(); });
   onClick('btnMapBack', function () { Snd.back(); openTitle(); });
   onClick('btnPause', function () { if (state === 'play') pause(); });
+  onClick('btnHudMap', function () { if (state === 'play') { cancelDrag(); openMap(); } });
+  onClick('btnHudMenu', function () { if (state === 'play') { cancelDrag(); Snd.back(); openTitle(); } });
   onClick('btnResume', resume);
   onClick('btnRestart', restart);
   onClick('btnPauseMenu', function () { Snd.back(); if (runLevel >= 0) openMap(); else openTitle(); });
@@ -1497,7 +1520,7 @@
 
   /* ------------------------------------------------------------- boot */
   buildTitle();
-  show(['scrTitle']);
+  startClassic(false, { silent: true, deferRound: true });
   if (document.fonts && document.fonts.load) {
     try {
       Promise.all([document.fonts.load('700 40px Fredoka', 'بلوك'), document.fonts.load('700 40px Fredoka', '0123')])

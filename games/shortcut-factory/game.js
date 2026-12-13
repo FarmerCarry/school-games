@@ -22,12 +22,14 @@
     return ok;
   }
 
-  var screen = 'title'; // 'title' | 'play' | 'pause' | 'result' | 'map' | 'shop'
-  var world = SF.create({ demo: true, level: 0, upg: save.upg, seed: 3030 });
+  var screen = 'play'; // 'title' | 'play' | 'pause' | 'result' | 'map' | 'shop'
+  var modalFrom = 'play';
+  var world = SF.create({ demo: false, level: 0, upg: save.upg, seed: 3030 });
   var popups = [];
   var idleSec = 0;
   var resultLock = 0;
   var roundOpen = false;
+  var pendingRoundId = '';
   var dropQueued = false;
   var runSeed = 200;
 
@@ -44,6 +46,7 @@
     $('scrTitle').hidden = next !== 'title';
     $('hud').hidden = next !== 'play' && next !== 'pause';
     $('btnPause').hidden = next !== 'play' && next !== 'pause';
+    $('hudNav').hidden = next !== 'play';
     $('scrPause').hidden = next !== 'pause';
     $('scrResult').hidden = next !== 'result';
     $('scrMap').hidden = next !== 'map';
@@ -133,6 +136,12 @@
     }
   }
 
+  function ensureRoundStarted() {
+    if (roundOpen || screen !== 'play' || !pendingRoundId) return;
+    Kit.stats.round(pendingRoundId);
+    roundOpen = true;
+  }
+
   function startStage(opts) {
     opts = opts || {};
     var endless = !!opts.endless;
@@ -151,12 +160,12 @@
       upg: save.upg,
       seed: seed
     });
-    if (roundOpen) Kit.stats.end('quit');
-    Kit.stats.round(endless ? 'endless' : world.cfg.id);
-    roundOpen = true;
+    if (roundOpen) { Kit.stats.end('quit'); roundOpen = false; }
+    pendingRoundId = endless ? 'endless' : world.cfg.id;
     setScreen('play');
+    if (!opts.deferRound) ensureRoundStarted();
     syncHud();
-    if (J) J.select();
+    if (!opts.silent && J) J.select();
   }
 
   function closeRoundEarly() {
@@ -164,6 +173,7 @@
       Kit.stats.end('quit');
       roundOpen = false;
     }
+    pendingRoundId = '';
   }
 
   function goHome() {
@@ -223,6 +233,7 @@
   }
 
   function showResult(res) {
+    if (!roundOpen && pendingRoundId) ensureRoundStarted();
     if (roundOpen) {
       if (res.endless) {
         Kit.stats.end('end', res.score);
@@ -231,6 +242,7 @@
         dda.result(res.won ? (res.stars >= 3 ? 1 : 0.72) : 0.25);
       }
       roundOpen = false;
+      pendingRoundId = '';
     }
     SF.applyResult(save, res);
     persist();
@@ -364,7 +376,7 @@
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (screen === 'play') { e.preventDefault(); pauseGame(); return; }
       if (screen === 'pause') { e.preventDefault(); resumeGame(); return; }
-      if (screen === 'map' || screen === 'shop') { e.preventDefault(); setScreen('title'); return; }
+      if (screen === 'map' || screen === 'shop') { e.preventDefault(); setScreen(modalFrom); return; }
     }
 
     if (screen === 'title') {
@@ -391,15 +403,19 @@
       if (e.code === 'KeyR') { e.preventDefault(); startStage({ level: world.level, endless: world.endless }); return; }
       if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Enter') {
         e.preventDefault();
+        ensureRoundStarted();
         dropQueued = true;
         idleSec = 0;
       }
     }
   });
 
-  // Left-click anywhere on canvas drops the claw during active play!
+  // Left-click inside factory playfield drops the claw during active play (top-left unlock clicks stay silent).
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button === 2 || screen !== 'play') return;
+    var pt = view.toLogical(e.clientX, e.clientY);
+    if (pt.y < SF.RAIL_Y || pt.x < 70 || pt.x > SF.W - 70) return;
+    ensureRoundStarted();
     dropQueued = true;
     idleSec = 0;
   });
@@ -414,10 +430,13 @@
   }
   bindBtn('btnPlay', function () { startStage({ level: SF.nextLevel(save), endless: false }); });
   bindBtn('btnEndless', function () { startStage({ endless: true }); });
-  bindBtn('btnMap', function () { if (J) J.select(); setScreen('map'); });
-  bindBtn('btnShop', function () { if (J) J.select(); setScreen('shop'); });
-  bindBtn('btnMapBack', function () { if (J) J.back(); setScreen('title'); });
-  bindBtn('btnShopBack', function () { if (J) J.back(); setScreen('title'); });
+  bindBtn('btnMap', function () { modalFrom = 'title'; if (J) J.select(); setScreen('map'); });
+  bindBtn('btnShop', function () { modalFrom = 'title'; if (J) J.select(); setScreen('shop'); });
+  bindBtn('hudMap', function () { modalFrom = 'play'; if (J) J.select(); setScreen('map'); });
+  bindBtn('hudEndless', function () { startStage({ endless: true }); });
+  bindBtn('hudShop', function () { modalFrom = 'play'; if (J) J.select(); setScreen('shop'); });
+  bindBtn('btnMapBack', function () { if (J) J.back(); setScreen(modalFrom); });
+  bindBtn('btnShopBack', function () { if (J) J.back(); setScreen(modalFrom); });
   bindBtn('btnPause', function () { if (screen === 'play') pauseGame(); else if (screen === 'pause') resumeGame(); });
   bindBtn('btnResume', function () { resumeGame(); });
   bindBtn('btnRestart', function () { startStage({ level: world.level, endless: world.endless }); });
@@ -432,7 +451,7 @@
   });
 
   function update(dt) {
-    if (screen === 'pause') return;
+    if (screen === 'pause' || ((screen === 'map' || screen === 'shop') && modalFrom === 'play')) return;
     if (screen === 'result') {
       resultLock = Math.max(0, resultLock - dt);
       particles.update(dt);
@@ -457,6 +476,7 @@
       idleSec += dt;
       inp.dropPress = dropQueued;
       inp.drop = dropQueued || Kit.keys.down('Space') || Kit.keys.down('ArrowDown') || Kit.keys.down('KeyS');
+      if (inp.drop) ensureRoundStarted();
       dropQueued = false;
     }
 
@@ -477,7 +497,7 @@
   canvas.addEventListener('contextrestored', function () { view.resize(); dirtyRender = true; render(); });
   window.addEventListener('resize', function () { dirtyRender = true; render(); });
 
-  setScreen('title');
+  startStage({ level: 0, endless: false, deferRound: true, silent: true });
   render();
   Kit.loop(update, render, { hz: 60 });
 

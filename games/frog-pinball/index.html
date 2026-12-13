@@ -13,7 +13,6 @@
   <symbol id="i-play" viewBox="0 0 64 64"><path d="M22 11 Q18 9 18 14 L18 50 Q18 55 22 53 L52 35 Q56 32 52 29 Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 64 64"><rect x="15" y="12" width="12" height="40" rx="5"/><rect x="37" y="12" width="12" height="40" rx="5"/></symbol>
   <symbol id="i-again" viewBox="0 0 64 64"><path d="M50 30 A19 19 0 1 1 41 15" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M33 4 L52 13 L37 27 Z"/></symbol>
-  <symbol id="i-home" viewBox="0 0 64 64"><path d="M8 32 L32 10 L56 32 L49 32 L49 54 L37 54 L37 40 L27 40 L27 54 L15 54 L15 32 Z"/></symbol>
   <symbol id="i-next" viewBox="0 0 64 64"><path d="M14 12 L40 32 L14 52 Z M36 12 L58 32 L36 52 Z"/></symbol>
   <symbol id="i-map" viewBox="0 0 64 64"><circle cx="16" cy="46" r="8"/><circle cx="34" cy="26" r="8"/><circle cx="52" cy="14" r="7"/><path d="M16 46 L34 26 L52 14" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 8"/></symbol>
   <symbol id="i-shop" viewBox="0 0 64 64"><path d="M10 22 L54 22 L50 54 L14 54 Z"/><path d="M22 24 L22 18 A10 10 0 0 1 42 18 L42 24" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
@@ -33,37 +32,23 @@
 <canvas id="game" tabindex="0" aria-label="بينبول الضفدع"></canvas>
 
 <div id="ui">
-  <div id="hud" hidden>
+  <div id="hud">
     <button type="button" id="btnPause" class="fp-btn fp-round" aria-label="استراحة" title="استراحة (P / Esc)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+    <div class="hud-bar-left">
+      <button type="button" id="btnLevels" class="fp-btn fp-hud-pill" aria-label="المراحل"><svg aria-hidden="true"><use href="#i-map"/></svg><span>المراحل</span></button>
+      <button type="button" id="btnShop" class="fp-btn fp-hud-pill shop" aria-label="المتجر"><svg aria-hidden="true"><use href="#i-shop"/></svg><span>المتجر</span><i class="dot" id="shopDot" hidden></i></button>
+    </div>
+    <button type="button" id="btnFlipMode" class="fp-btn fp-hud-pill mode" aria-pressed="false" title="بدّل بين النقر بالزعنفين معاً أو نصفَي الطاولة">🖱️ نقرة = الزعنفتان</button>
   </div>
-
-  <section id="scrTitle" class="screen" aria-label="بينبول الضفدع">
-    <h1 class="logo"><span class="l1">بينبول</span><span class="l2">الضفدع</span></h1>
-    <div class="howto">
-      <span><span dir="ltr"><span class="sg-key">←</span> <span class="sg-key">→</span></span> اضرب الكرة</span>
-      <span><span class="sg-key">مسافة</span> أطلق الكرة</span>
-      <span><span class="sg-key wide">الفأرة</span> الزرّان يضربان أيضًا</span>
-    </div>
-    <div class="title-side">
-      <button type="button" id="btnPlay" class="fp-btn fp-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
-      <div class="title-chips">
-        <span class="chip" id="titleLevel"><small>المرحلة</small><b>1</b></span>
-        <span class="chip" id="titleStars"><svg aria-hidden="true"><use href="#i-star"/></svg><b>0</b></span>
-      </div>
-      <div class="title-btns">
-        <button type="button" id="btnLevels" class="fp-btn fp-wide" aria-label="المراحل"><svg aria-hidden="true"><use href="#i-map"/></svg><span>المراحل</span></button>
-        <button type="button" id="btnShop" class="fp-btn fp-wide shop" aria-label="المتجر"><svg aria-hidden="true"><use href="#i-shop"/></svg><span>المتجر</span><i class="dot" id="shopDot" hidden></i></button>
-      </div>
-    </div>
-  </section>
 
   <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
     <div class="card">
       <h2>استراحة</h2>
       <button type="button" id="btnResume" class="fp-btn fp-go" aria-label="تابع"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
       <div class="row">
-        <button type="button" id="btnHome" class="fp-btn fp-round big" aria-label="البداية"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+        <button type="button" id="btnLevelsPause" class="fp-btn fp-round big" aria-label="المراحل"><svg aria-hidden="true"><use href="#i-map"/></svg></button>
         <button type="button" id="btnRestart" class="fp-btn fp-round big" aria-label="أعد المرحلة"><svg aria-hidden="true"><use href="#i-again"/></svg></button>
+        <button type="button" id="btnShopPause" class="fp-btn fp-round big shop" aria-label="المتجر"><svg aria-hidden="true"><use href="#i-shop"/></svg></button>
       </div>
     </div>
   </section>
@@ -77,7 +62,7 @@
       <div class="res-best" id="resBest"></div>
       <div class="res-unlock" id="resUnlock" hidden>جديد في المتجر!</div>
       <div class="row">
-        <button type="button" id="btnMenu" class="fp-btn fp-round big" aria-label="القائمة"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+        <button type="button" id="btnMenu" class="fp-btn fp-round big" aria-label="المراحل"><svg aria-hidden="true"><use href="#i-map"/></svg></button>
         <button type="button" id="btnAgain" class="fp-btn fp-round big" aria-label="مرة أخرى"><svg aria-hidden="true"><use href="#i-again"/></svg></button>
         <button type="button" id="btnNext" class="fp-btn fp-go" aria-label="المرحلة التالية"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>

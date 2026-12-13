@@ -221,3 +221,62 @@ test('Endless mode starts with 3 hearts, respawns safely on first two hits, and 
   await page.evaluate(() => { stepGame(110); __game.hit('spike'); stepGame(60); });
   assert.deepEqual(await page.evaluate(() => [__game.state.screen, __game.state.hearts]), ['over', 0]);
 });
+
+test('boots directly into live L1 with deferred round(); fresh school period defaults to L1 with 1-click Resume pill', async t => {
+  const mkCtx = async ({ save, periodStart } = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
+    await page.addInitScript(({ save, periodStart }) => {
+      if (save !== undefined) localStorage.setItem('sg:maze-dash:save', JSON.stringify(save));
+      if (periodStart !== undefined) localStorage.setItem('sg:site:periodStart', JSON.stringify(periodStart));
+      let kit;
+      window.mdRounds = [];
+      Object.defineProperty(window, 'Kit', {
+        configurable: true,
+        get: () => kit,
+        set(value) {
+          kit = value;
+          const origRound = kit.stats.round;
+          kit.stats.round = id => { window.mdRounds.push(id); return origRound.call(kit.stats, id); };
+          kit.loop = (update, render) => {
+            window.stepGame = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
+            return { stop() {} };
+          };
+        }
+      });
+    }, { save, periodStart });
+    await page.goto(`${server.origin}/games/maze-dash/`);
+    await page.waitForFunction(() => window.__game && window.stepGame);
+    return page;
+  };
+
+  // 1. Fresh visit boots straight into live L1 with round() deferred until first move
+  const fresh = await mkCtx();
+  await fresh.evaluate(() => stepGame(10));
+  assert.deepEqual(await fresh.evaluate(() => [__game.state.screen, __game.state.level, window.mdRounds]), ['play', 1, []]);
+  assert.equal(await fresh.locator('#btn-resume-saved').isVisible(), false);
+  await fresh.keyboard.press('ArrowRight');
+  await fresh.evaluate(() => stepGame(10));
+  assert.deepEqual(await fresh.evaluate(() => window.mdRounds), ['L1'], 'first dash starts L1 round');
+
+  // 2. Fresh school period with prior progress (L1-L4 done) defaults to L1 and shows 1-click "تابع 5 ▶" pill!
+  const prior = { coins: 40, lv: { 1: { done: 1, s: 7, t: 5 }, 2: { done: 1, s: 7, t: 6 }, 3: { done: 1, s: 7, t: 7 }, 4: { done: 1, s: 7, t: 8 } }, owned: [0], mask: 0, lastTs: 1000 };
+  const newPeriod = await mkCtx({ save: prior, periodStart: 5000 });
+  await newPeriod.evaluate(() => stepGame(5));
+  assert.deepEqual(await newPeriod.evaluate(() => [__game.state.screen, __game.state.level, window.mdRounds]), ['play', 1, []]);
+  assert.equal(await newPeriod.locator('#btn-resume-saved').isVisible(), true);
+  assert.match(await newPeriod.locator('#btn-resume-saved').textContent(), /تابع 5/);
+  await newPeriod.locator('#btn-resume-saved').click();
+  await newPeriod.evaluate(() => stepGame(5));
+  assert.equal(await newPeriod.evaluate(() => __game.state.level), 5, '1-click Resume pill jumps straight to saved Level 5');
+  assert.equal(await newPeriod.locator('#btn-resume-saved').isVisible(), false);
+
+  // 3. Same school period (lastTs >= periodStart) resumes saved Level 5 directly
+  const samePeriod = await mkCtx({ save: { ...prior, lastTs: 9000 }, periodStart: 5000 });
+  await samePeriod.evaluate(() => stepGame(5));
+  assert.equal(await samePeriod.evaluate(() => __game.state.level), 5, 'same-period visit resumes Level 5');
+  assert.equal(await samePeriod.locator('#btn-resume-saved').isVisible(), false);
+});

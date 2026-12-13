@@ -481,6 +481,7 @@
 
   window.addEventListener('pointermove', e => {
     const p = view.toLogical(e.clientX, e.clientY);
+    if (pendingRound && !ptr.known && p.x < 24 && p.y < 24) return;
     if (ptr.known) ptr.travel += _mn(400, Math.hypot(p.x - ptr.x, p.y - ptr.y));
     ptr.x = p.x; ptr.y = p.y; ptr.known = true; ptr.movedAt = time;
     menuIdle = 0;
@@ -494,7 +495,8 @@
     focusGame();
     if (e.button !== 0) return;
     const p = view.toLogical(e.clientX, e.clientY);
-    ptr.x = p.x; ptr.y = p.y; ptr.known = true;
+    if (pendingRound && !ptr.known && p.x < 24 && p.y < 24) return;
+    ptr.x = p.x; ptr.y = p.y; ptr.known = true; ptr.movedAt = time;
     menuIdle = 0;
     if (screen === 'play' && world && !ending) {
       // A drag or a hold keeps the pointer, so letting go anywhere (even outside the frame) is seen.
@@ -987,7 +989,8 @@
       if (Kit.hitstop.tick(dt)) return;
       if (world.party) { const left = Math.ceil(BB.left(world) - dt), was = Math.ceil(BB.left(world)); if (left !== was && left >= 1 && left <= 3) J.countdown(left); }
       const sc = steerClick ? STEP[steerClick] : null, hold = btnDown || (world.mode === 'hold' && Kit.keys.down('Space'));
-      const input = { px: ptr.known ? ptr.x : null, py: ptr.known ? ptr.y : null, clicks: clicks, jump: jumpPress, dir: keyDir || holdDir,
+      const activePtr = ptr.known && (!pendingRound || time - ptr.movedAt < 1.2);
+      const input = { px: activePtr ? ptr.x : null, py: activePtr ? ptr.y : null, clicks: clicks, jump: jumpPress, dir: keyDir || holdDir,
         mouse: mouseEvs, hold: hold, dx: steerDx || (sc ? sc[0] : 0), dy: steerDy || (sc ? sc[1] : 0), keys: letters, cancel: cancelNext };
       clicks = []; jumpPress = false; mouseEvs = []; letters = []; cancelNext = false;
       if (hold) coach.input = 0;

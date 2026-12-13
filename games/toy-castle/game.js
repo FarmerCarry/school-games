@@ -86,6 +86,9 @@
   var view = null;
   var time = 0;
   var dirty = true;
+  var gfx = typeof Kit.gfx === 'function'
+    ? Kit.gfx('toy-castle', { apply: function (light) { if (view) { view.setLight(light); dirty = true; } } })
+    : { light: false, set: function () {} };
   var contextLost = false;
   var live = false;
   var failed = false;
@@ -914,6 +917,7 @@
       get demo() { return demo; },
       get save() { return JSON.parse(JSON.stringify(save)); },
       info: buildStateSnapshot,
+      perfInfo: function () { return view ? view.perfInfo() : { light: !!gfx.light, maxDpr: 1.25, pixelRatio: 0 }; },
       point: function (wx, wy) {
         return view ? view.worldToScreen(wx, wy, 0) : { x: 0, y: 0 };
       },
@@ -953,7 +957,7 @@
     setScreen('title');
 
     Kit.webgl.boot(function () {
-      view = A.createView(canvas);
+      view = A.createView(canvas, { gfx: gfx });
       view.calm = Kit.motion.reduced();
       layout();
       view.prepare(function () {

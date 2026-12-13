@@ -33,11 +33,20 @@ async function game(t, init) {
     let kit;
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {
       kit = value;
-      kit.loop = () => ({ stop() {} });
+      kit.loop = (update, render) => {
+        window.__cr = { update, render };
+        return { stop() {} };
+      };
     } });
     window.step = (n = 1, until) => {
-      for (let i = 0; i < n; i++) { if (until && until()) return i; __game.bench(1); }
-      return n;
+      let ran = 0;
+      for (let i = 0; i < n; i++) {
+        if (until && until()) break;
+        window.__cr.update(1 / 60);
+        ran++;
+      }
+      window.__cr.render();
+      return ran;
     };
   });
   if (init) await page.addInitScript(init);
@@ -137,11 +146,11 @@ test('a paused level draws its frozen scene once, then only after a resize, and 
     key('KeyP');
     const frame = __game.world().frame;
     step(1); const once = draws;
-    step(10); const idle = draws - once;
+    for (let k = 0; k < 10; k++) step(1); const idle = draws - once;
     window.dispatchEvent(new Event('resize'));
-    step(3); const resized = draws - once - idle;
+    for (let k = 0; k < 3; k++) step(1); const resized = draws - once - idle;
     const paused = [__game.info().state, __game.world().frame];
-    key('KeyP'); step(5);
+    key('KeyP'); for (let k = 0; k < 5; k++) step(1);
     return { frame, once, idle, resized, paused, after: [__game.info().state, __game.world().frame], resumedDraws: draws - once - idle - resized };
   })()`);
   assert.ok(r.once > 0, 'the paused scene is drawn once');
@@ -243,18 +252,49 @@ test('in play the unfolded save warning sits above the level tip and lets cuts a
   assert.equal(r.menuGap, 12, 'menus keep the shared spot');
 });
 
-test('a negative saved candy or hat falls back to the first one, and level 1 still plays and saves', async t => {
+test('a negative saved candy or hat falls back to the first one, and zero-title L1 boot defers round start until first cut', async t => {
   const page = await game(t, () => localStorage.setItem('sg:candy-rope:prog', JSON.stringify({ stars: [], candy: -1, hat: -2 })));
-  assert.equal(await page.evaluate(() => __game.info().state), 'title');
+  const boot = await page.evaluate(() => __game.info());
+  assert.equal(boot.state, 'play', 'zero-title direct L1 boot');
+  assert.equal(boot.level, 0);
+  assert.equal(boot.pendingRound, true, 'round start deferred until first cut/drag');
+  assert.ok(boot.world.gummyLeft >= 2, 'bottom gummy trampoline starts with 2+ safety bounces');
+  assert.ok(boot.world.magnetR >= 215, 'generous magnetic mouth capture ring (~220px)');
   await page.evaluate(() => {
-    __game.start(0); step(40);
+    step(5);
     const r = __game.world().ropes[0], p = r.pts[Math.floor(r.pts.length / 2)];
     __game.swipe(p.x - 60, p.y, p.x + 60, p.y);
     step(300, () => __game.info().state === 'won');
   });
+  assert.equal(await page.evaluate(() => __game.info().pendingRound), false, 'first cut starts round telemetry');
   assert.equal(await page.evaluate(() => __game.info().state), 'won');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sg:candy-rope:prog')));
   assert.deepEqual([saved.candy, saved.hat, saved.stars[0]], [0, 0, 3]);
+});
+
+test('Magnetic Candy Swing: bottom gummy trampoline rescues bad cuts on L3, DDA scales forgiveness, and tapping bounce pads launches candy', () => {
+  const easy = Sim.ddaParams(0.0), hard = Sim.ddaParams(1.0);
+  assert.ok(easy.magnetR > hard.magnetR && easy.magnetPull > hard.magnetPull && easy.gummyMax > hard.gummyMax, 'DDA scales magnet & gummy bounces');
+
+  // L3 wrong-rope double cut bounces off bottom gummy trampoline & curves into Munch's magnetic mouth!
+  const w3 = Sim.create(LEVELS[2], { visual: false, dda: 0.35 });
+  Sim.cut(w3, 'p1');
+  Sim.cut(w3, 'p0');
+  let gummyBounces = 0;
+  for (let f = 0; f < 400 && w3.state === 'play'; f++) {
+    Sim.step(w3);
+    if (w3.events.some(e => e.type === 'gummy')) gummyBounces++;
+    w3.events.length = 0;
+  }
+  assert.ok(gummyBounces >= 1, 'bottom gummy trampoline caught falling candy');
+  assert.equal(w3.state, 'won', 'gummy bounce + magnetic mouth rescues novice cut on L3');
+
+  // Interactive bounce pad tap launches candy upward
+  const wTap = Sim.create(LEVELS[0], { visual: false, dda: 0.35 });
+  Sim.cut(wTap, 'p0');
+  wTap.candy.x = 400; wTap.candy.y = 560; wTap.candy.vy = 200;
+  assert.equal(Sim.tapPad(wTap, 400, 680), true, 'tapping bottom gummy pad fires interactive launch');
+  assert.ok(wTap.candy.vy < -600, 'interactive tap pad boosts candy upward');
 });
 
 test('single click slices a rope within 18px, and swipes starting slightly outside canvas cut ropes too', async t => {

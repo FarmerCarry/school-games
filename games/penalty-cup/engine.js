@@ -104,6 +104,7 @@
   var PARRY_COOLDOWN_S = 0.32;
   var DUO_LOCK_TIMEOUT_S = 6.0;
   var MAX_REGULATION = 5;
+  var DUO_MAX_REGULATION = 3;
   var MAX_SUDDEN_DEATH_PAIRS = 12;
 
   function clamp(v, lo, hi) {
@@ -301,10 +302,14 @@
         active: false,
         shooter: 0,
         keeper: 1,
+        keeperLane: 0,
+        keeperGx: 0,
+        keeperGy: 0.56,
+        keeperDived: false,
         shooterLocked: false,
         keeperLocked: false,
         timer: DUO_LOCK_TIMEOUT_S,
-        revealed: false
+        revealed: true
       }
     };
 
@@ -517,17 +522,23 @@
     function setupDuoTurn() {
       syncBossMetadata();
       sim.turnRole = 'duo';
-      sim.phase = 'duoPick';
+      sim.phase = 'aim';
       resetBallAndEntitiesForTurn();
-      sim.aim.gx = 0;
-      sim.aim.gy = 0.5;
-      sim.aim.zone = 4;
+      var defZone = (sim.shots % 2 === 0) ? 2 : 0;
+      var defCoord = zoneToCoord(defZone);
+      sim.aim.gx = defCoord.gx;
+      sim.aim.gy = defCoord.gy;
+      sim.aim.zone = defZone;
       sim.aim.style = 'power';
       sim.striker.mascot = sim.duo.shooter === 0 ? 'player' : sim.mascot;
+      sim.duo.keeperLane = 0;
+      sim.duo.keeperGx = 0;
+      sim.duo.keeperGy = 0.56;
+      sim.duo.keeperDived = false;
       sim.duo.shooterLocked = false;
       sim.duo.keeperLocked = false;
       sim.duo.timer = DUO_LOCK_TIMEOUT_S;
-      sim.duo.revealed = false;
+      sim.duo.revealed = true;
       duoPendingShooter = null;
       duoPendingKeeper = null;
       phaseTimer = 0;
@@ -567,7 +578,7 @@
         p2Goals: 0,
         p1Kicks: 0,
         p2Kicks: 0,
-        maxRegulation: MAX_REGULATION,
+        maxRegulation: mode === 'duo' ? DUO_MAX_REGULATION : MAX_REGULATION,
         suddenDeath: false,
         clinched: false,
         p1History: [],
@@ -594,10 +605,14 @@
         active: mode === 'duo',
         shooter: 0,
         keeper: 1,
+        keeperLane: 0,
+        keeperGx: 0,
+        keeperGy: 0.56,
+        keeperDived: false,
         shooterLocked: false,
         keeperLocked: false,
         timer: DUO_LOCK_TIMEOUT_S,
-        revealed: false
+        revealed: true
       };
     }
 
@@ -725,10 +740,51 @@
       return { gx: rx, gy: ry };
     }
 
+    function setDuoKeeper(patch) {
+      if (sim.mode !== 'duo') return sim.duo;
+      if (sim.phase !== 'aim' && sim.phase !== 'runup' && sim.phase !== 'flight') return sim.duo;
+      if (sim.phase === 'flight' && phaseDuration > 0 && (phaseTimer / phaseDuration) >= 0.80) return sim.duo;
+      patch = patch || {};
+      var lane = sim.duo.keeperLane;
+      var gy = sim.duo.keeperGy;
+      if (typeof patch.lane === 'number' && !Number.isNaN(patch.lane)) {
+        lane = clamp(Math.round(patch.lane), -1, 1);
+        gy = lane === 0 ? 0.56 : 0.48;
+      } else if (typeof patch.zone === 'number' && !Number.isNaN(patch.zone)) {
+        var zc = zoneToCoord(patch.zone);
+        lane = zc.gx < -0.3 ? -1 : zc.gx > 0.3 ? 1 : 0;
+        gy = zc.gy;
+      }
+      if (typeof patch.gy === 'number' && !Number.isNaN(patch.gy)) {
+        gy = clamp(patch.gy, 0.16, 0.88);
+      }
+      var gx = lane < 0 ? -0.78 : lane > 0 ? 0.78 : 0;
+      sim.duo.keeperLane = lane;
+      sim.duo.keeperGx = gx;
+      sim.duo.keeperGy = gy;
+      sim.duo.keeperLocked = true;
+      var diveState = lane < 0 ? 'diveL' : lane > 0 ? 'diveR' : (gy >= 0.48 ? 'jump' : 'idle');
+      if (sim.phase === 'aim') {
+        sim.keeper.gx = gx * 0.28;
+        sim.keeper.gy = 0.35;
+        sim.keeper.state = 'idle';
+      } else {
+        sim.duo.keeperDived = true;
+        shotPlan.keeperTargetGx = gx;
+        shotPlan.keeperTargetGy = gy;
+        shotPlan.keeperDiveState = diveState;
+        if (sim.phase === 'flight') {
+          sim.keeper.state = diveState;
+        }
+      }
+      return sim.duo;
+    }
+
     function strike(shotOpts) {
-      if (sim.phase !== 'aim' || sim.turnRole !== 'strike') {
+      if (sim.phase !== 'aim' || (sim.turnRole !== 'strike' && sim.turnRole !== 'duo')) {
         return { ok: false, speedKmh: 0, style: sim.aim.style, sweetSpot: false };
       }
+      var isDuoTurn = sim.mode === 'duo' || sim.turnRole === 'duo';
       var wasCharging = Boolean(sim.aim.charging);
       var ringAtRelease = sim.aim.timingRing;
       if (shotOpts && typeof shotOpts === 'object') {
@@ -746,7 +802,7 @@
 
       var style = sim.aim.style;
       if (style === 'super') {
-        if (sim.superMeter >= 100) {
+        if (!isDuoTurn && sim.superMeter >= 100) {
           sim.superMeter = 0;
         } else {
           style = 'power';
@@ -777,7 +833,7 @@
         consecutivePanenkas = 0;
       } else if (style === 'panenka') {
         speedKmh = 62;
-        flightDuration = 0.76;
+        flightDuration = isDuoTurn ? 0.78 : 0.76;
         targetGx = clamp(targetGx * 0.22, -0.22, 0.22);
         targetGy = clamp(Math.max(0.68, targetGy), 0.64, 0.88);
         consecutivePanenkas++;
@@ -786,7 +842,7 @@
         speedKmh = sweetSpot
           ? Math.round(120 + rng() * 14)
           : Math.round(92 + (1 - ringAtRelease) * 18);
-        flightDuration = sweetSpot ? 0.38 : 0.46;
+        flightDuration = isDuoTurn ? (sweetSpot ? 0.48 : 0.56) : (sweetSpot ? 0.38 : 0.46);
         // Subtle scatter only on mistimed long holds; sweetSpot is laser-accurate
         if (!sweetSpot && wasCharging && ringAtRelease > 0.65) {
           var spread = (ringAtRelease - 0.65) * 0.14 * (1 - sim.dda.assist * 0.7);
@@ -799,47 +855,56 @@
       targetGx = assisted.gx;
       targetGy = assisted.gy;
 
-      // Plan AI Boss Goalkeeper dive
-      var r = currentRoundDef();
-      var effSpeed = clamp(r.keeperSpeed * sim.dda.aiScale, 0.35, 1.05);
       var kTargetGx = 0;
       var kTargetGy = 0.42;
       var kDiveState = 'idle';
 
-      if (style === 'panenka') {
-        // Diving keeper gets fooled by Panenka unless player spams it repeatedly
-        var diveChance = consecutivePanenkas >= 2 ? 0.15 : clamp(0.86 - effSpeed * 0.12, 0.65, 0.92);
-        var forceDive = shotOpts && typeof shotOpts === 'object' ? shotOpts.keeperDive : undefined;
-        var willDive = typeof forceDive === 'boolean' ? forceDive : (rng() < diveChance);
-        if (willDive) {
-          var side = sim.aim.gx >= 0 ? (rng() < 0.7 ? 1 : -1) : (rng() < 0.7 ? -1 : 1);
-          kTargetGx = side * (0.64 + rng() * 0.18);
-          kTargetGy = 0.34 + rng() * 0.25;
-          kDiveState = side < 0 ? 'diveL' : 'diveR';
-        } else {
-          kTargetGx = clamp((rng() * 2 - 1) * 0.14, -0.2, 0.2);
-          kTargetGy = 0.72;
-          kDiveState = 'jump';
-        }
+      if (isDuoTurn) {
+        // Turn-based 2P: start aiming toward keeper's current lane; P2 can still dive live during runup/flight!
+        kTargetGx = sim.duo.keeperGx;
+        kTargetGy = sim.duo.keeperGy;
+        kDiveState = sim.duo.keeperLane < 0 ? 'diveL' : sim.duo.keeperLane > 0 ? 'diveR' : (kTargetGy >= 0.48 ? 'jump' : 'idle');
+        sim.duo.shooterLocked = true;
+        sim.duo.revealed = true;
       } else {
-        var readProb = clamp(0.26 + effSpeed * 0.44 - (sweetSpot ? 0.14 : 0), 0.20, 0.78);
-        var readsSide = rng() < readProb;
-        var shotSide = targetGx < -0.22 ? -1 : targetGx > 0.22 ? 1 : 0;
-        var diveSide = readsSide ? shotSide : (shotSide === 0 ? (rng() < 0.5 ? -1 : 1) : -shotSide);
-        if (diveSide === 0) {
-          kTargetGx = clamp(targetGx * 0.5, -0.24, 0.24);
-          kTargetGy = clamp(targetGy, 0.28, 0.80);
-          kDiveState = targetGy > 0.58 ? 'jump' : 'idle';
+        // Plan AI Boss Goalkeeper dive
+        var r = currentRoundDef();
+        var effSpeed = clamp(r.keeperSpeed * sim.dda.aiScale, 0.35, 1.05);
+        if (style === 'panenka') {
+          // Diving keeper gets fooled by Panenka unless player spams it repeatedly
+          var diveChance = consecutivePanenkas >= 2 ? 0.15 : clamp(0.86 - effSpeed * 0.12, 0.65, 0.92);
+          var forceDive = shotOpts && typeof shotOpts === 'object' ? shotOpts.keeperDive : undefined;
+          var willDive = typeof forceDive === 'boolean' ? forceDive : (rng() < diveChance);
+          if (willDive) {
+            var side = sim.aim.gx >= 0 ? (rng() < 0.7 ? 1 : -1) : (rng() < 0.7 ? -1 : 1);
+            kTargetGx = side * (0.64 + rng() * 0.18);
+            kTargetGy = 0.34 + rng() * 0.25;
+            kDiveState = side < 0 ? 'diveL' : 'diveR';
+          } else {
+            kTargetGx = clamp((rng() * 2 - 1) * 0.14, -0.2, 0.2);
+            kTargetGy = 0.72;
+            kDiveState = 'jump';
+          }
         } else {
-          var maxReachX = clamp(0.42 + effSpeed * 0.44 - (sweetSpot ? 0.12 : 0), 0.38, 0.88);
-          kTargetGx = diveSide * Math.min(Math.abs(targetGx) + 0.05, maxReachX);
-          kTargetGy = clamp(targetGy * 0.85 + 0.08, 0.20, 0.82);
-          kDiveState = diveSide < 0 ? 'diveL' : 'diveR';
+          var readProb = clamp(0.26 + effSpeed * 0.44 - (sweetSpot ? 0.14 : 0), 0.20, 0.78);
+          var readsSide = rng() < readProb;
+          var shotSide = targetGx < -0.22 ? -1 : targetGx > 0.22 ? 1 : 0;
+          var diveSide = readsSide ? shotSide : (shotSide === 0 ? (rng() < 0.5 ? -1 : 1) : -shotSide);
+          if (diveSide === 0) {
+            kTargetGx = clamp(targetGx * 0.5, -0.24, 0.24);
+            kTargetGy = clamp(targetGy, 0.28, 0.80);
+            kDiveState = targetGy > 0.58 ? 'jump' : 'idle';
+          } else {
+            var maxReachX = clamp(0.42 + effSpeed * 0.44 - (sweetSpot ? 0.12 : 0), 0.38, 0.88);
+            kTargetGx = diveSide * Math.min(Math.abs(targetGx) + 0.05, maxReachX);
+            kTargetGy = clamp(targetGy * 0.85 + 0.08, 0.20, 0.82);
+            kDiveState = diveSide < 0 ? 'diveL' : 'diveR';
+          }
         }
       }
 
-      shotPlan.role = 'strike';
-      shotPlan.shooter = 0;
+      shotPlan.role = isDuoTurn ? 'duo' : 'strike';
+      shotPlan.shooter = isDuoTurn ? sim.duo.shooter : 0;
       shotPlan.targetGx = targetGx;
       shotPlan.targetGy = targetGy;
       shotPlan.style = style;
@@ -858,7 +923,7 @@
       sim.striker.state = 'run';
       sim.striker.progress = 0;
       phaseTimer = 0;
-      phaseDuration = RUNUP_DURATION_S;
+      phaseDuration = isDuoTurn ? 0.30 : RUNUP_DURATION_S;
 
       return {
         ok: true,
@@ -868,77 +933,18 @@
       };
     }
 
-    function revealAndLaunchDuo() {
-      if (!duoPendingShooter) {
-        duoPendingShooter = { zone: Math.floor(rng() * 6), panenka: false };
-      }
-      if (!duoPendingKeeper) {
-        duoPendingKeeper = { zone: Math.floor(rng() * 6) };
-      }
-      sim.duo.shooterLocked = true;
-      sim.duo.keeperLocked = true;
-      sim.duo.revealed = true;
-
-      var sc = zoneToCoord(duoPendingShooter.zone);
-      var kc = zoneToCoord(duoPendingKeeper.zone);
-      var isPanenka = Boolean(duoPendingShooter.panenka);
-      var style = isPanenka ? 'panenka' : 'power';
-      var targetGx = isPanenka ? 0 : sc.gx;
-      var targetGy = isPanenka ? 0.78 : sc.gy;
-      var speedKmh = isPanenka ? 62 : 116;
-
-      sim.aim.gx = targetGx;
-      sim.aim.gy = targetGy;
-      sim.aim.zone = isPanenka ? 1 : duoPendingShooter.zone;
-      sim.aim.style = style;
-
-      var kDiveState = kc.gx < -0.35 ? 'diveL' : kc.gx > 0.35 ? 'diveR' : (kc.gy >= 0.5 ? 'jump' : 'idle');
-
-      shotPlan.role = 'duo';
-      shotPlan.shooter = sim.duo.shooter;
-      shotPlan.targetGx = targetGx;
-      shotPlan.targetGy = targetGy;
-      shotPlan.style = style;
-      shotPlan.speedKmh = speedKmh;
-      shotPlan.sweetSpot = false;
-      shotPlan.flightDuration = isPanenka ? 0.72 : 0.42;
-      shotPlan.keeperStartGx = 0;
-      shotPlan.keeperStartGy = 0.35;
-      shotPlan.keeperTargetGx = kc.gx;
-      shotPlan.keeperTargetGy = kc.gy;
-      shotPlan.keeperDiveState = kDiveState;
-      shotPlan.duoShooterZone = isPanenka ? 1 : duoPendingShooter.zone;
-      shotPlan.duoKeeperZone = duoPendingKeeper.zone;
-      shotPlan.resolved = false;
-
-      sim.shots++;
-      sim.phase = 'runup';
-      sim.striker.state = 'run';
-      sim.striker.progress = 0;
-      phaseTimer = 0;
-      phaseDuration = RUNUP_DURATION_S;
-    }
-
     function lockDuoChoice(role, choice) {
-      if (sim.mode !== 'duo' || sim.phase !== 'duoPick') return false;
+      if (sim.mode !== 'duo') return false;
       choice = choice || {};
       var z = clamp(Math.floor(Number(choice.zone) || 0), 0, 5);
-      if (role === 'shooter') {
-        if (sim.duo.shooterLocked) return false;
-        duoPendingShooter = { zone: z, panenka: Boolean(choice.panenka) };
-        sim.duo.shooterLocked = true;
-      } else if (role === 'keeper') {
-        if (sim.duo.keeperLocked) return false;
-        duoPendingKeeper = { zone: z };
-        sim.duo.keeperLocked = true;
-      } else {
-        return false;
+      if (role === 'keeper') {
+        setDuoKeeper({ zone: z });
+        return true;
       }
-
-      if (sim.duo.shooterLocked && sim.duo.keeperLocked) {
-        revealAndLaunchDuo();
+      if (role === 'shooter' && sim.phase === 'aim') {
+        return strike({ zone: z, style: choice.panenka ? 'panenka' : 'power' }).ok;
       }
-      return true;
+      return false;
     }
 
     function launchBallIntoFlight() {
@@ -1087,7 +1093,9 @@
           saved = true;
         }
       } else if (isDuo) {
-        saved = shotPlan.duoShooterZone === shotPlan.duoKeeperZone;
+        var shotLane = gx < -0.30 ? -1 : gx > 0.30 ? 1 : 0;
+        var duoDist = Math.hypot(gx - sim.keeper.gx, (gy - sim.keeper.gy) * 0.55);
+        saved = shotLane === sim.duo.keeperLane && duoDist <= (shotPlan.sweetSpot ? 0.42 : 0.52);
       } else {
         var r = currentRoundDef();
         var effSpeed = clamp(r.keeperSpeed * sim.dda.aiScale, 0.35, 1.05);
@@ -1291,22 +1299,23 @@
 
     function evaluateShootoutResolution() {
       var sh = sim.shootout;
-      var inRegulation = !sh.suddenDeath && sh.p1Kicks <= MAX_REGULATION && sh.p2Kicks <= MAX_REGULATION;
+      var maxReg = sh.maxRegulation || MAX_REGULATION;
+      var inRegulation = !sh.suddenDeath && sh.p1Kicks <= maxReg && sh.p2Kicks <= maxReg;
 
       if (inRegulation) {
-        var p1Rem = Math.max(0, MAX_REGULATION - sh.p1Kicks);
-        var p2Rem = Math.max(0, MAX_REGULATION - sh.p2Kicks);
+        var p1Rem = Math.max(0, maxReg - sh.p1Kicks);
+        var p2Rem = Math.max(0, maxReg - sh.p2Kicks);
         if (sh.p1Goals > sh.p2Goals + p2Rem) {
           sh.winner = 0;
-          sh.clinched = sh.p1Kicks < MAX_REGULATION || sh.p2Kicks < MAX_REGULATION;
+          sh.clinched = sh.p1Kicks < maxReg || sh.p2Kicks < maxReg;
           return true;
         }
         if (sh.p2Goals > sh.p1Goals + p1Rem) {
           sh.winner = 1;
-          sh.clinched = sh.p1Kicks < MAX_REGULATION || sh.p2Kicks < MAX_REGULATION;
+          sh.clinched = sh.p1Kicks < maxReg || sh.p2Kicks < maxReg;
           return true;
         }
-        if (sh.p1Kicks === MAX_REGULATION && sh.p2Kicks === MAX_REGULATION && sh.p1Goals === sh.p2Goals) {
+        if (sh.p1Kicks === maxReg && sh.p2Kicks === maxReg && sh.p1Goals === sh.p2Goals) {
           sh.suddenDeath = true;
         }
         return false;
@@ -1681,6 +1690,10 @@
           active: sim.duo.active,
           shooter: sim.duo.shooter,
           keeper: sim.duo.keeper,
+          keeperLane: sim.duo.keeperLane,
+          keeperGx: sim.duo.keeperGx,
+          keeperGy: sim.duo.keeperGy,
+          keeperDived: sim.duo.keeperDived,
           shooterLocked: sim.duo.shooterLocked,
           keeperLocked: sim.duo.keeperLocked,
           timer: sim.duo.timer,
@@ -1702,6 +1715,7 @@
       strike: strike,
       setGloves: setGloves,
       parry: parry,
+      setDuoKeeper: setDuoKeeper,
       lockDuoChoice: lockDuoChoice,
       step: step,
       drainEvents: drainEvents,

@@ -78,14 +78,19 @@ async function until(page, cond, max = 3600) {
     } finally { tt.paint(); }
   }, { cond, max });
 }
-// Opens a level from the map with real clicks.
+// Opens a level with real clicks: language click jumps straight into Level 1-1; other levels open via #hudMap.
 async function openLevel(page, lang, w = 0, l = 0) {
   await page.locator(`[data-lang="${lang}"]`).click();
   await step(page, 2);
-  assert.equal((await state(page)).screen, 'map');
-  await page.locator(`.pebble[data-w="${w}"][data-l="${l}"]`).click();
-  await step(page, 2);
   assert.equal((await state(page)).screen, 'play');
+  if (w !== 0 || l !== 0) {
+    await page.locator('#hudMap').click();
+    await step(page, 2);
+    assert.equal((await state(page)).screen, 'map');
+    await page.locator(`.pebble[data-w="${w}"][data-l="${l}"]`).click();
+    await step(page, 2);
+    assert.equal((await state(page)).screen, 'play');
+  }
 }
 // Presses the lit key (by its physical code) until the level ends; slow sets steps per key.
 async function typeLevel(page, { per = 6, max = 600, wrongEvery = 0 } = {}) {
@@ -100,7 +105,7 @@ async function typeLevel(page, { per = 6, max = 600, wrongEvery = 0 } = {}) {
   return false;
 }
 
-test('the title waits; a language opens its map and is remembered', async t => {
+test('the title waits; picking a language launches Level 1-1 directly with gentle single-letter warm-up, and #hudMap opens the map', async t => {
   const page = await game(t);
   await step(page, 5);
   const s = await state(page);
@@ -110,6 +115,11 @@ test('the title waits; a language opens its map and is remembered', async t => {
   assert.equal(s.mode, '', 'the title starts no level and no test');
   await page.locator('[data-lang="en"]').click();
   await step(page, 2);
+  const p = await state(page);
+  assert.deepEqual([p.screen, p.lang, p.world, p.level, p.wait], ['play', 'en', 0, 0, true], 'language click launches Level 1-1 gentle warm-up');
+  assert.equal(await page.locator('#hudMap').isVisible(), true, 'World Map button stays accessible in HUD corner');
+  await page.locator('#hudMap').click();
+  await step(page, 2);
   assert.equal((await state(page)).screen, 'map');
   assert.equal(await page.locator('.pebble.next').getAttribute('data-w'), '0');
   assert.equal(await page.locator('.pebble[data-w="1"][data-l="0"]').evaluate(b => b.classList.contains('locked')), true);
@@ -118,7 +128,9 @@ test('the title waits; a language opens its map and is remembered', async t => {
   assert.equal((await state(page)).lang, 'en', 'the language choice is saved');
   await page.keyboard.press('Enter');
   await step(page, 2);
-  assert.deepEqual([(await state(page)).screen, (await state(page)).lang], ['map', 'en'], 'Enter picks the remembered language');
+  assert.deepEqual([(await state(page)).screen, (await state(page)).lang, (await state(page)).world, (await state(page)).level], ['play', 'en', 0, 0], 'Enter launches Level 1-1 in the remembered language');
+  await page.locator('#hudMap').click();
+  await step(page, 2);
   // A locked level wiggles and stays on the map.
   await page.locator('.pebble[data-w="2"][data-l="1"]').click();
   await step(page, 2);
@@ -253,6 +265,9 @@ test('a finished level shows its stars, saves at once (also after a reload), and
   assert.equal((await page.evaluate(() => __game.save)).stars.en[0][0], s.stars, 'the stars survive a reload');
   await page.keyboard.press('Enter');
   await step(page, 2);
+  assert.equal((await state(page)).screen, 'play');
+  await page.locator('#hudMap').click();
+  await step(page, 2);
   assert.equal(await page.locator('.pebble.next').getAttribute('data-l'), '1');
 });
 
@@ -277,7 +292,7 @@ test('a failed save shows the warning, keeps playing, and Retry saves', async t 
   await page.locator('[data-lang="ar"]').click();
   await step(page, 2);
   assert.equal(await page.locator('.sg-save-status').isVisible(), true, 'the save warning shows');
-  assert.equal((await state(page)).screen, 'map', 'the game goes on');
+  assert.equal((await state(page)).screen, 'play', 'the game goes on');
   await page.evaluate(() => { window.failSave = false; });
   await page.locator('.sg-save-status button').click();
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sg:typing-test:save'))).lang, 'ar', 'Retry saved');

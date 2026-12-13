@@ -487,6 +487,8 @@ test('no cliff after the easy levels: the helpers ease off over levels 1-3 and a
   const l2 = wins(2), l3 = wins(3), l4 = wins(4);
   assert.ok(l2 >= l3 && l3 > l4, `wins out of 40: L2 ${l2}, L3 ${l3}, L4 ${l4}`);
   assert.ok(l3 >= 28, 'L3 ' + l3 + '/40');
+  const l5 = wins(5), l6 = wins(6), l7 = wins(7), l8 = wins(8);
+  assert.ok(l5 >= 24 && l6 >= 24 && l7 >= 22 && l8 >= 20, `smooth L5-L8 progression out of 40: L5 ${l5}, L6 ${l6}, L7 ${l7}, L8 ${l8}`);
 });
 
 test('level 1 is won by a sloppy random player (and by one who does nothing) in nearly every seed', () => {

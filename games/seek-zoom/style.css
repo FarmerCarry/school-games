@@ -67,6 +67,11 @@ html[data-sg-motion="reduce"] .ring::after { opacity: 1; transform: none; }
 .logo .l2 { color: #ffd23f; }
 .sz-play { position: absolute; left: 550px; top: 252px; width: 180px; height: 180px; background: #3ddc84; border-width: 7px; box-shadow: 0 10px 0 #2b2452; }
 .sz-play::after { inset: -20px; border-width: 9px; }
+.sz-resume { position: absolute; height: 50px; padding: 0 20px; background: #ffd23f; color: #2b2452; font-size: 21px; border-width: 4px; box-shadow: 0 5px 0 #2b2452; }
+.title-resume { left: 50%; top: 462px; transform: translateX(-50%); }
+.title-resume:hover { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+.title-resume:active { transform: translateX(-50%) translateY(4px); }
+#hudResume { left: 94px; top: 18px; }
 .howto {
   position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; height: 60px; padding: 0 22px;
   display: flex; align-items: center; gap: 16px; direction: rtl; white-space: nowrap;

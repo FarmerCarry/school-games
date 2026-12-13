@@ -240,3 +240,21 @@ test('save schema v3 validates unlocks, computes stars, and World 1 gentle mode 
     assert.equal(w.done, true, `level 1-${lv + 1} reaches the nest`);
   }
 });
+
+test('w1-3 has softened cadence with warm-up opener and generous wave spacing', () => {
+  const w13 = D.createWorld({ level: 2, ddaLevel: 0.35 });
+  assert.equal(w13.id, 'w1-3');
+  assert.ok(w13.length <= 360, 'w1-3 length softened: ' + w13.length);
+  const firstCrate = w13.obs.find(o => o.kind === 'crate' && o.x >= 19 && o.x <= 22);
+  assert.ok(firstCrate, 'w1-3 starts with a friendly smashable crate wave');
+  // Unique hazard wave x positions (grouped within 2m) have generous average spacing
+  const hazardXs = [];
+  for (const o of w13.obs) {
+    if (!o.hazard) continue;
+    if (!hazardXs.length || o.x - hazardXs[hazardXs.length - 1] > 2) hazardXs.push(o.x);
+  }
+  const gaps = hazardXs.slice(1).map((x, i) => x - hazardXs[i]);
+  const avgGap = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  assert.ok(avgGap >= 15, `w1-3 average hazard wave spacing is generous (${avgGap.toFixed(1)}m)`);
+});
+

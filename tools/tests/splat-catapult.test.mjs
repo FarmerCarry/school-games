@@ -58,7 +58,7 @@ async function game(t, { save, dda = 0.35, reducedMotion = 'reduce', size = [128
       }
     }
     let kit;
-    const sc = window.sc = { results: [], failSave: false };
+    const sc = window.sc = { results: [], rounds: [], failSave: false };
     Object.defineProperty(window, 'Kit', {
       configurable: true,
       get: () => kit,
@@ -69,6 +69,8 @@ async function game(t, { save, dda = 0.35, reducedMotion = 'reduce', size = [128
           sc.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
           return { stop() {} };
         };
+        const origRound = kit.stats.round;
+        kit.stats.round = id => { sc.rounds.push(id); return origRound.call(kit.stats, id); };
         const make = kit.dda;
         kit.dda = (slug, opts) => {
           const control = make.call(kit, slug, Object.assign({}, opts, { start: dda }));
@@ -115,19 +117,38 @@ async function dragAnywhere(page, startWx, startWy, dx, dy) {
   await step(page);
 }
 
-test('title screen waits calmly; corner (3,3) click stays on title; difficulty tiers switch; Play opens Stage 1-1', async t => {
+test('boots directly into live Fort 1-1 with deferred round(); corner (3,3) click stays inert; title difficulty tiers remain reachable', async t => {
   const page = await game(t);
   await step(page, 25);
+  let s = await state(page);
+  assert.equal(s.screen, 'play');
+  assert.equal(s.mode, 'solo');
+  assert.equal(s.id, '1-1');
+  assert.equal(s.shots, 0);
+  assert.equal(s.goblinsLeft, 3);
+  assert.deepEqual(await page.evaluate(() => sc.rounds), [], 'Kit.stats.round() deferred until first pull/aim/fire');
+
+  // Top-left corner unlock click must stay inert and not start a round
+  await page.mouse.click(3, 3);
+  await step(page, 5);
+  assert.equal((await state(page)).screen, 'play');
+  assert.equal((await state(page)).shots, 0);
+  assert.deepEqual(await page.evaluate(() => sc.rounds), []);
+
+  // Aim angle never drifts without player input
+  const before = s.aimAngle;
+  await run(page, 40);
+  assert.equal((await state(page)).aimAngle, before, 'aimAngle unchanged when idle');
+
+  // Open Title via Pause -> Home and verify difficulty tiers still switch cleanly
+  await page.locator('#btnPause').click();
+  await step(page);
+  await page.locator('#btnPauseHome').click();
+  await step(page);
   assert.equal((await state(page)).screen, 'title');
   assert.equal(await page.locator('#titleStars b').textContent(), '0/48');
   assert.match(await page.locator('.logo').textContent(), /مقلاع الألوان/);
 
-  // Top-left corner click must NOT start gameplay
-  await page.mouse.click(3, 3);
-  await step(page, 5);
-  assert.equal((await state(page)).screen, 'title');
-
-  // Difficulty selector: سهل gives +2 bonus shots, بطل enables wind gusts
   await page.locator('#diffEasy').click();
   await step(page);
   assert.equal((await state(page)).diff, 'easy');
@@ -141,22 +162,14 @@ test('title screen waits calmly; corner (3,3) click stays on title; difficulty t
   await page.locator('#diffMid').click();
   await page.locator('#btnPlay').click();
   await step(page);
-  const s = await state(page);
+  s = await state(page);
   assert.equal(s.screen, 'play');
-  assert.equal(s.mode, 'solo');
   assert.equal(s.id, '1-1');
-  assert.equal(s.shots, 0);
-  assert.equal(s.goblinsLeft, 3);
-
-  // Aim angle never drifts without player input
-  const before = s.aimAngle;
-  await run(page, 40);
-  assert.equal((await state(page)).aimAngle, before, 'aimAngle unchanged when idle');
 });
 
 test('Drag-Anywhere mouse launch, mid-air click cluster split, and real 2D rotational fort toppling', async t => {
   const page = await game(t, { save: SAVE(), reducedMotion: 'no-preference' });
-  await page.locator('#btnLevels').click();
+  await page.locator('#btnHudLevels').click();
   await step(page);
   // Pick Stage 1-2 (index 1, first projectile is cluster = الثلاثي المتفرّع)
   await page.locator('.lvl').nth(1).click();
@@ -195,19 +208,19 @@ test('Drag-Anywhere mouse launch, mid-air click cluster split, and real 2D rotat
 
 test('simple keyboard aim (ArrowUp/ArrowRight), KeyC swap, single-press Space launch & mid-air special, and focused button safety', async t => {
   const page = await game(t);
-  await page.locator('#btnPlay').click();
   await step(page);
   await page.evaluate(() => document.activeElement?.blur());
 
   const s0 = await state(page);
   assert.equal(s0.nextType, 'bomb');
 
-  // Hold ArrowUp to raise positive elevation angle; hold ArrowRight to raise power
+  // Hold ArrowUp to raise positive elevation angle (also starts deferred round!); hold ArrowRight to raise power
   await page.keyboard.down('ArrowUp');
   await run(page, 8);
   await page.keyboard.up('ArrowUp');
   const s1 = await state(page);
   assert.ok(s1.aimAngle > s0.aimAngle, `ArrowUp raised aimAngle: ${s0.aimAngle} -> ${s1.aimAngle}`);
+  assert.deepEqual(await page.evaluate(() => sc.rounds), ['sc_1_1']);
 
   await page.keyboard.down('ArrowRight');
   await run(page, 8);
@@ -243,7 +256,6 @@ test('simple keyboard aim (ArrowUp/ArrowRight), KeyC swap, single-press Space la
 
 test('pause freezes physics AND canvas redraws; Resume continues; Restart resets shots=0 and time<0.5', async t => {
   const page = await game(t);
-  await page.locator('#btnPlay').click();
   await step(page);
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('Space');
@@ -289,7 +301,7 @@ test('pause freezes physics AND canvas redraws; Resume continues; Restart resets
 
 test('all 4 Open Worlds unlocked on fresh save; solo win awards stars/coins, handles QuotaExceededError retry, and recovers bad save', async t => {
   const page = await game(t, { save: SAVE() });
-  await page.locator('#btnLevels').click();
+  await page.locator('#btnHudLevels').click();
   await step(page);
   assert.equal(await page.locator('.world-box').count(), 4, 'all 4 worlds displayed');
   assert.equal(await page.locator('.lvl').count(), 16, 'all 16 stages displayed');
@@ -330,15 +342,16 @@ test('all 4 Open Worlds unlocked on fresh save; solo win awards stars/coins, han
   await step(page);
   assert.equal((await state(page)).id, '1-2');
 
-  // Corrupted save recovers cleanly
+  // Corrupted save recovers cleanly and boots straight into Fort 1-1
   const badPage = await game(t, { save: 'broken{' });
-  assert.equal((await state(badPage)).screen, 'title');
+  assert.equal((await state(badPage)).screen, 'play');
+  assert.equal((await state(badPage)).id, '1-1');
   assert.equal(await badPage.locator('#titleStars b').textContent(), '0/48');
 });
 
 test('2P Fort Duel pans dynamic camera across battlefield, alternates turns, crowns winner, and never touches solo DDA', async t => {
   const page = await game(t, { reducedMotion: 'no-preference' });
-  await page.locator('#btnDuel').click();
+  await page.locator('#btnHudDuel').click();
   await step(page);
 
   let s = await state(page);
@@ -394,21 +407,21 @@ test('Catapult Workshop unlocks launchers & palettes; mute & KeyM work; reduced 
   const page = await game(t, { save: SAVE({ coins: 35 }), reducedMotion: 'reduce', size: [1100, 620] });
   const canvasBox = await page.locator('#game').boundingBox();
   assert.ok(canvasBox.width <= 1100 && canvasBox.height <= 620);
-  for (const sel of ['#btnPlay', '#btnDuel', '#btnLevels', '#btnShop']) {
+  for (const sel of ['#btnPause', '#btnSwap', '#btnHudLevels', '#btnHudDuel', '#btnHudShop']) {
     const b = await page.locator(sel).boundingBox();
     assert.ok(b.x >= canvasBox.x && b.x + b.width <= canvasBox.x + canvasBox.width && b.y + b.height <= canvasBox.y + canvasBox.height, sel);
   }
 
-  // Mute button and KeyM toggle without leaving title
+  // Mute button and KeyM toggle without leaving play
   await page.locator('.sg-mute').click();
   assert.equal(await page.evaluate(() => Kit.audio.muted), true);
   await page.keyboard.press('KeyM');
   await step(page);
   assert.equal(await page.evaluate(() => Kit.audio.muted), false);
-  assert.equal((await state(page)).screen, 'title');
+  assert.equal((await state(page)).screen, 'play');
 
-  // Open Catapult Workshop (ورشة المقلاع)
-  await page.locator('#btnShop').click();
+  // Open Catapult Workshop (ورشة المقلاع) directly from HUD
+  await page.locator('#btnHudShop').click();
   await step(page);
   assert.equal((await state(page)).screen, 'shop');
 
@@ -430,11 +443,9 @@ test('Catapult Workshop unlocks launchers & palettes; mute & KeyM work; reduced 
 
   await page.keyboard.press('Escape');
   await step(page);
-  assert.equal((await state(page)).screen, 'title');
+  assert.equal((await state(page)).screen, 'play');
 
   // Verify reduced motion suppresses projectile trails
-  await page.locator('#btnPlay').click();
-  await step(page);
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('Space');
   for (let i = 0; i < 45; i++) {

@@ -480,63 +480,81 @@ test('Survival mode starts with 3 hearts, only loses hearts on keep goals, heals
   assert.equal(sim.getState().phase, 'over');
 });
 
-test('2P Duo mode hides secret lock-ins until reveal, handles Panenka vs dive, swaps roles, and enforces 6.0s timeout', () => {
+test('2P Duo mode runs turn-based aim + live keeper dive during runup/flight, handles Panenka vs dive, and swaps roles', () => {
   const sim = E.create({ seed: 1001 });
   const d0 = sim.startDuo();
   assert.equal(d0.mode, 'duo');
-  assert.equal(d0.phase, 'duoPick');
+  assert.equal(d0.phase, 'aim', 'turn-based 2P starts directly in readable aim phase');
+  assert.equal(d0.shootout.maxRegulation, 3, 'snappy first-to-3 kicks regulation in 2P');
   assert.equal(d0.duo.active, true);
   assert.equal(d0.duo.shooter, 0);
   assert.equal(d0.duo.keeper, 1);
-  assert.equal(d0.duo.revealed, false);
+  assert.equal(d0.duo.revealed, true);
+  assert.equal(d0.duo.keeperLane, 0);
 
-  // P1 locks secret zone 0 (top-left) -> MUST NOT reveal or leak to aim!
-  assert.equal(sim.lockDuoChoice('shooter', { zone: 0, panenka: false }), true);
-  const mid = sim.getState();
-  assert.equal(mid.phase, 'duoPick');
-  assert.equal(mid.duo.shooterLocked, true);
-  assert.equal(mid.duo.keeperLocked, false);
-  assert.equal(mid.duo.revealed, false);
-  assert.notEqual(mid.aim.zone, 0, 'secret shooter zone must not leak before reveal');
-
-  // P2 locks same zone 0 -> reveals immediately and saves!
-  assert.equal(sim.lockDuoChoice('keeper', { zone: 0 }), true);
-  assert.equal(sim.getState().duo.revealed, true);
+  // Kick 1: P1 aims top-left (zone 0) and shoots; P2 reacts LIVE during runup/flight and dives left (-1) -> SAVE!
+  sim.setAim({ zone: 0 });
+  assert.equal(sim.strike({ zone: 0 }).ok, true);
   assert.equal(sim.getState().phase, 'runup');
-  const kick1 = stepUntil(sim, s => s.phase === 'duoPick' || s.phase === 'over');
-  assert.ok(kick1.events.some(e => e.type === 'save'), 'matching duo zones produce a save');
+  sim.setDuoKeeper({ lane: -1 });
+  assert.equal(sim.getState().duo.keeperLane, -1);
+  assert.equal(sim.getState().duo.keeperDived, true);
+  const kick1 = stepUntil(sim, s => s.phase === 'aim' || s.phase === 'over');
+  assert.ok(kick1.events.some(e => e.type === 'save'), 'matching live keeper dive produces a save');
   assert.equal(sim.getState().duo.shooter, 1, 'roles swap after kick 1');
   assert.equal(sim.getState().duo.keeper, 0);
 
-  // Kick 2: P2 does a Panenka while P1 dives right (zone 2) -> goal + dizzy!
-  sim.lockDuoChoice('shooter', { zone: 1, panenka: true });
-  sim.lockDuoChoice('keeper', { zone: 2 });
+  // Kick 2: P2 chips a Panenka while P1 dives right (+1) -> goal + dizzy!
+  sim.setDuoKeeper({ lane: 1 });
+  assert.equal(sim.strike({ zone: 1, style: 'panenka' }).ok, true);
   const kick2 = stepUntil(sim, s => s.phase === 'celebrate');
   assert.ok(kick2.events.some(e => e.type === 'goal' && e.panenka === true));
   assert.equal(kick2.state.keeper.state, 'dizzy');
-  stepUntil(sim, s => s.phase === 'duoPick');
+  stepUntil(sim, s => s.phase === 'aim');
 
-  // Kick 3: Only shooter locks in -> 6.0s timer auto-locks keeper and reveals!
-  sim.lockDuoChoice('shooter', { zone: 5, panenka: false });
-  assert.equal(sim.getState().phase, 'duoPick');
-  const timedOut = stepUntil(sim, s => s.phase === 'runup', 6.5);
-  assert.equal(timedOut.state.duo.revealed, true, '6.0s timeout auto-reveals duo kick');
-  assert.equal(timedOut.state.duo.keeperLocked, true);
+  // Kick 3: P1 shoots top-right (+1) while P2 dives left (-1) -> GOAL!
+  assert.equal(sim.getState().duo.shooter, 0);
+  sim.setDuoKeeper({ lane: -1 });
+  assert.equal(sim.strike({ zone: 2 }).ok, true);
+  const kick3 = stepUntil(sim, s => s.phase === 'celebrate');
+  assert.ok(kick3.events.some(e => e.type === 'goal'), 'shooting opposite the keeper dive scores');
 });
 
-test('2P Duo mode resolves sudden death cleanly with equal kicks and pair-12 tiebreak cap', () => {
+test('2P Duo mode resolves 3-kick regulation clinch, sudden death after 3-3 tie, and pair-12 tiebreak cap', () => {
+  // 1. Snappy first-to-3 kicks clinch (2-0 after 2 pairs clinches immediately!)
+  const clinchSim = E.create({ seed: 1003 });
+  clinchSim.startDuo();
+  let clinchEnd = null;
+  for (let k = 0; k < 6 && !clinchEnd; k++) {
+    const st = clinchSim.getState();
+    if (st.duo.shooter === 0) {
+      clinchSim.setDuoKeeper({ lane: -1 });
+      clinchSim.strike({ zone: 2 }); // P1 scores right vs left dive
+    } else {
+      clinchSim.setDuoKeeper({ lane: -1 });
+      clinchSim.strike({ zone: 0 }); // P2 saved left vs left dive
+    }
+    const r = stepUntil(clinchSim, s => s.phase === 'aim' || s.phase === 'over');
+    clinchEnd = r.events.find(e => e.type === 'roundEnd') || clinchEnd;
+  }
+  assert.ok(clinchEnd, '2-0 after 2 pairs clinches a 3-kick shootout');
+  assert.equal(clinchEnd.winner, 0);
+  assert.equal(clinchEnd.clinched, true);
+  assert.equal(clinchSim.getState().shootout.p1Kicks, 2);
+  assert.equal(clinchSim.getState().shootout.p2Kicks, 2);
+
+  // 2. Tied 0-0 after 3 regulation pairs -> enters Sudden Death, caps cleanly at pair 12
   const sim = E.create({ seed: 1002 });
   sim.startDuo();
 
-  // Play 12 tied pairs (all saved by matching zone 0) -> triggers sudden death at pair 5 and clean cap at pair 12
   let endEv = null;
   for (let kick = 0; kick < 24 && !endEv; kick++) {
-    sim.lockDuoChoice('shooter', { zone: 0, panenka: false });
-    sim.lockDuoChoice('keeper', { zone: 0 });
-    const r = stepUntil(sim, s => s.phase === 'duoPick' || s.phase === 'over');
+    sim.setDuoKeeper({ lane: -1 });
+    sim.strike({ zone: 0 });
+    const r = stepUntil(sim, s => s.phase === 'aim' || s.phase === 'over');
     endEv = r.events.find(e => e.type === 'roundEnd') || endEv;
-    if (kick === 9) {
-      assert.equal(sim.getState().shootout.suddenDeath, true, 'enters sudden death after 5-5 tie');
+    if (kick === 5) {
+      assert.equal(sim.getState().shootout.suddenDeath, true, 'enters sudden death after 3-3 tie');
       assert.equal(endEv, null);
     }
   }

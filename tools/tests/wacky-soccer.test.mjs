@@ -347,3 +347,44 @@ test('a double-click never buys in the shop, or plays or quits the cup round, th
   await page.keyboard.press('Enter');
   assert.deepEqual(await page.evaluate(() => [__game.state, __game.match.cupRound]), ['play', 1], 'Enter still plays');
 });
+
+test('Wave 5: Hard CPU is softened to a fair 0.70 and tutorial(done) fires on 1st goal or 1st completed match', async t => {
+  const { WS } = engine();
+  const [easy, normal, hard] = WS.DIFFS.map(d => d.skill);
+  assert.ok(easy < normal && normal < hard && hard <= 0.72, `softened monotonic skills: ${[easy, normal, hard]}`);
+  assert.ok(WS.cpuPower(hard) < 0.9, 'Hard CPU kick power softened below 0.9');
+
+  const hook = page => page.evaluate(() => {
+    window.__tuts = [];
+    const orig = Kit.stats.tutorial.bind(Kit.stats);
+    Kit.stats.tutorial = step => { window.__tuts.push(step); return orig(step); };
+  });
+
+  // Path A: 1st human goal fires tutorial('done') immediately
+  const p1 = await game(t);
+  await matchTools(p1);
+  await hook(p1);
+  await clickControl(p1, '#b1p');
+  await clickControl(p1, '#bGo');
+  const afterGoal = await p1.evaluate(() => {
+    until('play');
+    const before = window.__tuts.slice();
+    __game.goal(0);
+    return { before, after: window.__tuts.slice() };
+  });
+  assert.deepEqual(afterGoal.before, ['start']);
+  assert.deepEqual(afterGoal.after, ['start', 'done'], '1st human goal completes tutorial');
+
+  // Path B: 1st completed match (even 0-5 loss with no goals scored) also fires tutorial('done')
+  const p2 = await game(t);
+  await matchTools(p2);
+  await hook(p2);
+  await clickControl(p2, '#b1p');
+  await clickControl(p2, '#bGo');
+  const afterLoss = await p2.evaluate(() => {
+    until('play');
+    __game.loseNow();
+    return window.__tuts.slice();
+  });
+  assert.deepEqual(afterLoss, ['start', 'done'], '1st completed match completes tutorial without requiring 3 matches');
+});

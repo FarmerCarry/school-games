@@ -12,13 +12,16 @@
 <canvas id="game" tabindex="0" aria-label="هجوم الروبوتات"></canvas>
 
 <div id="ui">
-  <button type="button" id="btnPause" hidden aria-label="إيقاف مؤقت"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="5" height="16" rx="2"/><rect x="12" y="2" width="5" height="16" rx="2"/></svg></button>
-  <div id="xpTrack" hidden>
+  <button type="button" id="btnPause" aria-label="إيقاف مؤقت"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="5" height="16" rx="2"/><rect x="12" y="2" width="5" height="16" rx="2"/></svg></button>
+  <div id="xpTrack">
     <span id="xpLvl">مستوى 1</span>
     <span class="rs-xp-rail"><i id="xpFill"></i></span>
   </div>
+  <button type="button" id="btn2pToggle" class="rs-hud-btn" aria-pressed="false">👥 لاعبان</button>
+  <button type="button" id="btnArenaCycle" class="rs-hud-btn">⚡ مصنع الشرار</button>
+  <button type="button" id="btnGarageHud" class="rs-hud-btn">🎨 الورشة</button>
 
-  <div id="hud" hidden>
+  <div id="hud">
     <div class="rs-pill" id="hudWave">⚡ 1/3 · 0:00</div>
     <div class="rs-pill rs-hearts" id="hudHearts">♥♥♥♥♥♥</div>
     <div class="rs-pill" id="hudScore">⚙️ 0</div>
@@ -27,48 +30,21 @@
 
   <div id="bossBar" hidden>
     <i id="bossFill"></i>
-    <span id="bossLabel">الزعيم الآلي العملاق</span>
+    <span id="bossLabel">الملك الآلي العملاق</span>
   </div>
 
   <div id="banner" hidden></div>
+
+  <div id="readyTip">
+    <span id="readyTipText">حرّك الفأرة أو الأسهم للانطلاق · انقر أو <span class="sg-key">مسافة</span> لدرع الانفجار!</span>
+  </div>
 </div>
 
-<div class="sg-overlay rs-overlay rs-title-screen" id="scrTitle">
-  <div class="rs-hero-top">
-    <div class="rs-badge">ساحة الآليين الخارقة</div>
-    <h1 class="rs-logo"><span class="a">هجوم</span> <span class="b">الروبوتات</span></h1>
-    <p class="rs-sub">التقط كبسولات الأسلحة ودمّر الزعيم الآلي خلال 90 ثانية!</p>
-  </div>
-
-  <div class="rs-hero-bottom">
-    <div class="rs-cta-row">
-      <button type="button" class="sg-btn rs-play" id="btnPlay">▶ انطلق للمعركة!</button>
-      <button type="button" class="sg-btn secondary rs-garage-btn" id="btnGarage">ورشة الآليين · ⚙️ <b id="coinLbl">0</b></button>
-    </div>
-
-    <div class="rs-dock-bar">
-      <div class="rs-group">
-        <button type="button" class="rs-chip on" id="btn1p">لاعب 1</button>
-        <button type="button" class="rs-chip" id="btn2p">لاعبان</button>
-      </div>
-      <div class="rs-group" id="diffRow">
-        <button type="button" class="rs-chip on" data-diff="easy">سهل</button>
-        <button type="button" class="rs-chip" data-diff="normal">متوسط</button>
-        <button type="button" class="rs-chip" data-diff="hero">بطل</button>
-      </div>
-      <div class="rs-arenas" id="arenaRow"></div>
-    </div>
-
-    <div class="rs-howto" id="howto1p">
-      <span>الحركة: <span class="sg-key" dir="ltr">WASD</span> أو الأسهم أو الفأرة</span>
-      <span>الاندفاع: <span class="sg-key">مسافة</span> أو <span class="sg-key" dir="ltr">Shift</span></span>
-      <span>إيقاف: <span class="sg-key" dir="ltr">P</span></span>
-    </div>
-    <div class="rs-howto" id="howto2p" hidden>
-      <span>لاعب 1: <span class="sg-key" dir="ltr">WASD</span> + <span class="sg-key">مسافة</span></span>
-      <span>لاعب 2: الأسهم + <span class="sg-key">إدخال</span></span>
-      <span>المس حلقة زميلك لإنعاشه!</span>
-    </div>
+<div class="sg-overlay rs-overlay" id="scrUpgrade" hidden>
+  <div class="sg-panel rs-up-panel">
+    <div class="rs-badge">ترقية سريعة!</div>
+    <h2 class="sg-title" id="upTitle">اختر سلاحك الخارق!</h2>
+    <div class="rs-cards" id="upCards"></div>
   </div>
 </div>
 
@@ -78,7 +54,7 @@
     <p class="rs-sub">رصيد البراغي: ⚙️ <b id="garageCoins">0</b> — اختر درعك القتالي!</p>
     <div class="rs-skins" id="skinList"></div>
     <div class="rs-cta-row">
-      <button type="button" class="sg-btn secondary" id="btnGarageBack">رجوع</button>
+      <button type="button" class="sg-btn good" id="btnGarageBack">عودة للعب</button>
     </div>
   </div>
 </div>
@@ -86,10 +62,19 @@
 <div class="sg-overlay rs-overlay" id="scrPause" hidden>
   <div class="sg-panel rs-modal">
     <h2 class="sg-title">إيقاف مؤقت</h2>
+    <div class="rs-dock-bar">
+      <div class="rs-group" id="diffRow">
+        <button type="button" class="rs-chip on" data-diff="easy">سهل</button>
+        <button type="button" class="rs-chip" data-diff="normal">متوسط</button>
+        <button type="button" class="rs-chip" data-diff="hero">بطل</button>
+      </div>
+      <div class="rs-arenas" id="arenaRow"></div>
+    </div>
     <div class="rs-stack">
       <button type="button" class="sg-btn good" id="btnResume">متابعة</button>
       <button type="button" class="sg-btn" id="btnRestart">إعادة الجولة</button>
-      <button type="button" class="sg-btn secondary" id="btnMenu">القائمة الرئيسية</button>
+      <button type="button" class="sg-btn secondary" id="btnPause2p">👥 التبديل لوضع لاعبين</button>
+      <button type="button" class="sg-btn secondary" id="btnPauseGarage">🎨 ورشة الآليين</button>
     </div>
   </div>
 </div>
@@ -101,8 +86,8 @@
     <p class="rs-sub" id="resStats"></p>
     <div class="rs-cta-row">
       <button type="button" class="sg-btn good" id="btnAgain">العب مجدداً</button>
-      <button type="button" class="sg-btn" id="btnResultGarage">ورشة الآليين</button>
-      <button type="button" class="sg-btn secondary" id="btnResultMenu">القائمة</button>
+      <button type="button" class="sg-btn" id="btnRes2p">👥 تحدي لاعبين</button>
+      <button type="button" class="sg-btn secondary" id="btnResultGarage">ورشة الآليين</button>
     </div>
   </div>
 </div>

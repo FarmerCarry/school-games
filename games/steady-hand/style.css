@@ -72,6 +72,11 @@ html[data-sg-motion="reduce"] .ring::after, html[data-sg-motion="reduce"] .lvl.n
 .howto figcaption { font-size: 30px; font-weight: 700; color: #fff; line-height: 1.2; white-space: nowrap; }
 .sh-play { position: absolute; left: 564px; top: 368px; width: 152px; height: 152px; background: #3ddc84; border-width: 7px; box-shadow: 0 10px 0 var(--ink); }
 .sh-play::after { inset: -18px; border-width: 8px; }
+.sh-resume { position: absolute; height: 48px; padding: 0 20px; background: #ffd23f; color: var(--ink); font-size: 20px; border-width: 4px; box-shadow: 0 5px 0 var(--ink); }
+.title-resume { left: 50%; top: 544px; transform: translateX(-50%); }
+.title-resume:hover { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+.title-resume:active { transform: translateX(-50%) translateY(4px); }
+#hudResume { top: 18px; left: 92px; }
 .sh-side { position: absolute; top: 394px; width: 100px; height: 100px; }
 .sh-side span {
   position: absolute; top: 100%; margin-top: 10px; left: 50%; transform: translateX(-50%); white-space: nowrap;
