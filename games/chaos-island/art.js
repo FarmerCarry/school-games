@@ -482,16 +482,22 @@
       return sy;
     }
 
-    // Spinning golden coins (1 draw call!)
-    var MAX_COINS = 16;
-    var coinGeo = new T.CylinderGeometry(0.36, 0.36, 0.14, 12);
-    coinGeo.rotateX(Math.PI / 2);
-    var coinMat = new T.MeshLambertMaterial({ color: 0xffd22e, emissive: 0x8a5200, emissiveIntensity: 0.35 });
+    // Spinning Golden Stars (1 draw call!) + glowing Rainbow Crowns
+    var MAX_COINS = 20;
+    var coinGeo = new T.OctahedronGeometry(0.42, 0);
+    var coinMat = new T.MeshLambertMaterial({ color: 0xffd22e, emissive: 0xb87400, emissiveIntensity: 0.5 });
     var coinInst = new T.InstancedMesh(coinGeo, coinMat, MAX_COINS);
     coinInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(coinInst);
 
-    // Pulsing warning target rings (meteors & lightning)
+    var MAX_CROWNS = 4;
+    var crownGeo = new T.TorusGeometry(0.42, 0.16, 8, 14);
+    var crownMat = new T.MeshLambertMaterial({ color: 0xff5ca8, emissive: 0xffc824, emissiveIntensity: 0.6 });
+    var crownInst = new T.InstancedMesh(crownGeo, crownMat, MAX_CROWNS);
+    crownInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(crownInst);
+
+    // Pulsing warning target rings (meteors & crown drop beacons)
     var MAX_RINGS = 24;
     var ringGeo = new T.RingGeometry(0.45, 1.35, 20);
     ringGeo.rotateX(-Math.PI / 2);
@@ -646,9 +652,9 @@
 
       // Sky mood shifts gently with active disaster!
       var targetSky = skyNormal;
-      if (world && !world.demo && world.phase === 'active') {
-        if (world.disaster === 'lightning' || world.disaster === 'tornado') targetSky = skyStorm;
-        else if (world.disaster === 'flood' || world.disaster === 'meteor' || world.disaster === 'quake') targetSky = skyLava;
+      if (world && world.disasterState === 'active') {
+        if (world.disaster === 'wind') targetSky = skyStorm;
+        else if (world.disaster === 'flood' || world.disaster === 'meteor') targetSky = skyLava;
       }
       skyCur.lerp(targetSky, Math.min(1, dt * 3.5));
       scene.fog.color.copy(skyCur);
@@ -686,15 +692,12 @@
       var sy = sh > 0 ? (Math.random() - 0.5) * 2 * sh : 0;
 
       if (camMode === 'shop') {
-        // Place camera looking cleanly at preview hero on open front-left beach/grass
         V2.set(-2.2, 2.65, 8.2);
         camera.position.lerp(V2, Math.min(1, dt * 8));
         V1.set(-2.8, 1.25, 2.4);
         camera.lookAt(V1);
       } else {
-        var swayX = (camMode === 'title' && !view.calm) ? Math.sin(t * 0.45) * 2.4 : 0;
-        var swayY = (camMode === 'title' && !view.calm) ? Math.cos(t * 0.35) * 0.5 : 0;
-        V2.set(camBase.x + swayX + sx, camBase.y + swayY + sy, camBase.z);
+        V2.set(camBase.x + sx, camBase.y + sy, camBase.z);
         if (ctx.snap) camera.position.copy(V2);
         else camera.position.lerp(V2, Math.min(1, dt * 8));
         V1.set(camLook.x + sx * 0.4, camLook.y + sy * 0.4, camLook.z);
@@ -718,9 +721,8 @@
         lavaMesh.visible = false;
       }
 
-      // Compact shelter lintel beacon during Tornado / Lightning card & active phases
-      var showShelterHint = !!(world && !world.demo && (world.phase === 'card' || world.phase === 'active') &&
-        (world.disaster === 'tornado' || world.disaster === 'lightning'));
+      // Compact shelter lintel beacon during Wind sweep
+      var showShelterHint = !!(world && world.disasterState !== 'calm' && world.disaster === 'wind');
       shelterBeacon.visible = showShelterHint;
       if (showShelterHint) {
         var sPulse = view.calm ? 0 : Math.sin(t * 7.5);
@@ -745,28 +747,18 @@
 
         var az = camMode === 'shop' ? a.zOff : 0;
         m.root.position.set(a.x, a.y, az);
-        // Smooth facing toward run direction (slightly angled toward camera for cute readability!)
         var targetYaw = a.facing >= 0 ? 0.52 : -0.52;
         if (camMode === 'shop' && i === 0) targetYaw = Math.sin(t * 1.1) * 0.55;
         m.rig.rotation.y = targetYaw;
 
-        // Squash & stretch + hurt blink + ghost bob
         var sqY = a.squash;
         var sqXZ = 1 / Math.sqrt(Math.max(0.5, sqY));
-        if (a.ghost) {
-          m.rig.scale.set(0.85, 0.85, 0.85);
-          m.bodyMat.transparent = true; m.bodyMat.opacity = 0.45;
-          m.limbMat.transparent = true; m.limbMat.opacity = 0.45;
-        } else {
-          m.rig.scale.set(sqXZ, sqY, sqXZ);
-          m.bodyMat.transparent = false; m.bodyMat.opacity = 1;
-          m.limbMat.transparent = false; m.limbMat.opacity = 1;
-        }
-        // Flash emissive white/red briefly on hurt
+        m.rig.scale.set(sqXZ, sqY, sqXZ);
+        m.bodyMat.transparent = false; m.bodyMat.opacity = 1;
+        m.limbMat.transparent = false; m.limbMat.opacity = 1;
         m.bodyMat.emissive.setHex(a.hurtT > 0 && Math.floor(a.hurtT * 24) % 2 === 0 ? 0xff3b3b : 0x000000);
         m.bodyMat.emissiveIntensity = a.hurtT > 0 ? 0.6 : 0;
 
-        // Limb swing + cute idle bob
         var swing = a.ground ? Math.sin(a.runPhase) * 0.72 : 0.45;
         m.legL.rotation.x = swing;
         m.legR.rotation.x = -swing;
@@ -774,12 +766,9 @@
         m.armR.rotation.x = swing * 0.85;
         m.rig.position.y = (a.ground && Math.abs(a.vx) < 0.5) ? Math.abs(Math.sin(t * 4.2 + i)) * 0.08 : 0;
 
-        // Player arrow bob cleanly above tallest hats
         if (m.mark.visible) m.mark.position.y = 2.78 + Math.sin(t * 6 + i) * 0.10;
-        // Shelter shield ring during tornado / lightning
-        m.shield.visible = !!(a.alive && a.sheltered && world && (world.disaster === 'tornado' || world.disaster === 'lightning') && world.phase === 'active');
+        m.shield.visible = !!(a.alive && a.sheltered && world && world.disaster === 'wind' && world.disasterState === 'active');
 
-        // Soft contact shadow underneath alive actors
         if (a.alive) {
           var syGround = surfaceUnder(a.x, a.y);
           var distH = Math.max(0, a.y - syGround);
@@ -788,24 +777,39 @@
         }
       }
 
-      // Coins + grounded contact shadows beneath floating coins
-      var cnIdx = 0;
+      // Golden Stars + Rainbow Crowns + contact shadows
+      var cnIdx = 0, crwIdx = 0, rnIdx = 0;
       var coinList = world ? world.coins : [];
-      for (var ci = 0; ci < coinList.length && cnIdx < MAX_COINS; ci++) {
+      if (!view.calm) crownMat.color.setHSL((t * 0.45) % 1, 0.9, 0.58);
+      for (var ci = 0; ci < coinList.length; ci++) {
         var co = coinList[ci];
         if (co.taken) continue;
-        var cy = co.y + Math.sin(t * 4.5 + co.phase) * 0.14;
-        setInst(coinInst, cnIdx++, co.x, cy, 0, 1, 1, 1, 0, t * 2.8 + co.phase, 0);
+        var cy = co.y + Math.sin(t * 4.8 + co.phase) * 0.14;
+        if (co.kind === 'crown') {
+          if (crwIdx < MAX_CROWNS) {
+            var cSc = 1.15 + Math.sin(t * 7 + co.phase) * 0.12;
+            setInst(crownInst, crwIdx++, co.x, cy, 0, cSc, cSc, cSc, t * 1.4, t * 3.2 + co.phase, 0);
+            if (rnIdx < MAX_RINGS) {
+              var cg = surfaceUnder(co.x, co.targetY);
+              setInst(ringInst, rnIdx, co.x, cg + 0.05, 0, 0.85 + Math.sin(t * 8) * 0.12, 1, 0.85 + Math.sin(t * 8) * 0.12);
+              ringInst.setColorAt(rnIdx++, C.setHex(0xffd22e));
+            }
+          }
+        } else if (cnIdx < MAX_COINS) {
+          var sSc = 1.0 + Math.sin(t * 6 + co.phase) * 0.08;
+          setInst(coinInst, cnIdx++, co.x, cy, 0, sSc, sSc * 1.15, sSc, 0.3, t * 3.1 + co.phase, 0);
+        }
         if (!lightMode) {
-          var cGround = surfaceUnder(co.x, co.y);
-          var cScale = 0.78 * Math.max(0.45, 1 - Math.max(0, cy - cGround) * 0.12);
+          var cGround = surfaceUnder(co.x, co.targetY);
+          var cScale = (co.kind === 'crown' ? 1.0 : 0.78) * Math.max(0.45, 1 - Math.max(0, cy - cGround) * 0.1);
           shadows.add(co.x, cGround, 0, cScale, cScale);
         }
       }
       Kit.webgl.shrinkCount(coinInst, cnIdx);
+      Kit.webgl.shrinkCount(crownInst, crwIdx);
 
       // Meteors + Warning Rings
-      var rnIdx = 0, mtIdx = 0;
+      var mtIdx = 0;
       var mList = world ? world.meteors : [];
       for (var mi = 0; mi < mList.length; mi++) {
         var mt = mList[mi];

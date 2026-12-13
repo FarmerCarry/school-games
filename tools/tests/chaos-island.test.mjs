@@ -1,7 +1,7 @@
-// Chaos Island (جزيرة الفوضى) browser tests in real Chromium:
-// verifies live 3D title screen, clean boot, game-scenarios contract (positive/negative walk,
-// pause freeze with zero WebGL redraw churn, blur auto-pause, restart reset),
-// 2P shared-keyboard controls, endless mode, wardrobe shop + save retry, and full 5-round match.
+// Chaos Island (جزيرة الفوضى — Treasure Drop Dash) browser tests in real Chromium:
+// verifies zero-title live 3D island boot, deferred round start, keyboard & mouse steering,
+// pause freeze with zero WebGL redraw churn, blur auto-pause, restart reset,
+// 1-click 2P local duel, wardrobe shop + save retry, full 45s match, and Kit.gfx maxDpr<=1.25.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
@@ -58,7 +58,7 @@ async function openGame(t, { save, viewport = { width: 1280, height: 720 }, hard
 
   await ctx.addInitScript(() => {
     let kit;
-    const h = window.__ciTest = { ddaResults: [], renders: 0 };
+    const h = window.__ciTest = { ddaResults: [] };
     Object.defineProperty(window, 'Kit', {
       configurable: true,
       get: () => kit,
@@ -91,33 +91,35 @@ async function openGame(t, { save, viewport = { width: 1280, height: 720 }, hard
 const step = (page, n = 1) => page.evaluate(n => __ciTest.step(n), n);
 const run = (page, n = 1) => page.evaluate(n => { __ciTest.run(n); __ciTest.paint(); }, n);
 
-test('title screen shows live 3D island demo, minimal controls, and writes nothing to localStorage on boot', async t => {
+test('zero-title boot lands directly on live 3D island with deferred round start and clean storage', async t => {
   const page = await openGame(t);
-  assert.deepEqual(await page.evaluate(() => [__game.mode, __game.world, __game.matches]), ['title', null, 0]);
-  const pos0 = await page.evaluate(() => __game.demo.actors.map(a => [a.x, a.y]));
-  await step(page, 60);
-  const pos1 = await page.evaluate(() => __game.demo.actors.map(a => [a.x, a.y]));
-  assert.notDeepEqual(pos1, pos0, 'title 3D island demo animates');
+  const st = await page.evaluate(() => __game.info());
+  assert.equal(st.mode, 'play');
+  assert.equal(st.phase, 'ready');
+  assert.equal(st.pendingRound, true);
+  assert.equal(st.timeLeft, 45);
+  assert.ok((await page.evaluate(() => __game.world.coins.length)) >= 5, 'golden stars & crown visible immediately');
 
   const savedKeys = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('sg:chaos-island:') && k !== 'sg:chaos-island:dda'));
   assert.deepEqual(savedKeys, [], 'clean boot does not pollute localStorage');
 });
 
-test('start, positive & negative player.walk, pause freeze without redraw churn, blur pause, and restart reset', async t => {
+test('first move starts scramble, walk tracks real input only, pause freezes WebGL, blur pauses, restart resets', async t => {
   const page = await openGame(t);
-  await clickControl(page, '#btnPlay');
-  await step(page, 1);
-  assert.deepEqual(await page.evaluate(() => [__game.mode, __game.matches, __game.world.round, __game.world.phase]), ['play', 1, 0, 'card']);
 
-  // Negative check: 300 frames idle keeps player.walk === 0
-  await run(page, 300);
-  assert.equal(await page.evaluate(() => __game.player.walk), 0, 'walk stays 0 without player input');
+  // Negative check: idle stays in ready with walk === 0
+  await run(page, 180);
+  assert.equal(await page.evaluate(() => __game.player.walk), 0);
+  assert.equal(await page.evaluate(() => __game.world.phase), 'ready');
 
-  // Positive check: ArrowRight moves P1 and increments walk > 20
+  // Positive check: ArrowRight launches scramble & increments walk
   await page.keyboard.down('ArrowRight');
-  await step(page, 12);
+  await step(page, 14);
   await page.keyboard.up('ArrowRight');
-  assert.ok((await page.evaluate(() => __game.player.walk)) > 10, 'ArrowRight increments player.walk');
+  const moved = await page.evaluate(() => __game.info());
+  assert.equal(moved.phase, 'scramble');
+  assert.equal(moved.pendingRound, false);
+  assert.ok(moved.walk > 10, 'ArrowRight increments player.walk');
 
   // Pause freezes simulation & stops WebGL draw calls
   await clickControl(page, '#btnPause');
@@ -129,9 +131,9 @@ test('start, positive & negative player.walk, pause freeze without redraw churn,
     const orig = gl.clear.bind(gl);
     gl.clear = function () { window.__glDraws++; return orig.apply(gl, arguments); };
   });
-  const snap = await page.evaluate(() => [__game.world.round, __game.world.frames, __game.player.x, __game.player.y, window.__glDraws]);
+  const snap = await page.evaluate(() => [__game.world.t, __game.world.frames, __game.player.x, __game.player.y, window.__glDraws]);
   await step(page, 60);
-  assert.deepEqual(await page.evaluate(() => [__game.world.round, __game.world.frames, __game.player.x, __game.player.y, window.__glDraws]), snap, 'paused scene stays frozen with zero WebGL redraw churn');
+  assert.deepEqual(await page.evaluate(() => [__game.world.t, __game.world.frames, __game.player.x, __game.player.y, window.__glDraws]), snap, 'paused scene stays frozen with zero WebGL redraw churn');
 
   // Blur auto-pauses and focus does NOT auto-resume
   await clickControl(page, '#btnResume');
@@ -142,25 +144,20 @@ test('start, positive & negative player.walk, pause freeze without redraw churn,
   await step(page, 15);
   assert.equal(await page.evaluate(() => __game.mode), 'pause');
 
-  // Restart starts match #2 cleanly on round 0 card
+  // Restart begins fresh scramble match
   await clickControl(page, '#btnRestart');
   await step(page, 1);
-  const reset = await page.evaluate(() => ({
-    mode: __game.mode, matches: __game.matches, round: __game.world.round,
-    phase: __game.world.phase, t: __game.world.t, walk: __game.player.walk
-  }));
+  const reset = await page.evaluate(() => __game.info());
   assert.equal(reset.mode, 'play');
   assert.equal(reset.matches, 2);
-  assert.equal(reset.round, 0);
-  assert.equal(reset.phase, 'card');
-  assert.ok(reset.t < 3);
-  assert.equal(reset.walk, 0);
+  assert.equal(reset.phase, 'scramble');
+  assert.ok(reset.t < 2);
+  assert.equal(reset.stars, 0);
 });
 
-test('2P mode moves P1 with WASD+Space and P2 with Arrow keys, and Endless mode starts cleanly', async t => {
+test('1-click HUD 2P mode moves P1 with WASD and P2 with Arrow keys', async t => {
   const page = await openGame(t);
   await clickControl(page, '#btnDuo');
-  await clickControl(page, '#btnPlay');
   await step(page, 2);
   assert.equal(await page.evaluate(() => __game.duo), true);
   assert.equal(await page.evaluate(() => __game.players.length), 2);
@@ -174,18 +171,10 @@ test('2P mode moves P1 with WASD+Space and P2 with Arrow keys, and Endless mode 
   const x1 = await page.evaluate(() => __game.players.map(p => p.x));
   assert.ok(x1[0] > x0[0] + 0.5, 'P1 moves right with KeyD');
   assert.ok(x1[1] < x0[1] - 0.5, 'P2 moves left with ArrowLeft');
-
-  // Return home and start Endless
-  await clickControl(page, '#btnPause');
-  await clickControl(page, '#btnHome');
-  await clickControl(page, '#btnEndless');
-  await step(page, 2);
-  assert.equal(await page.evaluate(() => __game.endless), true);
-  assert.equal(await page.evaluate(() => __game.mode), 'play');
 });
 
 test('Wardrobe shop buys & equips colors and hats, persists across reload, and retries failed saves', async t => {
-  const seeded = { v: 4, coins: 220, bestScore: 300, bestStars: 2, bestWaves: 0, wins: 1, color: 0, hat: 0, ownedColors: [1, 1, 0, 0, 0, 0, 0, 0], ownedHats: [1, 0, 0, 0, 0, 0, 0, 0], coachDone: true };
+  const seeded = { v: 5, coins: 220, bestScore: 300, bestStars: 2, wins: 1, color: 0, hat: 0, ownedColors: [1, 1, 0, 0, 0, 0, 0, 0], ownedHats: [1, 0, 0, 0, 0, 0, 0, 0], coachDone: true };
   const page = await openGame(t, { save: seeded });
 
   await clickControl(page, '#btnShop');
@@ -194,9 +183,8 @@ test('Wardrobe shop buys & equips colors and hats, persists across reload, and r
   await page.locator('.shop-tile[data-kind="color"][data-index="2"]').click();
   await page.locator('.shop-tile[data-kind="hat"][data-index="3"]').click();
   const bought = await page.evaluate(() => ({ color: __game.save.color, hat: __game.save.hat, coins: __game.save.coins }));
-  assert.deepEqual(bought, { color: 2, hat: 3, coins: 220 - 30 - 65 });
+  assert.deepEqual(bought, { color: 2, hat: 3, coins: 220 - 25 - 55 });
 
-  // Simulate quota failure then Retry via Kit.saveStatus
   await page.evaluate(() => {
     const orig = Storage.prototype.setItem;
     window.__unblockSave = () => { Storage.prototype.setItem = orig; };
@@ -216,14 +204,11 @@ test('Wardrobe shop buys & equips colors and hats, persists across reload, and r
   assert.equal(await page.evaluate(() => __game.save.hat), 1, 'equipped hat persists across reload');
 });
 
-test('full 5-round match finishes on result screen, awards stars/coins, and reports DDA outcome', async t => {
+test('full 45-second Treasure Drop Dash finishes on result screen, awards stars/coins, and reports DDA outcome', async t => {
   const page = await openGame(t);
-  await clickControl(page, '#btnPlay');
-  await step(page, 1);
-
   await page.evaluate(() => {
     const fire = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true }));
-    for (let f = 0; f < 60 * 90 && __game.mode === 'play'; f++) {
+    for (let f = 0; f < 60 * 50 && __game.mode === 'play'; f++) {
       const plan = window.ChaosEngine.planCoach(__game.world, __game.player, 1.0);
       fire('ArrowRight', plan.moveX > 0);
       fire('ArrowLeft', plan.moveX < 0);
@@ -246,11 +231,12 @@ test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales smoothly into 0.7
   const full = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
   assert.equal(full.light, false);
   assert.equal(full.maxDpr, 1.25);
-  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2, 'HiDPI DPR capped at 1.25: ' + full.pixelRatio);
-  assert.ok(full.canvasW <= 1280 * 1.25 + 2, 'backing store respects 1.25 cap: ' + full.canvasW);
+  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2);
+  assert.ok(full.canvasW <= 1280 * 1.25 + 2);
 
-  await clickControl(page, '#btnPlay');
-  await step(page, 2);
+  await page.keyboard.down('ArrowRight');
+  await step(page, 4);
+  await page.keyboard.up('ArrowRight');
   await page.evaluate(() => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
     for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
@@ -258,7 +244,6 @@ test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales smoothly into 0.7
   await step(page, 2);
   const light = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
   assert.equal(light.light, true, 'Kit.gfx auto-switches Chaos Island to light mode on slow frames');
-  assert.ok(light.pixelRatio <= 0.75 + 0.01, 'light mode DPR <= 0.75: ' + light.pixelRatio);
-  assert.ok(light.canvasW < full.canvasW * 0.7, `light mode cuts backing store (${full.canvasW} -> ${light.canvasW})`);
+  assert.ok(light.pixelRatio <= 0.75 + 0.01);
+  assert.ok(light.canvasW < full.canvasW * 0.7);
 });
-
