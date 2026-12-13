@@ -28,8 +28,14 @@
 </svg>
 <canvas id="game" tabindex="0" aria-label="فقاعات بوب"></canvas>
 <div id="ui">
-<div id="hud" hidden><button type="button" id="btnPause" class="bb-btn bb-round" aria-label="استراحة" title="استراحة (P)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button></div>
-<section id="scrTitle" class="screen" aria-label="فقاعات بوب">
+<div id="hud" hidden>
+<button type="button" id="btnPause" class="bb-btn bb-round" aria-label="استراحة" title="استراحة (P)"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+<div class="hud-corner" id="hudCorner">
+<button type="button" id="btnHudMap" class="bb-btn bb-hud-pill bb-hud-map" aria-label="الخريطة والعوالم"><svg aria-hidden="true"><use href="#i-map"/></svg><span>الخريطة</span></button>
+<button type="button" id="btnHudResume" class="bb-btn bb-hud-pill bb-hud-resume" aria-label="تابع عالمك المحفوظ" hidden><svg aria-hidden="true"><use href="#i-play"/></svg><span id="hudResumeLbl">تابع</span></button>
+</div>
+</div>
+<section id="scrTitle" class="screen" aria-label="فقاعات بوب" hidden>
 <h1 class="logo"><span class="l1">فقاعات</span><span class="l2">بوب</span></h1>
 <button type="button" id="btnPlay" class="bb-btn bb-play ring" aria-label="العب"><svg aria-hidden="true"><use href="#i-play"/></svg><span>العب!</span></button>
 <div id="titleCue" class="title-cue" aria-hidden="true" hidden><svg width="76" height="95"><use href="#i-hand"/></svg></div>

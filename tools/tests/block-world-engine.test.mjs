@@ -1,6 +1,7 @@
-// Block World — TNT Mine Dash (games/block-world/{data,world}.js) pure unit tests:
-// chunky 44px voxel world, auto-drill digging, TNT 3x3->5x5 craters + chain barrels,
-// magnetized gems, 3-relic + escape portal 90s win loop, 1-click upgrades, Free Sandbox, and RLE save.
+// Block World — Vertical Mine Drop & Blast (games/block-world/{data,world}.js) pure unit tests:
+// 15x40 vertical gravity shaft, 5 strata, starter surface + starter TNT cluster,
+// downward & cursor-guided 1-hand drilling, chain-reaction TNT, Glowing Treasure Chest win (1-3 stars),
+// Kit.dda rock/gem/TNT scaling, 1-click upgrades, Creative Sandbox, and compact RLE save.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,63 +17,82 @@ vm.runInNewContext(fs.readFileSync(path.join(repo, 'games/block-world/world.js')
 const BW = sandbox.window.BW;
 const DT = 1 / 60;
 
-test('world layout uses chunky 44px tiles, spawns hero underground, and places 3 glowing relics', () => {
-  assert.ok(BW.TS >= 32, 'tile size >= 32px for readable school screens: ' + BW.TS);
-  const w = BW.createWorld({ seed: 1337 });
-  assert.equal(w.relics.length, 3);
-  assert.ok(w.p.y >= 6, 'hero starts immediately underground in starter cavern');
-  assert.ok(w.timeLeft >= 75 && w.timeLeft <= 95, '90s heist timer: ' + w.timeLeft);
-  assert.equal(w.portals.length, 1);
-  assert.equal(w.portals[0].active, false);
-  // Relics live at escalating depths across the 3 layers
-  assert.ok(w.relics[0].y < w.relics[1].y && w.relics[1].y < w.relics[2].y);
+test('vertical 15x40 shaft has chunky 52px tiles, 5 strata, surface launch pad, and glowing bottom Treasure Chest', () => {
+  assert.equal(BW.W, 15);
+  assert.equal(BW.H, 40);
+  assert.ok(BW.TS >= 44, 'chunky tile size for school monitors: ' + BW.TS);
+  assert.equal(BW.STRATA.length, 5);
+
+  const w = BW.createWorld({ seed: 1337, stage: 1 });
+  assert.equal(w.stage, 1);
+  assert.ok(w.p.y >= 3 && w.p.y < 4, 'miner boots on sunny surface launch pad');
+  assert.equal(w.get(7, 4), BW.T.GRASS, 'row 4 is diggable grass directly under miner');
+  assert.equal(w.get(7, 6), BW.T.TNT_BARREL, 'tempting starter TNT barrel sits right beneath surface');
+  assert.ok(w.chest.y >= 37 && w.chest.y < 39, 'Glowing Treasure Chest sits at bottom vault');
+  assert.equal(w.chest.open, false);
+  const tgt = BW.activeTarget(w);
+  assert.equal(tgt.kind, 'chest');
+  assert.ok(tgt.dist >= 30, 'chest distance signposted clearly: ' + tgt.dist);
 });
 
-test('starter cavern and solid row-10 floor stay intact across 200 seeds', () => {
-  const sx = Math.floor(BW.W / 2);
+test('surface pad and bottom treasure vault stay cleanly carved across 200 seeds', () => {
   for (let seed = 1; seed <= 200; seed++) {
-    const w = BW.createWorld({ seed: seed * 9973 });
-    for (let fx = sx - 4; fx <= sx + 4; fx++) {
-      assert.ok(BW.BLOCKS[w.get(fx, 10)].solid, `seed ${seed}: row-10 floor at x=${fx} must be solid`);
-      for (let fy = 7; fy <= 9; fy++) {
-        assert.equal(w.get(fx, fy), BW.T.AIR, `seed ${seed}: starter cavern at (${fx},${fy}) must be clear`);
+    const w = BW.createWorld({ seed: seed * 9973, stage: (seed % 5) + 1 });
+    // Bedrock border intact
+    for (let y = 0; y < BW.H; y++) {
+      assert.equal(w.get(0, y), BW.T.BEDROCK);
+      assert.equal(w.get(BW.W - 1, y), BW.T.BEDROCK);
+    }
+    for (let x = 0; x < BW.W; x++) assert.equal(w.get(x, BW.H - 1), BW.T.BEDROCK);
+    // Surface grass & clear vault room around chest
+    assert.equal(w.get(7, 4), BW.T.GRASS);
+    for (let vy = 35; vy <= 38; vy++) {
+      for (let vx = 4; vx <= 10; vx++) {
+        assert.equal(w.get(vx, vy), BW.T.AIR, `seed ${seed}: vault air clear at (${vx},${vy})`);
       }
     }
-    for (let i = 0; i < 25; i++) BW.step(w, DT, {});
-    assert.equal(Math.floor(w.p.y), 9, `seed ${seed}: hero settles on row 10 (p.y=${w.p.y})`);
-    assert.equal(w.p.ground, true, `seed ${seed}: hero grounded on starter floor`);
+    for (let i = 0; i < 20; i++) BW.step(w, DT, {});
+    assert.equal(w.p.ground, true, `seed ${seed}: miner grounded cleanly on surface`);
   }
 });
 
-test('Auto-Drill breaks blocks while moving and Jetpack lifts hero smoothly', () => {
-  const w = BW.createWorld({ seed: 2026 });
-  const tx = Math.floor(w.p.x) + 1;
-  const ty = Math.floor(w.p.y);
-  w.set(tx, ty, BW.T.GOLD);
-  const startX = w.p.x;
-  let brokeGold = false;
-  for (let i = 0; i < 90; i++) {
-    BW.step(w, DT, { right: true });
-    if (w.get(tx, ty) === BW.T.AIR) brokeGold = true;
+test('holding Down or Mouse-Steer drills straight down through strata and triggers starter TNT chain', () => {
+  const w = BW.createWorld({ seed: 2026, stage: 1 });
+  const startY = w.p.y;
+  let booms = 0, chains = 0;
+  for (let i = 0; i < 160; i++) {
+    BW.step(w, DT, { down: true });
+    for (const ev of w.ev) {
+      if (ev.t === 'boom') booms++;
+      if (ev.t === 'tntChain') chains++;
+    }
     w.ev.length = 0;
   }
-  assert.equal(brokeGold, true, 'holding right auto-drills right through gold block');
-  assert.ok(w.p.x > startX + 0.5, 'hero advances into drilled tunnel');
-  assert.ok(w.gemsRun > 0, 'drilled gold ore yields magnetized gems');
+  assert.ok(w.p.y > startY + 2.5, 'miner drops deeper down the vertical shaft: ' + w.p.y);
+  assert.ok(w.depth > 0.06, 'depth gauge advances downward: ' + w.depth);
+  assert.ok(w.blocksBroken >= 3, 'blocks drilled cleanly: ' + w.blocksBroken);
+  assert.ok(chains >= 1 && booms >= 1, 'drilling starter barrel chains TNT explosion cleanly');
 
-  // Jetpack lifts upward
-  const y0 = w.p.y;
-  for (let i = 0; i < 30; i++) { BW.step(w, DT, { up: true }); w.ev.length = 0; }
-  assert.ok(w.p.y < y0 - 0.5, 'holding up fires jetpack upward');
+  // Cursor-directed mouse drilling toward an adjacent gold block
+  const w2 = BW.createWorld({ seed: 2027, stage: 1 });
+  w2.set(8, 3, BW.T.GOLD);
+  let brokeGold = false;
+  for (let i = 0; i < 90; i++) {
+    BW.step(w2, DT, { steer: { x: 8.5, y: 3.5 } });
+    if (w2.get(8, 3) === BW.T.AIR) brokeGold = true;
+    w2.ev.length = 0;
+  }
+  assert.equal(brokeGold, true, 'holding mouse toward adjacent gold drills straight through it');
+  assert.ok(w2.gemsRun > 0, 'drilled gold drops magnetized gems');
 });
 
-test('TNT blasts 3x3 crater, chains buried TNT barrels, pops slimes, and never kills player', () => {
-  const w = BW.createWorld({ seed: 77 });
-  const cx = 20, cy = 20;
-  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) w.set(cx + dx, cy + dy, BW.T.GOLD);
+test('TNT blasts cavern, chains buried barrels, pops slimes, and never kills player', () => {
+  const w = BW.createWorld({ seed: 77, stage: 2 });
+  const cx = 7, cy = 18;
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) w.set(cx + dx, cy + dy, BW.T.GOLD);
   w.set(cx + 1, cy, BW.T.TNT_BARREL);
   w.p.x = cx + 0.5; w.p.y = cy + 0.5;
-  w.slimes[0].x = cx + 1.2; w.slimes[0].y = cy + 0.5; w.slimes[0].alive = true;
+  w.slimes[0].x = cx + 1.1; w.slimes[0].y = cy + 0.5; w.slimes[0].alive = true;
 
   assert.equal(BW.plantTNT(w, cx, cy), true);
   let booms = 0, chains = 0, slimePopped = false;
@@ -93,47 +113,46 @@ test('TNT blasts 3x3 crater, chains buried TNT barrels, pops slimes, and never k
   assert.equal(w.done, false, 'own TNT never kills player');
 });
 
-test('collecting 3 Relics opens Escape Portal and reaching portal wins with 1-3 stars', () => {
-  const w = BW.createWorld({ seed: 555 });
-  for (const r of w.relics) {
-    w.p.x = r.x; w.p.y = r.y;
-    BW.step(w, DT, {});
-    w.ev.length = 0;
-  }
-  assert.equal(w.relicsGot, 3);
-  assert.ok(w.portals.some(pt => pt.active), 'Escape Portal activates once all 3 relics collected');
-  const tgt = BW.activeTarget(w);
-  assert.equal(tgt.kind, 'portal', 'edge guide arrow switches to Escape Portal');
-
-  const portal = w.portals.find(pt => pt.active);
-  w.p.x = portal.x; w.p.y = portal.y;
-  let winEv = null;
+test('reaching Glowing Treasure Chest at bottom wins with 1-3 par-time stars and chest gem bonus', () => {
+  const w = BW.createWorld({ seed: 555, stage: 1 });
+  w.p.x = w.chest.x;
+  w.p.y = w.chest.y - 0.5;
   BW.step(w, DT, {});
-  winEv = w.ev.find(e => e.t === 'win');
-  assert.ok(winEv, 'touching active portal emits win event');
+  const winEv = w.ev.find(e => e.t === 'win');
+  assert.ok(winEv, 'touching chest emits win event');
+  assert.equal(w.chest.open, true);
   assert.equal(w.done, true);
   assert.equal(w.won, true);
-  assert.ok(winEv.stars >= 1 && winEv.stars <= 3);
+  assert.equal(winEv.stars, 3, 'fast shaft clear awards 3 stars');
+  assert.ok(winEv.chestGems >= 100 && w.gemsRun >= winEv.chestGems);
+  assert.equal(BW.computeStars(1, 20, 50), 3);
+  assert.equal(BW.computeStars(1, 35, 50), 2);
+  assert.equal(BW.computeStars(1, 90, 50), 1);
 });
 
-test('upgrades scale stats, Free Sandbox has infinite time + block placement, and RLE save round-trips <3KB', () => {
+test('DDA cleanly scales rock hardness, gem density, and TNT radius; upgrades & Creative Sandbox + RLE round-trip <1.5KB', () => {
+  const easy = BW.statsForUpgrades(null, 0.0);
+  const hard = BW.statsForUpgrades(null, 1.0);
+  assert.ok(easy.rockHardness < hard.rockHardness, 'higher DDA makes rocks tougher');
+  assert.ok(easy.gemDensity > hard.gemDensity, 'lower DDA adds more gem clusters');
+  assert.ok(easy.tntRadius > hard.tntRadius, 'lower DDA grants wider TNT blast radius');
+
   const save = BW.freshSave();
   save.gems = 500;
-  const s1 = BW.statsForUpgrades(save.upgrades);
+  const s1 = BW.statsForUpgrades(save.upgrades, 0.35);
   assert.equal(BW.buyUpgrade(save, 'tnt'), true);
   assert.equal(BW.buyUpgrade(save, 'drill'), true);
   assert.equal(BW.buyUpgrade(save, 'magnet'), true);
   assert.equal(BW.buyUpgrade(save, 'jetpack'), true);
-  const s2 = BW.statsForUpgrades(save.upgrades);
+  const s2 = BW.statsForUpgrades(save.upgrades, 0.35);
   assert.ok(s2.tntRadius > s1.tntRadius);
   assert.ok(s2.drillPower > s1.drillPower);
   assert.ok(s2.magnetRadius > s1.magnetRadius);
   assert.ok(s2.jetAccel > s1.jetAccel);
 
-  // Free Sandbox placement
+  // Creative Sandbox block placement + non-ending chest fireworks
   const fw = BW.createWorld({ seed: 99, freeMode: true });
-  assert.equal(fw.timeLeft, Infinity);
-  const px = Math.floor(fw.p.x) + 2, py = Math.floor(fw.p.y);
+  const px = 4, py = 3;
   fw.set(px, py, BW.T.AIR);
   fw.selBlock = 2; // Crystal
   assert.equal(BW.placeSandboxBlock(fw, px, py), true);
@@ -142,7 +161,7 @@ test('upgrades scale stats, Free Sandbox has infinite time + block placement, an
   // Compact RLE serialize + restore
   const ser = fw.serialize();
   const bytes = JSON.stringify(ser).length;
-  assert.ok(bytes < 3500, 'RLE serialized mine stays super compact: ' + bytes);
-  const restored = BW.restoreWorld(ser, save.upgrades);
+  assert.ok(bytes < 1500, '15x40 RLE serialized shaft stays super compact: ' + bytes);
+  const restored = BW.restoreWorld(ser, save.upgrades, 0.35);
   assert.equal(restored.get(px, py), BW.T.CRYSTAL_BLK);
 });

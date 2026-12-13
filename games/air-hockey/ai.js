@@ -19,12 +19,12 @@
     s = clamp(+s || 0, 0, 1);
     return {
       skill: s,
-      spd: lerp(340, 2050, s),           // mallet speed
-      react: lerp(0.42, 0.06, s),        // seconds between decisions
-      err: lerp(105, 8, s),              // aim and read error
-      predict: s >= 0.3,                 // reads wall bounces when defending
-      attack: lerp(210, 1150, s),        // goes for pucks slower than this in its half
-      strike: lerp(58, 150, s),          // how far through the puck it swings
+      spd: lerp(340, 1950, s),           // mallet speed
+      react: lerp(0.42, 0.07, s),        // seconds between decisions
+      err: lerp(108, 10, s),             // aim and read error
+      predict: s >= 0.32,                // reads wall bounces when defending
+      attack: lerp(210, 1100, s),        // goes for pucks slower than this in its half
+      strike: lerp(58, 145, s),          // how far through the puck it swings
       homeY: lerp(76, 64, s)             // distance of its guard spot from its goal line
     };
   }
@@ -69,8 +69,9 @@
     }
     var px = best.x, py = best.y * s, vx = best.vx, vy = best.vy * s, sp = Math.sqrt(vx * vx + vy * vy);
     if (py > -10 && sp < P.attack && vy < 160 + 140 * P.skill) {
-      // Attack: low-skill opponents play loosely wide instead of sniping straight down the goal mouth.
-      var aimCap = P.skill < 0.2 ? 125 : 70;
+      // Attack: low-to-mid opponents play smoothly looser instead of snapping to sniper aim at 0.2.
+      var aimT = clamp(P.skill / 0.45, 0, 1);
+      var aimCap = lerp(130, 68, aimT);
       var aimX = (b.rand() - 0.5) * 2 * Math.min(aimCap, P.err + 30), aimY = -T.HL;
       var lead = 0.12 * (1 - P.skill * 0.5);
       var fx = px + vx * lead, fy = py + vy * lead;
@@ -95,7 +96,7 @@
         // Swing through the puck along the mallet-to-puck line. When stuck behind a wall,
         // never swing toward its own goal: push sideways instead.
         if (stuck && uy > 0.3) { ux = mx < fx ? 1 : -1; uy = 0; }
-        b.mode = 'strike'; b.tx = fx + ux * P.strike + b.errX * (P.skill < 0.2 ? 0.45 : 0.2); b.ty = fy + uy * P.strike;
+        b.mode = 'strike'; b.tx = fx + ux * P.strike + b.errX * lerp(0.45, 0.18, aimT); b.ty = fy + uy * P.strike;
       }
     } else if (vy > 0) {
       // Defend: meet the puck on a guard line in front of the goal.

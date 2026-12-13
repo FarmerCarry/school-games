@@ -192,6 +192,7 @@
     {
       name: 'المصعد الحجري',
       wing: 1,
+      gentle: true, // gentle respawn through L8 fixes the Wing-2 L6 cliff
       par: 42,
       map: [
         '##############################',
@@ -228,6 +229,7 @@
     {
       name: 'طريقان متوازيان',
       wing: 1,
+      gentle: true, // gentle respawn through L8
       par: 44,
       map: [
         '##############################',
@@ -264,6 +266,7 @@
     {
       name: 'جسر الصناديق',
       wing: 1,
+      gentle: true, // gentle respawn through L8
       par: 44,
       map: [
         '##############################',
@@ -571,7 +574,7 @@
       unlocked: 1,
       best: {},
       hat: 'none',
-      solo: true,
+      solo: false,
       beaten: false
     };
   }

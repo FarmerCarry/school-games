@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
+import { clickControl } from '../ui-input.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -234,4 +235,22 @@ test('Moto Madness opens the garage with a corrupt saved paint or suit', async t
   assert.equal(await page.locator('#garage').isVisible(), true);
   assert.equal(await page.locator('#paintName').textContent(), 'الصاروخ الأحمر');
   assert.equal(await page.locator('#suitName').textContent(), 'الكلاسيكية');
+});
+
+test('Moto Madness btnPlay launches 1-1 directly, #btnLevels opens the grid, and returning saves offer #btnResumeNext', async t => {
+  const fresh = await game(t);
+  assert.equal(await fresh.locator('#btnResumeNext').isVisible(), false, 'fresh save hides Resume pill');
+  assert.equal(await fresh.locator('#btnLevels').isVisible(), true, 'secondary Levels button is visible');
+  await clickControl(fresh, '#btnLevels');
+  assert.equal(await fresh.evaluate(() => __game.state), 'levels');
+  await clickControl(fresh, '#btnLvBack');
+  assert.equal(await fresh.evaluate(() => __game.state), 'title');
+  await clickControl(fresh, '#btnPlay');
+  assert.deepEqual(await fresh.evaluate(() => [__game.state, __game.level]), ['play', 0], 'btnPlay launches w1-1 directly');
+
+  const returning = await game(t, { stars: [3], best: [18.5], paint: 0, suit: 0, flips: 1 });
+  assert.equal(await returning.locator('#btnResumeNext').isVisible(), true, 'returning save shows Resume pill');
+  assert.match(await returning.locator('#btnResumeNext').textContent(), /تابع 1-2/);
+  await clickControl(returning, '#btnResumeNext');
+  assert.deepEqual(await returning.evaluate(() => [__game.state, __game.level]), ['play', 1], 'Resume pill jumps directly to next unlocked level');
 });

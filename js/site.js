@@ -90,19 +90,26 @@
     titleNotFound: 'لم نجد اللعبة',
     gameFallback: 'لعبة',
     starterTitle: 'أول مرة مع الفأرة؟',
+    starterCompactTitle: 'مبتدئ مع الفأرة؟',
     starterAge: '\u20665–7\u2069 سنوات',
     starterHint: '✨ بلا خسارة وبلا وقت · 11 عالمًا',
     starterGo: 'ابدأ الآن',
     starterBadge: 'نقطة البداية',
     mute: 'كتم الصوت',
+    newStudentDone: 'أهلًا بالطالب الجديد! 👋 جاهز للبداية',
     nextTitle: 'العب بعدها',
+    rescueTitle: 'جرّب لعبة أخرى',
     nextGo: 'هيا',
     nextClose: 'إخفاء',
     surpriseTitle: 'لعبة المفاجأة!',
     surpriseSpin: 'نختار لك لعبة رائعة…',
     surprisePlay: 'العب الآن! ▶',
     surpriseReroll: 'لفّ مرة أخرى 🎲',
-    surpriseClose: 'إغلاق'
+    surpriseClose: 'إغلاق',
+    surpriseFiltersLabel: 'تصفية لعبة المفاجأة',
+    surpriseFilterAll: 'الكل',
+    surpriseFilterFriends: 'لاعبان',
+    surpriseFilterShort: 'جولة سريعة'
   };
   // Arabic counting: 1 لعبة واحدة, 2 لعبتان, 3-10 ألعاب, 11+ لعبة.
   function nGames(n) {
@@ -234,7 +241,41 @@
   /* --------------------------------------------------------- storage */
   var KEY_RECENT = 'sg:site:recent';
   var KEY_FAVS = 'sg:site:favs';
+  var KEY_LAST_ACTIVE = 'sg:site:lastActive';
+  var KEY_PERIOD_START = 'sg:site:periodStart';
+  var PERIOD_GAP_MS = 25 * 60 * 1000;
   var temporaryFavs = null;
+  var sessionPlayed = Object.create(null);
+  function readNum(key) {
+    try {
+      var n = Number(window.localStorage.getItem(key));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  }
+  function writeNum(key, val) {
+    try { window.localStorage.setItem(key, String(val)); return true; } catch (e) { return false; }
+  }
+  function checkPeriodGap() {
+    var t = Date.now(), last = readNum(KEY_LAST_ACTIVE);
+    var crossed = last > 0 && (t - last) > PERIOD_GAP_MS;
+    if (crossed) {
+      writeNum(KEY_PERIOD_START, t);
+      saveList(KEY_RECENT, []);
+      sessionPlayed = Object.create(null);
+    }
+    writeNum(KEY_LAST_ACTIVE, t);
+    return crossed;
+  }
+  function newStudentReset() {
+    var t = Date.now();
+    saveList(KEY_RECENT, []);
+    writeNum(KEY_PERIOD_START, t);
+    writeNum(KEY_LAST_ACTIVE, t);
+    sessionPlayed = Object.create(null);
+    juice('toggle', true);
+    toast(T.newStudentDone);
+    go('#/');
+  }
   function loadList(key) {
     try {
       var v = JSON.parse(window.localStorage.getItem(key) || '[]');
@@ -629,6 +670,10 @@
     '<path d="M46 30 l1.8 3.8 3.8 1.8 -3.8 1.8 -1.8 3.8 -1.8 -3.8 -3.8 -1.8 3.8 -1.8 z" fill="#ffbe0b"/>' +
     '<path d="M92 7 l1.6 3.5 3.5 1.6 -3.5 1.6 -1.6 3.5 -1.6 -3.5 -3.5 -1.6 3.5 -1.6 z" fill="#ff9f1c"/>' +
     '</svg>';
+  function starterGame() {
+    for (var i = 0; i < GAMES.length; i++) if (GAMES[i].starter) return GAMES[i];
+    return null;
+  }
   function starterCard(g) {
     if (!g) return '';
     return '<a class="starter" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '">' +
@@ -636,6 +681,13 @@
       '<span class="starter-copy"><b>' + T.starterTitle + '</b> <span class="starter-age">🖱️ ' + T.starterAge + '</span> <span class="starter-sep" aria-hidden="true">·</span> <span class="starter-game">' + esc(g.title) + '</span> <span class="starter-hint">' + T.starterHint + '</span></span>' +
       STARTER_ART +
       '<span class="starter-go">' + T.starterGo + ' ▶</span></a>';
+  }
+  function starterStrip(g) {
+    if (!g) return '';
+    return '<div class="starter-strip"><a class="starter starter-compact" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '">' +
+      '<span class="starter-ico" aria-hidden="true"><img src="' + thumbSrc(g.slug) + '" alt="" loading="lazy" decoding="async" draggable="false"></span>' +
+      '<span class="starter-copy"><b>' + T.starterCompactTitle + '</b> <span class="starter-age">🖱️ ' + T.starterAge + '</span> <span class="starter-sep" aria-hidden="true">·</span> <span class="starter-game">' + esc(g.title) + '</span></span>' +
+      '<span class="starter-go">' + T.starterGo + ' ▶</span></a></div>';
   }
 
   /* ---------------------------------------------------------------- mute */
@@ -679,7 +731,7 @@
     var more = favs.length > 6 ? '<a class="sec-more" href="#/favorites">' + T.seeAll + ' (' + favs.length + ') ‹</a>' : '';
     return sectionHTML('❤️', T.favsShelf, gridHTML(favs.slice(0, 6), 'favorites-grid shelf-grid', { tmSrc: 'favorites' }), more, 'shelf-sec');
   }
-  function renderHomeBelow(recent) {
+  function renderHomeBelow(recent, compactStart) {
     // Brand-new games shelf
     var newGames = GAMES.filter(function (g) { return g.isNew; });
     var newSec = newGames.length ? sectionHTML('✨', T.newShelf, gridHTML(newGames, 'new-grid shelf-grid', { tmSrc: 'catalog' }), '', 'shelf-sec') : '';
@@ -689,7 +741,8 @@
     var friendsMore = multiAll.length > 8 ? '<a class="sec-more" href="#/quick/friends">' + T.seeAll + ' (' + multiAll.length + ') ‹</a>' : '';
     var friendsSec = multiAll.length ? sectionHTML('👥', T.friendsShelf, gridHTML(multiAll.slice(0, 8), 'friends-grid shelf-grid', { tmSrc: 'quick' }), friendsMore, 'shelf-sec') : '';
 
-    return (recent.length ? sectionHTML('🕹️', T.recent, gridHTML(recent, 'recent-grid shelf-grid', { tmSrc: 'recent' }), '', 'shelf-sec') : '') +
+    return (compactStart ? starterStrip(compactStart) : '') +
+      (recent.length ? sectionHTML('🕹️', T.recent, gridHTML(recent, 'recent-grid shelf-grid', { tmSrc: 'recent' }), '', 'shelf-sec') : '') +
       '<div id="homeFavsWrap">' + homeFavsInner() + '</div>' +
       newSec +
       friendsSec +
@@ -700,8 +753,7 @@
       return '<div class="empty"><div class="empty-emoji">🛠️</div><h2>' + T.soon + '</h2><p>' + T.soonSub + '</p></div>';
     }
     var recent = getRecent().slice(0, 6).map(function (s) { return VISIBLE_BY_SLUG[s]; });
-    var start = null;
-    for (var i = 0; i < GAMES.length; i++) if (GAMES[i].starter) { start = GAMES[i]; break; }
+    var start = starterGame();
 
     // Poki Bento Hero Spotlight: 1 big 2x2 flagship + 8 crisp 1x1 S-tier tiles (12 grid cells -> zero orphans at 6, 4, or 2 cols).
     var bentoGames = hotList(9);
@@ -712,7 +764,7 @@
 
     return (!recent.length ? starterCard(start) : '') +
       sectionHTML('🔥', T.hotShelf, bentoInner, bentoMore, 'bento-sec') +
-      renderHomeBelow(recent);
+      renderHomeBelow(recent, recent.length ? start : null);
   }
 
   function renderFavorites() {
@@ -817,11 +869,11 @@
     var rail = nextCandidates(g.slug).slice(0, 3);
     var railSlugs = rail.map(function (o) { return o.slug; });
 
-    // Related shelf below stage: 6 unique visible games (shared categories + hot, avoiding sidebar duplicates when possible).
+    // Related shelf below stage: 6 unique visible games (genre/input/2P match + organic quality, avoiding rail and session repeats).
     var relatedPool = GAMES.filter(function (o) { return o.slug !== g.slug; }).map(function (o) {
-      var shared = o.cats.filter(function (id) { return g.cats.indexOf(id) >= 0; }).length;
-      var inRail = railSlugs.indexOf(o.slug) >= 0 ? -5 : 0;
-      return [shared * 10 + (o.hot ? 2 + (30 - Math.min(hotRank(o), 30)) / 100 : 0) + inRail, o];
+      var inRail = railSlugs.indexOf(o.slug) >= 0 ? -12 : 0;
+      var inSess = sessionPlayed[o.slug] ? -40 : 0;
+      return [nextScore(g, o) + inRail + inSess, o];
     }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 6).map(function (x) { return x[1]; });
 
     var railHTML = rail.length ? '<div class="card side-next"><h3>⚡ ' + T.nextTitle + '</h3>' +
@@ -915,7 +967,12 @@
     if (portalFocus || surpriseOpen) return;
     var f = frameEl();
     if (!f || !frameReady) return;
-    try { f.focus({ preventScroll: true }); } catch (e) { try { f.focus(); } catch (e2) { /* ignore */ } }
+    try {
+      if (f.contentWindow && f.contentWindow.document && f.contentWindow.document.hasFocus()) return;
+    } catch (e) { /* opaque origin on file:// */ }
+    if (document.activeElement !== f) {
+      try { f.focus({ preventScroll: true }); } catch (e) { try { f.focus(); } catch (e2) { /* ignore */ } }
+    }
     try { if (f.contentWindow) f.contentWindow.focus(); } catch (e) { /* ignore */ }
   }
   function activateGame() { portalFocus = false; focusGame(); }
@@ -940,46 +997,77 @@
     }
     var type = e.data && e.data.type;
     if (type === 'sg:ready') {
-      if (!frameReady) tm('ready', current, performance.now() - frameAt);
+      var firstReady = !frameReady;
+      if (firstReady) tm('ready', current, performance.now() - frameAt);
       clearTimeout(readyTimer);
       frameReady = true;
       f.removeAttribute('inert');
       $('#stage').classList.remove('loading');
       $('#stage').setAttribute('aria-busy', 'false');
       sendPreferences();
-      focusGame();
+      if (firstReady) {
+        focusGame();
+        scheduleRescue();
+      }
     } else if (type === 'sg:round') onRound(e.data);
     else if (type === 'sg:error') failFrame(f, 'x', e.data && e.data.sub);
     else if (type === 'sg:warn') noteGameWarn(e.data);
   }
   /* --------------------------------------------------------- play next */
-  // Between rounds (Kit's sg:round) the stage offers one next game, weighted across
-  // top non-recent visible S-tier games so recommendations stay fresh and never monotonous.
-  var nextTimer = 0, nextShut = false;
-  var NEXT_DELAY = 1200;
+  // Proven organic non-hot gems (45d high retention, low bounce) used by Play-Next v2 and Surprise v2.
+  var ORGANIC_GEMS = {
+    'snake-arena': 1, 'neon-slope': 1, 'rail-rush': 1, 'sumo-bonk': 1,
+    'lucky-lake': 1, 'zoom-plus-one': 1, 'sandwich-tower': 1, 'paper-glider': 1,
+    'ball-storm': 1, 'keyboard-obby': 1, 'swing-hook': 1, 'air-hockey': 1,
+    'cake-guards': 1, 'paint-grab': 1, 'tic-tac-toe': 1
+  };
+  function genreOverlap(a, b) {
+    var n = 0;
+    for (var i = 0; i < a.cats.length; i++) {
+      var id = a.cats[i];
+      if (id !== 'two-player' && b.cats.indexOf(id) >= 0) n++;
+    }
+    return n;
+  }
+  function nextScore(g, o) {
+    var shared = genreOverlap(o, g);
+    var inputMatch = o.inputStyle && o.inputStyle === g.inputStyle ? 10 : 0;
+    var twoPBoost = isMulti(g) && isMulti(o) ? 12 : 0;
+    var quality = o.hot ? (8 + Math.max(0, 17 - hotRank(o)) * 0.25) : (ORGANIC_GEMS[o.slug] ? 7 : 0);
+    return shared * 15 + inputMatch + twoPBoost + quality;
+  }
+  // Between rounds (Kit's sg:round) or after 15s idle with 0 rounds, the stage offers one
+  // tailored next game, strictly excluding games already played in this session to prevent ping-pong.
+  var nextTimer = 0, rescueTimer = 0, nextShut = false, visitRounds = 0;
+  var NEXT_DELAY = 1200, RESCUE_DELAY = 15000;
   function nextCandidates(slug) {
     var g = BY_SLUG[slug];
     if (!g) return [];
     var skip = getRecent().slice(0, 4);
     var scored = [];
     GAMES.forEach(function (o) {
-      if (o.slug === g.slug || o.starter || skip.indexOf(o.slug) >= 0) return;
-      var shared = o.cats.filter(function (id) { return g.cats.indexOf(id) >= 0; }).length;
-      var score = (o.hot ? 40 - Math.min(hotRank(o), 30) : 0) + shared * 6 + (isMulti(o) && isMulti(g) ? 2 : 0);
-      scored.push([score, o]);
+      if (o.slug === g.slug || o.starter || sessionPlayed[o.slug] || skip.indexOf(o.slug) >= 0) return;
+      scored.push([nextScore(g, o), o]);
     });
     if (!scored.length) {
-      GAMES.forEach(function (o) { if (o.slug !== g.slug && !o.starter) scored.push([o.hot ? 40 - Math.min(hotRank(o), 30) : 0, o]); });
+      GAMES.forEach(function (o) {
+        if (o.slug === g.slug || o.starter || sessionPlayed[o.slug]) return;
+        scored.push([nextScore(g, o), o]);
+      });
+    }
+    if (!scored.length) {
+      GAMES.forEach(function (o) {
+        if (o.slug === g.slug || o.starter) return;
+        scored.push([nextScore(g, o), o]);
+      });
     }
     scored.sort(function (a, b) { return b[0] - a[0]; });
     return scored.map(function (x) { return x[1]; });
   }
   function nextPick(slug) {
-    var list = nextCandidates(slug);
-    var hotPool = list.filter(function (o) { return o.hot; });
-    var top = (hotPool.length ? hotPool : list).slice(0, 6);
+    var top = nextCandidates(slug).slice(0, 6);
     if (!top.length) return null;
-    // Weighted random across top 6 S-tier picks (weights 6..1) so play-next varies naturally.
+    // Weighted random across top 6 genre/input/2P-matched picks (weights 6..1) so play-next varies naturally.
     var total = 0, weights = top.map(function (_, i) { var w = top.length - i; total += w; return w; });
     var r = Math.random() * total;
     for (var i = 0; i < top.length; i++) {
@@ -988,41 +1076,56 @@
     }
     return top[0];
   }
-  function nextCardHTML(o) {
+  function nextCardHTML(o, rescue) {
+    var heading = rescue ? T.rescueTitle : T.nextTitle;
     return '<a class="next-go" href="#/play/' + enc(o.slug) + '" data-next="' + esc(o.slug) + '" style="--c:' + o.color + '">' +
         '<span class="next-art"><img src="' + thumbSrc(o.slug) + '" alt="" decoding="async" draggable="false"></span>' +
-        '<span class="next-copy"><small>' + T.nextTitle + '</small><b>' + esc(o.title) + '</b></span>' +
+        '<span class="next-copy"><small>' + heading + '</small><b>' + esc(o.title) + '</b></span>' +
         '<span class="next-btn" aria-hidden="true">' + T.nextGo + ' ▶</span>' +
       '</a>' +
       '<button type="button" class="next-x" aria-label="' + T.nextClose + '" title="' + T.nextClose + '"><span aria-hidden="true">✕</span></button>';
   }
   function hideNext() {
     clearTimeout(nextTimer);
+    clearTimeout(rescueTimer);
     var card = $('#nextCard');
-    if (card && !card.hidden) { card.hidden = true; card.classList.remove('show'); }
+    if (card && !card.hidden) { card.hidden = true; card.classList.remove('show', 'next-rescue'); }
   }
-  function showNext() {
+  function showNext(rescue) {
     var card = $('#nextCard'), o = current && nextPick(current);
     if (!card || !o || nextShut || !frameReady) return;
-    card.innerHTML = nextCardHTML(o);
-    card.setAttribute('aria-label', T.nextTitle + ': ' + o.title);
+    var heading = rescue ? T.rescueTitle : T.nextTitle;
+    card.innerHTML = nextCardHTML(o, rescue);
+    card.setAttribute('aria-label', heading + ': ' + o.title);
+    card.classList.toggle('next-rescue', !!rescue);
     card.hidden = false;
     void card.offsetWidth;
     card.classList.add('show');
   }
+  function scheduleRescue() {
+    clearTimeout(rescueTimer);
+    if (visitRounds > 0 || nextShut || !current) return;
+    rescueTimer = setTimeout(function () {
+      if (visitRounds === 0 && !nextShut && frameReady && current && !surpriseOpen) showNext(true);
+    }, RESCUE_DELAY);
+  }
   function onRound(data) {
     var open = data.phase === 'start';
     if (open !== roundOpen) { roundOpen = open; window.dispatchEvent(new Event('sg:sessionchange')); }
-    if (open) hideNext();
-    else if (data.phase === 'end' && !nextShut) {
+    if (open) {
+      visitRounds++;
+      hideNext();
+    } else if (data.phase === 'end' && !nextShut) {
       clearTimeout(nextTimer);
-      nextTimer = setTimeout(showNext, NEXT_DELAY);
+      nextTimer = setTimeout(function () { showNext(false); }, NEXT_DELAY);
     }
   }
   function setupNext() {
     var card = $('#nextCard');
     nextShut = false;
+    visitRounds = 0;
     clearTimeout(nextTimer);
+    clearTimeout(rescueTimer);
     if (!card) return;
     // The stage's own mousedown/click hand the keys to the game; a click here is for the card.
     card.addEventListener('mousedown', function (e) { e.stopPropagation(); });
@@ -1087,7 +1190,7 @@
     f.addEventListener('load', function () {
       if (frameEl() !== f) return;
       // Load only proves the HTML arrived. Kit.ready() confirms game startup.
-      postGame({ type: 'sg:request-ready' });
+      if (!frameReady) postGame({ type: 'sg:request-ready' });
       sendPreferences();
     });
     f.addEventListener('error', function () { failFrame(f, 'l', 'load'); });
@@ -1147,7 +1250,9 @@
   }
   function setupPlay(slug) {
     tm('open', slug, !renderedHash);
+    sessionPlayed[slug] = true;
     pushRecent(slug);
+    writeNum(KEY_LAST_ACTIVE, Date.now());
     setupNext();
     mountFrame(slug);
     var stage = $('#stage');
@@ -1229,6 +1334,7 @@
   var chipsKey = null;
   function render() {
     closeSurprise(true);
+    checkPeriodGap();
     var route = parseRoute();
     var app = $('#app');
     var body = document.body;
@@ -1242,6 +1348,7 @@
     pendingReturn = null;
     clearTimeout(readyTimer);
     clearTimeout(nextTimer);
+    clearTimeout(rescueTimer);
     if (current && route.name !== 'play') exitFullscreen();
     body.className = 'route-' + route.name;
     var chipsEl = $('#chips');
@@ -1310,7 +1417,7 @@
         if (img.naturalWidth) markImgLoad(img);
         else markImgError(img);
       });
-      app.insertAdjacentHTML('beforeend', renderHomeBelow(recent));
+      app.insertAdjacentHTML('beforeend', renderHomeBelow(recent, recent.length ? starterGame() : null));
     } else {
       app.removeAttribute('data-ssg');
       app.innerHTML = html;
@@ -1360,16 +1467,30 @@
   }
 
   /* ---------------------------------------------- smart surprise modal */
-  var spinTimer = 0, surpriseChosen = null;
-  function pickSurprise(excludeSlug) {
-    var base = GAMES.filter(function (g) { return !g.starter && g.slug !== current && g.slug !== excludeSlug; });
+  var spinTimer = 0, surpriseChosen = null, surpriseFilter = 'all';
+  function matchesSurpriseFilter(g, f) {
+    if (f === 'friends') return isMulti(g);
+    if (f === 'short') return Array.isArray(g.roundMinutes) && g.roundMinutes[1] <= 3;
+    return true;
+  }
+  function pickSurprise(excludeSlug, filter) {
+    var f = filter || surpriseFilter;
+    var base = GAMES.filter(function (g) {
+      return !g.starter && g.slug !== current && g.slug !== excludeSlug && matchesSurpriseFilter(g, f);
+    });
+    if (!base.length) base = GAMES.filter(function (g) { return !g.starter && g.slug !== current && matchesSurpriseFilter(g, f); });
+    if (!base.length) base = GAMES.filter(function (g) { return !g.starter && g.slug !== current && g.slug !== excludeSlug; });
     if (!base.length) return GAMES[0] || null;
     var recent = getRecent().slice(0, 8);
-    var fresh = base.filter(function (g) { return recent.indexOf(g.slug) < 0; });
-    var pool = fresh.length >= 3 ? fresh : base;
-    var flagships = pool.filter(function (g) { return g.hot; });
-    var discovery = pool.filter(function (g) { return !g.hot; });
-    var bucket = (flagships.length && discovery.length) ? (Math.random() < 0.7 ? flagships : discovery) : (flagships.length ? flagships : discovery);
+    var fresh = base.filter(function (g) { return !sessionPlayed[g.slug] && recent.indexOf(g.slug) < 0; });
+    var notPlayed = base.filter(function (g) { return !sessionPlayed[g.slug]; });
+    var pool = fresh.length >= 3 ? fresh : (notPlayed.length ? notPlayed : base);
+    // 70% Hidden Gems / non-Bento high-retention discovery (excluding top-6 Bento hero & hidden games).
+    var nonTop = pool.filter(function (g) { return !(g.hot && hotRank(g) <= 6); });
+    var gems = nonTop.filter(function (g) { return !!ORGANIC_GEMS[g.slug] || (g.hot && hotRank(g) >= 7); });
+    var gemBucket = gems.length ? gems : nonTop;
+    var otherBucket = pool.filter(function (g) { return gemBucket.indexOf(g) < 0; });
+    var bucket = (gemBucket.length && otherBucket.length) ? (Math.random() < 0.7 ? gemBucket : otherBucket) : (gemBucket.length ? gemBucket : otherBucket);
     return bucket[Math.floor(Math.random() * bucket.length)] || pool[0];
   }
   function paintSurpriseCard(g, spinning) {
@@ -1378,10 +1499,16 @@
     modal.classList.toggle('spinning', !!spinning);
     modal.classList.toggle('landed', !spinning);
     var meta = playersLabel(g.players) + ' · ⏱️ ' + durationLabel(g);
+    var filtersHTML = '<div class="roulette-filters" role="group" aria-label="' + T.surpriseFiltersLabel + '">' +
+      [['all', '🎲', T.surpriseFilterAll], ['friends', '👥', T.surpriseFilterFriends], ['short', '⚡', T.surpriseFilterShort]].map(function (it) {
+        var on = surpriseFilter === it[0];
+        return '<button type="button" class="roulette-pill' + (on ? ' on' : '') + '" data-sfilter="' + it[0] + '" aria-pressed="' + on + '"><span aria-hidden="true">' + it[1] + '</span> ' + it[2] + '</button>';
+      }).join('') + '</div>';
     modal.innerHTML =
       '<div class="roulette-card" style="--c:' + g.color + ';--c2:' + deepen(g.color, 0.45) + '">' +
         '<button type="button" class="roulette-close" id="surpriseClose" aria-label="' + T.surpriseClose + '" title="' + T.surpriseClose + '"><span aria-hidden="true">✕</span></button>' +
         '<div class="roulette-head"><span class="roulette-dice" aria-hidden="true">🎲</span><span class="roulette-kicker">' + (spinning ? T.surpriseSpin : T.surpriseTitle) + '</span></div>' +
+        filtersHTML +
         '<div class="roulette-art">' +
           '<img src="' + thumbSrc(g.slug) + '" alt="" decoding="async" draggable="false">' +
         '</div>' +
@@ -1396,14 +1523,14 @@
   }
   function spinSurprise(excludeSlug) {
     clearTimeout(spinTimer);
-    var chosen = pickSurprise(excludeSlug);
+    var chosen = pickSurprise(excludeSlug, surpriseFilter);
     if (!chosen) return;
     surpriseChosen = chosen;
     var modal = $('#surpriseModal');
     if (!modal) return;
     modal.hidden = false;
     surpriseOpen = true;
-    var flashPool = GAMES.filter(function (g) { return !g.starter && g.slug !== chosen.slug; });
+    var flashPool = GAMES.filter(function (g) { return !g.starter && g.slug !== chosen.slug && matchesSurpriseFilter(g, surpriseFilter); });
     if (calm() || !flashPool.length) {
       paintSurpriseCard(chosen, false);
       var btn = $('#surprisePlay');
@@ -1440,6 +1567,7 @@
   }
   function surprise() {
     if (!GAMES.length) return;
+    surpriseFilter = 'all';
     var b = $('#surprise');
     b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll');
     juice('whoosh', 0.8);
@@ -1459,6 +1587,16 @@
     }, true);
     modal.addEventListener('click', function (e) {
       if (e.target === modal) { closeSurprise(false); return; }
+      var pillBtn = e.target.closest('.roulette-pill[data-sfilter]');
+      if (pillBtn) {
+        var nextFilter = pillBtn.getAttribute('data-sfilter');
+        if (nextFilter && nextFilter !== surpriseFilter) {
+          surpriseFilter = nextFilter;
+          juice('tap');
+          spinSurprise(surpriseChosen && surpriseChosen.slug);
+        }
+        return;
+      }
       var playBtn = e.target.closest('#surprisePlay');
       var rerollBtn = e.target.closest('#surpriseReroll');
       var closeBtn = e.target.closest('#surpriseClose');
@@ -1597,6 +1735,8 @@
       else if (target) target.focus();
     });
 
+    var nsBtn = $('#newStudentBtn');
+    if (nsBtn) nsBtn.addEventListener('click', newStudentReset);
     $('#surprise').addEventListener('click', surprise);
     setupSurpriseModal();
     window.addEventListener('keydown', onKey, true);

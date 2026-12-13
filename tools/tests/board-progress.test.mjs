@@ -29,7 +29,7 @@ async function openBoard(t, { reducedMotion = 'reduce', init, game = 'tic-tac-to
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   if (init) await page.addInitScript(init);
   await page.goto(`${origin}/games/${game}/`);
-  await page.waitForFunction(() => document.getElementById('boardApp').dataset.mode === 'menu');
+  await page.waitForFunction(() => document.getElementById('boardApp').dataset.mode === 'computer');
   return page;
 }
 const moves = (page, count) => page.waitForFunction(count => document.getElementById('gameBoard').dataset.moves === String(count), count);

@@ -33,16 +33,16 @@
 
   MM.LEVELS = [
     /* ------------------------------------------------------------ GRASSLAND */
-    lv('أول جولة', 'grass', 1, [20.1, 35], function () {
+    lv('أول جولة', 'grass', 1, [19.6, 35], function () {
       flat(220); sign('اضغط ↑ لتنطلق!', 160); flat(620);
-      hill(600, 60); flat(300); sign('← أو → لإمالة الدراجة'); flat(300);
-      hill(700, 120); flat(300); bumps(3, 240, 24); flat(400);
+      hill(740, 44); flat(320); sign('← أو → لإمالة الدراجة'); flat(320);
+      hill(900, 82); flat(340); bumps(3, 280, 16); flat(360);
       checkpoint(); flat(160); sign('اضغط ← وأنت على المنحدر لتتشقلب!'); flat(420);
       kicker(220, 80); flat(900); to(500, 130); flat(300); crates([2, 1]); flat(260);
-      to(600, -130); flat(500); hill(800, 150); flat(400);
+      to(600, -130); flat(500); hill(860, 135); flat(400);
       checkpoint(); flat(300); sign('قفزة كبيرة! ← للشقلبة ثم → للهبوط'); flat(300);
-      ramp(260, 70); landing(760, 260); flat(500); bumps(4, 220, 28); flat(400);
-      kicker(220, 80); flat(700); crates([3]); flat(300); hill(900, 170); flat(400);
+      ramp(280, 62); landing(860, 240); flat(480); bumps(4, 250, 22); flat(400);
+      kicker(220, 80); flat(700); crates([3]); flat(300); hill(900, 160); flat(400);
     }),
     lv('تلال القفز', 'grass', 2, [24, 41], function () {
       flat(700); hill(800, 150); flat(400); sign('اقفز فوق الأشواك!'); flat(300);

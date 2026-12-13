@@ -11,6 +11,8 @@ test('engine is pure, deterministic across runs with identical seeds, and expose
   assert.equal(E.OPPONENTS.length, 5);
   assert.equal(E.BALLS.length, 5);
   assert.equal(E.HEADS.length, 6);
+  assert.equal(E.MATCH_SECONDS, 45, 'match duration shortened to 45s for crisp recess matches');
+  assert.ok(E.OPPONENTS[1].baseSkill <= 0.20 && E.OPPONENTS[1].speed <= 0.78, 'stage-2 tamer AI softened');
 
   const a = E.createMatch({ mode: 'demo', stage: 1, seed: 2026 });
   const b = E.createMatch({ mode: 'demo', stage: 1, seed: 2026 });

@@ -342,7 +342,14 @@
   navigator.serviceWorker.addEventListener('controllerchange', function () { inspect(false); });
   navigator.serviceWorker.addEventListener('message', function (event) {
     var data = event && event.data;
-    if (!data || data.type !== 'sg:offline-synced') return;
+    if (!data) return;
+    if (data.type === 'sg:offline-kill') {
+      var clean = location.href.split('#')[0];
+      if (location.href !== clean) location.replace(clean);
+      else location.reload();
+      return;
+    }
+    if (data.type !== 'sg:offline-synced') return;
     if (checking) { queued = true; return; }
     inspect(false);
   });

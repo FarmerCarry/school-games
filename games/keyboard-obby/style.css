@@ -58,6 +58,12 @@ html, body { background: #2a1d5c; }
 .logo .l2 { font-size: 112px; color: #ffd23f; margin-top: -22px; }
 .ko-play { position: absolute; left: 560px; top: 432px; width: 160px; height: 160px; background: #3ddc84; border-width: 7px; box-shadow: 0 10px 0 #1c2250; }
 .ko-play::after { inset: -20px; border-width: 9px; }
+.ko-resume { position: absolute; height: 48px; padding: 0 18px; background: #ffd23f; color: #1c2250; font-size: 20px; border-width: 4px; box-shadow: 0 5px 0 #1c2250; }
+.ko-resume[hidden] { display: none; }
+.title-resume { left: 50%; top: 364px; transform: translateX(-50%); }
+.title-resume:hover { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+.title-resume:active { transform: translateX(-50%) translateY(4px); }
+#hudResume { top: 88px; left: 14px; }
 .ko-side { position: absolute; right: 64px; bottom: 74px; width: 112px; height: 112px; background: #ff8a3d; }
 .ko-side svg { width: 66%; height: 66%; }
 .ko-side span, .lang > span:last-child {

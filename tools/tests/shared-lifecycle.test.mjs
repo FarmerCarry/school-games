@@ -130,7 +130,6 @@ test('typing play freezes away from the game and requires explicit resume', asyn
   const page = await context.newPage();
   await page.goto(`${server.origin}/games/typing-test/index.html`);
   await page.locator('[data-lang="en"]').click();
-  await page.locator('.pebble.next').click();
   await page.waitForFunction(() => __game.state.screen === 'play' && !!__game.state.next);
   await page.keyboard.type(await page.evaluate(() => __game.state.next));
   assert.equal(await page.evaluate(() => __game.state.keys), 1);
@@ -152,9 +151,9 @@ test('optional font download failures preserve playable games in the real portal
     { slug: 'critter-mart', start: '#playBtn', playing: () => __game.mode === 'play' },
     { slug: 'swing-hook', start: '#btnPlay', playing: () => __game.mode === 'play' },
     { slug: 'blob-battle', start: '#btnPlay', playing: () => __game.info().state === 'play' },
-    { slug: 'maze-dash', start: '#btn-play', playing: () => __game.state.screen === 'play' },
+    { slug: 'maze-dash', start: null, playing: () => __game.state.screen === 'play' },
     { slug: 'troll-level', start: '#btn-play', playing: () => __game.mode === 'play' },
-    { slug: 'block-burst', start: '#btnClassic', playing: () => __game.state === 'play' }
+    { slug: 'block-burst', start: null, playing: () => __game.state === 'play' }
   ];
   for (const game of cases) await t.test(game.slug, async t => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
@@ -183,7 +182,7 @@ test('optional font download failures preserve playable games in the real portal
     assert.equal(await frame.evaluate(() => Array.from(document.fonts).some(font => font.status === 'error')), true);
     assert.equal(await page.locator('#stageMsg').isVisible(), false, 'fallback fonts do not display a game-failure screen');
     assert.equal(await page.locator('#stage iframe').count(), 1);
-    await clickControl(frame, game.start);
+    if (game.start) await clickControl(frame, game.start);
     await frame.waitForFunction(game.playing);
     await frame.evaluate(() => stepGame());
     assert.equal(await frame.evaluate(game.playing), true, 'the game can start and update with fallback fonts');

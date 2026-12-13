@@ -91,34 +91,31 @@ async function openGame(t, { save, reducedMotion = 'reduce' } = {}) {
 const state = page => page.evaluate(() => __game.state);
 const run = (page, n = 1) => page.evaluate(n => sf.run(n), n);
 
-test('title runs live factory attract silently; 1-click Play drops claw via Space and Mouse Click; Pause freezes & Restart resets', async t => {
+test('boots directly into live Stage 1 silently with deferred round(); Space & Mouse Click drop claw; Pause freezes & Restart resets', async t => {
   const page = await openGame(t);
   await run(page, 60);
   const s0 = await state(page);
-  assert.equal(s0.screen, 'title');
-  assert.equal(s0.phase, 'title');
-  assert.equal(await page.evaluate(() => sf.audioStarts), 0, 'zero idle audio on title');
+  assert.equal(s0.screen, 'play');
+  assert.equal(s0.level, 0);
+  assert.equal(s0.drops, 0);
+  assert.equal(s0.timeLeft, 45, 'timer waits until first drop so idle boot never drains');
+  assert.deepEqual(await page.evaluate(() => sf.rounds), [], 'Kit.stats.round() deferred until first player input');
+  assert.equal(await page.evaluate(() => sf.audioStarts), 0, 'zero idle audio on instant boot');
 
-  // Empty click on title corner does NOT start game
+  // Top-left corner unlock click stays silent and does NOT drop the claw or log a round
   await page.mouse.click(4, 4);
-  assert.equal((await state(page)).screen, 'title');
-
-  // 1-click Play straight into Stage 1
-  await page.click('#btnPlay');
   await run(page, 4);
-  let s = await state(page);
-  assert.equal(s.screen, 'play');
-  assert.equal(s.level, 0);
-  assert.equal(s.drops, 0);
-  assert.deepEqual(await page.evaluate(() => sf.rounds), ['L1']);
+  assert.equal((await state(page)).drops, 0);
+  assert.deepEqual(await page.evaluate(() => sf.rounds), []);
 
-  // Space drops claw!
+  // Space drops claw and starts deferred L1 round!
   await page.keyboard.press('Space');
   await run(page, 5);
-  s = await state(page);
+  let s = await state(page);
   assert.equal(s.drops, 1);
   assert.equal(s.atStart, false);
   assert.notEqual(s.clawState, 'swing');
+  assert.deepEqual(await page.evaluate(() => sf.rounds), ['L1']);
 
   // Wait for claw to return, then canvas Left-Click drops claw!
   await run(page, 90);
@@ -149,10 +146,10 @@ test('title runs live factory attract silently; 1-click Play drops claw via Spac
 
 test('winning Stage 1 awards stars, reports numeric score, unlocks Stage 2, and allows 1-click upgrade on Result Card + save retry', async t => {
   const page = await openGame(t);
-  await page.click('#btnPlay');
+  await page.keyboard.press('Space');
   await run(page, 4);
 
-  // Reach 2-star score and finish timer
+  // Reach 2-star score (320) and finish timer
   await page.evaluate(() => {
     __game.world.score = 320;
     __game.world.coinsEarned = 80;
@@ -187,21 +184,24 @@ test('winning Stage 1 awards stars, reports numeric score, unlocks Stage 2, and 
   assert.equal((await state(page)).level, 1);
 });
 
-test('Stage Map and Endless mode launch cleanly', async t => {
+test('HUD Stage Map, Upgrades, and Endless mode launch cleanly from live play', async t => {
   const page = await openGame(t, {
     save: { v: 2, coins: 120, stars: [3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], best: Array(12).fill(0), endlessBest: 0, upg: { turbo: 1, grip: 0, magnet: 0, gold: 0 } }
   });
 
-  await page.click('#btnMap');
+  await page.click('#hudMap');
   assert.equal((await state(page)).screen, 'map');
   assert.equal(await page.locator('#mapGrid .lvl-btn').count(), 12);
   await page.locator('#mapGrid .lvl-btn[data-level="2"]').click();
   await run(page, 4);
   assert.equal((await state(page)).level, 2);
 
-  await page.click('#btnPause');
-  await page.click('#btnHome');
-  await page.click('#btnEndless');
+  await page.click('#hudShop');
+  assert.equal((await state(page)).screen, 'shop');
+  await page.click('#btnShopBack');
+  assert.equal((await state(page)).screen, 'play');
+
+  await page.click('#hudEndless');
   await run(page, 4);
   const es = await state(page);
   assert.equal(es.screen, 'play');

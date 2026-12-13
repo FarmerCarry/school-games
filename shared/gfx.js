@@ -7,7 +7,7 @@
  *   gfx.set(light)  the child's choice, kept for this game
  *
  * It turns on by itself when engaged round play (the frames Kit.stats.frame and Kit.loop
- * count) is not smooth: more than 15 percent of frames over 20 ms in two 120-frame windows
+ * count) is not smooth: more than 10 percent of frames over 20 ms in two 120-frame windows
  * in a row; stalls over 250 ms are left out. Software WebGL renderers (Kit.webgl.isSoftware())
  * pre-trip immediately unless forced or overridden. A PC that keeps 60 fps never switches. Then
  * apply(true, 'auto') changes what can change during play, 'sg:<slug>:gfx' remembers it
@@ -19,7 +19,7 @@
   'use strict';
   var Kit = window.Kit, doc = document;
   if (!Kit) return;
-  var WINDOW = 120, SLOW_MS = 20, SLOW_SHARE = 0.15, notice = null;
+  var WINDOW = 120, SLOW_MS = 20, SLOW_SHARE = 0.10, notice = null;
 
   Kit.gfx = function (slug, opts) {
     opts = opts || {};

@@ -152,3 +152,13 @@ test('Moto Madness a wheelie into a waiting lift settles cleanly and finishes wi
     assert.equal(run.rescues, 0, `level ${idx} should ride the lift cleanly without stuck rescues: ${JSON.stringify(run)}`);
   }
 });
+
+test('Moto Madness w1-1 opening hills stay stable for novices tapping lean keys in the first 5 seconds', () => {
+  for (const dir of [-1, 1]) {
+    const w = new MM.World(MM.build(MM.LEVELS[0]));
+    for (let f = 0; f < 5 * 60; f++) {
+      w.step({ gas: true, brake: false, lean: (f % 60) < 20 ? dir : 0 });
+    }
+    assert.equal(w.crashes, 0, `w1-1 novice tapping lean=${dir} must not crash in first 5s (crashes=${w.crashes})`);
+  }
+});

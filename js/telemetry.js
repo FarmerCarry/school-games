@@ -42,7 +42,7 @@
 (function () {
   'use strict';
 
-  var TM = 'sg:site:tm:', Q = TM + 'anon:', RID = 'sg:site:rid', PLAYS = 'sg:site:plays', MAX_PLAYS = 1e6;
+  var TM = 'sg:site:tm:', Q = TM + 'anon:', NAV_TAG = TM + 'nav', RID = 'sg:site:rid', PLAYS = 'sg:site:plays', MAX_PLAYS = 1e6;
   var cfg = window.SG_TELEMETRY, url = cfg && cfg.url, doc = document, nav = navigator, perf = performance;
   var isArr = Array.isArray, min = Math.min, floor = Math.floor, str = JSON.stringify;
   var ID = /^(?!.*\d{3})[A-Za-z][\w:.-]{0,23}$/, SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/, BACK = [20, 40, 80, 160, 300];
@@ -74,7 +74,7 @@
   var sess, game = 0, cur = 0, gone = [], closing = [], pend = [], mine = Object.create(null);
   var hand = Object.create(null), tag = 0, timer = 0, timerAt = 0, busy = 0, busyAt = 0, fly = 0, fails = 0, retryAt = 0, mq = [], temp = false, every = 60, qRaw = null, qCache = null;
   var pw = {
-    lcp: -1, inp: -1, cls: 0, cw: 0, cw0: -1, cw1: -1, clsOk: 0, fcp: -1,
+    lcp: -1, lcpDone: 0, inp: -1, cls: 0, cw: 0, cw0: -1, cw1: -1, clsOk: 0, fcp: -1,
     hid: doc.visibilityState === 'hidden' ? 0 : 1 / 0,
     hAt: doc.visibilityState === 'hidden' ? 0 : -1, hSpan: [],
     top: [], ic: 0, imap: Object.create(null), rids: [],
@@ -149,7 +149,7 @@
     for (var i = 0; i < list.length; i++) {
       var e = list[i], v;
       if (type === 'largest-contentful-paint') {
-        if (pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.lcp = v;
+        if (!pw.lcpDone && pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.lcp = v;
       } else if (type === 'paint') {
         if (e.name === 'first-contentful-paint' && pw.hid > 0 && e.startTime < pw.hid && (v = count(e.startTime, 6e4)) !== undefined) pw.fcp = v;
       } else if (type === 'layout-shift') {
@@ -184,7 +184,21 @@
     addObs({ type: 'event', buffered: true, durationThreshold: 40 });
     addObs({ type: 'first-input', buffered: true });
   }
+  function pwStopLcp() {
+    if (pw.lcpDone) return;
+    var keep = [];
+    for (var i = 0; i < pw.obs.length; i++) {
+      var item = pw.obs[i];
+      if (item[0] === 'largest-contentful-paint') {
+        try { pwTake(item[0], item[1].takeRecords()); } catch (e) { /* ignore */ }
+        try { item[1].disconnect(); } catch (e) { /* ignore */ }
+      } else keep.push(item);
+    }
+    pw.obs = keep;
+    pw.lcpDone = 1;
+  }
   function pwStop() {
+    pw.lcpDone = 1;
     for (var i = 0; i < pw.obs.length; i++) {
       try { pw.obs[i][1].disconnect(); } catch (e) { /* ignore */ }
     }
@@ -546,6 +560,55 @@
     });
   }
 
+  function loadNavTags(t) {
+    var raw = local(NAV_TAG), list = [];
+    if (!raw) return list;
+    try { list = JSON.parse(raw); } catch (e) { list = []; }
+    if (!isArr(list)) return [];
+    return list.filter(function (x) {
+      return x && typeof x.g == 'string' && TM_SRC[x.s] && typeof x.t == 'number' && t - x.t >= -1000 && t - x.t < 5000;
+    });
+  }
+  function saveNavTags(list) {
+    try {
+      if (list.length) localStorage.setItem(NAV_TAG, str(list.slice(-8)));
+      else localStorage.removeItem(NAV_TAG);
+    } catch (e) { /* blocked storage */ }
+  }
+  function writeNavTag(info) {
+    var list = loadNavTags(info.t).filter(function (x) { return x.g !== info.g; });
+    list.push(info);
+    saveNavTags(list);
+  }
+  function readNavTag(slug, t) {
+    var raw = local(NAV_TAG);
+    if (!raw) return '';
+    var list = loadNavTags(t), src = '', out = [];
+    for (var i = 0; i < list.length; i++) {
+      if (!src && list[i].g === slug) src = list[i].s;
+      else out.push(list[i]);
+    }
+    saveNavTags(out);
+    return src;
+  }
+  function tileTag(e) {
+    var trg = e.target;
+    if (!trg || !trg.closest || trg.closest('.tile-fav')) return null;
+    var next = trg.closest('.next-go[data-next]');
+    if (next) return { g: next.getAttribute('data-next'), t: now(), s: 'related' };
+    var a = trg.closest('.tile[data-slug], .starter[data-slug]');
+    if (!a) return null;
+    var slug = a.getAttribute('data-slug');
+    if (!slug) return null;
+    if (a.classList && a.classList.contains('starter')) return { g: slug, t: now(), s: 'starter' };
+    var box = a.closest('[data-tm-src]');
+    var forced = box && box.getAttribute('data-tm-src');
+    var grid = a.closest('.grid, .bento-grid') || a.parentNode;
+    var m = /(recent|favorites)-grid|(recommendations)|#\/(quick|search)\/|(#\/c\/)/.exec((grid && grid.className || '') + location.hash) || [];
+    return { g: slug, t: now(),
+      s: (forced && TM_SRC[forced]) ? forced : (m[1] || m[3] || (m[2] ? 'related' : m[4] ? 'category' : a.querySelector('.hot') ? 'featured' : 'catalog')) };
+  }
+
   /* --------------------------------------------------------------- API */
   function hook(fn) { return safe(function (a, b) { if (ready) fn(a, b); }); }
   window.SGTelemetry = {
@@ -556,12 +619,14 @@
     // the game was hearted (sg:site:favs) when it opened.
     open: hook(function (slug, firstRender) {
       if (game || typeof slug != 'string' || slug.length > 40 || !SLUG.test(slug) || slug in Object.prototype) return;
+      pwStopLcp();
       var t = now(), src = 'history';
       // Five seconds: a slow school PC can take more than one to render the play page.
       if (tag && tag.g == slug && t - tag.t < 5000) src = tag.s;
       else if (firstRender) {
-        src = 'direct';
-        try { if (perf.getEntriesByType('navigation')[0].type == 'reload') src = 'reload'; } catch (e) { /* direct */ }
+        var navType = '';
+        try { navType = perf.getEntriesByType('navigation')[0].type; } catch (e) { /* direct */ }
+        src = navType == 'reload' ? 'reload' : (readNavTag(slug, t) || 'direct');
       }
       tag = 0;
       // A game still waiting for its last message closes first: 'gx' never follows the next 'go'.
@@ -627,16 +692,22 @@
   /* --------------------------------------------------------- listeners */
   if (!ready) return;
   // Launch source of a tile click: the shelf or page it was clicked on.
+  // Middle-clicks and Ctrl/Cmd/Shift-clicks bridge source to the new tab via NAV_TAG.
   doc.addEventListener('click', safe(function (e) {
-    if (e.target.closest && e.target.closest('.tile-fav')) return;
-    var a = e.target.closest('.tile[data-slug]'), m, box, forced;
-    if (!a || e.button || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    box = a.closest('[data-tm-src]');
-    forced = box && box.getAttribute('data-tm-src');
-    var grid = a.closest('.grid, .bento-grid') || a.parentNode;
-    m = /(recent|favorites)-grid|(recommendations)|#\/(quick|search)\/|(#\/c\/)/.exec((grid && grid.className || '') + location.hash) || [];
-    tag = { g: a.getAttribute('data-slug'), t: now(),
-      s: (forced && TM_SRC[forced]) ? forced : (m[1] || m[3] || (m[2] ? 'related' : m[4] ? 'category' : a.querySelector('.hot') ? 'featured' : 'catalog')) };
+    var info = tileTag(e);
+    if (!info) return;
+    if (!e.button && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) tag = info;
+    else if (!e.altKey && (e.ctrlKey || e.metaKey || e.shiftKey)) writeNavTag(info);
+  }), true);
+  doc.addEventListener('auxclick', safe(function (e) {
+    if (e.button !== 1) return;
+    var info = tileTag(e);
+    if (info) writeNavTag(info);
+  }), true);
+  doc.addEventListener('pointerdown', safe(function (e) {
+    if (e.button !== 1 && !(e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey) && !e.altKey)) return;
+    var info = tileTag(e);
+    if (info) writeNavTag(info);
   }), true);
   doc.addEventListener('visibilitychange', safe(function () {
     var pt = perf.now();

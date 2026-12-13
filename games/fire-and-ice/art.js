@@ -1576,6 +1576,36 @@
 
     view.whenDrawn = pace.whenDrawn;
 
+    view.projectHero = function (h) {
+      if (!h) return null;
+      var rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+      var rw = (rect && rect.width) || canvas.clientWidth || window.innerWidth || 1280;
+      var rh = (rect && rect.height) || canvas.clientHeight || window.innerHeight || 720;
+      var rl = (rect && rect.left) || 0;
+      var rt = (rect && rect.top) || 0;
+      camera.updateMatrixWorld();
+      V1.set(toX(h.x + h.w / 2), toY(h.y + h.h * 0.45), 0.16).project(camera);
+      return {
+        x: rl + (V1.x * 0.5 + 0.5) * rw,
+        y: rt + (-V1.y * 0.5 + 0.5) * rh,
+        r: Math.max(44, rh * 0.085)
+      };
+    };
+
+    view.pickHero = function (w, clientX, clientY, currentActive) {
+      if (!w) return null;
+      var fp = view.projectHero(w.fire);
+      var ip = view.projectHero(w.ice);
+      var fd = fp ? Math.hypot(clientX - fp.x, clientY - fp.y) : Infinity;
+      var id = ip ? Math.hypot(clientX - ip.x, clientY - ip.y) : Infinity;
+      var hitR = fp ? fp.r : 50;
+      if (fd > hitR && id > hitR) return null;
+      if (fd <= hitR && id <= hitR && Math.abs(fd - id) < 18 && currentActive) {
+        return currentActive === 'fire' ? 'ice' : 'fire';
+      }
+      return fd <= id ? 'fire' : 'ice';
+    };
+
     view.loadLevel = loadLevel;
     view.update = update;
     view.resize = resize;

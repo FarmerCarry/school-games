@@ -23,10 +23,10 @@
   SS.BOT_DIFF = [
     { react: 0.7, err: 0.13, settle: 1.15, errMin: 0.5, turn: 3.4, maxTurn: 2.8, burst: [0.2, 0.4], pause: [0.55, 1.1], head: 0.02, lead: 0.1,
       strafe: 0.5, jump: 0.15, nade: 0.1, playerBias: 8, dmg: 0.45, bvb: 0.85, view: 30, fov: 0.5, track: 1.8, read: 2.5, scope: 1.5, slop: 0.03, jerk: 0.058, sniperOdds: 0.08 },
-    { react: 0.55, err: 0.085, settle: 1.1, errMin: 0.42, turn: 5.8, maxTurn: 5.2, burst: [0.3, 0.65], pause: [0.32, 0.6], head: 0.1, lead: 0.45,
-      strafe: 0.85, jump: 0.3, nade: 0.35, playerBias: 3, dmg: 0.82, bvb: 0.6, view: 40, fov: 0.35, track: 1.4, read: 3.5, scope: 1.1, slop: 0.014, jerk: 0.048, sniperOdds: 0.12 },
-    { react: 0.32, err: 0.055, settle: 0.8, errMin: 0.34, turn: 9.0, maxTurn: 8.5, burst: [0.5, 1.0], pause: [0.15, 0.32], head: 0.25, lead: 0.8,
-      strafe: 1, jump: 0.5, nade: 0.6, playerBias: 0, dmg: 1, bvb: 0.45, view: 48, fov: 0.25, track: 1.3, read: 4.5, scope: 0.9, slop: 0.006, jerk: 0.036, sniperOdds: 0.15 }
+    { react: 0.62, err: 0.105, settle: 1.15, errMin: 0.46, turn: 4.4, maxTurn: 3.8, burst: [0.24, 0.5], pause: [0.45, 0.85], head: 0.05, lead: 0.25,
+      strafe: 0.65, jump: 0.2, nade: 0.2, playerBias: 5, dmg: 0.6, bvb: 0.78, view: 35, fov: 0.42, track: 1.6, read: 2.9, scope: 1.35, slop: 0.022, jerk: 0.054, sniperOdds: 0.1 },
+    { react: 0.46, err: 0.082, settle: 0.98, errMin: 0.4, turn: 6.2, maxTurn: 5.6, burst: [0.34, 0.7], pause: [0.3, 0.58], head: 0.1, lead: 0.48,
+      strafe: 0.82, jump: 0.32, nade: 0.35, playerBias: 2, dmg: 0.76, bvb: 0.68, view: 42, fov: 0.34, track: 1.5, read: 3.6, scope: 1.15, slop: 0.015, jerk: 0.046, sniperOdds: 0.12 }
   ];
   var RANGES = [[6, 18], [1.5, 7], [15, 34]];
 

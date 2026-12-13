@@ -202,6 +202,16 @@ button, #scrGrip, #game.grab {
 
 /* ------------------------------------------------------------- HUD, coach */
 #btnPause { position: absolute; top: 14px; left: 14px; }
+.hud-corner { position: absolute; top: 16px; right: 86px; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.hud-corner.below-parts { top: 82px; right: 16px; }
+.bb-hud-pill {
+  height: 54px; padding: 0 16px; gap: 7px; border-width: 4px; box-shadow: 0 5px 0 #1c2250;
+  font-size: 21px; line-height: 1; white-space: nowrap;
+}
+.bb-hud-pill svg { width: 26px; height: 26px; flex: 0 0 auto; }
+.bb-hud-map { background: #ffd23f; color: #1c2250; }
+.bb-hud-resume { background: linear-gradient(180deg, #52f09a 0%, #27c86f 100%); color: #fff; text-shadow: 0 2px 0 #1c2250; }
+.bb-hud-resume svg { transform: translateX(2px); }
 #ghost { position: absolute; left: 0; top: 0; width: 84px; height: 105px; pointer-events: none; z-index: 30; will-change: transform; }
 #ghost svg { display: block; }
 

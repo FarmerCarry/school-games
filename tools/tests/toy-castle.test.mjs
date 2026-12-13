@@ -38,8 +38,8 @@ const SAVE = (extra = {}) => ({
   ...extra
 });
 
-async function openGame(t, { save, dda = 0.35, reducedMotion = 'reduce', size = [1280, 720] } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion });
+async function openGame(t, { save, dda = 0.35, reducedMotion = 'reduce', size = [1280, 720], hardware = false, dpr = 1, query = '' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, reducedMotion });
   ctx.setDefaultTimeout(7000);
   const errors = [], requests = [];
   ctx.on('page', page => {
@@ -53,12 +53,22 @@ async function openGame(t, { save, dda = 0.35, reducedMotion = 'reduce', size = 
     assert.deepEqual(requests, [], 'no external network requests');
   });
 
-  await ctx.addInitScript(({ save, dda }) => {
+  await ctx.addInitScript(({ save, dda, hardware }) => {
     if (location.protocol !== 'http:') return;
     if (!sessionStorage.getItem('tc-seeded')) {
       sessionStorage.setItem('tc-seeded', '1');
       if (save !== undefined) {
         localStorage.setItem('sg:toy-castle:save', typeof save === 'string' ? save : JSON.stringify(save));
+      }
+    }
+    if (hardware) {
+      for (const Ctor of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!Ctor || !Ctor.prototype) continue;
+        const orig = Ctor.prototype.getParameter;
+        Ctor.prototype.getParameter = function (p) {
+          if (p === 0x1f01 || p === 0x9246) return 'ANGLE (Intel, UHD 620)';
+          return orig.call(this, p);
+        };
       }
     }
     let kit;
@@ -103,10 +113,10 @@ async function openGame(t, { save, dda = 0.35, reducedMotion = 'reduce', size = 
       }
       return write.apply(this, arguments);
     };
-  }, { save, dda });
+  }, { save, dda, hardware });
 
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/toy-castle/`, { timeout: 90000 });
+  await page.goto(`${server.origin}/games/toy-castle/${query}`, { timeout: 90000 });
   await page.waitForFunction(() => window.__game && window.tc && window.tc.step, null, { timeout: 30000 });
   return page;
 }
@@ -332,3 +342,25 @@ test('1100x620 classroom iframe viewport fits cleanly with zero scrollbars', asy
   const dockBox = await page.locator('#dockWrap').boundingBox();
   assert.ok(dockBox && dockBox.y + dockBox.height <= 620, '2P unit docks fit inside 1100x620');
 });
+
+test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales smoothly into 0.75 light mode', async t => {
+  const page = await openGame(t, { hardware: true, dpr: 2, query: '?gfxauto' });
+  const full = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(full.light, false);
+  assert.equal(full.maxDpr, 1.25);
+  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2, 'HiDPI DPR capped at 1.25: ' + full.pixelRatio);
+  assert.ok(full.canvasW <= 1280 * 1.25 + 2, 'backing store respects 1.25 cap: ' + full.canvasW);
+
+  await page.locator('#btnPlay').click();
+  await step(page, 2);
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
+    for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
+  });
+  await step(page, 2);
+  const light = await page.evaluate(() => ({ ...__game.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(light.light, true, 'Kit.gfx auto-switches Toy Castle to light mode on slow frames');
+  assert.ok(light.pixelRatio <= 0.75 + 0.01, 'light mode DPR <= 0.75: ' + light.pixelRatio);
+  assert.ok(light.canvasW < full.canvasW * 0.7, `light mode cuts backing store (${full.canvasW} -> ${light.canvasW})`);
+});
+

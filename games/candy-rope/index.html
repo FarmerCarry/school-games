@@ -12,30 +12,14 @@
 <canvas id="cv" tabindex="0"></canvas>
 
 <div id="ui">
-  <!-- in-game buttons -->
-  <div id="hud" hidden>
+  <!-- in-game HUD buttons (zero-title direct L1 boot) -->
+  <div id="hud">
+    <button class="hb" id="bLevels" type="button" aria-label="المراحل" title="خريطة المراحل"><span class="ico">🗺️</span></button>
+    <button class="hb" id="bStyle" type="button" aria-label="الأزياء" title="الأزياء"><span class="ico">🎩</span><em class="newdot" id="styleNew" hidden>جديد</em></button>
     <button class="hb" id="bHint" type="button" aria-label="تلميح" title="تلميح (H)"><span class="bulb"></span></button>
     <button class="hb" id="bRestart" type="button" aria-label="إعادة" title="إعادة (R)"><span class="rst">&#x21bb;</span></button>
     <button class="hb" id="bPause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P)"><span class="pz"></span><span class="pz"></span></button>
   </div>
-
-  <!-- TITLE -->
-  <section id="sTitle" class="scr pass">
-    <div class="tleft">
-      <h1 class="logo" aria-label="حبل الحلوى">
-        <span class="w1"><b style="--c:#ffc21f;--d:0">حبل</b></span>
-        <span class="w2"><b style="--c:#ff4f7a;--d:3">الحلوى</b></span>
-      </h1>
-      <button class="sg-btn big" id="tPlay" type="button">&#9654; العب</button>
-      <div class="row">
-        <button class="sg-btn secondary" id="tLevels" type="button">المراحل</button>
-        <button class="sg-btn secondary" id="tStyle" type="button">الأزياء<em class="newdot" id="styleNew" hidden>جديد</em></button>
-      </div>
-      <div class="howto"><span class="sg-key">انقر</span> أو <span class="sg-key">اسحب</span> لقطع الحبل · <span class="sg-key">R</span> إعادة · <span class="sg-key">H</span> تلميح</div>
-      <div class="progress" id="tProgress"></div>
-    </div>
-    <div class="ttry">جرّب أن تقطع هذا الحبل!</div>
-  </section>
 
   <!-- BOXES -->
   <section id="sBoxes" class="scr dim" hidden>
@@ -85,7 +69,7 @@
         <button class="sg-btn good" id="pResume" type="button">&#9654; تابع</button>
         <button class="sg-btn secondary" id="pRestart" type="button">&#x21bb; أعد المرحلة <span class="sg-key">R</span></button>
         <button class="sg-btn secondary" id="pLevels" type="button">المراحل</button>
-        <button class="sg-btn secondary" id="pMenu" type="button">القائمة الرئيسية</button>
+        <button class="sg-btn secondary" id="pStyle" type="button">الأزياء</button>
       </div>
       <p class="note"><span class="sg-key">P</span> أو <span class="sg-key">Esc</span> للمتابعة</p>
     </div>

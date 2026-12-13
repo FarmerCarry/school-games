@@ -12,70 +12,99 @@
 <canvas id="cv" tabindex="0"></canvas>
 
 <div id="ui">
-<section id="scr-title" class="scr">
-<div class="chips"><div class="chip"><span class="coin"></span><b data-bind="coins">0</b></div><div class="chip"><span class="star"></span><b data-bind="stars">0</b><small>/24</small></div></div>
-<h1 class="logo"><span class="w1">دبابات</span> <span class="w2">الألوان</span></h1>
-<p class="tag">لطّخ خصومك وفجّر براميل الطلاء في المتاهة!</p>
-<div class="menu">
-<button class="btn big green pulse" data-act="quickPlay">⚡ العب الآن!<small>ابدأ الجولة 1 فورًا</small></button>
-<div class="menu-row">
-<button class="btn blue" data-act="camp">المراحل<small>8 مراحل بالبطولة</small></button>
-<button class="btn orange" data-act="free">مع الأصدقاء<small>2 أو 3 لاعبين</small></button>
-<button class="btn pink" data-act="shop">المتجر<small>قبعات وبقع</small></button>
-</div>
-</div>
-<div class="howto">
-<div class="how-p p0"><i></i><b>تحكمك:</b><span><span dir="ltr"><kbd class="sg-key">WASD</kbd> / <kbd class="sg-key">↑←↓→</kbd></span> للحركة • <kbd class="sg-key">🖱️</kbd> للتصويب والإطلاق</span></div>
-<p class="rule">كراتك ترتدّ عنك بأمان في الفردي • فجّر البراميل 💥 واستخدم منصات السرعة ⚡!</p>
-</div>
-</section>
-<section id="scr-camp" class="scr" hidden>
-<div class="topbar"><button class="btn small white" data-act="title">→ رجوع</button><h2>البطولة</h2><div class="chips inline"><div class="chip"><span class="star"></span><b data-bind="stars">0</b><small>/24</small></div><div class="chip"><span class="coin"></span><b data-bind="coins">0</b></div></div></div>
-<div id="stages"></div>
-<p class="hint">انقر على مرحلة لتبدأ، أو اضغط <kbd class="sg-key">Enter</kbd>. اجمع 3 نجوم: اربح دون أن يسجّل خصمك نقطة!</p>
-</section>
-<section id="scr-free" class="scr" hidden>
-<div class="topbar"><button class="btn small white" data-act="title">→ رجوع</button><h2>مع الأصدقاء</h2><div class="chips inline"><div class="chip"><span class="coin"></span><b data-bind="coins">0</b></div></div></div>
-<div class="card free-card">
-<div class="opt"><label>عدد اللاعبين</label><div class="pills" data-opt="humans"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
-<div class="opt"><label>دبابات الكمبيوتر</label><div class="pills" data-opt="bots"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
-<div class="opt"><label>مستوى الكمبيوتر</label><div class="pills" data-opt="diff"><button data-v="easy">سهل</button><button data-v="medium">متوسط</button><button data-v="hard">صعب</button></div></div>
-<div class="opt"><label>الفوز عند</label><div class="pills" data-opt="target"><button data-v="3">3 جولات</button><button data-v="5">5 جولات</button><button data-v="7">7 جولات</button></div></div>
-<div class="opt"><label>ارتداد فوضوي</label><div class="pills" data-opt="chaos"><button data-v="0">آمن</button><button data-v="1">فوضى!</button></div></div>
-<div id="lineup"></div>
-<button class="btn big green" data-act="startFree">ابدأ المعركة!</button>
-</div>
-</section>
-<section id="scr-shop" class="scr" hidden>
-<div class="topbar"><button class="btn small white" data-act="title">→ رجوع</button><h2>المتجر</h2><div class="chips inline"><div class="chip"><span class="coin"></span><b data-bind="coins">0</b></div></div></div>
-<div class="card shop-card">
-<div class="shop-head"><div class="tabs" id="slotTabs"><span>لمن؟</span><button data-slot="0" class="s0">الأخضر</button><button data-slot="1" class="s1">الأحمر</button><button data-slot="2" class="s2">الأزرق</button></div><div class="tabs" id="kindTabs"><button data-kind="hat">القبعات</button><button data-kind="splat">شكل البقعة</button></div></div>
-<div id="items"></div>
-<p class="hint small">اربح عملات: <b dir="ltr">+5</b> لكل لطخة، <b dir="ltr">+10</b> لكل جولة، <b dir="ltr">+30</b> للفوز بالمباراة، و<b dir="ltr">+5</b> لكل مباراة.</p>
-</div>
-</section>
-<section id="scr-pause" class="scr dim" hidden>
-<div class="card small-card"><h2 class="big-h">استراحة</h2><div class="col"><button class="btn green" data-act="resume">تابع <kbd class="sg-key">P</kbd></button><button class="btn white" data-act="restart">أعد المباراة <kbd class="sg-key">R</kbd></button><button class="btn white" data-act="menu">القائمة الرئيسية</button></div></div>
-</section>
-<section id="scr-result" class="scr" hidden>
-<div class="card result-card">
-<h2 class="big-h" id="resTitle"></h2><p class="res-sub" id="resSub"></p><div id="resTable"></div>
-<div class="rewards"><div id="resStars" class="res-stars"></div><div class="res-coins"><span class="coin"></span><b id="resCoins" dir="ltr">+0</b></div></div>
-<div id="resNote" class="res-note"></div>
-<div class="col"><button class="btn green" id="resMain" data-act="resMain"></button><div class="menu-row"><button class="btn white small2" id="resAgain" data-act="restart">العب مجددًا <kbd class="sg-key">R</kbd></button><button class="btn white small2" data-act="menu">القائمة <kbd class="sg-key">Esc</kbd></button></div></div>
-</div>
-</section>
-<button id="pauseBtn" class="round-btn" hidden aria-label="إيقاف مؤقت">❚❚</button>
-<div id="toast"></div>
+  <!-- ============ NON-BLOCKING LIVE TOP HUD ============ -->
+  <header id="hud" class="hud">
+    <div class="hud-group">
+      <button id="btnStages" class="pill blue" type="button" data-act="stages">🗺️ <b id="hudStage">المرحلة 1</b></button>
+      <button id="btn2p" class="pill orange" type="button" data-act="toggle2p">👥 لاعبان</button>
+      <button id="btnShop" class="pill pink" type="button" data-act="shop">🎨 <span class="coin-dot"></span><b data-bind="coins">0</b></button>
+    </div>
+
+    <div id="hudScores" class="scores" aria-live="polite"></div>
+
+    <div class="hud-group hud-end">
+      <button id="pauseBtn" class="round-btn" type="button" aria-label="إيقاف مؤقت">❚❚</button>
+    </div>
+  </header>
+
+  <div id="coachBar" class="coach-bar">حرّك الفأرة للقيادة والتصويب • <span class="sg-key">انقر</span> أو <span class="sg-key">مسافة</span> لإطلاق الطلاء!</div>
+
+  <!-- ============ STAGE SELECT MODAL ============ -->
+  <section id="scr-stages" class="scr dim" hidden>
+    <div class="card modal-card">
+      <div class="mhead">
+        <h2>اختر المرحلة</h2>
+        <div class="chips"><span class="star-ico"></span><b data-bind="stars">0</b><small>/18</small></div>
+        <button class="btn small white" type="button" data-act="closeModal">✕ رجوع</button>
+      </div>
+      <div id="stagesGrid"></div>
+    </div>
+  </section>
+
+  <!-- ============ SHOP MODAL ============ -->
+  <section id="scr-shop" class="scr dim" hidden>
+    <div class="card modal-card">
+      <div class="mhead">
+        <h2>متجر الدبابات</h2>
+        <div class="chips"><span class="coin-dot"></span><b data-bind="coins">0</b></div>
+        <button class="btn small white" type="button" data-act="closeModal">✕ رجوع</button>
+      </div>
+      <div class="shop-tabs">
+        <div class="tabs" id="slotTabs">
+          <button type="button" data-slot="0" class="s0">الأخضر</button>
+          <button type="button" data-slot="1" class="s1">الأحمر</button>
+        </div>
+        <div class="tabs" id="kindTabs">
+          <button type="button" data-kind="hat">القبعات</button>
+          <button type="button" data-kind="splat">شكل البقعة</button>
+        </div>
+      </div>
+      <div id="itemsGrid"></div>
+    </div>
+  </section>
+
+  <!-- ============ PAUSE MODAL ============ -->
+  <section id="scr-pause" class="scr dim" hidden>
+    <div class="card small-card">
+      <h2 class="big-h">استراحة</h2>
+      <div class="col">
+        <button id="btnResume" class="btn green" type="button" data-act="resume">▶ تابع <kbd class="sg-key">P</kbd></button>
+        <button id="btnRestart" class="btn yellow" type="button" data-act="restart">↻ أعد المباراة <kbd class="sg-key">R</kbd></button>
+        <button class="btn blue" type="button" data-act="stages">🗺️ المراحل</button>
+        <button class="btn pink" type="button" data-act="shop">🎨 المتجر</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RESULT / VICTORY MODAL ============ -->
+  <section id="scr-result" class="scr" hidden>
+    <div class="card result-card">
+      <h2 class="big-h" id="resTitle">أنت البطل!</h2>
+      <p class="res-sub" id="resSub"></p>
+      <div id="resTable"></div>
+      <div class="rewards">
+        <div id="resStars" class="res-stars"></div>
+        <div class="res-coins"><span class="coin-dot big"></span><b id="resCoins" dir="ltr">+0</b></div>
+      </div>
+      <div id="resNote" class="res-note"></div>
+      <div class="col">
+        <button class="btn green" id="resMain" type="button" data-act="resMain">المرحلة التالية ← <kbd class="sg-key">Enter</kbd></button>
+        <div class="row-btns">
+          <button class="btn white small2" id="resAgain" type="button" data-act="restart">↻ مجددًا <kbd class="sg-key">R</kbd></button>
+          <button class="btn orange small2" type="button" data-act="toggle2p">👥 لاعبان</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
 </div>
 
 <script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
 <script src="../../shared/artkit.js"></script>
+<script src="engine.js"></script>
 <script src="art.js"></script>
-<script src="sound.js"></script>
-<script src="maze.js"></script>
-<script src="bot.js"></script>
 <script src="game.js"></script>
-<script src="ui.js"></script>
 </body>
 </html>

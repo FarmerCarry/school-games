@@ -128,16 +128,34 @@ test('storefront shelves, conditional starter, bento hero, hover hearts, roulett
   assert.equal(await fresh.locator('#chips a[href="#/favorites"] .chip-cnt').textContent(), '1');
   assert.equal(await fresh.locator('#homeFavsWrap .favorites-grid .tile[data-slug="drift-king"]').count(), 1);
 
-  // Returning PC (has recent history): starter banner hides; recent & favorites shelves appear cleanly.
+  // Returning PC (has recent history): starter banner hides; recent & favorites shelves appear cleanly,
+  // and hidden catalog entries stay excluded from shelves and Surprise.
   const page = await pageFor(t);
   await page.addInitScript(() => {
-    localStorage.setItem('sg:site:recent', '["pool-party","critter-mart"]');
-    localStorage.setItem('sg:site:favs', '["drift-king","critter-mart"]');
+    localStorage.setItem('sg:site:recent', '["pool-party","hidden-dud-fixture"]');
+    localStorage.setItem('sg:site:favs', '["drift-king","hidden-dud-fixture"]');
+    let storedGames;
+    Object.defineProperty(window, 'GAMES', {
+      configurable: true,
+      get() { return storedGames; },
+      set(arr) {
+        storedGames = arr;
+        if (Array.isArray(arr) && !arr.some(g => g && g.slug === 'hidden-dud-fixture')) {
+          arr.push({
+            slug: 'hidden-dud-fixture', roundMinutes: [1, 2], inputStyle: 'mixed',
+            title: 'لعبة مخفية', en: 'Hidden Fixture', cats: ['arcade'], players: '1',
+            color: '#888888', hidden: true, blurb: 'اختبار مخفي',
+            controls: [{ keys: ['انقر'], action: 'العب' }]
+          });
+        }
+      }
+    });
   });
   await page.goto(origin);
   assert.equal(await page.locator('#app > a.starter').count(), 0, 'starter banner hides once the PC has play history');
   assert.deepEqual(await page.locator('.recent-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['pool-party'], 'hidden duds stay out of recent shelf');
   assert.deepEqual(await page.locator('#homeFavsWrap .favorites-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['drift-king'], 'hidden duds stay out of favorites shelf');
+  assert.equal(await page.locator('.catalog-grid .tile[data-slug="critter-mart"]').count(), 1, 'rebuilt critter-mart is visible in the catalog');
   await page.locator('#chips a[href="#/favorites"]').click();
   await page.waitForFunction(() => document.body.className === 'route-favorites');
   assert.deepEqual(await page.locator('.favorites-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['drift-king']);
@@ -471,4 +489,136 @@ test('home DOM diet omits dead .fb nodes and inline image handlers, lazily creat
   await page.waitForFunction(() => (document.querySelector('#surpriseModal .roulette-blurb')?.textContent || '').trim().length > 0);
   assert.ok((await page.locator('#surpriseModal .roulette-blurb').textContent()).trim().length > 0, 'Surprise modal shows game blurb');
 });
+
+test('Bento Hero re-ranking, Play-Next v2 (2P boost + zero session ping-pong), and 15s 0-round Stage Rescue card', async t => {
+  const page = await pageFor(t);
+  await page.goto(origin);
+  const bentoSlugs = await page.locator('.bento-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
+  assert.deepEqual(bentoSlugs, [
+    'tunnel-blitz', 'wacky-soccer', 'penalty-cup', 'seek-zoom',
+    'splat-strike', 'road-hopper', 'word-garden', 'drift-king', 'pool-party'
+  ], 'top-9 Bento Hero reflects data-verified high-retention stars');
+  for (const demoted of ['moto-madness', 'skybound-golf', 'fire-and-ice']) {
+    assert.equal(bentoSlugs.includes(demoted), false, `${demoted} demoted out of Bento Hero`);
+  }
+
+  // Play-Next v2: 2P continuity + strict exclusion of session-played games (zero A -> B -> A ping-pong).
+  await openGame(page, 'wacky-soccer');
+  const railA = await page.locator('.side-next-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
+  assert.equal(railA.length, 3);
+  assert.equal(railA.includes('wacky-soccer'), false);
+  const railA2p = await page.evaluate(slugs => slugs.filter(s => /[2-9]/.test(GAMES.find(g => g.slug === s).players)).length, railA);
+  assert.ok(railA2p >= 2, '2P sports game boosts 2P games in Play-Next rail: ' + JSON.stringify(railA));
+
+  // Navigate A -> B via Play-Next rail: A must be strictly excluded from B's rail and recommendations.
+  const nextSlug = railA[0];
+  await page.locator(`.side-next-grid .tile[data-slug="${nextSlug}"]`).click();
+  await page.waitForFunction(s => {
+    const f = document.querySelector('#stage iframe');
+    return location.hash === '#/play/' + s && f && f.src.includes('/games/' + s + '/') && document.querySelector('#stage')?.getAttribute('aria-busy') === 'false';
+  }, nextSlug);
+  const railB = await page.locator('.side-next-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
+  assert.equal(railB.includes('wacky-soccer'), false, 'sessionPlayed strictly prevents A -> B -> A ping-pong');
+  assert.equal(railB.includes(nextSlug), false);
+
+  // 0-Round Stage Rescue Card: appears after 15s idle with 0 rounds, never steals focus, hides when a round starts.
+  const rescue = await pageFor(t);
+  await rescue.clock.install();
+  await rescue.route('**/games/air-hockey/index.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<script>parent.postMessage({type:"sg:ready",version:1},location.origin)</script>'
+  }));
+  const frame = await openGame(rescue, 'air-hockey');
+  await rescue.clock.fastForward(14000);
+  assert.equal(await rescue.locator('#nextCard').isVisible(), false, 'rescue card waits full 15s');
+  await rescue.clock.fastForward(1500);
+  await rescue.locator('#nextCard.show.next-rescue').waitFor();
+  assert.match(await rescue.locator('#nextCard').innerText(), /جرّب لعبة أخرى/);
+  assert.notEqual(await rescue.evaluate(() => !!document.activeElement?.closest?.('#nextCard')), true, 'rescue card never steals focus');
+  // Starting a round immediately hides the rescue card.
+  await frame.evaluate(() => parent.postMessage({ type: 'sg:round', version: 1, phase: 'start', result: '' }, location.origin));
+  await rescue.waitForFunction(() => document.querySelector('#nextCard').hidden);
+});
+
+test('Surprise Modal v2 (70% Hidden Gems + 3 filter pills), New Student chip, 25-min period reset, compact starter strip, and .tile-fav opacity', async t => {
+  const page = await pageFor(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('sg:site:recent', '["pool-party"]');
+    localStorage.setItem('sg:site:favs', '["drift-king"]');
+    localStorage.setItem('sg:air-hockey:stars', '12');
+  });
+  await page.goto(origin);
+
+  // Resting opacity of .tile-fav is 0.35 unfavorited, 0.8 when favorited (.on) once SSG hydration transition settles.
+  await page.waitForFunction(() => {
+    const rest = document.querySelector('.bento-grid .tile-fav[data-fav-slug="tunnel-blitz"]');
+    const fav = document.querySelector('.bento-grid .tile-fav[data-fav-slug="drift-king"]');
+    return rest && fav && fav.classList.contains('on') && Math.abs(parseFloat(getComputedStyle(fav).opacity) - 0.8) < 0.02;
+  }, null, { timeout: 3000 });
+  const opacities = await page.evaluate(() => ({
+    rest: parseFloat(getComputedStyle(document.querySelector('.bento-grid .tile-fav[data-fav-slug="tunnel-blitz"]')).opacity),
+    fav: parseFloat(getComputedStyle(document.querySelector('.bento-grid .tile-fav[data-fav-slug="drift-king"]')).opacity)
+  }));
+  assert.ok(Math.abs(opacities.rest - 0.35) < 0.02, 'unfavorited .tile-fav resting opacity is 0.35: ' + opacities.rest);
+  assert.ok(Math.abs(opacities.fav - 0.8) < 0.02, 'favorited .tile-fav resting opacity is 0.8: ' + opacities.fav);
+
+  // Returning PC within the same period keeps the compact beginner starter strip accessible.
+  assert.equal(await page.locator('#app > a.starter').count(), 0, 'full top banner hidden mid-period');
+  assert.equal(await page.locator('.starter-strip a.starter.starter-compact[data-slug="bubble-bop"]').count(), 1, 'compact starter strip stays accessible');
+
+  // Surprise Modal v2: 70% Hidden Gems excludes hot 1..6 and filter pills tailor picks.
+  await page.evaluate(() => { Math.random = () => 0.1; });
+  await page.locator('#surprise').click();
+  await page.locator('#surprisePlay:not([disabled])').waitFor();
+  assert.equal(await page.locator('#surpriseModal .roulette-pill').count(), 3, '3 filter pills inside Surprise modal');
+  const gemSlug = await page.locator('#surprisePlay').getAttribute('data-slug');
+  assert.equal(await page.evaluate(s => {
+    const g = GAMES.find(x => x.slug === s);
+    return !!g && !g.hidden && !g.starter && !(typeof g.hot === 'number' && g.hot <= 6);
+  }, gemSlug), true, '70% Hidden Gems bucket excludes top-6 Bento hero: ' + gemSlug);
+
+  await page.locator('#surpriseModal .roulette-pill[data-sfilter="friends"]').click();
+  await page.locator('#surprisePlay:not([disabled])').waitFor();
+  const friendSlug = await page.locator('#surprisePlay').getAttribute('data-slug');
+  assert.equal(await page.evaluate(s => /[2-9]/.test(GAMES.find(x => x.slug === s).players), friendSlug), true, '2P pill picks a 2P game: ' + friendSlug);
+
+  await page.locator('#surpriseModal .roulette-pill[data-sfilter="short"]').click();
+  await page.locator('#surprisePlay:not([disabled])').waitFor();
+  const shortSlug = await page.locator('#surprisePlay').getAttribute('data-slug');
+  assert.equal(await page.evaluate(s => {
+    const g = GAMES.find(x => x.slug === s);
+    return Array.isArray(g.roundMinutes) && g.roundMinutes[1] <= 3;
+  }, shortSlug), true, 'short pill picks a <=3m quick-round game: ' + shortSlug);
+  await page.locator('#surpriseClose').click();
+
+  // Clicking New Student clears recent, stamps periodStart, preserves favs & stars, and restores full starterCard.
+  await page.locator('#newStudentBtn').click();
+  await page.waitForFunction(() => document.querySelectorAll('#app > a.starter').length === 1);
+  const afterNs = await page.evaluate(() => ({
+    recent: JSON.parse(localStorage.getItem('sg:site:recent') || '[]'),
+    favs: JSON.parse(localStorage.getItem('sg:site:favs') || '[]'),
+    stars: localStorage.getItem('sg:air-hockey:stars'),
+    periodStart: Number(localStorage.getItem('sg:site:periodStart') || '0')
+  }));
+  assert.deepEqual(afterNs.recent, [], 'New Student clears recent shelf');
+  assert.deepEqual(afterNs.favs, ['drift-king'], 'New Student preserves favorites');
+  assert.equal(afterNs.stars, '12', 'New Student never wipes stars/cosmetics');
+  assert.ok(afterNs.periodStart > 0, 'New Student stamps sg:site:periodStart');
+
+  // 25-minute Kuwait school period gap automatically triggers fresh period boundary on next load.
+  const p2 = await pageFor(t);
+  await p2.addInitScript(() => {
+    localStorage.setItem('sg:site:recent', '["pool-party","drift-king"]');
+    localStorage.setItem('sg:site:lastActive', String(Date.now() - 26 * 60 * 1000));
+  });
+  await p2.goto(origin);
+  await p2.waitForFunction(() => document.querySelectorAll('#app > a.starter').length === 1);
+  const afterGap = await p2.evaluate(() => ({
+    recent: JSON.parse(localStorage.getItem('sg:site:recent') || '[]'),
+    periodStart: Number(localStorage.getItem('sg:site:periodStart') || '0')
+  }));
+  assert.deepEqual(afterGap.recent, [], '25-min period gap clears stale recent shelf');
+  assert.ok(afterGap.periodStart > 0, '25-min period gap stamps fresh periodStart');
+});
+
 

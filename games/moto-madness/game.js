@@ -253,6 +253,11 @@
   function goTitle() {
     state = 'title';
     if (!demo) startDemo();
+    var nxt = nextLevelToPlay(), resBtn = $('btnResumeNext');
+    if (resBtn) {
+      resBtn.hidden = nxt <= 0;
+      if (nxt > 0) resBtn.textContent = '▶ تابع ' + (flr(nxt / 5) + 1) + '-' + (nxt % 5 + 1);
+    }
     $('titleStat').textContent = '★ ' + totalStars() + ' من ' + NL * 3 + ' · 🏆 ' + goldCount() + '/' + NL + ' · المراحل: ' + save.stars.filter(function (s) { return s > 0; }).length + '/' + NL + (save.flips ? ' · الشقلبات: ' + save.flips : '');
     showOverlay('title');
     MMA.silence();
@@ -473,7 +478,9 @@
   function btn(id, fn) {
     $(id).addEventListener('click', function (e) { if (e.detail > 0) e.currentTarget.blur(); MMA.click(); fn(); });
   }
-  btn('btnPlay', function () { goLevels(); });
+  btn('btnPlay', function () { startLevel(0); });
+  btn('btnResumeNext', function () { startLevel(nextLevelToPlay()); });
+  btn('btnLevels', function () { goLevels(); });
   btn('btnGarage', function () { goGarage('title'); });
   btn('btnLvBack', goTitle);
   btn('btnLvGarage', function () { goGarage('levels'); });
@@ -494,7 +501,7 @@
     var ok = c === 'Enter' || c === 'Space' || c === 'NumpadEnter';
     if (ok || c === 'Escape') e.preventDefault();
     if (state === 'title') {
-      if (ok) { MMA.click(); goLevels(); } else if (c === 'KeyG') goGarage('title');
+      if (ok) { MMA.click(); startLevel(0); } else if (c === 'KeyL') { MMA.click(); goLevels(); } else if (c === 'KeyG') goGarage('title');
     } else if (state === 'levels') {
       // the level grid flows right-to-left (Arabic), so ← goes to the next level
       if (c === 'ArrowLeft' || c === 'KeyA') moveSel(1, 0);

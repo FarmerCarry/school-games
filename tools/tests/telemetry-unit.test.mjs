@@ -315,3 +315,34 @@ test('pwInHidden: takeRecords() during visibilitychange(hidden) and pagehide cap
   assert.equal(pws[1][3], 350, 'pagehide takeRecords() captures pre-hide post-return INP while rejecting hidden-spanning entry');
 });
 
+test('SGTelemetry.open() drains buffered LCP and disconnects LCP observer while preserving INP/CLS and multi-tab NAV_TAG source', async () => {
+  const h = createHarness();
+  h.emitPo('largest-contentful-paint', [{ startTime: 420 }]);
+  h.queuePo('largest-contentful-paint', [{ startTime: 510 }]);
+  // Seed a fresh NAV_TAG entry (using the harness virtual wall clock 1760000000000) + an expired entry.
+  h.storageMap.set('sg:site:tm:nav', JSON.stringify([
+    { g: 'steady-hand', t: 1760000000000 - 9000, s: 'catalog' },
+    { g: 'air-hockey', t: 1760000000000 - 200, s: 'featured' }
+  ]));
+  h.TM.open('air-hockey', true);
+  assert.equal(h.disconnected, 1, 'open() disconnects only the LCP observer');
+  assert.equal(h.storageMap.has('sg:site:tm:nav'), false, 'open() consumes matched entry and prunes expired NAV_TAG');
+
+  // Late idle-tab LCP entries emitted after game launch must be ignored, while INP still records.
+  h.emitPo('largest-contentful-paint', [{ startTime: 58000 }]);
+  h.emitPo('event', [{ interactionId: 10, startTime: 600, duration: 95 }]);
+  h.pagehide(false);
+  await h.advance(0);
+
+  const evs = h.allEvents();
+  const go = evs.find(e => e[0] === 'go' && e[3] === 'air-hockey');
+  assert.ok(go, 'go event recorded');
+  assert.equal(go[4], 'featured', 'firstRender open inherits bridged featured source instead of direct');
+  const pw = evs.find(e => e[0] === 'pw');
+  assert.ok(pw, 'pw event emitted');
+  assert.equal(pw[2], 510, 'LCP finalized from takeRecords() at open() and ignores late 58s candidate');
+  assert.equal(pw[3], 95, 'INP observer remains active after open()');
+  assert.equal(h.disconnected, 5, 'remaining 4 observers disconnect on pagehide (1 + 4 = 5 total)');
+});
+
+

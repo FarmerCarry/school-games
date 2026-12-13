@@ -28,8 +28,11 @@ async function game(t, { init } = {}) {
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   await page.addInitScript(() => {
     let kit;
+    window.bbRounds = [];
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {
       kit = value;
+      const origRound = kit.stats.round;
+      kit.stats.round = id => { window.bbRounds.push(id); return origRound.call(kit.stats, id); };
       kit.loop = (update, render) => {
         window.stepGame = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); };
         window.drawGame = () => render(0);
@@ -42,25 +45,30 @@ async function game(t, { init } = {}) {
   await page.waitForFunction(() => window.__game && window.stepGame);
   return page;
 }
-test('a bomb dropped on an empty area is kept; over blocks it clears them', async t => {
+test('boots directly onto live 8x8 board with deferred round() and accessible HUD Map/Menu; bomb works cleanly', async t => {
   const page = await game(t);
-  await clickControl(page, '#btnClassic');
+  assert.equal(await page.evaluate(() => __game.state), 'play', 'boots straight onto live playable board');
+  assert.equal(await page.evaluate(() => __game.run.tray.filter(Boolean).length), 3, '3 draggable pieces ready');
+  assert.deepEqual(await page.evaluate(() => window.bbRounds), [], 'Kit.stats.round() deferred until first move');
+  assert.equal(await page.locator('#btnHudMap').isVisible(), true, 'Adventure map reachable from HUD');
+  assert.equal(await page.locator('#btnHudMenu').isVisible(), true, 'Title/Skins menu reachable from HUD');
   assert.equal(await page.evaluate(() => __game.run.bombs), 1);
   // click the bomb, then click where it should go (the board starts empty)
   await page.mouse.click(120, 612);
   await page.mouse.click(700, 400);
   assert.equal(await page.evaluate(() => __game.run.bombs), 1);
   assert.equal(await page.locator('#toast').textContent(), 'ضع القنبلة فوق المكعبات!');
+  assert.deepEqual(await page.evaluate(() => window.bbRounds), [], 'failed bomb drop still logs no ghost round');
   const area = [0, 1, 2, 8, 9, 10, 16, 17, 18];
   await page.evaluate(area => { for (const i of area) __game.run.cells[i] = 3; }, area);
   await page.mouse.click(120, 612);
   await page.mouse.click(485, 127); // the centre of that 3x3 area
   assert.deepEqual(await page.evaluate(area => [__game.run.bombs, area.filter(i => __game.run.cells[i]).length], area), [0, 0]);
+  assert.deepEqual(await page.evaluate(() => window.bbRounds), ['classic'], 'first real board action logs classic round');
 });
 
 test('failed saves warn with a retry, keep progress, and clear once a retry succeeds', async t => {
   const page = await game(t);
-  await clickControl(page, '#btnClassic');
   await page.evaluate(() => {
     window.restoreStorage = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -129,7 +137,6 @@ test('a paused game draws until its effects settle, then only after a resize, ca
 
 test('a classic run whose save failed is continued from the menu instead of being lost', async t => {
   const page = await game(t);
-  await clickControl(page, '#btnClassic');
   const run = await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -186,8 +193,12 @@ test('a won level is saved at once, before its ending animation and result panel
 test('stats saved as null or a number restart from zero, so Classic starts and an Adventure line clear counts', async t => {
   for (const raw of ['null', '7']) {
     const page = await game(t, { init: `localStorage.setItem('sg:block-burst:stats', '${raw}')` });
-    await clickControl(page, '#btnClassic');
     assert.equal(await page.evaluate(() => __game.state), 'play', raw);
+    await page.evaluate(() => {
+      __game.run.cells.fill(0);
+      __game.run.tray[0] = { shape: BBCore.BY_ID.dot0, color: 2, gemCell: -1, gemKind: 0 };
+      __game.place(0, 0, 0);
+    });
     const lines = await page.evaluate(() => {
       __game.startLevel(0);
       const run = __game.run;
@@ -204,7 +215,6 @@ test('stats saved as null or a number restart from zero, so Classic starts and a
 
 test('the pause panel has no music switch, and an old music save is ignored and left alone', async t => {
   const page = await game(t, { init: () => localStorage.setItem('sg:block-burst:music', 'false') });
-  await clickControl(page, '#btnClassic');
   await clickControl(page, '#btnPause');
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#scrPause button')].map(b => b.id)),
     ['btnResume', 'btnRestart', 'btnPauseMenu']);

@@ -46,12 +46,12 @@
     theme: { bg1: '#160b4f', bg2: '#5c24bd', ground1: '#2e1582', ground2: '#12063a', line: '#3df2ff',
       block: '#211060', blockLine: '#3df2ff', spike: '#ff4fa3', accent: '#ffe14d', deco: '#ff5ad1' },
     song: { root: 60, scale: 'major', prog: [0, 3, 4, 0], chill: true },
-    tutorial: [{ x: 18, text: 'اقفز الآن!' }, { x: 34, text: 'مرة أخرى!' }, { x: 50, text: 'اقفز فوق المكعب!' }],
-    signs: [{ x: 9.8, y: 3.9, text: 'اضغط مسافة أو انقر لتقفز!', col: '#3df2ff' },
-            { x: 80, y: 3.4, text: 'الأعلام تحفظ مكانك!', col: '#ffe14d' }],
+    tutorial: [{ x: 38, text: 'اقفز الآن!' }, { x: 54, text: 'مرة أخرى!' }, { x: 70, text: 'اقفز فوق المكعب!' }],
+    signs: [{ x: 14, y: 3.9, text: 'اضغط مسافة أو انقر لتقفز!', col: '#3df2ff' },
+            { x: 100, y: 3.4, text: 'الأعلام تحفظ مكانك!', col: '#ffe14d' }],
     chunks: [
-      // brisk intro (~2.6s) with glowing collectible star & first spike visible right at launch!
-      ['~11.*~4.'],
+      // generous ~36-cell welcoming runway (~3.5-5.5s) with a free warm-up star before spike 1
+      ['~29.*~6.'],
       // the tutorial: a spike, another spike, a low block to hop onto
       ['..^~15.^~15.##~12.'],
       // single spikes four beats apart
@@ -125,9 +125,9 @@
   /* ================================================ 2. PULSE ROAD (normal) */
   LV.push({
     id: 'pulse-road', name: 'طريق النبض', diff: 'متوسط', face: 'normal', bpm: 150,
-    // the difficulty slows this course to 70% at most (see BD.forgivingAt): no try on it was won
-    // in November, most crashing on its first spikes, so it starts later and with single spikes
-    slowest: 0.7,
+    // capped at 85% pace (slows to ~60% at easiest) with fair spikes and generous recovery space
+    pace: 0.85, slowest: 0.7,
+    flags: [0.2, 0.45, 0.7],
     theme: { bg1: '#04264d', bg2: '#0b6aa8', ground1: '#0a4f86', ground2: '#032040', line: '#ffe14d',
       block: '#06223f', blockLine: '#ffe14d', spike: '#ff8a2a', accent: '#ffe14d', deco: '#1d8fd6' },
     song: { root: 55, scale: 'minor', prog: [0, 5, 2, 6] },
@@ -135,7 +135,7 @@
             { x: 152, y: 6.5, text: 'اضغط عند الحلقة الوردية لقفزة صغيرة', col: '#ff9be6' }],
     chunks: [
       ['~40.'],
-      ['..^~11.^~11.^~7.^~7.^^~8.'],
+      ['..^~11.^~11.^~7.^~11.^~9.'],
       // steps with a spike on top
       ['~22.^~17.',
        '~16.~12#~12.',
@@ -152,51 +152,46 @@
        '....|....|..##|....|....|....|.p..|....|..p.|....|....|....',
        '~10.##~36.',
        '~10.##~36.',
-       '~7.Y..##~8.~4#.^^.~6#^^.~5#~6.'],
-      // slab stepping stones over mini spikes
-      ['~44.',
-       '~14.==..==~24.',
-       '~6.==..==~10.==..==~16.',
-       '~4.~26,~4.,...,,~4.'],
-      // speed up! (5 cells per beat)
-      ['~70.',
-       '3~69.',
-       '~33.~5#~32.',
-       '~7.^^^~7.^~4.^~9.~6#~4^~5.^^~8.^^^~10.'],
-      // optional orb over a fast triple: tap it for a star
+       '~7.Y..##~8.~4#.^.~5#.^.~5#~8.'],
+      // wide stepping stones over gentle mini spikes (48)
+      ['~48.',
+       '~10.====~34.',
+       '~6.====~8.,,~6.====~8.,,~8.'],
+      // speed up! (5 cells per beat; portal on row 1 so grounded cube always triggers it) (75)
+      ['~75.',
+       '3~37.~5#~32.',
+       '~12.^^~13.^~9.~9#~11.^~9.^^~6.'],
+      // optional orb over a fast double: tap it for a star (45)
+      ['~45.',
+       '~14.*~30.',
+       '~45.',
+       '~11.o~33.',
+       '~45.',
+       '~12.^^~13.^~9.^~7.'],
+      // slow down (back to 4 cells per beat; portal on row 1) (36)
+      ['~36.',
+       '2~13.~10#~12.',
+       '~10.##..^~15.^~5.'],
+      // tap the ring to take the high road (with a star) (52)
+      ['~18.^...*~4.^~24.',
+       '~12.~20#~20.',
+       '~8.o~43.',
+       '~52.',
+       '~10.^~11.^~11.^~11.^~5.'],
+      // forgiving jump pad onto the tower (40)
       ['~40.',
-       '~10.*~29.',
-       '~40.',
-       '~7.o~32.',
-       '~40.',
-       '~7.^^^~12.^^~8.^~4.^..'],
-      // slow down
-      ['~32.',
-       '2~31.',
-       '~14.~10#~8.',
-       '~10.##..^~11.^~5.'],
-      // tap the ring to take the high road (with a star)
-      ['~16.^...*~4.^~22.',
-       '~11.~20#~17.',
-       '~8.o~39.',
+       '~10.~12#~18.',
+       '~10.~12#~18.',
+       '~6.Y...~12#~12.^~5.'],
+      // pink hops with the last star (clearable with plain jumps or pink orbs) (48)
+      ['~48.',
+       '~22.*~25.',
        '~48.',
-       '~8.^~5.^^~6.^~5.^^~18.'],
-      // orb staircase up to a tower
-      ['~40.',
-       '~7.o~32.',
-       '~12.~12#~16.',
-       '~5.o~6.~12#~16.',
-       '~12.~12#~16.',
-       '~4.~8^~12#~10.^~5.'],
-      // pink hops with the last star
-      ['~40.',
-       '~18.*~21.',
-       '~40.',
-       '....|..p.|....|..p.|....|..p.|....|....|....|....',
-       '~40.',
-       '..###~5^###~5^###~5^~4#~10.'],
-      // finale
-      ['..^...^...^^~6.^...^^~6.~6#~6.^...^^~24.']
+       '~14.p~7.p~7.p~17.',
+       '~48.',
+       '~8.~5#.^.~5#.^.~5#.^.~6#~10.'],
+      // finale (84)
+      ['..^~11.^~11.^~11.^~11.~6#~10.^~20.']
     ]
   });
 

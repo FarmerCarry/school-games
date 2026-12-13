@@ -212,7 +212,8 @@ test('Fire & Ice channels, levers, crate-weighted buttons, win stars and save v2
   const resetOld = FI.sanitizeSave({ v: 1, unlocked: 12, best: { 0: { stars: 3, time: 10 } } });
   assert.equal(resetOld.v, 2);
   assert.equal(resetOld.unlocked, 1, 'old v1 saves cleanly reset to fresh v2 save');
-  assert.equal(resetOld.solo, true, 'fresh default save starts in solo 1P mode');
+  assert.equal(resetOld.solo, false, 'fresh default save starts in 2P mode');
+  assert.equal(FI.sanitizeSave({ v: 2, solo: true }).solo, true, 'explicit solo save stays 1P');
   assert.equal(FI.sanitizeSave({ v: 2, solo: false }).solo, false, 'explicit duo save stays 2P');
   assert.equal(FI.totalStars(resetOld), 0);
 
@@ -233,22 +234,93 @@ test('Fire & Ice channels, levers, crate-weighted buttons, win stars and save v2
   assert.equal(FI.formatTime(0), '0:00.0');
 });
 
-test('the first wing puts a fallen hero back on the last stone; later wings still end the level', () => {
+test('levels 1 to 8 gently return a fallen hero to the last stone; levels 9 to 15 still end the level', () => {
   const FI = loadEngine();
-  // Level 3: Ice walks straight into the lava before Fire has pulled the lever.
-  assert.equal(FI.LEVELS.slice(0, 5).every(d => d.gentle), true, 'levels 1 to 5 are gentle');
-  assert.equal(FI.LEVELS.slice(5).some(d => d.gentle), false, 'the later wings are not');
-  const w = FI.build(FI.LEVELS[2], 2), seen = [];
+  assert.equal(FI.LEVELS.slice(0, 8).every(d => d.gentle), true, 'levels 1 to 8 are gentle (including L6-L8)');
+  assert.equal(FI.LEVELS.slice(8).some(d => d.gentle), false, 'levels 9 to 15 are not gentle');
+
+  // Level 6: Fire walks straight into the water pit -> gentle respawn back to stone, level continues.
+  const w6 = FI.build(FI.LEVELS[5], 5), seen6 = [];
   for (let f = 0; f < 240; f++) {
-    FI.step(w, { fire: { l: false, r: false, j: false }, ice: { l: false, r: true, j: false } }, 1 / 60);
-    seen.push(...w.events.map(e => e.t)); w.events.length = 0;
+    FI.step(w6, { fire: { l: false, r: true, j: false }, ice: { l: false, r: false, j: false } }, 1 / 60);
+    seen6.push(...w6.events.map(e => e.t)); w6.events.length = 0;
   }
-  assert.equal(w.state, 'play', 'the level goes on');
-  assert.ok(seen.includes('respawn') && !seen.includes('dead'), `Ice went back to the stone (${[...new Set(seen)]})`);
-  assert.equal(w.ice.alive, true);
-  // The same walk on level 6 ends it.
-  const def = { ...FI.LEVELS[2], gentle: false };
-  const hard = FI.build(def, 5);
-  for (let f = 0; f < 240 && hard.state === 'play'; f++) stepN(FI, hard, { fire: { l: false, r: false, j: false }, ice: { l: false, r: true, j: false } }, 1);
-  assert.equal(hard.state, 'dead');
+  assert.equal(w6.state, 'play', 'Level 6 keeps going after hazard fall');
+  assert.ok(seen6.includes('respawn') && !seen6.includes('dead'), `Level 6 gently respawns (${[...new Set(seen6)]})`);
+  assert.equal(w6.fire.alive, true);
+
+  // Level 9 (non-gentle): walking into goo still ends the level.
+  const w9 = FI.build(FI.LEVELS[8], 8);
+  for (let f = 0; f < 240 && w9.state === 'play'; f++) {
+    stepN(FI, w9, { fire: { l: false, r: true, j: false }, ice: { l: false, r: false, j: false } }, 1);
+  }
+  assert.equal(w9.state, 'dead', 'Level 9 still ends on hazard fall');
+});
+
+test('1P Auto-Follow Buddy AI follows safely over jumpable pools, stops before wide hazards, holds switches, and clears Level 1', () => {
+  const FI = loadEngine();
+  const T = FI.T;
+
+  // 1. Level 1: control ONLY Fire (zero swaps) — Buddy Ice jumps lava, climbs stairs, collects gems, enters Ice door!
+  const w1 = FI.build(FI.LEVELS[0], 0);
+  const steps = [
+    { t: 'rjmp', take: 16, land: 20, hold: 22 },
+    { t: 'go', col: 24 },
+    { t: 'jmp', col: 26, hold: 22 },
+    { t: 'jmp', col: 24, hold: 22 },
+    { t: 'door' }
+  ];
+  let si = 0, st = {}, iceRespawns = 0;
+  for (let f = 0; f < 60 * 15 && w1.state === 'play'; f++) {
+    const fInp = { l: false, r: false, j: false };
+    const h = w1.fire, cx = h.x + h.w / 2;
+    if (si < steps.length) {
+      const c = steps[si];
+      let done = false;
+      if (c.t === 'rjmp') {
+        const tx = (c.take + 0.5) * T, lx = (c.land + 0.5) * T;
+        if (!st.launched) { fInp.r = true; if (cx >= tx - 4 && h.grounded) { fInp.j = true; st.launched = true; st.air = 0; } }
+        else { st.air++; if (st.air < c.hold) fInp.j = true; if (lx - cx > 4) fInp.r = true; else if (lx - cx < -4) fInp.l = true; done = st.air >= 6 && h.grounded && Math.abs(lx - cx) <= 12; }
+      } else if (c.t === 'go' || c.t === 'door') {
+        const tx = c.t === 'door' ? w1.doors.fire.x + w1.doors.fire.w / 2 : (c.col + 0.5) * T;
+        if (tx - cx > 3) fInp.r = true; else if (tx - cx < -3) fInp.l = true;
+        done = Math.abs(tx - cx) <= 4;
+      } else if (c.t === 'jmp') {
+        const tx = (c.col + 0.5) * T;
+        if (!st.launched) { if (h.grounded) { fInp.j = true; st.launched = true; st.air = 0; } }
+        else { st.air++; if (st.air < c.hold) fInp.j = true; }
+        if (tx - cx > 4) fInp.r = true; else if (tx - cx < -4) fInp.l = true;
+        done = st.launched && st.air >= 6 && h.grounded && Math.abs(tx - cx) <= 12;
+      }
+      if (done) { si++; st = {}; }
+    }
+    const iInp = FI.buddyInput(w1, 'fire');
+    FI.step(w1, { fire: fInp, ice: iInp }, 1 / 60);
+    for (const e of w1.events) if (e.t === 'respawn' && e.kind === 'ice') iceRespawns++;
+    w1.events.length = 0;
+  }
+  assert.equal(w1.state, 'won', 'Buddy AI clears Level 1 cleanly alongside Fire without a single hero swap');
+  assert.equal(iceRespawns, 0, 'Buddy AI never falls into lava on Level 1');
+  assert.equal(w1.gemsGot.ice, w1.gemsTotal.ice, 'Buddy AI collects Ice gems along the path');
+
+  // 2. Level 3 (non-gentle): Fire crosses 6-tile lava pool, Buddy Ice MUST stop safely on stone bank.
+  const w3 = FI.build({ ...FI.LEVELS[2], gentle: false }, 2);
+  for (let f = 0; f < 60 * 5 && w3.state === 'play'; f++) {
+    const fInp = { l: false, r: w3.fire.x < 16 * T, j: false };
+    FI.step(w3, { fire: fInp, ice: FI.buddyInput(w3, 'fire') }, 1 / 60);
+    w3.events.length = 0;
+  }
+  assert.equal(w3.state, 'play', 'Buddy AI stops safely before wide 6-tile deadly lava pool');
+  assert.equal(w3.ice.alive, true);
+  assert.ok(w3.ice.x < 9 * T, 'Buddy Ice remains on stone bank before lava');
+
+  // 3. Level 4: Buddy Ice steps onto the nearby companion switch (col 8) and extends the bridge for Fire.
+  const w4 = FI.build(FI.LEVELS[3], 3);
+  for (let f = 0; f < 60 * 4 && w4.state === 'play'; f++) {
+    const fInp = { l: false, r: w4.fire.x < 9.2 * T, j: false };
+    FI.step(w4, { fire: fInp, ice: FI.buddyInput(w4, 'fire') }, 1 / 60);
+    w4.events.length = 0;
+  }
+  assert.equal(w4.channels[0], true, 'Buddy AI activates companion switch channel 0');
+  assert.ok(w4.platforms[0].prog >= 0.95, 'Companion bridge extends across goo for Fire');
 });

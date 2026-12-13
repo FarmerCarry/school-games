@@ -33,14 +33,14 @@ try {
     const context = await browser.newContext({viewport:{width:1280,height:720}});
     const page = await context.newPage();
     try {
-      await page.goto(origin + '/games/merge-2048/');
+      await page.goto(origin + '/games/sandwich-tower/');
       await page.waitForFunction(() => !!window.__game);
       if (selector) await page.evaluate(selector => {
         const button = document.querySelector(selector);
         button.replaceWith(button.cloneNode(true)); // Appearance remains, handler is gone.
       },selector);
-      if (expected) await assert.rejects(() => runScenario(page,'merge-2048'),expected);
-      else assert.equal((await runScenario(page,'merge-2048')).checks.length,4);
+      if (expected) await assert.rejects(() => runScenario(page,'sandwich-tower'),expected);
+      else assert.equal((await runScenario(page,'sandwich-tower')).checks.length,4);
       console.log('✓ gameplay scenario ' + (selector ? `rejects inert ${selector}` : 'accepts working controls'));
     } finally { await context.close(); }
   }

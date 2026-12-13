@@ -189,7 +189,7 @@
     var drG = trG(new RingG(0.22, 0.34, 16)); drG.rotateX(-PI / 2);
     var dropRing = new T.Mesh(drG, bMat(0xfff59d, 0.75, { side: T.DoubleSide })); dropRing.visible = false; scene.add(dropLine, dropRing);
 
-    var aimArrow = new T.Mesh(merge([['k', 0xffe44d, 0.78, 0.06, 0, 0.2, 0.56, 0.2, 0, 0, -PI / 2]]), matGlow); aimArrow.visible = false; scene.add(aimArrow);
+    var aimArrow = new T.Mesh(merge([['b', 0xffe44d, 0.56, 0.06, 0, 0.64, 0.08, 0.14], ['k', 0xfff57a, 1.06, 0.06, 0, 0.28, 0.6, 0.28, 0, 0, -PI / 2]]), matGlow); aimArrow.visible = false; scene.add(aimArrow);
     var ARC_CAP = 32, arcMat = bMat(0x42e8ff), arcInst = mkInst(trG(new SphG(0.115, 8, 6)), arcMat, ARC_CAP);
     var lOG = trG(new RingG(0.32, 0.5, 20)); lOG.rotateX(-PI / 2);
     var landMat = bMat(0xffe44d, 0.9, { side: T.DoubleSide }), landRing = new T.Mesh(lOG, landMat); landRing.visible = false; scene.add(landRing);

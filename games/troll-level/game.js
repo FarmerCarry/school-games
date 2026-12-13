@@ -34,10 +34,18 @@
   // retry; it clears only once every key is saved. (There is no background music,
   // so the 'music' key of an old save is neither read nor written.)
   var saveUi = K.saveStatus({ retry: persist });
+  function periodNow() { return Math.max(Date.now(), (K.period && K.period.start) || 0); }
+  function stampPeriod() { store.set('lastTs', periodNow()); }
+  function isFreshPeriod() {
+    var ts = store.get('lastTs', 0);
+    if (K.period && K.period.isFresh && K.period.isFresh(ts)) return true;
+    var gap = (K.period && K.period.gapMs) || 15e5;
+    return typeof ts === 'number' && ts > 0 && (Date.now() - ts) >= gap;
+  }
   function persist() {
     var ok = true;
     ['best', 'stars', 'total', 'unl', 'skin', 'last', 'ended'].forEach(function (k) { if (store.set(k, save[k]) === false) ok = false; });
-    if (ok) saveUi.saved(); else saveUi.failed();
+    if (ok) { stampPeriod(); saveUi.saved(); } else saveUi.failed();
     return ok;
   }
   function starCount() { var s = 0; for (var i = 0; i < N; i++) s += save.stars[i] || 0; return s; }
@@ -146,23 +154,33 @@
 
   /* ============================================================== screens */
   var SCREENS = ['scr-title', 'scr-select', 'scr-skins', 'scr-pause', 'scr-win', 'scr-end'];
-  var mode = 'title', guardT = 0;
+  var mode = 'title', guardT = 0, resumeIdx = -1;
+  function syncResumePills() {
+    var txt = resumeIdx > 0 ? 'تابع المرحلة ' + (resumeIdx + 1) : '';
+    var tb = $('btnResumeLevel'), hb = $('hudResume');
+    if (tb) { tb.hidden = !(resumeIdx > 0 && mode === 'title'); if (txt) tb.textContent = txt; }
+    if (hb) { hb.hidden = !(resumeIdx > 0 && mode === 'play' && game.li === 0); if (txt) hb.textContent = txt; }
+  }
   function show(id) {
     SCREENS.forEach(function (s) { $(s).hidden = s !== id; });
     $('btn-pause').hidden = id !== null;
+    syncResumePills();
     guardT = 0.25; sceneDirty = true;
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* */ }
   }
 
   function goTitle() {
-    mode = 'title'; show('scr-title'); refreshTitle(); startDemo();
+    mode = 'title'; refreshTitle(); show('scr-title'); startDemo();
   }
   function refreshTitle() {
     $('t-stars').textContent = starCount();
     $('t-stars-max').textContent = '/' + MAXSTARS;
     $('t-levels').textContent = doneCount() + '/' + N;
     $('t-deaths').textContent = K.fmt(save.total);
-    $('btn-play').textContent = doneCount() > 0 && doneCount() < N ? 'تابع!' : 'العب!';
+    var tgt = playTarget();
+    resumeIdx = tgt > 0 && isFreshPeriod() ? tgt : -1;
+    $('btn-play').textContent = (doneCount() > 0 && doneCount() < N && resumeIdx < 0) ? 'تابع!' : 'العب!';
+    syncResumePills();
   }
   function playTarget() {
     if (doneCount() >= N) return save.last;
@@ -171,6 +189,16 @@
     for (var i = save.last; i <= save.unl; i++) if (save.best[i] == null) return i;
     for (i = 0; i <= save.unl; i++) if (save.best[i] == null) return i;
     return Math.min(save.unl, N - 1);
+  }
+  function playFromTitle() {
+    if (resumeIdx > 0) startLevel(0, true);
+    else startLevel(playTarget());
+  }
+  function resumeSaved() {
+    if (resumeIdx <= 0) return;
+    var tgt = resumeIdx;
+    resumeIdx = -1;
+    startLevel(tgt);
   }
 
   /* ----------------------------------------------------- level select */
@@ -287,8 +315,9 @@
     return w;
   }
 
-  function startLevel(i) {
+  function startLevel(i, keepResume) {
     i = Math.max(0, Math.min(N - 1, i));
+    if (!keepResume) resumeIdx = -1;
     // Play statistics: a round is a level visit (deaths respawn and R keeps the deaths), named
     // by world and level in it (w12-10: a round id never has three digits in a row).
     // The level 1 keycaps are the tutorial until level 1 is first won.
@@ -302,7 +331,7 @@
     fx.clear();
     game.world = makeWorld(LEVELS[i], false);
     game.staticFor = null;
-    save.last = i; persist();
+    if (!keepResume) { save.last = i; persist(); }
     mode = 'play'; show(null);
     game.vis.sc = 0.3; S.respawn();
     if (LEVELS[i].msg) say(LEVELS[i].msg, 3);
@@ -568,7 +597,9 @@
     // so a mouse click gives focus back; keyboard activation keeps it for keyboard users.
     $(id).addEventListener('click', function (e) { e.stopPropagation(); if (e.detail > 0) e.currentTarget.blur(); K.audio.unlock(); fn(); });
   }
-  on('btn-play', function () { S.click(); startLevel(playTarget()); });
+  on('btn-play', function () { S.click(); playFromTitle(); });
+  on('btnResumeLevel', function () { S.click(); resumeSaved(); });
+  on('hudResume', function () { S.click(); resumeSaved(); });
   on('btn-levels', function () { S.click(); goSelect(); });
   on('btn-skins', function () { S.click(); goSkins(); });
   on('btn-sel-back', function () { S.click(); goTitle(); });
@@ -594,7 +625,7 @@
     var kk = K.keys;
     if (guardT > 0) return;
     if (mode === 'title') {
-      if (kk.anyPressed(KOK)) { S.click(); startLevel(playTarget()); }
+      if (kk.anyPressed(KOK)) { S.click(); playFromTitle(); }
       else if (kk.pressed('KeyL')) { S.click(); goSelect(); }
     } else if (mode === 'select') {
       var w = WOF[selIdx], c = selIdx - FIRST[w], moved = false;

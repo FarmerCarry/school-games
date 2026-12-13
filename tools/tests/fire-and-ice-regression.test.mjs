@@ -173,30 +173,75 @@ test('Fire & Ice shows Arabic WebGL fallback when WebGL is unavailable', async t
   assert.match(await page.locator('#scrError').textContent(), /الرسوم ثلاثية الأبعاد غير متاحة/);
 });
 
-test('Fire & Ice defaults to 1P solo, keeps explicit 2P toggle, and auto-switches to 2P on simultaneous WASD+Arrows', async t => {
-  const page = await gamePage(t);
-  assert.equal(await page.evaluate(() => __game.save.solo), true, 'fresh boot defaults to 1P solo');
-  assert.equal(await page.locator('#modeSolo').getAttribute('aria-pressed'), 'true');
+test('Fire & Ice defaults to 2P mode, swaps 1P hero via Space/Tab/click-character with Auto-Follow Buddy AI, and emits tutorial done on first gem', async t => {
+  const page = await gamePage(t, () => {
+    window.__tutEvents = [];
+    let kit;
+    Object.defineProperty(window, 'Kit', {
+      configurable: true,
+      get: () => kit,
+      set(v) {
+        kit = v;
+        if (kit && kit.stats && typeof kit.stats.tutorial === 'function') {
+          const orig = kit.stats.tutorial.bind(kit.stats);
+          kit.stats.tutorial = function (ev) { window.__tutEvents.push(ev); return orig(ev); };
+        }
+      }
+    });
+  });
 
-  // Explicit 2P toggle works on title
-  await page.locator('#modeDuo').click();
-  assert.equal(await page.evaluate(() => __game.save.solo), false);
+  // Fresh boot defaults to 2P mode with prominent toggle
+  assert.equal(await page.evaluate(() => __game.save.solo), false, 'fresh boot defaults to 2P mode');
+  assert.equal(await page.locator('#modeDuo').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#modeSolo').getAttribute('aria-pressed'), 'false');
+
+  // Switch to 1P solo on title screen
   await page.locator('#modeSolo').click();
   assert.equal(await page.evaluate(() => __game.save.solo), true);
+  assert.equal(await page.locator('#modeSolo').getAttribute('aria-pressed'), 'true');
 
-  // Start playing in solo: Tab swaps hero and Space jumps right away
+  // Start Level 1 in 1P solo: Space, Tab, and clicking either character swap active hero
   await page.locator('#playBtn').click();
   assert.equal(await page.evaluate(() => __game.activeHero), 'fire');
+
+  await page.keyboard.press('Space');
+  await page.evaluate(() => __game.bench(1));
+  assert.equal(await page.evaluate(() => __game.activeHero), 'ice', 'Space swaps active hero in 1P mode');
+
   await page.keyboard.press('Tab');
   await page.evaluate(() => __game.bench(1));
-  assert.equal(await page.evaluate(() => __game.activeHero), 'ice');
-  await page.keyboard.down('Space');
-  await page.evaluate(() => __game.bench(3));
-  const iceVy = await page.evaluate(() => __game.world.ice.vy);
-  await page.keyboard.up('Space');
-  assert.ok(iceVy < -100, `Space jumps active hero in solo mode (vy=${iceVy})`);
+  assert.equal(await page.evaluate(() => __game.activeHero), 'fire', 'Tab still swaps active hero');
+
+  // Click Ice on canvas to select Ice, then click Fire to select Fire
+  const icePt = await page.evaluate(() => __game.heroPoint('ice'));
+  assert.ok(icePt && icePt.x > 0 && icePt.y > 0, 'heroPoint projects Ice onto viewport');
+  await page.mouse.click(icePt.x, icePt.y);
+  await page.evaluate(() => __game.bench(1));
+  assert.equal(await page.evaluate(() => __game.activeHero), 'ice', 'clicking Ice character selects Ice');
+
+  const firePt = await page.evaluate(() => __game.heroPoint('fire'));
+  await page.mouse.click(firePt.x, firePt.y);
+  await page.evaluate(() => __game.bench(1));
+  assert.equal(await page.evaluate(() => __game.activeHero), 'fire', 'clicking Fire character selects Fire');
+
+  // Move Fire right to grab the first Fire gem -> Buddy Ice auto-follows AND tutorial('done') fires before winning L1!
+  const startIceX = await page.evaluate(() => __game.world.ice.x);
+  await page.keyboard.down('ArrowRight');
+  await page.evaluate(() => __game.bench(75));
+  await page.keyboard.up('ArrowRight');
+  const mid = await page.evaluate(() => ({
+    mode: __game.mode,
+    fireGems: __game.world.gemsGot.fire,
+    iceX: __game.world.ice.x,
+    tut: window.__tutEvents
+  }));
+  assert.equal(mid.mode, 'play', 'still mid-level (not yet won)');
+  assert.ok(mid.fireGems >= 1, 'Fire collected the first gem');
+  assert.ok(mid.iceX > startIceX + 40, `Buddy Ice automatically followed Fire (${startIceX} -> ${mid.iceX})`);
+  assert.ok(mid.tut.includes('start') && mid.tut.includes('done'), `tutorial('done') fired on first gem (${JSON.stringify(mid.tut)})`);
 
   // Pressing Arrow + WASD simultaneously auto-switches to 2P seamlessly and moves both heroes
+  await page.evaluate(() => { __game.load(1); });
   const before = await page.evaluate(() => ({ fx: __game.world.fire.x, ix: __game.world.ice.x }));
   await page.keyboard.down('ArrowRight');
   await page.keyboard.down('KeyD');

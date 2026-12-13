@@ -1,4 +1,4 @@
-/* Desk Karts 3D (سباق المكاتب) — Pure deterministic micro-kart racing engine.
+/* Desk Karts 3D (سباق المكاتب) — Pure deterministic 3-Lane Desk Dash Kart engine.
  * UMD export (module.exports in Node, window.DeskKartsEngine in browser).
  * Zero DOM, zero timers, zero Math.random, zero external runtime dependencies. */
 (function (root, factory) {
@@ -7,23 +7,24 @@
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
   'use strict';
 
-  var LAPS = 2;
-  var KART_R = 1.18;
-  var KART_W = 2.1;
-  var KART_L = 3.1;
+  var LAPS = 1;
+  var LANES = [-1, 0, 1];
+  var LANE_W = 4.1;
+  var LANE_OFFS = [-LANE_W, 0, LANE_W];
+  var ROAD_HW = 6.9;
+  var KART_R = 1.25;
   var FIXED_DT = 1 / 60;
-  var SAMPLES = 220;
-  var COUNTDOWN = 0.65;
+  var SAMPLES = 240;
 
-  var MAX_SPEED = 30.5;
-  var BOOST_SPEED = 44.0;
-  var ACCEL = 42.0;
-  var BRAKE_DECEL = 42.0;
-  var REVERSE_MAX = -9.5;
-  var DRAG = 1.32;
-  var STEER_RATE = 2.75;
-  var DRIFT_STEER = 3.40;
+  var CRUISE_SPEED = 22.5;
+  var BOOST_SPEED = 33.5;
+  var ROCKET_SPEED = 38.5;
+  var DASH_SPEED = 30.5;
+  var DASH_DUR = 0.58;
+  var DASH_CD = 2.4;
+  var ACCEL = 38.0;
   var GRAVITY = 28.0;
+  var SAVE_VERSION = 4;
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -53,218 +54,120 @@
   }
 
   /* --------------------------------------------------------------- Catalogs */
-  var CUPS = [
-    { id: 0, name: 'كأس الفصل الأول', accent: '#ff9f1c' },
-    { id: 1, name: 'كأس الأبطال', accent: '#7c4dff' }
-  ];
-
   var ITEMS = {
     plane:  { id: 'plane',  name: 'طائرة ورقية',  icon: '✈️', color: 0xff3d7f },
-    shell:  { id: 'shell',  name: 'ممحاة قاذفة',  icon: '💥', color: 0x29e3ff },
+    shell:  { id: 'shell',  name: 'ممحاة خارقة',  icon: '💥', color: 0x29e3ff },
     rocket: { id: 'rocket', name: 'صاروخ التيربو', icon: '🚀', color: 0xff5a36 },
-    shield: { id: 'shield', name: 'درع المطاط',   icon: '🛡️', color: 0x38e890 },
-    ink:    { id: 'ink',    name: 'بقعة حبر',     icon: '💧', color: 0x4b38b3 }
+    shield: { id: 'shield', name: 'درع المطاط',   icon: '🛡️', color: 0x38e890 }
   };
 
   var BODIES = [
     { id: 0, name: 'الممحاة السريعة', cost: 0,   tag: 'classic' },
-    { id: 1, name: 'صاروخ القلم',    cost: 60,  tag: 'rocket' },
-    { id: 2, name: 'باص المدرسة',    cost: 110, tag: 'bus' },
-    { id: 3, name: 'البطل الخارق',   cost: 170, tag: 'buggy' }
+    { id: 1, name: 'صاروخ القلم',    cost: 50,  tag: 'rocket' },
+    { id: 2, name: 'باص المدرسة',    cost: 100, tag: 'bus' },
+    { id: 3, name: 'البطل الخارق',   cost: 160, tag: 'buggy' }
   ];
 
   var PAINTS = [
     { id: 0, name: 'أحمر ناري',     cost: 0,  hex: 0xff4252, css: '#ff4252', trim: 0xffd54f },
     { id: 1, name: 'أزرق سماوي',    cost: 0,  hex: 0x22a7ff, css: '#22a7ff', trim: 0xffffff },
-    { id: 2, name: 'أصفر ذهبي',     cost: 35, hex: 0xffc400, css: '#ffc400', trim: 0x2a314a },
-    { id: 3, name: 'أخضر نيون',     cost: 50, hex: 0x28d96c, css: '#28d96c', trim: 0xfff176 },
-    { id: 4, name: 'بنفسجي ملكي',   cost: 75, hex: 0x9b51ff, css: '#9b51ff', trim: 0x64ffda },
-    { id: 5, name: 'برتقالي تيربو', cost: 95, hex: 0xff7722, css: '#ff7722', trim: 0xfff59d }
+    { id: 2, name: 'أصفر ذهبي',     cost: 30, hex: 0xffc400, css: '#ffc400', trim: 0x2a314a },
+    { id: 3, name: 'أخضر نيون',     cost: 45, hex: 0x28d96c, css: '#28d96c', trim: 0xfff176 },
+    { id: 4, name: 'بنفسجي ملكي',   cost: 70, hex: 0x9b51ff, css: '#9b51ff', trim: 0x64ffda },
+    { id: 5, name: 'برتقالي تيربو', cost: 90, hex: 0xff7722, css: '#ff7722', trim: 0xfff59d }
   ];
 
-  var RACER_NAMES = ['أنت', 'اللاعب 2', 'زيكو', 'ميمي', 'بومبو'];
   var BOT_PRESETS = [
     { name: 'زيكو',  body: 1, hex: 0xffc400, trim: 0x2a314a, helmet: 0x22a7ff },
     { name: 'ميمي',  body: 2, hex: 0x28d96c, trim: 0xffffff, helmet: 0xff6b9d },
     { name: 'بومبو', body: 3, hex: 0x9b51ff, trim: 0xffd54f, helmet: 0xff9f1c }
   ];
 
-  /* --------------------------------------------------------------- 6 Handcrafted Circuits */
-  // Control points flow counter-clockwise around the desk; start at bottom straight heading +X.
+  /* --------------------------------------------------------------- 3 Colorful School-Desk Worlds */
+  // Sweeping ~900-unit circuits for crisp 30–35s 1-lap sprints with generous curve radii & auto-drift bends!
   var TRACKS = [
     {
-      id: '1-1', cup: 0, name: 'مكتب الحساب', theme: 'math', hw: 6.2,
-      deskColor: 0xd99b58, matColor: 0xfcf8ec, roadColor: 0x4b648c, curbA: 0xff5252, curbB: 0xffffff,
-      skyColor: 0x8ad6ff,
+      id: '1-1', name: 'مكتب الحساب', shortName: 'الحساب', theme: 'math', hw: ROAD_HW,
+      deskColor: 0xd99b58, matColor: 0xfcf8ec, roadColor: 0x456290, curbA: 0xff5252, curbB: 0xffffff, skyColor: 0x8cd8ff,
       pts: [
-        [-22, 22], [0, 22], [22, 22], [38, 14], [38, -8],
-        [24, -22], [4, -18], [-16, -22], [-36, -14], [-38, 8]
+        [-68, 72], [0, 76], [76, 72], [134, 48], [142, -16],
+        [106, -74], [32, -62], [-28, -80], [-108, -68], [-142, -14], [-128, 52]
       ],
-      boosts: [0.09, 0.30, 0.56, 0.80],
-      ramps: [0.34],
+      boosts: [
+        { u: 0.08, lane: 0 }, { u: 0.24, lane: 1 }, { u: 0.44, lane: -1 },
+        { u: 0.63, lane: 0 }, { u: 0.82, lane: 1 }, { u: 0.93, lane: 0 }
+      ],
+      ramps: [{ u: 0.34, lane: 0 }, { u: 0.74, lane: 0 }],
       erasers: [
-        { u: 0.25, off: -3.2 },
-        { u: 0.76, off: 3.1 }
+        { u: 0.16, lane: -1 }, { u: 0.29, lane: 1 }, { u: 0.49, lane: 0 },
+        { u: 0.68, lane: -1 }, { u: 0.86, lane: 1 }
       ],
       inks: [
-        { u: 0.64, off: -2.4, r: 2.3 }
+        { u: 0.40, lane: 1 }, { u: 0.58, lane: -1 }, { u: 0.79, lane: 0 }
       ],
-      itemRows: [0.19, 0.48, 0.82],
+      itemRows: [0.12, 0.37, 0.60, 0.83],
       coinLines: [
-        { u: 0.08, count: 4, off: 0 },
-        { u: 0.34, count: 3, off: 0 },
-        { u: 0.54, count: 4, off: 1.5 },
-        { u: 0.86, count: 4, off: -1.2 }
+        { u: 0.06, lane: 0, count: 4 }, { u: 0.22, lane: 1, count: 4 },
+        { u: 0.45, lane: -1, count: 4 }, { u: 0.73, lane: 0, count: 4 },
+        { u: 0.91, lane: 0, count: 4 }
       ]
     },
     {
-      id: '1-2', cup: 0, name: 'طاولة الرسم', theme: 'art', hw: 6.0,
-      deskColor: 0xe5b071, matColor: 0x2eb88c, roadColor: 0x269e78, curbA: 0xffca28, curbB: 0xffffff,
-      skyColor: 0x9ae2ff,
+      id: '1-2', name: 'طاولة الرسم', shortName: 'الرسم', theme: 'art', hw: ROAD_HW,
+      deskColor: 0xe5b071, matColor: 0x2eb88c, roadColor: 0x248c6c, curbA: 0xffca28, curbB: 0xffffff, skyColor: 0x9ce4ff,
       pts: [
-        [-24, 24], [2, 24], [28, 22], [42, 8], [38, -14],
-        [20, -24], [2, -10], [-16, -24], [-36, -18], [-42, 2], [-38, 17]
+        [-72, 76], [4, 78], [84, 74], [144, 42], [136, -34],
+        [86, -84], [22, -46], [-44, -84], [-116, -68], [-146, -6], [-134, 56]
       ],
-      boosts: [0.09, 0.32, 0.56, 0.78],
-      ramps: [0.27, 0.63],
+      boosts: [
+        { u: 0.09, lane: -1 }, { u: 0.26, lane: 0 }, { u: 0.47, lane: 1 },
+        { u: 0.66, lane: -1 }, { u: 0.84, lane: 0 }, { u: 0.94, lane: 1 }
+      ],
+      ramps: [{ u: 0.21, lane: 0 }, { u: 0.55, lane: 0 }, { u: 0.80, lane: -1 }],
       erasers: [
-        { u: 0.20, off: 3.0 },
-        { u: 0.52, off: -3.0 },
-        { u: 0.84, off: 2.8 }
+        { u: 0.14, lane: 1 }, { u: 0.32, lane: -1 }, { u: 0.44, lane: 0 },
+        { u: 0.62, lane: 1 }, { u: 0.74, lane: -1 }, { u: 0.89, lane: 0 }
       ],
       inks: [
-        { u: 0.36, off: -2.2, r: 2.3 },
-        { u: 0.70, off: 2.3, r: 2.3 }
+        { u: 0.29, lane: 1 }, { u: 0.51, lane: -1 }, { u: 0.70, lane: 0 }, { u: 0.86, lane: 1 }
       ],
-      itemRows: [0.16, 0.48, 0.79],
+      itemRows: [0.11, 0.35, 0.58, 0.82],
       coinLines: [
-        { u: 0.07, count: 4, off: 0 },
-        { u: 0.27, count: 3, off: 0 },
-        { u: 0.63, count: 3, off: 0 },
-        { u: 0.88, count: 4, off: -1.4 }
+        { u: 0.07, lane: -1, count: 4 }, { u: 0.21, lane: 0, count: 4 },
+        { u: 0.47, lane: 1, count: 4 }, { u: 0.66, lane: -1, count: 4 },
+        { u: 0.92, lane: 1, count: 4 }
       ]
     },
     {
-      id: '1-3', cup: 0, name: 'منضدة العلوم', theme: 'science', hw: 5.8,
-      deskColor: 0xd6cfc2, matColor: 0x2f7ec4, roadColor: 0x286fae, curbA: 0x4de6b8, curbB: 0xffffff,
-      skyColor: 0x99dcff,
+      id: '1-3', name: 'منضدة العلوم', shortName: 'العلوم', theme: 'science', hw: ROAD_HW,
+      deskColor: 0xd0c9bc, matColor: 0x2d78bf, roadColor: 0x275796, curbA: 0x4de6b8, curbB: 0xffffff, skyColor: 0xa2dcff,
       pts: [
-        [-26, 25], [2, 25], [30, 24], [46, 12], [44, -10],
-        [26, -24], [8, -12], [-8, -26], [-32, -24], [-46, -8], [-42, 16]
+        [-78, 80], [6, 82], [92, 76], [148, 36], [142, -38],
+        [92, -88], [26, -50], [-28, -90], [-108, -76], [-150, -14], [-138, 58]
       ],
-      boosts: [0.10, 0.34, 0.55, 0.72, 0.90],
-      ramps: [0.24, 0.58],
+      boosts: [
+        { u: 0.08, lane: 1 }, { u: 0.23, lane: -1 }, { u: 0.42, lane: 0 },
+        { u: 0.60, lane: 1 }, { u: 0.76, lane: -1 }, { u: 0.92, lane: 0 }
+      ],
+      ramps: [{ u: 0.19, lane: 0 }, { u: 0.50, lane: 1 }, { u: 0.78, lane: 0 }],
       erasers: [
-        { u: 0.18, off: -2.9 },
-        { u: 0.49, off: 2.8 },
-        { u: 0.81, off: -2.9 }
+        { u: 0.13, lane: 0 }, { u: 0.28, lane: 1 }, { u: 0.39, lane: -1 },
+        { u: 0.56, lane: 0 }, { u: 0.68, lane: 1 }, { u: 0.85, lane: -1 }
       ],
       inks: [
-        { u: 0.31, off: 2.2, r: 2.4 },
-        { u: 0.64, off: -2.1, r: 2.3 },
-        { u: 0.88, off: 2.0, r: 2.2 }
+        { u: 0.25, lane: 0 }, { u: 0.46, lane: 1 }, { u: 0.64, lane: -1 }, { u: 0.89, lane: 1 }
       ],
-      itemRows: [0.15, 0.45, 0.76],
+      itemRows: [0.10, 0.33, 0.55, 0.79],
       coinLines: [
-        { u: 0.06, count: 4, off: 0 },
-        { u: 0.24, count: 3, off: 0 },
-        { u: 0.58, count: 3, off: 0 },
-        { u: 0.72, count: 4, off: 1.5 }
-      ]
-    },
-    {
-      id: '2-1', cup: 1, name: 'أبراج المكتبة', theme: 'library', hw: 5.7,
-      deskColor: 0xb57442, matColor: 0xf9eed5, roadColor: 0x7c4f35, curbA: 0xff5252, curbB: 0xfff8e1,
-      skyColor: 0xffd59e,
-      pts: [
-        [-28, 26], [0, 26], [30, 26], [48, 14], [46, -10],
-        [30, -26], [12, -22], [0, -6], [-14, -24], [-36, -22], [-48, -4], [-44, 18]
-      ],
-      boosts: [0.08, 0.30, 0.54, 0.78, 0.92],
-      ramps: [0.22, 0.67],
-      erasers: [
-        { u: 0.16, off: 2.8 },
-        { u: 0.44, off: -2.7 },
-        { u: 0.60, off: 2.8 },
-        { u: 0.89, off: -2.6 }
-      ],
-      inks: [
-        { u: 0.28, off: -2.1, r: 2.3 },
-        { u: 0.52, off: 2.1, r: 2.3 },
-        { u: 0.76, off: -2.0, r: 2.4 }
-      ],
-      itemRows: [0.14, 0.40, 0.72],
-      coinLines: [
-        { u: 0.06, count: 4, off: 0 },
-        { u: 0.22, count: 3, off: 0 },
-        { u: 0.48, count: 4, off: -1.5 },
-        { u: 0.67, count: 3, off: 0 }
-      ]
-    },
-    {
-      id: '2-2', cup: 1, name: 'حلبة الهندسة', theme: 'geometry', hw: 5.6,
-      deskColor: 0xdca563, matColor: 0x265fb8, roadColor: 0x2052a3, curbA: 0xffd600, curbB: 0xffffff,
-      skyColor: 0x89ceff,
-      pts: [
-        [-30, 26], [0, 26], [32, 26], [50, 14], [48, -10],
-        [32, -26], [12, -14], [-6, -28], [-30, -24], [-48, -12], [-48, 12], [-40, 23]
-      ],
-      boosts: [0.09, 0.34, 0.60, 0.86],
-      ramps: [0.21, 0.50, 0.75],
-      erasers: [
-        { u: 0.15, off: -2.7 },
-        { u: 0.41, off: 2.8 },
-        { u: 0.66, off: -2.7 },
-        { u: 0.90, off: 2.6 }
-      ],
-      inks: [
-        { u: 0.28, off: 2.0, r: 2.3 },
-        { u: 0.55, off: -2.0, r: 2.3 },
-        { u: 0.80, off: 2.1, r: 2.3 }
-      ],
-      itemRows: [0.13, 0.44, 0.70],
-      coinLines: [
-        { u: 0.06, count: 4, off: 0 },
-        { u: 0.21, count: 3, off: 0 },
-        { u: 0.50, count: 3, off: 0 },
-        { u: 0.75, count: 3, off: 0 }
-      ]
-    },
-    {
-      id: '2-3', cup: 1, name: 'مكتب المدير العملاق', theme: 'principal', hw: 5.6,
-      deskColor: 0x8f4e2a, matColor: 0x1e7d53, roadColor: 0x1a6b47, curbA: 0xffd54f, curbB: 0xffffff,
-      skyColor: 0xffcf96,
-      pts: [
-        [-34, 28], [0, 28], [34, 28], [54, 16], [54, -10],
-        [38, -28], [18, -14], [0, -28], [-22, -26], [-44, -22], [-54, -4], [-48, 18]
-      ],
-      boosts: [0.08, 0.30, 0.54, 0.76, 0.92],
-      ramps: [0.20, 0.46, 0.68],
-      erasers: [
-        { u: 0.14, off: 2.8 },
-        { u: 0.38, off: -2.8 },
-        { u: 0.61, off: 2.7 },
-        { u: 0.84, off: -2.7 }
-      ],
-      inks: [
-        { u: 0.25, off: -2.1, r: 2.4 },
-        { u: 0.50, off: 2.1, r: 2.4 },
-        { u: 0.72, off: -2.0, r: 2.4 },
-        { u: 0.88, off: 2.0, r: 2.2 }
-      ],
-      itemRows: [0.12, 0.35, 0.60, 0.82],
-      coinLines: [
-        { u: 0.06, count: 4, off: 0 },
-        { u: 0.20, count: 3, off: 0 },
-        { u: 0.46, count: 3, off: 0 },
-        { u: 0.68, count: 3, off: 0 },
-        { u: 0.91, count: 4, off: 0 }
+        { u: 0.06, lane: 1, count: 4 }, { u: 0.23, lane: -1, count: 4 },
+        { u: 0.42, lane: 0, count: 4 }, { u: 0.60, lane: 1, count: 4 },
+        { u: 0.90, lane: 0, count: 4 }
       ]
     }
   ];
 
-  /* --------------------------------------------------------------- Spline Track Builder */
-  function catmullRom(p0, p1, p2, p3, t) {
+  /* --------------------------------------------------------------- Catmull-Rom Track Builder */
+  function catmull(p0, p1, p2, p3, t) {
     var t2 = t * t, t3 = t2 * t;
     return 0.5 * (
       (2 * p1) +
@@ -274,84 +177,85 @@
     );
   }
 
-  var builtCache = [];
+  var trackCache = {};
 
-  function buildTrack(index) {
-    index = clamp(index | 0, 0, TRACKS.length - 1);
-    if (builtCache[index]) return builtCache[index];
-
-    var def = TRACKS[index];
+  function buildTrack(idx) {
+    idx = clamp(idx | 0, 0, TRACKS.length - 1);
+    if (trackCache[idx]) return trackCache[idx];
+    var def = TRACKS[idx];
     var pts = def.pts;
-    var m = pts.length;
+    var M = pts.length;
 
-    // Dense raw sampling first for uniform arc-length resampling
-    var rawN = m * 36;
-    var rx = new Float64Array(rawN);
-    var rz = new Float64Array(rawN);
-    var rc = new Float64Array(rawN + 1);
-    for (var i = 0; i < rawN; i++) {
-      var u = (i / rawN) * m;
-      var seg = Math.floor(u) % m;
-      var lt = u - Math.floor(u);
-      var p0 = pts[(seg - 1 + m) % m];
-      var p1 = pts[seg];
-      var p2 = pts[(seg + 1) % m];
-      var p3 = pts[(seg + 2) % m];
-      rx[i] = catmullRom(p0[0], p1[0], p2[0], p3[0], lt);
-      rz[i] = catmullRom(p0[1], p1[1], p2[1], p3[1], lt);
-    }
-    var totalLen = 0;
-    rc[0] = 0;
-    for (i = 0; i < rawN; i++) {
-      var j = (i + 1) % rawN;
-      totalLen += Math.hypot(rx[j] - rx[i], rz[j] - rz[i]);
-      rc[i + 1] = totalLen;
+    // Dense raw polyline
+    var raw = [];
+    var sub = 28;
+    for (var i = 0; i < M; i++) {
+      var p0 = pts[(i - 1 + M) % M];
+      var p1 = pts[i];
+      var p2 = pts[(i + 1) % M];
+      var p3 = pts[(i + 2) % M];
+      for (var k = 0; k < sub; k++) {
+        var t = k / sub;
+        raw.push({
+          x: catmull(p0[0], p1[0], p2[0], p3[0], t),
+          z: catmull(p0[1], p1[1], p2[1], p3[1], t)
+        });
+      }
     }
 
-    // Resample to SAMPLES evenly spaced points
+    var cum = [0];
+    var total = 0;
+    for (i = 1; i <= raw.length; i++) {
+      var a = raw[i - 1], b = raw[i % raw.length];
+      total += Math.hypot(b.x - a.x, b.z - a.z);
+      cum.push(total);
+    }
+
+    // Even arc-length resampling
     var samples = [];
-    var k = 0;
-    var minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    var ri = 0;
+    var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (i = 0; i < SAMPLES; i++) {
-      var targetS = (i / SAMPLES) * totalLen;
-      while (k < rawN - 1 && rc[k + 1] < targetS) k++;
-      var segLen = Math.max(1e-6, rc[k + 1] - rc[k]);
-      var f = (targetS - rc[k]) / segLen;
-      var k2 = (k + 1) % rawN;
-      var x = lerp(rx[k], rx[k2], f);
-      var z = lerp(rz[k], rz[k2], f);
+      var target = (i / SAMPLES) * total;
+      while (ri < raw.length - 1 && cum[ri + 1] < target) ri++;
+      var seg = Math.max(1e-6, cum[ri + 1] - cum[ri]);
+      var f = (target - cum[ri]) / seg;
+      var ra = raw[ri], rb = raw[(ri + 1) % raw.length];
+      var x = lerp(ra.x, rb.x, f);
+      var z = lerp(ra.z, rb.z, f);
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
-      samples.push({ x: x, z: z, s: targetS, tx: 1, tz: 0, nx: 0, nz: 1, curv: 0 });
+      samples.push({ idx: i, s: target, x: x, z: z, tx: 1, tz: 0, nx: 0, nz: 1, ang: 0, curv: 0 });
     }
 
-    // Tangents, right-hand normals, and curvature
+    // Tangents, right-hand normals (tx, tz) -> right normal (-tz, tx), and signed curvature for Auto-Drift!
     for (i = 0; i < SAMPLES; i++) {
       var prev = samples[(i - 1 + SAMPLES) % SAMPLES];
       var next = samples[(i + 1) % SAMPLES];
       var dx = next.x - prev.x, dz = next.z - prev.z;
       var d = Math.hypot(dx, dz) || 1;
-      samples[i].tx = dx / d;
-      samples[i].tz = dz / d;
-      // Right-hand normal when moving along (tx, tz) in XZ plane (+x right, +z down/south)
-      samples[i].nx = -samples[i].tz;
-      samples[i].nz = samples[i].tx;
+      var tx = dx / d, tz = dz / d;
+      samples[i].tx = tx;
+      samples[i].tz = tz;
+      samples[i].nx = -tz;
+      samples[i].nz = tx;
+      samples[i].ang = Math.atan2(tz, tx);
     }
+    var segLen = total / SAMPLES;
     for (i = 0; i < SAMPLES; i++) {
-      var pA = samples[(i - 2 + SAMPLES) % SAMPLES];
-      var pB = samples[(i + 2) % SAMPLES];
-      var a1 = Math.atan2(pA.tz, pA.tx);
-      var a2 = Math.atan2(pB.tz, pB.tx);
-      samples[i].curv = wrapAngle(a2 - a1);
+      var pA = samples[(i - 3 + SAMPLES) % SAMPLES];
+      var pB = samples[(i + 3) % SAMPLES];
+      var dAng = wrapAngle(pB.ang - pA.ang);
+      samples[i].curv = dAng / (segLen * 6);
     }
 
     var L = {
-      index: index,
+      index: idx,
       id: def.id,
-      cup: def.cup,
       name: def.name,
+      shortName: def.shortName,
       theme: def.theme,
       hw: def.hw,
       deskColor: def.deskColor,
@@ -360,8 +264,8 @@
       curbA: def.curbA,
       curbB: def.curbB,
       skyColor: def.skyColor,
-      len: totalLen,
-      stepS: totalLen / SAMPLES,
+      len: total,
+      segLen: segLen,
       samples: samples,
       bounds: { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ },
       boosts: [],
@@ -372,174 +276,718 @@
       coinSpawns: []
     };
 
-    // Place track features cleanly along spline
-    for (i = 0; i < def.boosts.length; i++) {
-      var bs = def.boosts[i] * totalLen;
-      var bp = sampleAt(L, bs);
-      L.boosts.push({ s: bs, off: 0, x: bp.x, z: bp.z, tx: bp.tx, tz: bp.tz, ang: Math.atan2(bp.tz, bp.tx), r: 2.8 });
+    function place(u, lane) {
+      var sp = sampleAt(L, u * L.len);
+      var off = LANE_OFFS[lane + 1];
+      return {
+        s: sp.s, u: u, lane: lane, off: off,
+        x: sp.x + sp.nx * off, z: sp.z + sp.nz * off,
+        tx: sp.tx, tz: sp.tz, nx: sp.nx, nz: sp.nz, ang: sp.ang
+      };
     }
-    for (i = 0; i < def.ramps.length; i++) {
-      var rs = def.ramps[i] * totalLen;
-      var rp = sampleAt(L, rs);
-      L.ramps.push({ s: rs, off: 0, x: rp.x, z: rp.z, tx: rp.tx, tz: rp.tz, ang: Math.atan2(rp.tz, rp.tx), halfLen: 2.8, halfW: def.hw * 0.56 });
-    }
+
+    for (i = 0; i < def.boosts.length; i++) L.boosts.push(place(def.boosts[i].u, def.boosts[i].lane));
+    for (i = 0; i < def.ramps.length; i++) L.ramps.push(place(def.ramps[i].u, def.ramps[i].lane));
     for (i = 0; i < def.erasers.length; i++) {
-      var er = def.erasers[i];
-      var es = er.u * totalLen;
-      var ep = sampleAt(L, es);
-      var ex = ep.x + ep.nx * er.off;
-      var ez = ep.z + ep.nz * er.off;
-      L.erasers.push({ s: es, off: er.off, x: ex, z: ez, ang: Math.atan2(ep.tz, ep.tx) + 0.35, r: 1.45 });
+      var er = place(def.erasers[i].u, def.erasers[i].lane);
+      er.r = 1.65;
+      L.erasers.push(er);
     }
     for (i = 0; i < def.inks.length; i++) {
-      var ik = def.inks[i];
-      var is = ik.u * totalLen;
-      var ip = sampleAt(L, is);
-      L.inks.push({ s: is, off: ik.off, x: ip.x + ip.nx * ik.off, z: ip.z + ip.nz * ik.off, r: ik.r });
+      var ik = place(def.inks[i].u, def.inks[i].lane);
+      ik.r = 2.05;
+      L.inks.push(ik);
     }
     for (i = 0; i < def.itemRows.length; i++) {
-      var is2 = def.itemRows[i] * totalLen;
-      var ip2 = sampleAt(L, is2);
-      var offsets = [-def.hw * 0.48, 0, def.hw * 0.48];
-      for (var c = 0; c < offsets.length; c++) {
-        L.itemSpawns.push({
-          s: is2, off: offsets[c],
-          x: ip2.x + ip2.nx * offsets[c],
-          z: ip2.z + ip2.nz * offsets[c]
-        });
-      }
+      for (var li = -1; li <= 1; li++) L.itemSpawns.push(place(def.itemRows[i], li));
     }
     for (i = 0; i < def.coinLines.length; i++) {
       var cl = def.coinLines[i];
-      for (var n = 0; n < cl.count; n++) {
-        var cs = wrapS(totalLen, cl.u * totalLen + (n - (cl.count - 1) * 0.5) * 3.2);
-        var cp = sampleAt(L, cs);
-        L.coinSpawns.push({
-          s: cs, off: cl.off,
-          x: cp.x + cp.nx * cl.off,
-          z: cp.z + cp.nz * cl.off
-        });
+      for (var ci = 0; ci < cl.count; ci++) {
+        var cu = (cl.u + (ci * 6.0) / L.len) % 1;
+        L.coinSpawns.push(place(cu, cl.lane));
       }
     }
 
-    builtCache[index] = L;
+    trackCache[idx] = L;
     return L;
   }
 
   function sampleAt(L, s) {
     s = wrapS(L.len, s);
-    var fi = (s / L.len) * SAMPLES;
-    var i0 = Math.floor(fi) % SAMPLES;
-    var i1 = (i0 + 1) % SAMPLES;
-    var f = fi - Math.floor(fi);
+    var fIdx = (s / L.len) * L.samples.length;
+    var i0 = Math.floor(fIdx) % L.samples.length;
+    var i1 = (i0 + 1) % L.samples.length;
+    var t = fIdx - Math.floor(fIdx);
     var a = L.samples[i0], b = L.samples[i1];
-    var tx = lerp(a.tx, b.tx, f), tz = lerp(a.tz, b.tz, f);
-    var td = Math.hypot(tx, tz) || 1;
-    tx /= td; tz /= td;
+    var tx = lerp(a.tx, b.tx, t), tz = lerp(a.tz, b.tz, t);
+    var tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
     return {
-      x: lerp(a.x, b.x, f),
-      z: lerp(a.z, b.z, f),
-      tx: tx, tz: tz,
-      nx: -tz, nz: tx,
-      curv: lerp(a.curv, b.curv, f),
-      idx: i0,
-      s: s
+      idx: i0, s: s,
+      x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t),
+      tx: tx, tz: tz, nx: -tz, nz: tx,
+      ang: Math.atan2(tz, tx),
+      curv: lerp(a.curv, b.curv, t)
     };
   }
 
-  function projectPoint(L, x, z, hintIdx) {
-    var samples = L.samples;
-    var bestIdx = 0;
-    var bestD2 = Infinity;
-    var i, d2, dx, dz;
+  /* --------------------------------------------------------------- World Creation */
+  function create(opts) {
+    opts = opts || {};
+    var trackIdx = clamp((opts.track | 0), 0, TRACKS.length - 1);
+    var L = buildTrack(trackIdx);
+    var duo = !!opts.duo;
+    var aiPace = clamp(opts.aiPace != null ? opts.aiPace : 0.86, 0.70, 1.12);
+    var p1Body = clamp((opts.body | 0), 0, BODIES.length - 1);
+    var p1Paint = clamp((opts.paint | 0), 0, PAINTS.length - 1);
+    var rng = makeRng(opts.seed || 1337);
 
-    if (hintIdx != null && hintIdx >= 0 && hintIdx < SAMPLES) {
-      var win = 24;
-      for (var w = -win; w <= win; w++) {
-        i = (hintIdx + w + SAMPLES) % SAMPLES;
-        dx = x - samples[i].x;
-        dz = z - samples[i].z;
-        d2 = dx * dx + dz * dz;
-        if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
-      }
-    }
-    if (bestD2 > (L.hw * 1.9) * (L.hw * 1.9)) {
-      for (i = 0; i < SAMPLES; i++) {
-        dx = x - samples[i].x;
-        dz = z - samples[i].z;
-        d2 = dx * dx + dz * dz;
-        if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
-      }
+    var karts = [];
+    // Starting grid: crisp side-by-side formation at start line
+    var startSpecs = duo
+      ? [
+          { lane: -1, sOff: 0,    human: true,  name: 'اللاعب 1', body: p1Body, paint: PAINTS[p1Paint], helmet: 0xffffff },
+          { lane: 1,  sOff: 0,    human: true,  name: 'اللاعب 2', body: 0,      paint: PAINTS[1],       helmet: 0xffd54f },
+          { lane: 0,  sOff: -5.2, human: false, name: BOT_PRESETS[0].name, body: BOT_PRESETS[0].body, paint: BOT_PRESETS[0], helmet: BOT_PRESETS[0].helmet },
+          { lane: -1, sOff: -9.5, human: false, name: BOT_PRESETS[1].name, body: BOT_PRESETS[1].body, paint: BOT_PRESETS[1], helmet: BOT_PRESETS[1].helmet }
+        ]
+      : [
+          { lane: 0,  sOff: 0,    human: true,  name: 'أنت',              body: p1Body, paint: PAINTS[p1Paint], helmet: 0xffffff },
+          { lane: -1, sOff: -3.5, human: false, name: BOT_PRESETS[0].name, body: BOT_PRESETS[0].body, paint: BOT_PRESETS[0], helmet: BOT_PRESETS[0].helmet },
+          { lane: 1,  sOff: -3.5, human: false, name: BOT_PRESETS[1].name, body: BOT_PRESETS[1].body, paint: BOT_PRESETS[1], helmet: BOT_PRESETS[1].helmet },
+          { lane: 0,  sOff: -7.5, human: false, name: BOT_PRESETS[2].name, body: BOT_PRESETS[2].body, paint: BOT_PRESETS[2], helmet: BOT_PRESETS[2].helmet }
+        ];
+
+    for (var i = 0; i < 4; i++) {
+      var st = startSpecs[i];
+      var s0 = wrapS(L.len, st.sOff);
+      var sp = sampleAt(L, s0);
+      var off0 = LANE_OFFS[st.lane + 1];
+      karts.push({
+        id: i,
+        name: st.name,
+        human: st.human,
+        body: st.body,
+        color: st.paint.hex,
+        trim: st.paint.trim,
+        helmet: st.helmet,
+        s: s0,
+        dist: st.sOff,
+        lane: st.lane,
+        off: off0,
+        x: sp.x + sp.nx * off0,
+        y: 0,
+        z: sp.z + sp.nz * off0,
+        vy: 0,
+        airborne: false,
+        ang: sp.ang,
+        speed: 0,
+        wheelSpin: 0,
+        leanVis: 0,
+        drifting: false,
+        driftDir: 0,
+        driftT: 0,
+        driftStage: 0,
+        boostT: 0,
+        rocketT: 0,
+        shieldT: 0,
+        spinT: 0,
+        invulnT: 0,
+        dashCd: 0,
+        item: null,
+        coins: 0,
+        hitsLanded: 0,
+        place: i + 1,
+        lap: 0,
+        finished: false,
+        finishTime: 0,
+        botPace: 0.94 + (i % 3) * 0.045,
+        botThink: 0.25 + i * 0.12
+      });
     }
 
-    var p = samples[bestIdx];
-    dx = x - p.x;
-    dz = z - p.z;
-    var along = dx * p.tx + dz * p.tz;
-    var s = wrapS(L.len, p.s + along);
-    var sp = sampleAt(L, s);
-    var off = (x - sp.x) * sp.nx + (z - sp.z) * sp.nz;
+    var erasers = L.erasers.map(function (e, idx) {
+      return { id: idx, s: e.s, lane: e.lane, x: e.x, z: e.z, r: e.r, squash: 0 };
+    });
+    var inks = L.inks.map(function (ik, idx) {
+      return { id: idx, s: ik.s, lane: ik.lane, x: ik.x, z: ik.z, r: ik.r };
+    });
+    var itemBoxes = L.itemSpawns.map(function (ib, idx) {
+      return { id: idx, s: ib.s, lane: ib.lane, x: ib.x, z: ib.z, active: true, respawnT: 0 };
+    });
+    var coins = L.coinSpawns.map(function (cn, idx) {
+      return { id: idx, s: cn.s, lane: cn.lane, x: cn.x, z: cn.z, active: true };
+    });
+
     return {
-      idx: bestIdx,
-      s: s,
-      off: off,
-      cx: sp.x, cz: sp.z,
-      tx: sp.tx, tz: sp.tz,
-      nx: sp.nx, nz: sp.nz,
-      curv: sp.curv
+      L: L,
+      id: L.id,
+      trackIdx: trackIdx,
+      duo: duo,
+      aiPace: aiPace,
+      rng: rng,
+      worldTime: 0,
+      time: 0,
+      started: false,
+      finished: false,
+      p1Dist: 0,
+      laneSwitches: 0,
+      actionsUsed: 0,
+      nextProjId: 1,
+      karts: karts,
+      erasers: erasers,
+      inks: inks,
+      itemBoxes: itemBoxes,
+      coins: coins,
+      projectiles: [],
+      ev: []
     };
   }
 
-  /* --------------------------------------------------------------- Save Management */
-  function freshSave() {
-    var tracks = [];
-    for (var i = 0; i < TRACKS.length; i++) {
-      tracks.push({ stars: 0, bestScore: 0, bestTime: 0, bestPlace: 0 });
+  function pickItem(w, k) {
+    // Leader gets shield/shell/plane; trailing karts get rocket/plane!
+    var r = w.rng();
+    if (k.place === 1) {
+      return r < 0.36 ? 'shield' : (r < 0.68 ? 'shell' : 'plane');
     }
+    if (k.place >= 3) {
+      return r < 0.42 ? 'rocket' : (r < 0.78 ? 'plane' : 'shell');
+    }
+    return r < 0.34 ? 'plane' : (r < 0.64 ? 'rocket' : (r < 0.84 ? 'shell' : 'shield'));
+  }
+
+  function useItemOrDash(w, k) {
+    if (k.finished || k.spinT > 0) return false;
+
+    if (!k.item) {
+      if (k.dashCd > 0) return false;
+      k.dashCd = DASH_CD;
+      k.boostT = Math.max(k.boostT, DASH_DUR);
+      k.speed = Math.max(k.speed, DASH_SPEED);
+      if (k.human) w.actionsUsed++;
+      w.ev.push({ type: 'dash', kart: k.id, x: k.x, z: k.z });
+      return true;
+    }
+
+    var it = k.item;
+    k.item = null;
+    if (k.human) w.actionsUsed++;
+
+    if (it === 'rocket') {
+      k.rocketT = 1.65;
+      k.boostT = Math.max(k.boostT, 1.65);
+      k.invulnT = Math.max(k.invulnT, 1.65);
+      k.speed = Math.max(k.speed, ROCKET_SPEED);
+      w.ev.push({ type: 'rocket', kart: k.id, x: k.x, z: k.z });
+      return true;
+    }
+
+    if (it === 'shield') {
+      k.shieldT = 5.5;
+      w.ev.push({ type: 'shield', kart: k.id, x: k.x, z: k.z });
+      return true;
+    }
+
+    if (it === 'plane' || it === 'shell') {
+      // Find nearest rival ahead for Homing Paper Plane!
+      var targetId = -1, bestAhead = 1e9;
+      if (it === 'plane') {
+        for (var i = 0; i < w.karts.length; i++) {
+          var rk = w.karts[i];
+          if (rk.id === k.id || rk.finished) continue;
+          var ahead = rk.dist - k.dist;
+          if (ahead > 1.5 && ahead < 130 && ahead < bestAhead) {
+            bestAhead = ahead;
+            targetId = rk.id;
+          }
+        }
+      }
+      var sp = sampleAt(w.L, k.s + 2.5);
+      w.projectiles.push({
+        id: w.nextProjId++,
+        kind: it,
+        owner: k.id,
+        targetId: targetId,
+        s: wrapS(w.L.len, k.s + 2.6),
+        dist: k.dist + 2.6,
+        off: k.off,
+        x: sp.x + sp.nx * k.off,
+        y: 1.15,
+        z: sp.z + sp.nz * k.off,
+        ang: sp.ang,
+        speed: it === 'plane' ? 62 : 58,
+        life: 3.4
+      });
+      w.ev.push({ type: it === 'plane' ? 'planeFire' : 'shellFire', kart: k.id, x: k.x, z: k.z });
+      return true;
+    }
+    return false;
+  }
+
+  function stepBotLane(w, k, dt) {
+    k.botThink -= dt;
+    if (k.botThink > 0) return;
+    k.botThink = lerp(0.55, 0.22, clamp((w.aiPace - 0.78) / 0.28, 0, 1)) * (0.85 + w.rng() * 0.35);
+
+    // Score each of the 3 lanes ahead (avoid erasers/ink, seek boosts/boxes!)
+    var scores = [0, 0, 0];
+    var lookMin = 3, lookMax = 30;
+    for (var ei = 0; ei < w.erasers.length; ei++) {
+      var er = w.erasers[ei];
+      var ds = wrapDelta(er.s - k.s, w.L.len);
+      if (ds > lookMin && ds < lookMax) scores[er.lane + 1] -= 5.0;
+    }
+    for (var ii = 0; ii < w.inks.length; ii++) {
+      var ik = w.inks[ii];
+      var dsi = wrapDelta(ik.s - k.s, w.L.len);
+      if (dsi > lookMin && dsi < lookMax) scores[ik.lane + 1] -= 3.5;
+    }
+    for (var bi = 0; bi < w.L.boosts.length; bi++) {
+      var bs = w.L.boosts[bi];
+      var dsb = wrapDelta(bs.s - k.s, w.L.len);
+      if (dsb > lookMin && dsb < lookMax) scores[bs.lane + 1] += 3.0;
+    }
+    if (!k.item) {
+      for (var xi = 0; xi < w.itemBoxes.length; xi++) {
+        var ib = w.itemBoxes[xi];
+        if (!ib.active) continue;
+        var dsv = wrapDelta(ib.s - k.s, w.L.len);
+        if (dsv > lookMin && dsv < lookMax) scores[ib.lane + 1] += 2.2;
+      }
+    }
+
+    // Small preference for staying in current lane to look natural
+    scores[k.lane + 1] += 0.6;
+    var bestLane = k.lane;
+    var bestSc = scores[k.lane + 1];
+    for (var l = -1; l <= 1; l++) {
+      var noisy = scores[l + 1] + (w.rng() - 0.5) * 1.4;
+      if (noisy > bestSc) { bestSc = noisy; bestLane = l; }
+    }
+    if (bestLane !== k.lane) {
+      k.lane = clamp(k.lane + (bestLane > k.lane ? 1 : -1), -1, 1);
+    }
+    if (k.item && w.rng() < 0.35) {
+      useItemOrDash(w, k);
+    }
+  }
+
+  function stepProjectiles(w, dt) {
+    for (var i = w.projectiles.length - 1; i >= 0; i--) {
+      var pr = w.projectiles[i];
+      pr.life -= dt;
+      if (pr.life <= 0) { w.projectiles.splice(i, 1); continue; }
+
+      var stepDist = pr.speed * dt;
+      pr.dist += stepDist;
+      pr.s = wrapS(w.L.len, pr.s + stepDist);
+      var sp = sampleAt(w.L, pr.s);
+
+      // Homing paper plane smoothly tracks its target kart's lane offset!
+      if (pr.kind === 'plane' && pr.targetId >= 0) {
+        var tk = w.karts[pr.targetId];
+        if (tk && !tk.finished) {
+          pr.off = lerp(pr.off, tk.off, clamp(dt * 8.5, 0, 1));
+        }
+      }
+
+      pr.x = sp.x + sp.nx * pr.off;
+      pr.z = sp.z + sp.nz * pr.off;
+      pr.ang = sp.ang;
+
+      // Check collision with rival karts
+      var hit = false;
+      for (var ki = 0; ki < w.karts.length; ki++) {
+        var k = w.karts[ki];
+        if (k.id === pr.owner || k.finished) continue;
+        var d = Math.hypot(k.x - pr.x, k.z - pr.z);
+        if (d < KART_R + 1.45) {
+          hit = true;
+          if (k.shieldT > 0) {
+            k.shieldT = 0;
+            w.ev.push({ type: 'shieldBlock', kart: k.id, attacker: pr.owner, x: k.x, z: k.z });
+          } else if (k.invulnT <= 0) {
+            k.spinT = 0.72;
+            k.invulnT = 1.45;
+            k.speed *= 0.52;
+            k.vy = 7.5;
+            k.airborne = true;
+            w.karts[pr.owner].hitsLanded++;
+            w.ev.push({ type: 'missileHit', kart: k.id, attacker: pr.owner, kind: pr.kind, x: k.x, z: k.z });
+          }
+          break;
+        }
+      }
+      if (hit) w.projectiles.splice(i, 1);
+    }
+  }
+
+  function updatePlaces(w) {
+    var order = w.karts.slice().sort(function (a, b) {
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.dist - a.dist;
+    });
+    for (var i = 0; i < order.length; i++) order[i].place = i + 1;
+  }
+
+  function buildSummary(w) {
+    var p1 = w.karts[0];
+    var p2 = w.karts[1];
+    if (w.duo) {
+      var winner = p1.place <= p2.place ? 0 : 1;
+      var coins = 25 + p1.coins * 2 + p2.coins * 2;
+      return {
+        duo: true,
+        winner: winner,
+        winnerName: winner === 0 ? 'اللاعب 1' : 'اللاعب 2',
+        place: Math.min(p1.place, p2.place),
+        stars: 3,
+        score: 500 + (p1.coins + p2.coins) * 20,
+        coinsEarned: coins,
+        time: Math.round(w.time * 10) / 10,
+        outcome: 0.5
+      };
+    }
+    var place = p1.place;
+    var stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+    var score = (5 - place) * 300 + p1.coins * 25 + p1.hitsLanded * 100 + Math.max(0, Math.round((45 - w.time) * 15));
+    var coinsEarned = 18 + stars * 14 + p1.coins * 2;
+    var outcome = place === 1 ? 1.0 : (place === 2 ? 0.72 : (place === 3 ? 0.42 : 0.12));
     return {
-      v: 3,
+      duo: false,
+      place: place,
+      stars: stars,
+      score: score,
+      coinsEarned: coinsEarned,
+      time: Math.round(w.time * 10) / 10,
+      outcome: outcome
+    };
+  }
+
+  function step(w, dt, inputs) {
+    dt = clamp(dt || 0, 0, 0.05);
+    inputs = inputs || [];
+    w.worldTime += dt;
+    if (w.finished) return w.ev;
+
+    var p1In = inputs[0] || {};
+    var p2In = inputs[1] || {};
+
+    // Check first real input on starting grid (zero-title instant launch!)
+    if (!w.started) {
+      var p1Start = (p1In.laneDelta && p1In.laneDelta !== 0) ||
+        (p1In.targetLane != null && p1In.targetLane !== w.karts[0].lane) ||
+        !!p1In.action || !!p1In.start;
+      var p2Start = w.duo && ((p2In.laneDelta && p2In.laneDelta !== 0) || !!p2In.action || !!p2In.start);
+
+      if (!p1Start && !p2Start) return w.ev;
+
+      w.started = true;
+      for (var li0 = 0; li0 < w.karts.length; li0++) w.karts[li0].speed = 6.5;
+      w.ev.push({ type: 'go', kart: 0, x: w.karts[0].x, z: w.karts[0].z });
+    }
+
+    w.time += dt;
+
+    // Update eraser squash decay & item box respawns
+    for (var ei = 0; ei < w.erasers.length; ei++) {
+      w.erasers[ei].squash = Math.max(0, w.erasers[ei].squash - dt * 3.8);
+    }
+    for (var bi = 0; bi < w.itemBoxes.length; bi++) {
+      var ib = w.itemBoxes[bi];
+      if (!ib.active) {
+        ib.respawnT -= dt;
+        if (ib.respawnT <= 0) ib.active = true;
+      }
+    }
+
+    var p1DistNow = w.karts[0].dist;
+
+    for (var ki = 0; ki < w.karts.length; ki++) {
+      var k = w.karts[ki];
+      var inp = ki === 0 ? p1In : (w.duo && ki === 1 ? p2In : null);
+
+      k.boostT = Math.max(0, k.boostT - dt);
+      k.rocketT = Math.max(0, k.rocketT - dt);
+      k.shieldT = Math.max(0, k.shieldT - dt);
+      k.spinT = Math.max(0, k.spinT - dt);
+      k.invulnT = Math.max(0, k.invulnT - dt);
+      k.dashCd = Math.max(0, k.dashCd - dt);
+
+      // 1) Lane Switching (Human 1-hand slot switch OR AI lane navigation)
+      if (!k.finished) {
+        if (k.human && inp) {
+          var prevLane = k.lane;
+          if (inp.laneDelta) {
+            k.lane = clamp(k.lane + (inp.laneDelta > 0 ? 1 : -1), -1, 1);
+          } else if (inp.targetLane != null && inp.targetLane >= -1 && inp.targetLane <= 1) {
+            k.lane = inp.targetLane | 0;
+          }
+          if (k.lane !== prevLane) {
+            if (ki === 0) w.laneSwitches++;
+            w.ev.push({ type: 'lane', kart: k.id, lane: k.lane, x: k.x, z: k.z });
+          }
+          if (inp.action) {
+            useItemOrDash(w, k);
+          }
+        } else if (!k.human) {
+          stepBotLane(w, k, dt);
+        }
+      }
+
+      // Smooth spring lateral interpolation into target lane slot
+      var targetOff = LANE_OFFS[k.lane + 1];
+      var offDiff = targetOff - k.off;
+      var latStep = clamp(offDiff * 13.5, -24, 24) * dt;
+      k.off += latStep;
+      k.leanVis = lerp(k.leanVis, clamp(offDiff * 0.35, -1, 1), clamp(dt * 12, 0, 1));
+
+      // 2) Auto-Drift around sweeping corners!
+      var spCur = sampleAt(w.L, k.s);
+      var absCurv = Math.abs(spCur.curv);
+      var inCurve = absCurv > 0.011 && !k.airborne && !k.finished && k.spinT <= 0 && k.speed > 14;
+      if (inCurve) {
+        k.drifting = true;
+        k.driftDir = spCur.curv >= 0 ? 1 : -1;
+        k.driftT += dt;
+        var nextStage = k.driftT > 0.95 ? 2 : (k.driftT > 0.35 ? 1 : 0);
+        if (nextStage > k.driftStage) {
+          k.driftStage = nextStage;
+          w.ev.push({ type: 'driftCharge', kart: k.id, stage: nextStage, x: k.x, z: k.z });
+        }
+      } else {
+        if (k.drifting && k.driftStage >= 1 && !k.finished) {
+          var dur = k.driftStage === 2 ? 1.15 : 0.72;
+          k.boostT = Math.max(k.boostT, dur);
+          w.ev.push({ type: 'driftBoost', kart: k.id, stage: k.driftStage, x: k.x, z: k.z });
+        }
+        k.drifting = false;
+        k.driftDir = 0;
+        k.driftT = 0;
+        k.driftStage = 0;
+      }
+
+      // 3) Forward Speed & DDA Rubber-Banding
+      var wantSpeed = CRUISE_SPEED;
+      if (!k.human) {
+        var gap = p1DistNow - k.dist; // Positive if bot is behind P1
+        var rubber = clamp(gap * 0.0045, -0.10, 0.14);
+        wantSpeed = CRUISE_SPEED * clamp(w.aiPace * k.botPace + rubber, 0.68, 1.14);
+      }
+      if (k.rocketT > 0) wantSpeed = ROCKET_SPEED;
+      else if (k.boostT > 0) wantSpeed = Math.max(wantSpeed, BOOST_SPEED);
+      if (k.spinT > 0) wantSpeed *= 0.45;
+      if (k.finished) wantSpeed = CRUISE_SPEED * 0.55;
+
+      var acc = wantSpeed > k.speed ? ACCEL : 34;
+      if (k.speed < wantSpeed) k.speed = Math.min(wantSpeed, k.speed + acc * dt);
+      else k.speed = Math.max(wantSpeed, k.speed - acc * dt);
+
+      // Advance along spline
+      var ds = k.speed * dt;
+      k.dist += ds;
+      k.s = wrapS(w.L.len, k.s + ds);
+      k.wheelSpin += ds * 1.4;
+
+      // Vertical jump physics
+      if (k.airborne) {
+        k.vy -= GRAVITY * dt;
+        k.y += k.vy * dt;
+        if (k.y <= 0) {
+          k.y = 0;
+          k.vy = 0;
+          k.airborne = false;
+          w.ev.push({ type: 'land', kart: k.id, x: k.x, z: k.z });
+        }
+      }
+
+      var spNew = sampleAt(w.L, k.s);
+      k.x = spNew.x + spNew.nx * k.off;
+      k.z = spNew.z + spNew.nz * k.off;
+      k.ang = spNew.ang;
+
+      if (k.finished) continue;
+
+      // 4) Track Features: Boost Pads, Ramps, Coins, ? Item Boxes, Erasers, Ink
+      for (var bsi = 0; bsi < w.L.boosts.length; bsi++) {
+        var bp = w.L.boosts[bsi];
+        if (!k.airborne && Math.abs(wrapDelta(k.s - bp.s, w.L.len)) < 3.4 && Math.abs(k.off - bp.off) < 2.2) {
+          if (k.boostT < 0.75) {
+            k.boostT = 1.05;
+            k.speed = Math.max(k.speed, BOOST_SPEED);
+            w.ev.push({ type: 'boost', kart: k.id, x: k.x, z: k.z });
+          }
+        }
+      }
+
+      for (var rmi = 0; rmi < w.L.ramps.length; rmi++) {
+        var rm = w.L.ramps[rmi];
+        if (!k.airborne && Math.abs(wrapDelta(k.s - rm.s, w.L.len)) < 3.5 && Math.abs(k.off - rm.off) < 2.4) {
+          k.airborne = true;
+          k.vy = 13.8;
+          k.y = 0.25;
+          k.boostT = Math.max(k.boostT, 0.85);
+          w.ev.push({ type: 'jump', kart: k.id, x: k.x, z: k.z });
+        }
+      }
+
+      for (var cni = 0; cni < w.coins.length; cni++) {
+        var cn = w.coins[cni];
+        if (!cn.active) continue;
+        if (Math.hypot(k.x - cn.x, k.z - cn.z) < 2.45) {
+          cn.active = false;
+          k.coins++;
+          w.ev.push({ type: 'coin', kart: k.id, x: cn.x, z: cn.z });
+        }
+      }
+
+      for (var ibi = 0; ibi < w.itemBoxes.length; ibi++) {
+        var box = w.itemBoxes[ibi];
+        if (!box.active) continue;
+        if (Math.hypot(k.x - box.x, k.z - box.z) < 2.55) {
+          box.active = false;
+          box.respawnT = 4.0;
+          if (!k.item) {
+            k.item = pickItem(w, k);
+            w.ev.push({ type: 'pickup', kart: k.id, item: k.item, x: box.x, z: box.z });
+          }
+        }
+      }
+
+      if (!k.airborne && k.invulnT <= 0) {
+        for (var eri = 0; eri < w.erasers.length; eri++) {
+          var er = w.erasers[eri];
+          if (Math.hypot(k.x - er.x, k.z - er.z) < er.r + KART_R * 0.72) {
+            er.squash = 1.0;
+            if (k.shieldT > 0) {
+              k.shieldT = 0;
+              k.invulnT = 0.8;
+              w.ev.push({ type: 'shieldBlock', kart: k.id, x: k.x, z: k.z });
+            } else {
+              k.speed *= 0.68;
+              k.invulnT = 0.9;
+              k.vy = 6.2;
+              k.airborne = true;
+              // Playfully bounce to an adjacent open lane!
+              k.lane = k.lane === 0 ? 1 : 0;
+              w.ev.push({ type: 'eraser', kart: k.id, x: er.x, z: er.z });
+            }
+            break;
+          }
+        }
+      }
+
+      if (!k.airborne && k.invulnT <= 0 && k.spinT <= 0) {
+        for (var iki = 0; iki < w.inks.length; iki++) {
+          var ik = w.inks[iki];
+          if (Math.hypot(k.x - ik.x, k.z - ik.z) < ik.r + KART_R * 0.55) {
+            if (k.shieldT > 0) {
+              k.shieldT = 0;
+              k.invulnT = 0.9;
+              w.ev.push({ type: 'shieldBlock', kart: k.id, x: k.x, z: k.z });
+            } else {
+              k.spinT = 0.52;
+              k.invulnT = 1.1;
+              k.speed *= 0.62;
+              w.ev.push({ type: 'inkHit', kart: k.id, x: ik.x, z: ik.z });
+            }
+            break;
+          }
+        }
+      }
+
+      // 5) Finish Line check (1 fast lap sprint!)
+      if (k.dist >= w.L.len * LAPS) {
+        k.finished = true;
+        k.lap = LAPS;
+        k.finishTime = w.time;
+      }
+    }
+
+    // Same-camera 2P smart tether: if one player falls > 22 units behind, pull smoothly into view!
+    if (w.duo && !w.karts[0].finished && !w.karts[1].finished) {
+      var diff2P = w.karts[0].dist - w.karts[1].dist;
+      if (Math.abs(diff2P) > 22) {
+        var leader = diff2P > 0 ? w.karts[0] : w.karts[1];
+        var trailer = diff2P > 0 ? w.karts[1] : w.karts[0];
+        trailer.dist = leader.dist - 9;
+        trailer.s = wrapS(w.L.len, trailer.dist);
+        var tsp = sampleAt(w.L, trailer.s);
+        trailer.x = tsp.x + tsp.nx * trailer.off;
+        trailer.z = tsp.z + tsp.nz * trailer.off;
+        trailer.ang = tsp.ang;
+        trailer.speed = Math.max(trailer.speed, CRUISE_SPEED * 1.15);
+        trailer.boostT = Math.max(trailer.boostT, 0.8);
+        trailer.invulnT = Math.max(trailer.invulnT, 1.0);
+        w.ev.push({ type: 'warp', kart: trailer.id, x: trailer.x, z: trailer.z });
+      }
+    }
+
+    stepProjectiles(w, dt);
+    updatePlaces(w);
+    w.p1Dist = Math.max(0, w.karts[0].dist);
+
+    // Race ends as soon as P1 (or either human in 2P) crosses finish line!
+    var done = w.duo ? (w.karts[0].finished || w.karts[1].finished) : w.karts[0].finished;
+    if (done) {
+      w.finished = true;
+      w.ev.push({ type: 'raceOver', summary: buildSummary(w) });
+    }
+
+    return w.ev;
+  }
+
+  /* --------------------------------------------------------------- Save Schema (v4) */
+  function defaultSave() {
+    return {
+      v: SAVE_VERSION,
       coins: 0,
       bestScore: 0,
       body: 0,
       paint: 0,
       bodies: [1, 0, 0, 0],
       paints: [1, 1, 0, 0, 0, 0],
-      tracks: tracks
+      tracks: TRACKS.map(function () { return { stars: 0, bestScore: 0, bestTime: 0, bestPlace: 0 }; })
     };
   }
 
   function loadSave(raw) {
-    var base = freshSave();
-    if (!raw || typeof raw !== 'object' || raw.v !== 3) return base;
-    base.coins = clamp(raw.coins | 0, 0, 999999);
-    base.bestScore = clamp(raw.bestScore | 0, 0, 999999);
+    var d = defaultSave();
+    if (!raw || typeof raw !== 'object' || raw.v !== SAVE_VERSION) return d;
+    d.coins = clamp((raw.coins | 0), 0, 999999);
+    d.bestScore = clamp((raw.bestScore | 0), 0, 999999);
     if (Array.isArray(raw.bodies)) {
-      for (var i = 0; i < BODIES.length; i++) base.bodies[i] = (i === 0 || raw.bodies[i]) ? 1 : 0;
+      for (var i = 0; i < BODIES.length; i++) d.bodies[i] = i === 0 || raw.bodies[i] ? 1 : 0;
     }
     if (Array.isArray(raw.paints)) {
-      for (var j = 0; j < PAINTS.length; j++) base.paints[j] = (j < 2 || raw.paints[j]) ? 1 : 0;
+      for (var j = 0; j < PAINTS.length; j++) d.paints[j] = j < 2 || raw.paints[j] ? 1 : 0;
     }
-    base.body = (raw.body >= 0 && raw.body < BODIES.length && base.bodies[raw.body]) ? (raw.body | 0) : 0;
-    base.paint = (raw.paint >= 0 && raw.paint < PAINTS.length && base.paints[raw.paint]) ? (raw.paint | 0) : 0;
+    var b = raw.body | 0;
+    d.body = (b >= 0 && b < BODIES.length && d.bodies[b]) ? b : 0;
+    var p = raw.paint | 0;
+    d.paint = (p >= 0 && p < PAINTS.length && d.paints[p]) ? p : 0;
     if (Array.isArray(raw.tracks)) {
-      for (var k = 0; k < TRACKS.length; k++) {
-        var tr = raw.tracks[k];
-        if (!tr || typeof tr !== 'object') continue;
-        base.tracks[k] = {
-          stars: clamp(tr.stars | 0, 0, 3),
-          bestScore: clamp(tr.bestScore | 0, 0, 999999),
-          bestTime: (typeof tr.bestTime === 'number' && tr.bestTime > 0 && tr.bestTime < 9999) ? Math.round(tr.bestTime * 100) / 100 : 0,
-          bestPlace: clamp(tr.bestPlace | 0, 0, 4)
-        };
+      for (var t = 0; t < TRACKS.length; t++) {
+        var tr = raw.tracks[t];
+        if (tr && typeof tr === 'object') {
+          d.tracks[t] = {
+            stars: clamp(tr.stars | 0, 0, 3),
+            bestScore: clamp(tr.bestScore | 0, 0, 999999),
+            bestTime: tr.bestTime > 0 ? Math.round(tr.bestTime * 10) / 10 : 0,
+            bestPlace: clamp(tr.bestPlace | 0, 0, 4)
+          };
+        }
       }
     }
-    return base;
+    return d;
   }
 
   function totalStars(save) {
     var n = 0;
-    if (!save || !Array.isArray(save.tracks)) return 0;
-    for (var i = 0; i < save.tracks.length; i++) n += clamp((save.tracks[i] && save.tracks[i].stars) | 0, 0, 3);
+    for (var i = 0; i < save.tracks.length; i++) n += save.tracks[i].stars | 0;
     return n;
   }
 
@@ -563,916 +1011,52 @@
     return true;
   }
 
-  function applyResult(save, trackIndex, summary) {
-    var tr = save.tracks[trackIndex];
-    var prevBest = save.bestScore;
-    var prevTrackBest = tr.bestScore;
+  function applyResult(save, trackIdx, summary) {
+    var newBest = false;
     save.coins = clamp((save.coins | 0) + (summary.coinsEarned | 0), 0, 999999);
-    if (summary.stars > tr.stars) tr.stars = summary.stars;
-    if (summary.score > tr.bestScore) tr.bestScore = summary.score;
-    if (summary.time > 0 && (tr.bestTime === 0 || summary.time < tr.bestTime)) {
-      tr.bestTime = Math.round(summary.time * 100) / 100;
+    if (summary.score > save.bestScore) {
+      save.bestScore = summary.score;
+      newBest = true;
     }
-    if (summary.place > 0 && (tr.bestPlace === 0 || summary.place < tr.bestPlace)) {
-      tr.bestPlace = summary.place;
+    var tr = save.tracks[trackIdx];
+    if (tr) {
+      if (summary.stars > tr.stars) tr.stars = summary.stars;
+      if (summary.score > tr.bestScore) tr.bestScore = summary.score;
+      if (summary.place > 0 && (!tr.bestPlace || summary.place < tr.bestPlace)) tr.bestPlace = summary.place;
+      if (summary.time > 0 && (!tr.bestTime || summary.time < tr.bestTime)) tr.bestTime = summary.time;
     }
-    if (summary.score > save.bestScore) save.bestScore = summary.score;
-    return {
-      newBest: summary.score > prevBest && summary.score > 0,
-      newTrackBest: summary.score > prevTrackBest && summary.score > 0
-    };
-  }
-
-  /* --------------------------------------------------------------- World Creation */
-  function create(opts) {
-    opts = opts || {};
-    var trackIdx = clamp(opts.track | 0, 0, TRACKS.length - 1);
-    var L = buildTrack(trackIdx);
-    var duo = !!opts.duo;
-    var demo = !!opts.demo;
-    var aiSkill = clamp(opts.aiSkill == null ? 0.35 : opts.aiSkill, 0, 1);
-    var rng = makeRng(opts.seed || (trackIdx * 7919 + 101));
-
-    var p1Body = clamp(opts.body | 0, 0, BODIES.length - 1);
-    var p1PaintIdx = clamp(opts.paint | 0, 0, PAINTS.length - 1);
-    var p1Paint = PAINTS[p1PaintIdx];
-    var p2Paint = PAINTS[(p1PaintIdx + 1) % PAINTS.length];
-
-    // Starting grid: staggered front-to-back near s = len - 3.5 so nobody sits directly behind P1.
-    var grid = [
-      { ds: -2.4, off: -2.3 }, // P1 front-left
-      { ds: -2.4, off:  2.3 }, // P2 or Bot 1 front-right
-      { ds: -6.4, off: -2.3 }, // Bot 2
-      { ds: -6.4, off:  2.3 }  // Bot 3
-    ];
-
-    var karts = [];
-    for (var i = 0; i < 4; i++) {
-      var isHuman = !demo && (i === 0 || (duo && i === 1));
-      var g = grid[i];
-      var gs = wrapS(L.len, L.len + g.ds);
-      var sp = sampleAt(L, gs);
-      var x = sp.x + sp.nx * g.off;
-      var z = sp.z + sp.nz * g.off;
-      var ang = Math.atan2(sp.tz, sp.tx);
-
-      var botIdx = duo ? i - 2 : i - 1;
-      var bp = BOT_PRESETS[clamp(botIdx, 0, BOT_PRESETS.length - 1)];
-
-      var kartColor = i === 0 ? p1Paint.hex : (duo && i === 1 ? p2Paint.hex : bp.hex);
-      var kartTrim = i === 0 ? p1Paint.trim : (duo && i === 1 ? p2Paint.trim : bp.trim);
-      var helmetCol = i === 0 ? 0xffffff : (duo && i === 1 ? 0xffe066 : bp.helmet);
-      var bodyId = i === 0 ? p1Body : (duo && i === 1 ? (p1Body + 1) % BODIES.length : bp.body);
-
-      karts.push({
-        id: i,
-        human: isHuman,
-        name: i === 0 ? RACER_NAMES[0] : (duo && i === 1 ? RACER_NAMES[1] : bp.name),
-        body: bodyId,
-        color: kartColor,
-        trim: kartTrim,
-        helmet: helmetCol,
-        x: x, y: 0, z: z,
-        vx: 0, vy: 0, vz: 0,
-        ang: ang,
-        speed: 0,
-        steerVis: 0,
-        wheelSpin: 0,
-        s: gs,
-        idx: sp.idx,
-        off: g.off,
-        lap: 0,
-        cpMask: 0,
-        progress: g.ds,
-        dist: 0,
-        place: i + 1,
-        finished: false,
-        finishTime: 0,
-        // Arcade feel timers
-        drifting: false,
-        driftDir: 0,
-        driftT: 0,
-        driftStage: 0, // 0 none, 1 blue, 2 gold
-        driftCount: 0,
-        boostT: 0,
-        shieldT: 0,
-        spinT: 0,
-        invulnT: 0,
-        bounceT: 0,
-        warpT: 0,
-        airborne: false,
-        rampCD: 0,
-        item: null,
-        coins: 0,
-        hitsLanded: 0,
-        // AI personal traits (scales cleanly from kid-friendly 0.68 up to fierce 1.01 via aiSkill)
-        aiBase: 0.66 + aiSkill * 0.34 + (i - 2) * 0.03,
-        aiLine: (rng() - 0.5) * L.hw * 0.7,
-        aiShiftT: 1.5 + rng() * 2.5,
-        aiItemT: 0.8 + rng() * 1.6,
-        behindT: 0
-      });
-    }
-
-    // Dynamic world items & coins
-    var itemBoxes = [];
-    for (i = 0; i < L.itemSpawns.length; i++) {
-      itemBoxes.push({ x: L.itemSpawns[i].x, z: L.itemSpawns[i].z, s: L.itemSpawns[i].s, off: L.itemSpawns[i].off, active: true, cd: 0 });
-    }
-    var coins = [];
-    for (i = 0; i < L.coinSpawns.length; i++) {
-      coins.push({ x: L.coinSpawns[i].x, z: L.coinSpawns[i].z, active: true, cd: 0 });
-    }
-    var erasers = [];
-    for (i = 0; i < L.erasers.length; i++) {
-      erasers.push({ x: L.erasers[i].x, z: L.erasers[i].z, ang: L.erasers[i].ang, r: L.erasers[i].r, squash: 0 });
-    }
-    var inks = [];
-    for (i = 0; i < L.inks.length; i++) {
-      inks.push({ x: L.inks[i].x, z: L.inks[i].z, r: L.inks[i].r, temp: false, life: 9999, owner: -1 });
-    }
-
-    return {
-      L: L,
-      trackIdx: trackIdx,
-      id: L.id,
-      duo: duo,
-      demo: demo,
-      autoGas: opts.autoGas !== false,
-      aiSkill: aiSkill,
-      rng: rng,
-      worldTime: 0,
-      time: 0,
-      countdown: demo ? 0 : COUNTDOWN,
-      started: demo, // Brief 0.65s grid launch window, then auto-gas (or instant rocket start on input)
-      finished: false,
-      winner: -1,
-      p1Dist: 0,
-      karts: karts,
-      itemBoxes: itemBoxes,
-      coins: coins,
-      erasers: erasers,
-      inks: inks,
-      projectiles: [],
-      nextProjId: 1,
-      ev: []
-    };
-  }
-
-  /* --------------------------------------------------------------- Bot AI */
-  function computeBotInput(w, k, dt) {
-    var L = w.L;
-    k.aiShiftT -= dt;
-    if (k.aiShiftT <= 0) {
-      k.aiShiftT = 1.6 + w.rng() * 2.4;
-      k.aiLine = (w.rng() - 0.5) * L.hw * 0.76;
-    }
-
-    var wantOff = k.aiLine;
-    // Dodge erasers and ink spills ahead
-    var look = 9.0 + Math.abs(k.speed) * 0.36;
-    for (var i = 0; i < w.erasers.length; i++) {
-      var er = w.erasers[i];
-      var dx = er.x - k.x, dz = er.z - k.z;
-      var d = Math.hypot(dx, dz);
-      if (d < 13) {
-        var proj = projectPoint(L, er.x, er.z, k.idx);
-        if (Math.abs(wantOff - proj.off) < er.r + KART_R + 1.2) {
-          wantOff = proj.off >= 0 ? -L.hw * 0.45 : L.hw * 0.45;
-        }
-      }
-    }
-    for (i = 0; i < w.inks.length; i++) {
-      var ik = w.inks[i];
-      if (Math.hypot(ik.x - k.x, ik.z - k.z) < 12) {
-        var proj2 = projectPoint(L, ik.x, ik.z, k.idx);
-        if (Math.abs(wantOff - proj2.off) < ik.r + KART_R + 1.0) {
-          wantOff = proj2.off >= 0 ? -L.hw * 0.48 : L.hw * 0.48;
-        }
-      }
-    }
-
-    var aim = sampleAt(L, k.s + look);
-    var tx = aim.x + aim.nx * wantOff;
-    var tz = aim.z + aim.nz * wantOff;
-    var diff = wrapAngle(Math.atan2(tz - k.z, tx - k.x) - k.ang);
-
-    // Rubber-banding relative to leading human (or average human)
-    var refProg = w.karts[0].progress;
-    if (w.duo) refProg = Math.max(w.karts[0].progress, w.karts[1].progress);
-    var gap = k.progress - refProg; // positive = bot ahead of human
-
-    var throttle = k.aiBase;
-    var softAhead = !w.demo && !w.duo && w.aiSkill < 0.45 && k.progress > w.karts[0].progress;
-    if (!w.demo) {
-      if (softAhead) {
-        var s = (0.45 - w.aiSkill) / 0.45;
-        throttle -= (0.07 + clamp(gap / 24, 0, 1) * 0.24) * (0.45 + 0.55 * s);
-      } else if (gap > 10) {
-        var ease = lerp(0.28, 0.08, w.aiSkill);
-        throttle -= clamp((gap - 10) / 42, 0, 1) * ease;
-      } else if (gap < -18) {
-        var push = lerp(0.04, 0.16, w.aiSkill);
-        throttle += clamp((-gap - 18) / 48, 0, 1) * push;
-      }
-    }
-    throttle = clamp(throttle, 0.48, 1.05);
-
-    // Use held item after short natural delay
-    var useItem = false;
-    if (k.item) {
-      k.aiItemT -= dt;
-      if (k.aiItemT <= 0) {
-        useItem = true;
-        k.aiItemT = 1.0 + w.rng() * 1.4;
-      }
-    }
-
-    return {
-      gas: throttle,
-      brake: 0,
-      steer: clamp(diff / 0.55, -1, 1),
-      drift: !softAhead && Math.abs(diff) > 0.62 && k.speed > 17 && !k.airborne,
-      item: useItem
-    };
-  }
-
-  /* --------------------------------------------------------------- Item Use & Combat Projectiles */
-  function grantItem(w, k) {
-    // Fair Mario-Kart-style odds with exciting offensive combat!
-    var r = w.rng();
-    var id;
-    if (k.place >= 3) {
-      id = r < 0.36 ? 'plane' : (r < 0.62 ? 'rocket' : (r < 0.82 ? 'shell' : (r < 0.93 ? 'shield' : 'ink')));
-    } else if (k.place === 2) {
-      id = r < 0.35 ? 'plane' : (r < 0.63 ? 'shell' : (r < 0.80 ? 'rocket' : (r < 0.92 ? 'shield' : 'ink')));
-    } else {
-      id = r < 0.28 ? 'shell' : (r < 0.56 ? 'shield' : (r < 0.80 ? 'ink' : (r < 0.92 ? 'rocket' : 'plane')));
-    }
-    k.item = id;
-    w.ev.push({ type: 'pickup', kart: k.id, item: id, x: k.x, z: k.z });
-  }
-
-  function findAheadTarget(w, ownerId, fromS) {
-    var L = w.L, bestId = -1, bestDs = Infinity, fallbackId = -1, fallbackD = Infinity;
-    var ok = w.karts[ownerId];
-    for (var i = 0; i < w.karts.length; i++) {
-      var cand = w.karts[i];
-      if (cand.id === ownerId || cand.finished) continue;
-      var ds = wrapS(L.len, cand.s - fromS);
-      if (ds > 1 && ds < L.len * 0.65 && ds < bestDs) { bestDs = ds; bestId = cand.id; }
-      var d = ok ? Math.hypot(cand.x - ok.x, cand.z - ok.z) : ds;
-      if (d < fallbackD) { fallbackD = d; fallbackId = cand.id; }
-    }
-    return bestId >= 0 ? bestId : fallbackId;
-  }
-
-  function useKartItem(w, k) {
-    if (!k.item) return false;
-    var item = k.item;
-    k.item = null;
-    var fx = Math.cos(k.ang), fz = Math.sin(k.ang);
-    if (item === 'plane') {
-      var targetId = findAheadTarget(w, k.id, k.s);
-      if (w.projectiles.length >= 12) w.projectiles.shift();
-      w.projectiles.push({
-        id: w.nextProjId++, kind: 'plane', owner: k.id, target: targetId,
-        x: k.x + fx * 2.2, y: 1.18, z: k.z + fz * 2.2,
-        vx: fx * 54, vz: fz * 54, ang: k.ang, s: k.s, idx: k.idx,
-        life: 5.5, age: 0, bounces: 0
-      });
-      w.ev.push({ type: 'planeFire', kart: k.id, target: targetId, x: k.x, z: k.z });
-    } else if (item === 'shell') {
-      if (w.projectiles.length >= 12) w.projectiles.shift();
-      w.projectiles.push({
-        id: w.nextProjId++, kind: 'shell', owner: k.id, target: -1,
-        x: k.x + fx * 2.2, y: 0.56, z: k.z + fz * 2.2,
-        vx: fx * 48, vz: fz * 48, ang: k.ang, s: k.s, idx: k.idx,
-        life: 5.0, age: 0, bounces: 0
-      });
-      w.ev.push({ type: 'shellFire', kart: k.id, x: k.x, z: k.z });
-    } else if (item === 'rocket') {
-      k.boostT = Math.max(k.boostT, 1.85);
-      k.invulnT = Math.max(k.invulnT, 1.85);
-      k.speed = Math.max(k.speed, BOOST_SPEED * 0.94);
-      w.ev.push({ type: 'rocket', kart: k.id, x: k.x, z: k.z });
-    } else if (item === 'shield') {
-      k.shieldT = 5.5;
-      k.boostT = Math.max(k.boostT, 0.5);
-      w.ev.push({ type: 'shield', kart: k.id, x: k.x, z: k.z });
-    } else if (item === 'ink') {
-      var bx = k.x - fx * 2.9, bz = k.z - fz * 2.9;
-      if (w.inks.length < 18) {
-        w.inks.push({ x: bx, z: bz, r: 2.2, temp: true, life: 11.0, owner: k.id });
-      }
-      w.ev.push({ type: 'inkDrop', kart: k.id, x: bx, z: bz });
-    }
-    return true;
-  }
-
-  function stepProjectiles(w, dt) {
-    var L = w.L;
-    for (var i = w.projectiles.length - 1; i >= 0; i--) {
-      var p = w.projectiles[i];
-      p.age += dt;
-      p.life -= dt;
-      if (p.life <= 0) { w.projectiles.splice(i, 1); continue; }
-
-      if (p.kind === 'plane') {
-        var tgt = p.target >= 0 ? w.karts[p.target] : null;
-        if (!tgt || tgt.finished) {
-          p.target = findAheadTarget(w, p.owner, p.s);
-          tgt = p.target >= 0 ? w.karts[p.target] : null;
-        }
-        var aimX, aimZ;
-        if (tgt && Math.hypot(tgt.x - p.x, tgt.z - p.z) < 26) {
-          aimX = tgt.x; aimZ = tgt.z;
-        } else {
-          var sp = sampleAt(L, p.s + 10);
-          aimX = sp.x; aimZ = sp.z;
-        }
-        var wantAng = Math.atan2(aimZ - p.z, aimX - p.x);
-        var diff = wrapAngle(wantAng - p.ang);
-        p.ang = wrapAngle(p.ang + clamp(diff, -9.5 * dt, 9.5 * dt));
-        p.vx = Math.cos(p.ang) * 54;
-        p.vz = Math.sin(p.ang) * 54;
-        p.x += p.vx * dt;
-        p.z += p.vz * dt;
-        var pPr = projectPoint(L, p.x, p.z, p.idx);
-        p.s = pPr.s; p.idx = pPr.idx;
-        if (Math.abs(pPr.off) > L.hw - 0.7) {
-          var psign = pPr.off > 0 ? 1 : -1;
-          p.x = pPr.cx + pPr.nx * psign * (L.hw - 0.7);
-          p.z = pPr.cz + pPr.nz * psign * (L.hw - 0.7);
-        }
-      } else {
-        // Bouncing Eraser Shell: flies fast and ricochets off the pencil/ruler track walls!
-        p.x += p.vx * dt;
-        p.z += p.vz * dt;
-        var sPr = projectPoint(L, p.x, p.z, p.idx);
-        p.s = sPr.s; p.idx = sPr.idx;
-        var wallLim = L.hw - 0.85;
-        if (Math.abs(sPr.off) > wallLim) {
-          var sgn = sPr.off > 0 ? 1 : -1;
-          p.x = sPr.cx + sPr.nx * sgn * wallLim;
-          p.z = sPr.cz + sPr.nz * sgn * wallLim;
-          var vn = p.vx * sPr.nx + p.vz * sPr.nz;
-          if (vn * sgn > 0) {
-            p.vx -= 2 * vn * sPr.nx;
-            p.vz -= 2 * vn * sPr.nz;
-            p.ang = Math.atan2(p.vz, p.vx);
-            p.bounces++;
-            w.ev.push({ type: 'shellBounce', x: p.x, z: p.z });
-            if (p.bounces > 4) { w.projectiles.splice(i, 1); continue; }
-          }
-        }
-      }
-
-      // Check collision against karts
-      var hit = false;
-      for (var j = 0; j < w.karts.length; j++) {
-        var tk = w.karts[j];
-        if (tk.id === p.owner && p.age < 0.45) continue;
-        if (tk.invulnT > 0) continue;
-        if (Math.hypot(tk.x - p.x, tk.z - p.z) < KART_R + 1.15) {
-          hit = true;
-          if (tk.shieldT > 0) {
-            tk.shieldT = Math.min(tk.shieldT, 0.25);
-            w.ev.push({ type: 'shieldBlock', kart: tk.id, attacker: p.owner, kind: p.kind, x: tk.x, z: tk.z });
-          } else {
-            tk.spinT = 0.95;
-            tk.invulnT = 1.45;
-            tk.speed *= 0.35;
-            tk.airborne = true;
-            tk.vy = 7.8;
-            tk.drifting = false;
-            tk.driftStage = 0;
-            if (w.karts[p.owner] && p.owner !== tk.id) w.karts[p.owner].hitsLanded++;
-            w.ev.push({ type: 'missileHit', kart: tk.id, attacker: p.owner, kind: p.kind, x: tk.x, z: tk.z });
-          }
-          break;
-        }
-      }
-      if (hit) w.projectiles.splice(i, 1);
-    }
-  }
-
-  /* --------------------------------------------------------------- Simulation Step */
-  function step(w, dt, inputs) {
-    dt = clamp(dt || FIXED_DT, 0.001, 0.05);
-    w.worldTime += dt;
-    inputs = inputs || [];
-
-    // Brief grid launch window (0.65s) so restarts hold p1Dist===0 cleanly, then Auto-Gas launches!
-    // Pressing gas/steer/item launches immediately (with a Rocket Start if pressing gas!).
-    if (!w.started && !w.demo) {
-      w.countdown = Math.max(0, w.countdown - dt);
-      var humanCount = w.duo ? 2 : 1;
-      for (var h = 0; h < humanCount; h++) {
-        var hi = inputs[h];
-        if (hi && (hi.gas > 0.05 || hi.brake > 0.05 || Math.abs(hi.steer || 0) > 0.1 || hi.item)) {
-          w.started = true;
-          if (hi.gas > 0.05 && w.countdown > 0 && w.countdown < COUNTDOWN * 0.9) {
-            w.karts[h].boostT = Math.max(w.karts[h].boostT, 0.45);
-          }
-          w.countdown = 0;
-          w.ev.push({ type: 'go' });
-          break;
-        }
-      }
-      if (!w.started && w.autoGas && w.countdown <= 0) {
-        w.started = true;
-        w.ev.push({ type: 'go' });
-      }
-    }
-
-    if (w.started && !w.finished) {
-      w.time += dt;
-    }
-
-    // Update respawning boxes, coins, temporary ink, eraser squash
-    var i, j;
-    for (i = 0; i < w.itemBoxes.length; i++) {
-      var ib = w.itemBoxes[i];
-      if (!ib.active) {
-        ib.cd -= dt;
-        if (ib.cd <= 0) ib.active = true;
-      }
-    }
-    for (i = 0; i < w.coins.length; i++) {
-      var co = w.coins[i];
-      if (!co.active) {
-        co.cd -= dt;
-        if (co.cd <= 0) co.active = true;
-      }
-    }
-    for (i = 0; i < w.erasers.length; i++) {
-      if (w.erasers[i].squash > 0) w.erasers[i].squash = Math.max(0, w.erasers[i].squash - dt * 3.6);
-    }
-    for (i = w.inks.length - 1; i >= 0; i--) {
-      if (w.inks[i].temp) {
-        w.inks[i].life -= dt;
-        if (w.inks[i].life <= 0) w.inks.splice(i, 1);
-      }
-    }
-
-    var L = w.L;
-
-    // Step every kart
-    for (i = 0; i < w.karts.length; i++) {
-      var k = w.karts[i];
-      if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
-      if (k.shieldT > 0) k.shieldT = Math.max(0, k.shieldT - dt);
-      if (k.spinT > 0) k.spinT = Math.max(0, k.spinT - dt);
-      if (k.invulnT > 0) k.invulnT = Math.max(0, k.invulnT - dt);
-      if (k.bounceT > 0) k.bounceT = Math.max(0, k.bounceT - dt);
-      if (k.warpT > 0) k.warpT = Math.max(0, k.warpT - dt);
-      if (k.rampCD > 0) k.rampCD = Math.max(0, k.rampCD - dt);
-
-      // Before the race starts, karts wait cleanly on the grid (p1Dist stays strictly 0)
-      if (!w.started) continue;
-
-      var inp;
-      if (k.human && !k.finished) {
-        inp = inputs[k.id] || { gas: 0, brake: 0, steer: 0, drift: false, item: false };
-      } else {
-        inp = computeBotInput(w, k, dt);
-      }
-
-      if (inp.item && k.item && !k.finished) {
-        useKartItem(w, k);
-      }
-
-      var gas = clamp(inp.gas || 0, 0, 1.1);
-      var brake = clamp(inp.brake || 0, 0, 1);
-      var steer = clamp(inp.steer || 0, -1, 1);
-      var wantDrift = !!inp.drift;
-      // Auto-Gas by default: kids only need to steer, drift, and blast items (W/↑ adds extra surge!).
-      if (k.human && !k.finished && w.autoGas && brake <= 0.05 && inp.gas !== false) {
-        gas = Math.max(gas, 0.96);
-      }
-
-      // Spin-out slowdown from ink spill
-      if (k.spinT > 0) {
-        gas *= 0.35;
-        steer *= 0.25;
-      }
-
-      // Arcade Drift State Machine
-      var canDrift = !k.airborne && k.spinT <= 0 && k.speed > 11.5 && wantDrift;
-      if (canDrift && (Math.abs(steer) > 0.12 || k.drifting)) {
-        if (!k.drifting) {
-          k.drifting = true;
-          k.driftDir = steer >= 0 ? 1 : -1;
-          k.driftT = 0;
-          k.driftStage = 0;
-        }
-        k.driftT += dt;
-        var prevStage = k.driftStage;
-        if (k.driftT >= 1.10) k.driftStage = 2;
-        else if (k.driftT >= 0.48) k.driftStage = 1;
-        if (k.driftStage > prevStage) {
-          w.ev.push({ type: 'driftCharge', kart: k.id, stage: k.driftStage, x: k.x, z: k.z });
-        }
-      } else if (k.drifting) {
-        // Release drift -> award mini-turbo if charged!
-        if (k.driftStage === 2) {
-          k.boostT = Math.max(k.boostT, 1.15);
-          k.speed = Math.max(k.speed, BOOST_SPEED * 0.88);
-          k.driftCount++;
-          w.ev.push({ type: 'driftBoost', kart: k.id, stage: 2, x: k.x, z: k.z });
-        } else if (k.driftStage === 1) {
-          k.boostT = Math.max(k.boostT, 0.70);
-          k.speed = Math.max(k.speed, BOOST_SPEED * 0.80);
-          k.driftCount++;
-          w.ev.push({ type: 'driftBoost', kart: k.id, stage: 1, x: k.x, z: k.z });
-        }
-        k.drifting = false;
-        k.driftDir = 0;
-        k.driftT = 0;
-        k.driftStage = 0;
-      }
-
-      // Visual steering wheel angle
-      k.steerVis = lerp(k.steerVis, steer, clamp(dt * 12, 0, 1));
-
-      // Turning (snappy even at low speeds, stronger when drifting)
-      var speedFactor = clamp(Math.abs(k.speed) / 6.5, 0.35, 1.0);
-      var revSign = k.speed < -0.5 ? -1 : 1;
-      if (k.drifting) {
-        var driftTurn = k.driftDir * 0.55 + steer * 0.65;
-        k.ang = wrapAngle(k.ang + driftTurn * DRIFT_STEER * speedFactor * dt);
-      } else {
-        k.ang = wrapAngle(k.ang + steer * STEER_RATE * speedFactor * revSign * dt);
-      }
-
-      // Forward speed & boost
-      var topSpeed = k.boostT > 0 ? BOOST_SPEED : MAX_SPEED;
-      if (!k.human) topSpeed *= clamp(gas, 0.54, 1.05);
-      else {
-        if (gas > 1.0) topSpeed += 1.4;
-        if (k.coins > 0) topSpeed += Math.min(k.coins, 12) * 0.14;
-      }
-
-      var curAccel = k.boostT > 0 ? ACCEL * 1.65 : ACCEL;
-      if (k.boostT > 0) {
-        k.speed += (topSpeed - k.speed) * clamp(dt * 6.5, 0, 1);
-      } else if (gas > 0.02) {
-        k.speed += curAccel * (k.human ? gas : 1.0) * dt;
-        if (k.speed > topSpeed) k.speed = lerp(k.speed, topSpeed, clamp(dt * 4, 0, 1));
-      } else if (brake > 0.02) {
-        if (k.speed > 1.2) k.speed -= BRAKE_DECEL * brake * dt;
-        else k.speed = Math.max(REVERSE_MAX, k.speed - ACCEL * 0.55 * brake * dt);
-      } else {
-        k.speed *= Math.max(0, 1 - DRAG * dt * 2.1);
-        if (Math.abs(k.speed) < 0.08) k.speed = 0;
-      }
-
-      if (k.spinT > 0) k.speed = Math.min(k.speed, MAX_SPEED * 0.45);
-
-      // Velocity integration with snappy arcade grip (slight lateral drift slide)
-      var fx = Math.cos(k.ang), fz = Math.sin(k.ang);
-      var targetVx = fx * k.speed, targetVz = fz * k.speed;
-      var grip = k.airborne ? 2.2 : (k.drifting ? 5.6 : 11.5);
-      k.vx = lerp(k.vx, targetVx, clamp(dt * grip, 0, 1));
-      k.vz = lerp(k.vz, targetVz, clamp(dt * grip, 0, 1));
-
-      var prevX = k.x, prevZ = k.z;
-      k.x += k.vx * dt;
-      k.z += k.vz * dt;
-      k.wheelSpin += k.speed * dt * 1.4;
-
-      // Vertical jump arc (Textbook Ramps!)
-      if (k.airborne || k.y > 0 || k.vy > 0) {
-        k.vy -= GRAVITY * dt;
-        k.y += k.vy * dt;
-        if (k.y <= 0) {
-          k.y = 0;
-          k.vy = 0;
-          if (k.airborne) {
-            k.airborne = false;
-            k.boostT = Math.max(k.boostT, 0.55);
-            w.ev.push({ type: 'land', kart: k.id, x: k.x, z: k.z });
-          }
-        }
-      }
-
-      var moved = Math.hypot(k.x - prevX, k.z - prevZ);
-      k.dist += moved;
-      if (k.id === 0) w.p1Dist = k.dist;
-
-      // Project onto track spline & apply forgiving bouncy pencil/ruler wall cushion
-      var prevS = k.s;
-      var pr = projectPoint(L, k.x, k.z, k.idx);
-      k.idx = pr.idx;
-      k.s = pr.s;
-      k.off = pr.off;
-
-      var limit = L.hw - KART_R;
-      if (Math.abs(k.off) > limit) {
-        var sign = k.off > 0 ? 1 : -1;
-        k.off = sign * limit;
-        k.x = pr.cx + pr.nx * k.off;
-        k.z = pr.cz + pr.nz * k.off;
-
-        // Reflect outward normal velocity softly & gently align nose along forward tangent so kart NEVER gets stuck!
-        var vn = k.vx * pr.nx + k.vz * pr.nz;
-        if (vn * sign > 0) {
-          k.vx -= (1.42) * vn * pr.nx;
-          k.vz -= (1.42) * vn * pr.nz;
-          // Push slightly inward
-          k.vx -= sign * pr.nx * 2.2;
-          k.vz -= sign * pr.nz * 2.2;
-          k.speed = Math.max(k.speed * 0.86, 6.0);
-          var tangAng = Math.atan2(pr.tz, pr.tx);
-          var aDiff = wrapAngle(tangAng - k.ang);
-          k.ang = wrapAngle(k.ang + aDiff * 0.28);
-          if (k.bounceT <= 0) {
-            k.bounceT = 0.22;
-            w.ev.push({ type: 'wall', kart: k.id, x: k.x, z: k.z, power: clamp(Math.abs(vn) / 14, 0.2, 1) });
-          }
-        }
-      }
-
-      // Track quarter checkpoints & lap counting
-      var ds = wrapDelta(k.s - prevS, L.len);
-      var q = clamp(Math.floor((k.s / L.len) * 4), 0, 3);
-      if (q === 0 && (k.cpMask & 7) === 7 && ds > 0 && prevS > L.len * 0.75) {
-        k.lap++;
-        k.cpMask = 1;
-        if (!w.demo && k.lap >= LAPS && !k.finished) {
-          k.finished = true;
-          k.finishTime = w.time;
-          w.ev.push({ type: 'finish', kart: k.id, lap: k.lap, place: k.place });
-        } else {
-          w.ev.push({ type: 'lap', kart: k.id, lap: k.lap });
-        }
-      } else {
-        // Mark checkpoints sequentially so reverse driving cannot skip
-        if (q === 0) k.cpMask |= 1;
-        else if (q === 1 && (k.cpMask & 1)) k.cpMask |= 2;
-        else if (q === 2 && (k.cpMask & 2)) k.cpMask |= 4;
-        else if (q === 3 && (k.cpMask & 4)) k.cpMask |= 8;
-      }
-
-      // Continuous race progress (handles starting behind line cleanly)
-      var rawProg = k.lap * L.len + (k.lap === 0 && k.s > L.len * 0.85 && !(k.cpMask & 4) ? k.s - L.len : k.s);
-      k.progress = rawProg;
-
-      // Interactive track props (skip ground hazards while airborne!)
-      if (!k.airborne) {
-        // 1) Boost chevrons
-        for (j = 0; j < L.boosts.length; j++) {
-          var b = L.boosts[j];
-          if (Math.hypot(k.x - b.x, k.z - b.z) < b.r + KART_R * 0.75) {
-            if (k.boostT < 0.85) {
-              k.boostT = Math.max(k.boostT, 1.25);
-              k.speed = Math.max(k.speed, BOOST_SPEED * 0.94);
-              w.ev.push({ type: 'boost', kart: k.id, x: b.x, z: b.z });
-            }
-          }
-        }
-        // 2) Stacked Textbook Jump Ramps
-        if (k.rampCD <= 0 && k.speed > 8.5) {
-          for (j = 0; j < L.ramps.length; j++) {
-            var rm = L.ramps[j];
-            var rdx = k.x - rm.x, rdz = k.z - rm.z;
-            var rAlong = rdx * rm.tx + rdz * rm.tz;
-            var rSide = Math.abs(-rdx * rm.tz + rdz * rm.tx);
-            if (Math.abs(rAlong) < rm.halfLen && rSide < rm.halfW) {
-              k.airborne = true;
-              k.vy = 11.8 + clamp(k.speed * 0.14, 0, 3.6);
-              k.rampCD = 0.95;
-              w.ev.push({ type: 'jump', kart: k.id, x: k.x, z: k.z });
-              break;
-            }
-          }
-        }
-        // 3) Bouncy Pink Erasers (always boing cleanly toward open track center + forward so karts NEVER pinch!)
-        for (j = 0; j < w.erasers.length; j++) {
-          var er2 = w.erasers[j];
-          var edx = k.x - er2.x, edz = k.z - er2.z;
-          var ed = Math.hypot(edx, edz);
-          var minEd = er2.r + KART_R;
-          if (ed < minEd) {
-            var erPr = projectPoint(L, er2.x, er2.z, k.idx);
-            var openSide = erPr.off >= 0 ? -1 : 1;
-            // Blend radial push with guaranteed open-side + forward escape vector
-            var enx = (ed > 0.001 ? edx / ed : 0) * 0.45 + pr.nx * openSide * 0.75 + pr.tx * 0.45;
-            var enz = (ed > 0.001 ? edz / ed : 0) * 0.45 + pr.nz * openSide * 0.75 + pr.tz * 0.45;
-            var elen = Math.hypot(enx, enz) || 1;
-            enx /= elen; enz /= elen;
-            k.x = er2.x + enx * (minEd + 0.18);
-            k.z = er2.z + enz * (minEd + 0.18);
-            var kick = k.shieldT > 0 ? 11.5 : 14.5;
-            k.vx = enx * kick + pr.tx * 9.5;
-            k.vz = enz * kick + pr.tz * 9.5;
-            k.speed = Math.max(12.0, k.speed * 0.88);
-            k.ang = wrapAngle(k.ang + wrapAngle(Math.atan2(pr.tz, pr.tx) - k.ang) * 0.35);
-            er2.squash = 1.0;
-            w.ev.push({ type: 'eraser', kart: k.id, x: er2.x, z: er2.z });
-          }
-        }
-        // 4) Glossy Ink Puddles
-        if (k.shieldT <= 0 && k.invulnT <= 0 && k.spinT <= 0) {
-          for (j = 0; j < w.inks.length; j++) {
-            var ink = w.inks[j];
-            if (ink.owner === k.id && ink.life > 10.2) continue;
-            if (Math.hypot(k.x - ink.x, k.z - ink.z) < ink.r + KART_R * 0.45) {
-              k.spinT = 0.65;
-              k.invulnT = 1.25;
-              k.speed *= 0.52;
-              k.drifting = false;
-              k.driftStage = 0;
-              w.ev.push({ type: 'inkHit', kart: k.id, x: k.x, z: k.z });
-              break;
-            }
-          }
-        }
-      }
-
-      // 5) Floating Item Pickup Boxes (collectible even mid-jump!)
-      for (j = 0; j < w.itemBoxes.length; j++) {
-        var box = w.itemBoxes[j];
-        if (!box.active) continue;
-        if (Math.hypot(k.x - box.x, k.z - box.z) < 1.35 + KART_R) {
-          box.active = false;
-          box.cd = 4.5;
-          if (!k.item) grantItem(w, k);
-          else w.ev.push({ type: 'boxBreak', kart: k.id, x: box.x, z: box.z });
-        }
-      }
-
-      // 6) Spinning Gold Coins
-      for (j = 0; j < w.coins.length; j++) {
-        var cn = w.coins[j];
-        if (!cn.active) continue;
-        if (Math.hypot(k.x - cn.x, k.z - cn.z) < 1.25 + KART_R) {
-          cn.active = false;
-          cn.cd = 9.0;
-          k.coins++;
-          w.ev.push({ type: 'coin', kart: k.id, x: cn.x, z: cn.z });
-        }
-      }
-    }
-
-    // Kart-vs-kart bouncy bumps + homing missiles & bouncing eraser shells!
-    if (w.started) {
-      stepProjectiles(w, dt);
-      for (i = 0; i < w.karts.length; i++) {
-        for (j = i + 1; j < w.karts.length; j++) {
-          var a = w.karts[i], b2 = w.karts[j];
-          if (Math.abs(a.y - b2.y) > 1.8) continue;
-          var dx2 = b2.x - a.x, dz2 = b2.z - a.z;
-          var d2 = Math.hypot(dx2, dz2);
-          var minD = KART_R * 2.02;
-          if (d2 < minD && d2 > 0.0001) {
-            var nx2 = dx2 / d2, nz2 = dz2 / d2;
-            var ov = (minD - d2) * 0.52;
-            a.x -= nx2 * ov; a.z -= nz2 * ov;
-            b2.x += nx2 * ov; b2.z += nz2 * ov;
-            var aBoost = a.shieldT > 0 ? 1.7 : 1.0;
-            var bBoost = b2.shieldT > 0 ? 1.7 : 1.0;
-            a.vx -= nx2 * 6.5 * bBoost; a.vz -= nz2 * 6.5 * bBoost;
-            b2.vx += nx2 * 6.5 * aBoost; b2.vz += nz2 * 6.5 * aBoost;
-            if (a.bounceT <= 0 || b2.bounceT <= 0) {
-              a.bounceT = 0.24; b2.bounceT = 0.24;
-              w.ev.push({ type: 'bump', a: a.id, b: b2.id, x: (a.x + b2.x) * 0.5, z: (a.z + b2.z) * 0.5 });
-            }
-          }
-        }
-      }
-
-      // 2P Micro-Machines automatic catch-up warp if one human falls far behind the other
-      if (w.duo && !w.finished) {
-        var k0 = w.karts[0], k1 = w.karts[1];
-        if (!k0.finished && !k1.finished) {
-          var sep = Math.hypot(k0.x - k1.x, k0.z - k1.z);
-          var pDiff = Math.abs(k0.progress - k1.progress);
-          var trailer = k0.progress < k1.progress ? k0 : k1;
-          var leader = trailer === k0 ? k1 : k0;
-          if (sep > 34 || pDiff > 36) {
-            trailer.behindT += dt;
-            if (trailer.behindT >= 0.65) {
-              var ws = wrapS(L.len, leader.s - 4.8);
-              var wp = sampleAt(L, ws);
-              var wOff = clamp(-leader.off * 0.5, -L.hw * 0.45, L.hw * 0.45);
-              trailer.x = wp.x + wp.nx * wOff;
-              trailer.z = wp.z + wp.nz * wOff;
-              trailer.y = 0; trailer.vy = 0; trailer.airborne = false;
-              trailer.ang = Math.atan2(wp.tz, wp.tx);
-              trailer.speed = Math.max(leader.speed * 0.92, 16);
-              trailer.vx = Math.cos(trailer.ang) * trailer.speed;
-              trailer.vz = Math.sin(trailer.ang) * trailer.speed;
-              trailer.s = ws; trailer.idx = wp.idx; trailer.off = wOff;
-              trailer.lap = leader.lap;
-              trailer.cpMask = leader.cpMask;
-              trailer.progress = leader.progress - 4.8;
-              trailer.invulnT = 1.4;
-              trailer.boostT = Math.max(trailer.boostT, 0.85);
-              trailer.warpT = 0.6;
-              trailer.behindT = 0;
-              w.ev.push({ type: 'warp', kart: trailer.id, x: trailer.x, z: trailer.z });
-            }
-          } else {
-            k0.behindT = Math.max(0, k0.behindT - dt * 2);
-            k1.behindT = Math.max(0, k1.behindT - dt * 2);
-          }
-        }
-      }
-    }
-
-    // Update live race rankings (1st..4th)
-    var order = w.karts.slice().sort(function (a, b3) {
-      if (a.finished && b3.finished) return a.finishTime - b3.finishTime;
-      if (a.finished) return -1;
-      if (b3.finished) return 1;
-      return b3.progress - a.progress;
-    });
-    for (i = 0; i < order.length; i++) order[i].place = i + 1;
-
-    // Check race completion (1P: when P1 finishes; 2P: when either human finishes, or both)
-    if (!w.demo && !w.finished) {
-      if (!w.duo && w.karts[0].finished) {
-        w.finished = true;
-        w.winner = order[0].id;
-        w.ev.push({ type: 'raceOver', summary: buildSummary(w) });
-      } else if (w.duo && (w.karts[0].finished || w.karts[1].finished)) {
-        w.finished = true;
-        w.winner = w.karts[0].finished ? 0 : 1;
-        w.ev.push({ type: 'raceOver', summary: buildSummary(w) });
-      }
-    }
-  }
-
-  function buildSummary(w) {
-    var p1 = w.karts[0];
-    var p2 = w.karts[1];
-    var place = p1.place;
-    var stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
-    var placePts = place === 1 ? 1000 : (place === 2 ? 700 : (place === 3 ? 450 : 200));
-    var timeBonus = clamp(Math.round((85 - w.time) * 6), 0, 500);
-    var score = placePts + p1.coins * 25 + p1.driftCount * 40 + (p1.hitsLanded || 0) * 80 + timeBonus;
-    var coinsEarned = (place === 1 ? 40 : (place === 2 ? 25 : (place === 3 ? 15 : 8))) + p1.coins * 2;
-    if (w.duo) {
-      var winnerKart = w.karts[w.winner] || p1;
-      coinsEarned = 25 + p1.coins + p2.coins;
-      return {
-        duo: true,
-        winner: w.winner,
-        winnerName: winnerKart.name,
-        p1Place: p1.place,
-        p2Place: p2.place,
-        place: Math.min(p1.place, p2.place),
-        stars: 3,
-        score: score,
-        coinsEarned: coinsEarned,
-        time: Math.round(w.time * 100) / 100,
-        outcome: 0.72
-      };
-    }
-    return {
-      duo: false,
-      winner: w.winner,
-      place: place,
-      stars: stars,
-      score: score,
-      coinsEarned: coinsEarned,
-      time: Math.round(w.time * 100) / 100,
-      outcome: place === 1 ? 1.0 : (place === 2 ? 0.75 : (place === 3 ? 0.45 : 0.15))
-    };
+    return { newBest: newBest };
   }
 
   return {
     LAPS: LAPS,
-    COUNTDOWN: COUNTDOWN,
+    LANES: LANES,
+    LANE_W: LANE_W,
+    LANE_OFFS: LANE_OFFS,
+    ROAD_HW: ROAD_HW,
     KART_R: KART_R,
-    KART_W: KART_W,
-    KART_L: KART_L,
     FIXED_DT: FIXED_DT,
-    SAMPLES: SAMPLES,
-    MAX_SPEED: MAX_SPEED,
+    CRUISE_SPEED: CRUISE_SPEED,
     BOOST_SPEED: BOOST_SPEED,
-    CUPS: CUPS,
-    TRACKS: TRACKS,
+    SAVE_VERSION: SAVE_VERSION,
     ITEMS: ITEMS,
     BODIES: BODIES,
     PAINTS: PAINTS,
+    TRACKS: TRACKS,
     clamp: clamp,
     lerp: lerp,
     wrapAngle: wrapAngle,
     wrapS: wrapS,
+    wrapDelta: wrapDelta,
     buildTrack: buildTrack,
     sampleAt: sampleAt,
-    projectPoint: projectPoint,
-    freshSave: freshSave,
+    create: create,
+    step: step,
+    defaultSave: defaultSave,
     loadSave: loadSave,
     totalStars: totalStars,
     buyBody: buyBody,
     buyPaint: buyPaint,
-    applyResult: applyResult,
-    create: create,
-    step: step,
-    buildSummary: buildSummary
+    applyResult: applyResult
   };
 });

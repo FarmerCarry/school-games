@@ -694,20 +694,20 @@ test('Kit.gfx turns light graphics on after two 120-frame windows of unsmooth ro
   play(300, 30);
   assert.deepEqual(changes, [], 'frames outside a round say nothing');
   h.Kit.stats.round('main'); h.window.emit('keydown', {code: 'KeyA'});
-  play(102, 16); play(18, 30); play(120, 16);
-  assert.deepEqual(changes, [], 'exactly 15 percent of slow frames is still smooth enough');
-  // A single slow 120-frame hiccup followed by a smooth window does not downgrade.
+  play(108, 16); play(12, 30); play(120, 16);
+  assert.deepEqual(changes, [], 'exactly 10 percent of slow frames is still smooth enough');
+  // A single slow 120-frame hiccup (>10%) followed by a smooth window does not downgrade.
   h.window.emit('keydown', {code: 'KeyA'});
-  play(101, 16); play(19, 30); play(120, 16);
+  play(107, 16); play(13, 30); play(120, 16);
   assert.deepEqual(changes, [], 'one isolated slow window does not trigger permanent downgrade');
   play(60, 400);
   assert.deepEqual(changes, [], 'stalls are left out');
   h.window.emit('keydown', {code: 'KeyA'});
-  play(101, 16); play(19, 30);
+  play(107, 16); play(13, 30);
   assert.deepEqual(changes, [], 'still waits for a second consecutive slow window');
   h.window.emit('keydown', {code: 'KeyA'});
-  play(101, 16); play(19, 30);
-  assert.deepEqual(changes, [[true, 'auto']], 'two consecutive slow 120-frame windows switch');
+  play(107, 16); play(13, 30);
+  assert.deepEqual(changes, [[true, 'auto']], 'two consecutive >10% slow 120-frame windows switch');
   assert.equal(g.light, true);
   assert.equal(h.values.get('sg:rail-rush:gfx'), '"light"');
   assert.equal(h.values.get('sg:site:gfx-light'), 'true');
@@ -1077,4 +1077,79 @@ test('telemetry fixes: idle pause is not counted, telemetry:false clears engaged
   h3.Kit.stats.frame(16);
   assert.equal(lookups, firstLookups, 'subsequent rounds preserve pauseEl === null without re-querying DOM');
 });
+
+test('Kit.period soft-decays Kit.dda 70% toward opts.start across school periods and dda.result() refreshes tier_end', () => {
+  // Prior student finished 20 rounds at level 0.85 before the new period started.
+  const ps = 1760005000000;
+  const h = harness({
+    stored: {
+      'sg:g:dda': JSON.stringify({ main: [0.85, 20] }),
+      'sg:g:dda-ts': JSON.stringify({ main: ps - 1800000 }),
+      'sg:site:periodStart': String(ps)
+    }
+  });
+  assert.equal(h.Kit.period.start, ps);
+  assert.equal(h.Kit.period.isFresh(ps - 1000), true);
+  assert.equal(h.Kit.period.isFresh(ps + 1000), false);
+  const dda = h.Kit.dda('g', { start: 0.35 });
+  // Soft-decay: 0.35 + (0.85 - 0.35) * 0.3 = 0.50, without writing to storage on read.
+  assert.equal(dda.level, 0.5);
+  assert.deepEqual(JSON.parse(h.values.get('sg:g:dda')), { main: [0.85, 20] }, 'read does not mutate storage');
+  // Recording a result uses capped n = min(20, 2) = 2 for fast adaptation and updates dda-ts >= periodStart.
+  dda.result(false);
+  const saved = JSON.parse(h.values.get('sg:g:dda'));
+  assert.equal(saved.main[1], 3, 'n was capped at 2 before incrementing to 3');
+  assert.ok(saved.main[0] < 0.45, 'fast step drops level sharply after loss: ' + saved.main[0]);
+  const ts = JSON.parse(h.values.get('sg:g:dda-ts')).main;
+  assert.ok(ts >= ps, 'dda-ts updated into current period');
+  // Reloading in the SAME period carries on without decaying again.
+  const samePeriod = harness({ stored: Object.fromEntries(h.values) });
+  assert.equal(samePeriod.Kit.dda('g', { start: 0.35 }).level, saved.main[0], 'no double decay inside the same period');
+
+  // Calling dda.result() before Kit.stats.end() refreshes tier_end and rx[7] (dda_level).
+  const { h: h2 } = on({ clock: { now: 1000 } });
+  const d2 = h2.Kit.dda('g', { start: 0.39, tiers: 5 });
+  assert.equal(d2.tier, 2);
+  h2.Kit.stats.round('R1');
+  d2.result(true); // 0.39 + 0.18*(1-0.72)/sqrt(1) = 0.44 -> tier 3!
+  assert.equal(d2.tier, 3);
+  h2.Kit.stats.end('win', 10);
+  const ev = eventsOf(h2);
+  const rs = ev.find(e => e[0] === 'rs');
+  const rx = ev.find(e => e[0] === 'rx');
+  const re = ev.find(e => e[0] === 're');
+  assert.equal(rs[2], 2, 'tier_start was 2');
+  assert.equal(re[5], 3, 'tier_end refreshed to 3 after dda.result()');
+  assert.equal(rx[7], Math.round(d2.level * 1000), 'rx dda_level refreshed after dda.result()');
+});
+
+test('telemetry: throttled pointermove ticks (1 per 500ms if moved >= 8px) increment round input counter ri', () => {
+  const { h, clock } = on({ clock: { now: 1000 } });
+  const pauseEl = { id: 'scrPause', tagName: 'SECTION', hidden: true };
+  h.document.getElementById = id => id === 'scrPause' ? pauseEl : null;
+
+  // Click starts engagement, then round opens at t = 1000.
+  h.window.emit('pointerdown', { button: 0, clientX: 100, clientY: 100 });
+  h.Kit.stats.round('steer');
+  // First move establishes anchor, rapid moves < 500ms and < 8px jitter do not increment ri.
+  clock.now = 1100; h.window.emit('pointermove', { clientX: 100, clientY: 100 });
+  clock.now = 1300; h.window.emit('pointermove', { clientX: 180, clientY: 100 }); // < 500ms -> throttled
+  clock.now = 1500; h.window.emit('pointermove', { clientX: 104, clientY: 103 }); // dist 5 < 8 -> ignored
+  clock.now = 1500; h.window.emit('pointermove', { clientX: 120, clientY: 100 }); // >= 500ms & >= 8px -> ri = 1
+  clock.now = 1750; h.window.emit('pointermove', { clientX: 200, clientY: 100 }); // < 500ms -> throttled
+  clock.now = 2000; h.window.emit('pointermove', { clientX: 200, clientY: 100 }); // >= 500ms & >= 8px -> ri = 2
+  // Paused overlay and hidden document ignore pointermove ticks.
+  pauseEl.hidden = false;
+  clock.now = 2600; h.window.emit('pointermove', { clientX: 300, clientY: 100 });
+  pauseEl.hidden = true;
+  h.document.hidden = true;
+  clock.now = 3200; h.window.emit('pointermove', { clientX: 400, clientY: 100 });
+  h.document.hidden = false;
+  // After 20s idle lapse, pointermove cannot reopen engagement or increment ri.
+  clock.now = 30000; h.window.emit('pointermove', { clientX: 500, clientY: 100 });
+  h.Kit.stats.end('win', 5);
+  const rx = eventsOf(h).find(e => e[0] === 'rx');
+  assert.equal(rx[2], 2, 'exactly 2 throttled pointermove ticks counted in ri');
+});
+
 

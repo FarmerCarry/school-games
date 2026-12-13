@@ -24,7 +24,7 @@
   var SWEET_MAX = 0.82;
   var SWEET_MID = 0.65;
   var CHARGE_RATE = 1.28;
-  var MATCH_SECONDS = 60;
+  var MATCH_SECONDS = 45;
   var INTRO_TIME = 0.45;
   var GOAL_TIME = 0.45;
   var BIG_RIM_R = 64;
@@ -47,10 +47,10 @@
   // 5-Opponent CPU Ladder (distinct 3D heads, outfits, arena themes & skill curves)
   var OPPONENTS = [
     ['rami', 'رامي السريع', 'ملعب الحديقة', 'classic', 0xe63946, 0xffe066, 0xffcda3, 0x56c8ff, 0x8de0ff, 0xe3a857, 0x2589ff, 0xff5a5f, 0.14, 0.74, 0.76, 0.68],
-    ['tamer', 'تامر الكاب', 'ملعب الشاطئ', 'cap', 0x10b981, 0xfef08a, 0xf0b286, 0xff9a5a, 0xffc78a, 0xe8b468, 0x0ea5e9, 0xf97316, 0.28, 0.86, 0.88, 0.82],
-    ['dino', 'دينو القافز', 'صالة الأبطال', 'dino', 0x8b5cf6, 0x6ee7b7, 0x4ade80, 0x4fd1c5, 0x99f6e4, 0xdca04c, 0x3b82f6, 0x8b5cf6, 0.54, 1.00, 1.06, 0.98],
-    ['robo', 'روبوت 3000', 'ملعب النيون', 'robo', 0xec4899, 0x22d3ee, 0xb8d4f0, 0x3b3d8f, 0x625bb8, 0xc98f4a, 0x06b6d4, 0xec4899, 0.70, 1.04, 1.03, 1.05],
-    ['king', 'الملك الذهبي', 'استاد الكأس', 'crown', 0xf59e0b, 0xfff3b0, 0xf6be90, 0x38bdf8, 0x7dd3fc, 0xe7ad52, 0x2563eb, 0xd97706, 0.84, 1.07, 1.07, 1.08]
+    ['tamer', 'تامر الكاب', 'ملعب الشاطئ', 'cap', 0x10b981, 0xfef08a, 0xf0b286, 0xff9a5a, 0xffc78a, 0xe8b468, 0x0ea5e9, 0xf97316, 0.20, 0.78, 0.82, 0.74],
+    ['dino', 'دينو القافز', 'صالة الأبطال', 'dino', 0x8b5cf6, 0x6ee7b7, 0x4ade80, 0x4fd1c5, 0x99f6e4, 0xdca04c, 0x3b82f6, 0x8b5cf6, 0.44, 0.92, 0.96, 0.90],
+    ['robo', 'روبوت 3000', 'ملعب النيون', 'robo', 0xec4899, 0x22d3ee, 0xb8d4f0, 0x3b3d8f, 0x625bb8, 0xc98f4a, 0x06b6d4, 0xec4899, 0.66, 1.00, 1.01, 1.00],
+    ['king', 'الملك الذهبي', 'استاد الكأس', 'crown', 0xf59e0b, 0xfff3b0, 0xf6be90, 0x38bdf8, 0x7dd3fc, 0xe7ad52, 0x2563eb, 0xd97706, 0.82, 1.05, 1.05, 1.06]
   ].map(function (r) {
     return {
       id: r[0], name: r[1], title: r[2], head: r[3], jersey: r[4], trim: r[5], skin: r[6],

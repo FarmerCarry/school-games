@@ -27,8 +27,8 @@ const SAVE = (extra = {}) => ({
   bank: 0, far: 0, color: 0, hat: 0, seenBank: 0, coached: true, ...extra
 });
 
-async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disableWebGL = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disableWebGL = false, hardware = false, dpr = 1, query = '' } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, deviceScaleFactor: dpr, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
@@ -39,17 +39,27 @@ async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disable
     if (!disableWebGL) assert.deepEqual(errors, [], 'zero page/console errors or external requests');
   });
 
-  await context.addInitScript(({ save, ddaStart, deniedStorage, disableWebGL }) => {
+  await context.addInitScript(({ save, ddaStart, deniedStorage, disableWebGL, hardware }) => {
     if (!/\/games\/dino-3d\//.test(location.pathname)) return;
     if (!sessionStorage.getItem('dino3d-seeded')) {
       sessionStorage.setItem('dino3d-seeded', '1');
       if (save !== undefined) localStorage.setItem('sg:dino-3d:save', JSON.stringify(save));
     }
+    if (hardware) {
+      for (const Ctor of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!Ctor || !Ctor.prototype) continue;
+        const orig = Ctor.prototype.getParameter;
+        Ctor.prototype.getParameter = function (p) {
+          if (p === 0x1f01 || p === 0x9246) return 'ANGLE (Intel, UHD 620)';
+          return orig.call(this, p);
+        };
+      }
+    }
     if (disableWebGL) {
       HTMLCanvasElement.prototype.getContext = function () { return null; };
     }
     let kit, update, render;
-    const probe = window.dinoProbe = { results: [], ready: 0, failed: 0, failSave: false, writes: 0 };
+    const probe = window.dinoProbe = { results: [], rounds: [], ready: 0, failed: 0, failSave: false, writes: 0 };
     probe.step = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
     probe.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); };
     Object.defineProperty(window, 'Kit', {
@@ -66,6 +76,8 @@ async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disable
           ctrl.result = out => { probe.results.push([id, out]); return origRes.call(ctrl, out); };
           return ctrl;
         };
+        const origRound = kit.stats.round;
+        kit.stats.round = id => { probe.rounds.push(id); return origRound.call(kit.stats, id); };
         const origReady = kit.ready;
         kit.ready = (...a) => { probe.ready++; return origReady.apply(kit, a); };
         const origFail = kit.fail;
@@ -82,9 +94,9 @@ async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disable
       if (deniedStorage) throw new DOMException('Storage blocked', 'SecurityError');
       return getItem.apply(this, arguments);
     };
-  }, { save, ddaStart, deniedStorage, disableWebGL });
+  }, { save, ddaStart, deniedStorage, disableWebGL, hardware });
 
-  await page.goto(`${server.origin}/games/dino-3d/`);
+  await page.goto(`${server.origin}/games/dino-3d/${query}`);
   if (!disableWebGL) {
     await page.waitForFunction(() => !!window.Dino3DGame && !!window.__game && window.dinoProbe.ready === 1, null, { polling: 40 });
   }
@@ -113,27 +125,25 @@ async function focusSurface(page) {
   await page.evaluate(() => { document.activeElement?.blur(); document.getElementById('scene').focus(); Kit.keys.reset(); });
 }
 
-test('title screen, 1-click Enter start, 3-lane keyboard + Jump/Click + Duck button + Rampage HUD', async t => {
+test('zero-title boot into live w1-1, deferred Kit.stats.round until jump/duck, 3-lane controls, HUD dock & Rampage', async t => {
   const page = await openGame(t);
-  await step(page, 2);
-  assert.equal(await getMode(page), 'title');
-  assert.ok(await visible(page, '#title') && await visible(page, '#play'));
-  assert.equal(await visible(page, '#pause-button'), false);
+  await step(page, 4);
+  let s = await getState(page);
+  assert.equal(s.mode, 'playing', 'skips title screen straight into live w1-1');
+  assert.equal(s.id, 'w1-1');
+  assert.equal(s.waiting, true, 'waits on start line until first jump/duck');
+  assert.equal(s.distance, 0, 'does not run into hazards before first jump/duck');
+  assert.deepEqual(await page.evaluate(() => dinoProbe.rounds), [], 'Kit.stats.round() deferred until first jump/duck');
+  assert.equal(await visible(page, '#title'), false, 'title overlay stays hidden');
+  assert.ok(await visible(page, '#pause-button'));
+  assert.ok(await visible(page, '#hud-map') && await visible(page, '#hud-endless') && await visible(page, '#hud-wardrobe'), 'HUD quick buttons accessible');
+  assert.ok(await visible(page, '#btn-duck'), 'clickable duck button visible for mouse-only players');
 
   // Lazy map & wardrobe DOM is NOT pre-built during fast boot!
   assert.equal(await page.locator('#cards .world-card').count(), 0, 'map builds lazily on demand');
 
-  // Enter starts Level 1-1 directly
+  // ArrowLeft / ArrowRight snaps crisply across 3 lanes even before starting round
   await focusSurface(page);
-  await key(page, 'Enter');
-  await step(page, 2);
-  let s = await getState(page);
-  assert.equal(s.mode, 'playing');
-  assert.equal(s.id, 'w1-1');
-  assert.equal(s.player.lane, 0);
-  assert.ok(await visible(page, '#btn-duck'), 'clickable duck button visible for mouse-only players');
-
-  // ArrowLeft / ArrowRight snaps crisply across 3 lanes
   await key(page, 'ArrowLeft');
   await step(page, 4);
   assert.equal((await getState(page)).player.lane, -1, 'ArrowLeft moves to left lane');
@@ -143,13 +153,17 @@ test('title screen, 1-click Enter start, 3-lane keyboard + Jump/Click + Duck but
   await key(page, 'KeyD');
   await step(page, 4);
   assert.equal((await getState(page)).player.lane, 1, 'KeyD moves to right lane');
+  assert.deepEqual(await page.evaluate(() => dinoProbe.rounds), [], 'lane preview alone does not fire Kit.stats.round()');
 
-  // Space jumps and increments inputJumps
+  // Space jumps, increments inputJumps, and fires deferred Kit.stats.round('w1-1')!
   const j0 = await page.evaluate(() => Dino3DGame.inputJumps);
   await key(page, 'Space');
   await step(page, 6);
   s = await getState(page);
+  assert.equal(s.waiting, false);
+  assert.deepEqual(await page.evaluate(() => dinoProbe.rounds), ['w1-1'], 'first jump triggers deferred Kit.stats.round("w1-1")');
   assert.ok(s.player.y > 0.35, 'Space lifts dino: ' + s.player.y);
+  assert.ok(s.distance > 0, 'run advances after first jump');
   assert.equal(await page.evaluate(() => Dino3DGame.inputJumps), j0 + 1);
 
   // Land, then mouse click jumps too
@@ -176,9 +190,46 @@ test('title screen, 1-click Enter start, 3-lane keyboard + Jump/Click + Duck but
   assert.ok(s.rampageT > 4.5, '5s golden Rampage timer active: ' + s.rampageT);
 });
 
+test('first duck on boot also triggers deferred Kit.stats.round("w1-1")', async t => {
+  const page = await openGame(t, { save: SAVE() });
+  await focusSurface(page);
+  assert.deepEqual(await page.evaluate(() => dinoProbe.rounds), []);
+  await key(page, 'ArrowDown', 'down');
+  await step(page, 3);
+  await key(page, 'ArrowDown', 'up');
+  const s = await getState(page);
+  assert.equal(s.waiting, false);
+  assert.equal(s.player.duck, true);
+  assert.deepEqual(await page.evaluate(() => dinoProbe.rounds), ['w1-1']);
+});
+
+test('Kit.gfx caps maxDpr at 1.25 on HiDPI displays and scales down to 0.75 in light mode', async t => {
+  const page = await openGame(t, { hardware: true, dpr: 2, query: '?gfxauto' });
+  const full = await page.evaluate(() => ({ ...Dino3DGame.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(full.light, false, 'hardware GPU starts in full mode');
+  assert.equal(full.maxDpr, 1.25, 'advertises 1.25 maxDpr');
+  assert.ok(full.pixelRatio <= 1.25 && full.pixelRatio >= 1.2, 'HiDPI pixelRatio capped at 1.25: ' + full.pixelRatio);
+  assert.ok(full.canvasW <= 1100 * 1.25 + 2, 'backing store respects 1.25 cap: ' + full.canvasW);
+
+  // Trigger first jump to open round, then feed 240 slow frames so Kit.gfx auto-switches to light mode
+  await focusSurface(page);
+  await key(page, 'Space');
+  await step(page, 2);
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
+    for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
+  });
+  await step(page, 2);
+  const light = await page.evaluate(() => ({ ...Dino3DGame.perfInfo(), canvasW: document.getElementById('scene').width }));
+  assert.equal(light.light, true, 'Kit.gfx switches Dino 3D to light mode on slow frames');
+  assert.ok(light.pixelRatio <= 0.75 + 0.01, 'light mode drops DPR to <= 0.75: ' + light.pixelRatio);
+  assert.ok(light.canvasW < full.canvasW * 0.7, `light mode cuts backing store (${full.canvasW} -> ${light.canvasW})`);
+});
+
 test('pause, resume, focus loss lifecycle, and clean Restart reset', async t => {
   const page = await openGame(t, { save: SAVE() });
-  await page.locator('#play').click();
+  await focusSurface(page);
+  await key(page, 'Space');
   await step(page, 2);
   await run(page, 80);
 
@@ -208,11 +259,11 @@ test('pause, resume, focus loss lifecycle, and clean Restart reset', async t => 
   assert.equal(await getMode(page), 'paused', 'focus return never auto-resumes');
 });
 
-test('lazy wardrobe unlocks, persistence, and Kit.saveStatus retry on storage failure', async t => {
+test('lazy wardrobe unlocks via HUD button, persistence, and Kit.saveStatus retry on storage failure', async t => {
   const page = await openGame(t, { save: SAVE({ bank: 30, seenBank: 0 }) });
-  assert.ok(await page.locator('#btn-wardrobe.has-new').isVisible(), 'wardrobe badge highlights new unlock');
+  assert.ok(await page.locator('#hud-wardrobe.has-new').isVisible(), 'HUD wardrobe badge highlights new unlock');
 
-  await page.locator('#btn-wardrobe').click();
+  await page.locator('#hud-wardrobe').click();
   await step(page, 2);
   assert.equal(await getMode(page), 'wardrobe');
 
@@ -234,9 +285,9 @@ test('lazy wardrobe unlocks, persistence, and Kit.saveStatus retry on storage fa
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sg:dino-3d:save'))).hat, 0, 'retry writes updated save');
 });
 
-test('endless mode 4-digit seed validation and deterministic 3-lane layout', async t => {
+test('endless mode via HUD button, 4-digit seed validation, and deterministic 3-lane layout', async t => {
   const page = await openGame(t, { save: SAVE() });
-  await page.locator('#btn-endless').click();
+  await page.locator('#hud-endless').click();
   await step(page);
   await page.locator('#code-btn').click();
   await page.locator('#code-input').fill('12');

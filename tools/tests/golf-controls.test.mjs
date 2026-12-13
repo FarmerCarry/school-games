@@ -47,7 +47,7 @@ async function game(t) {
   return { page, frame };
 }
 
-async function manualGame(t, save = null, play = true) {
+async function manualGame(t, save = null) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await context.addInitScript(installGolfHarness, { manual: true });
   if (save) await context.addInitScript(([k, s]) => localStorage.setItem(k, s), [SAVE_KEY, JSON.stringify(save)]);
@@ -56,14 +56,9 @@ async function manualGame(t, save = null, play = true) {
   t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'no browser errors'); });
   await page.goto(`${origin}/games/skybound-golf/`);
   await page.waitForFunction(() => window.__game && window.golfTick);
-  if (!play) return page;
-  await page.locator('#play').click();
-  await page.evaluate(() => advanceGolfFrames(2));
-  if (await page.evaluate(() => __game.phase === 'intro')) {
-    await page.locator('#game').click({ position: { x: 640, y: 360 } });
-    await page.evaluate(() => advanceGolfFrames(2));
-  }
-  assert.equal(await page.evaluate(() => __game.phase), 'aim');
+  assert.equal(await page.evaluate(() => __game.phase), 'aim', 'boots directly onto live Hole 1 aiming with zero title/intro lockout');
+  assert.equal(await page.evaluate(() => __game.holeIndex), 0);
+  assert.equal(await page.locator('#shot-bar').isVisible(), true);
   return page;
 }
 
@@ -71,12 +66,7 @@ const phase = target => target.evaluate(() => __game.phase);
 const ballPos = target => target.evaluate(() => ({ x: __game.ball.x, y: __game.ball.y, z: __game.ball.z, vx: __game.ball.vx }));
 
 async function startRolling(page, frame) {
-  await frame.locator('#play').click();
-  await frame.waitForFunction(() => __game.phase === 'intro' || __game.phase === 'aim');
-  if (await phase(frame) === 'intro') {
-    await frame.locator('#game').click({ position: { x: 640, y: 360 } });
-  }
-  await frame.waitForFunction(() => __game.phase === 'aim');
+  assert.equal(await phase(frame), 'aim', 'ready to swing on frame 1');
   await frame.locator('#game').focus();
   await page.keyboard.down('Space');
   await page.waitForTimeout(260);
@@ -142,21 +132,9 @@ test('Golf Shift+Tab leaves iframe back to portal and pauses cleanly', async t =
 });
 
 test('Golf ignores browser modifier chords and IME composition in every phase', async t => {
-  const page = await manualGame(t, null, false);
+  const page = await manualGame(t);
   await page.locator('#game').focus();
   const keys = ['Control+Space', 'Alt+Space', 'Meta+Space'];
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    assert.equal(await phase(page), 'title', `${key} must not start`);
-  }
-  await page.keyboard.press('Space');
-  assert.equal(await phase(page), 'intro');
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    assert.equal(await phase(page), 'intro', `${key} must not skip intro`);
-  }
-  await page.keyboard.press('Space');
-  assert.equal(await phase(page), 'aim');
   for (const key of keys) {
     await page.keyboard.press(key);
     assert.equal(await phase(page), 'aim', `${key} must not charge or shoot`);
@@ -167,9 +145,19 @@ test('Golf ignores browser modifier chords and IME composition in every phase', 
   })));
   assert.equal(await phase(page), 'aim');
   assert.equal(await page.evaluate(() => __game.power), 0, 'IME composition never charges shot');
+
+  // Holes 2-9 have a skippable intro: modifier chords never skip it, Space does
+  await page.evaluate(() => { __game.selectHole(1); advanceGolfFrames(2); });
+  assert.equal(await phase(page), 'intro');
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    assert.equal(await phase(page), 'intro', `${key} must not skip intro`);
+  }
+  await page.keyboard.press('Space');
+  assert.equal(await phase(page), 'aim');
 });
 
-test('Golf slingshot drag shoots cleanly, deadzone/right-click/Esc cancel without penalty, and V/R work', async t => {
+test('Golf supports both forward drag toward flag and slingshot pull, deadzone/right-click/Esc cancel, and V/R', async t => {
   const page = await manualGame(t);
 
   // Deadzone (<14px) cancels cleanly
@@ -218,11 +206,32 @@ test('Golf slingshot drag shoots cleanly, deadzone/right-click/Esc cancel withou
   await page.keyboard.press('KeyV');
   assert.equal(await page.evaluate(() => __game.overview), false, 'V toggles overview off');
 
-  // Full slingshot pull back-and-left aims right and shoots on release
+  // Intuitive forward drag UP-and-right toward flag aims forward-right (never flips 180° backward!)
+  await page.mouse.move(640, 420);
+  await page.mouse.down();
+  await page.mouse.move(680, 300, { steps: 6 });
+  const fwdSnap = await page.evaluate(() => ({ power: __game.power, yaw: __game.aimYaw, mode: __game.dragMode }));
+  assert.equal(fwdSnap.mode, 'forward', 'dragging up locks forward-aim mode');
+  assert.ok(fwdSnap.power > 0.6, 'forward drag builds power');
+  assert.ok(fwdSnap.yaw > 0.15 && fwdSnap.yaw < 0.8, `dragging up-right aims forward-right (${fwdSnap.yaw})`);
+  await page.mouse.up();
+  await page.evaluate(() => advanceGolfFrames(10));
+  assert.equal(await phase(page), 'rolling');
+  assert.equal(await page.evaluate(() => __game.strokes), 1);
+  assert.ok(await page.evaluate(() => __game.ball.x > 0.5), 'forward drag launches ball toward the flag');
+
+  // R retries hole immediately into aim (zero intro lockout)
+  await page.keyboard.press('KeyR');
+  await page.evaluate(() => advanceGolfFrames(2));
+  assert.equal(await phase(page), 'aim');
+  assert.equal(await page.evaluate(() => __game.strokes), 0, 'R resets strokes to 0');
+
+  // Classic slingshot pull back-and-left also aims forward-right and shoots on release
   await page.mouse.move(640, 360);
   await page.mouse.down();
   await page.mouse.move(600, 480, { steps: 6 });
-  const dragSnap = await page.evaluate(() => ({ power: __game.power, yaw: __game.aimYaw }));
+  const dragSnap = await page.evaluate(() => ({ power: __game.power, yaw: __game.aimYaw, mode: __game.dragMode }));
+  assert.equal(dragSnap.mode, 'pull', 'pulling down locks slingshot mode');
   assert.ok(dragSnap.power > 0.6, 'slingshot drag builds power');
   assert.ok(dragSnap.yaw > 0.15, 'pulling down-left aims right');
   await page.mouse.up();
@@ -230,15 +239,9 @@ test('Golf slingshot drag shoots cleanly, deadzone/right-click/Esc cancel withou
   assert.equal(await phase(page), 'rolling');
   assert.equal(await page.evaluate(() => __game.strokes), 1);
   assert.ok(await page.evaluate(() => __game.ball.x > 0.5), 'slingshot shot launches ball forward');
-
-  // R retries hole immediately
-  await page.keyboard.press('KeyR');
-  await page.evaluate(() => advanceGolfFrames(2));
-  assert.equal(await phase(page), 'aim');
-  assert.equal(await page.evaluate(() => __game.strokes), 0, 'R resets strokes to 0');
 });
 
-test('Golf keyboard aiming, Shift precision, Space/Enter charge-release, Esc cancel, and Q/E orbit work', async t => {
+test('Golf keyboard aiming, Shift precision, Space/Enter & 1-button Swing bar, Esc cancel, and Q/E orbit work', async t => {
   const page = await manualGame(t);
   await page.locator('#game').focus();
 
@@ -286,8 +289,20 @@ test('Golf keyboard aiming, Shift precision, Space/Enter charge-release, Esc can
   assert.equal(await page.evaluate(() => __game.strokes), 0, 'Esc cancels keyboard charge without firing');
   assert.equal(await page.locator('#modal').isVisible(), false, 'Esc canceling charge does not pause');
 
-  // Hold Enter and release fires shot
+  // 1-button Swing button: tap once starts oscillating power bar, tap again launches cleanly
   await page.evaluate(() => __game.setAim(0));
+  const box = await page.locator('#swing-btn').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => advanceGolfFrames(24));
+  assert.ok(await page.evaluate(() => __game.power > 0.35), 'tapping Swing button sweeps power meter');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => advanceGolfFrames(8));
+  assert.equal(await phase(page), 'rolling');
+  assert.equal(await page.evaluate(() => __game.strokes), 1, 'second tap on Swing button fires shot');
+
+  // Reset and verify Hold Enter and release fires shot
+  await page.keyboard.press('KeyR');
+  await page.evaluate(() => { advanceGolfFrames(2); __game.setAim(0); });
   await page.keyboard.down('Enter');
   await page.evaluate(() => advanceGolfFrames(28));
   assert.ok(await page.evaluate(() => __game.power > 0.35), 'holding Enter charges power');
@@ -297,8 +312,9 @@ test('Golf keyboard aiming, Shift precision, Space/Enter charge-release, Esc can
   assert.equal(await page.evaluate(() => __game.strokes), 1);
 });
 
-test('Golf native Space activates controls once and preserves Pause/Holes/Skins/Result shortcuts', async t => {
+test('Golf native Space activates HUD Holes/Skins/Pause once and preserves Result shortcuts', async t => {
   const { page, frame } = await game(t);
+  assert.equal(await phase(frame), 'aim', 'starts in live Hole 1 aiming with HUD Holes/Skins visible');
 
   await activate(page, frame, '#open-holes', 'Space');
   assert.equal(await frame.locator('#holes-content').isVisible(), true);
@@ -310,13 +326,6 @@ test('Golf native Space activates controls once and preserves Pause/Holes/Skins/
   assert.equal(await frame.locator('#skins-content').isVisible(), true);
   await page.keyboard.press('Escape');
   assert.equal(await frame.locator('#modal').isVisible(), false);
-
-  await activate(page, frame, '#play', 'Space');
-  await frame.waitForFunction(() => __game.phase === 'intro' || __game.phase === 'aim');
-  if (await phase(frame) === 'intro') {
-    await frame.locator('#game').click({ position: { x: 640, y: 360 } });
-  }
-  await frame.waitForFunction(() => __game.phase === 'aim');
 
   await activate(page, frame, '#pause', 'Space');
   assert.equal(await frame.locator('#pause-content').isVisible(), true);

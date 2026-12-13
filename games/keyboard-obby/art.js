@@ -77,9 +77,10 @@
     opts = opts || {};
     var T = window.THREE;
     if (!T) throw new Error('three.js is unavailable');
-    var wgl = Kit.webgl.createRenderer(canvas, opts.light == null ? {} : { light: !!opts.light });
-    var renderer = wgl.renderer, ratio = wgl.ratio;
-    var isSoft = wgl.software || wgl.light;
+    var MAX_DPR = 1.25;
+    var wgl = Kit.webgl.createRenderer(canvas, { gfx: opts.gfx, light: opts.light, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+    var renderer = wgl.renderer, ratio = wgl.ratio, software = wgl.software, lightMode = !!wgl.light, lastW = 1280, lastH = 720;
+    var isSoft = software || lightMode;
     var scene = new T.Scene(), camera = new T.PerspectiveCamera(44, 16 / 9, 0.1, 160);
     scene.fog = new T.Fog(0xffffff, 26, 62);
     var hemi = new T.HemisphereLight(0xffffff, 0xb59bd6, 1.9), sun = new T.DirectionalLight(0xffffff, 1.9);
@@ -443,8 +444,9 @@
     view.burst = function (x, y, z, o) {
       if (view.calm) return;
       o = o || {};
-      var n = o.count || 10;
-      for (var i = 0; i < PN && n > 0; i++) {
+      var n = o.count || 10, lim = lightMode ? 60 : PN;
+      if (lightMode) n = _mx(1, _rd(n * 0.45));
+      for (var i = 0; i < lim && n > 0; i++) {
         var p = parts[i];
         if (p.life > 0) continue;
         n--;
@@ -640,7 +642,7 @@
       shadow.position.set(hx, sY + 0.004, hz);
       var hgt = _mx(0, hy + lift - sY), ss = _mx(0.35, 1 - hgt * 0.3);
       shadow.scale.set(ss, 1, ss); shadowMat.opacity = 0.28 * ss;
-      shadow.visible = !(phase === 'fall' && h && hy < sY);
+      shadow.visible = !lightMode && !(phase === 'fall' && h && hy < sY);
       // Stars spin round the head after a bonk.
       if (stars > 0) {
         stars -= dt;
@@ -742,11 +744,19 @@
       if (shakeT > 0 && !calm) { shakeT = _mx(0, shakeT - dt * 2.5); camera.position.x += (Math.random() - 0.5) * shakeT * 0.3; camera.position.y += (Math.random() - 0.5) * shakeT * 0.3; }
       camera.lookAt(camLook);
     };
+    function applyDpr() {
+      ratio = Kit.webgl.pixelRatio({ software: software, light: lightMode, max: MAX_DPR, softRatio: 0.75, lightScale: 0.75 });
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(_mx(1, lastW), _mx(1, lastH), false);
+    }
     view.render = function () { renderer.render(scene, camera); };
     view.resize = function (w, h) {
-      renderer.setSize(_mx(1, w), _mx(1, h), false);
-      camera.aspect = _mx(1, w) / _mx(1, h); camera.updateProjectionMatrix();
+      lastW = _mx(1, w); lastH = _mx(1, h);
+      camera.aspect = lastW / lastH; camera.updateProjectionMatrix();
+      applyDpr();
     };
+    view.setLight = function (on) { lightMode = !!on; applyDpr(); };
+    view.perfInfo = function () { return { light: lightMode, software: software, maxDpr: MAX_DPR, pixelRatio: ratio }; };
     // Where a world point is in the 1280x720 picture.
     view.project = function (x, y, z) {
       V.set(x, y, z).project(camera);
@@ -754,17 +764,6 @@
     };
     // A key's top centre in world space.
     view.keyWorld = function (code, out) { var k = KO.KEY[code]; out = KO.toWorld(k.cx, 0, k.cz, out || {}); out.y = keyY[k.i]; return out; };
-    // Weak PCs: render fewer pixels if frames come slowly (never more than 1.5 dpr).
-    var slow = 0;
-    view.frameTime = function (ms) {
-      if (ms > 24) slow++; else slow = _mx(0, slow - 0.5);
-      if (slow > 75 && ratio > 0.6) {
-        ratio = _mx(0.6, +(ratio - 0.15).toFixed(2)); renderer.setPixelRatio(ratio);
-        if (ratio <= 0.62 && !navigator.webdriver) try { localStorage.setItem('sg:site:gfx-light', '1'); } catch (e) {}
-        slow = 0; return true;
-      }
-      return false;
-    };
     view.ratio = function () { return ratio; };
     view.info = function () { return renderer.info.render; };
     return view;

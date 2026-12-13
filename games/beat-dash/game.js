@@ -359,6 +359,7 @@
   // The level select pulses at the chosen level's tempo, from the first bar after its intro (see render).
   var selBeat = { lvl: -1, t0: 0 };
   var sessionLast = 0; // the level last played since this page loaded
+  var sessionTutDone = false; // fresh-session tutorial state (ignores shared-PC save.tut on page load)
   function selMove(d) {
     var n = Math.max(0, Math.min(LEVELS.length - 1, sel + d));
     if (n !== sel) { sel = n; sfx.click(); refreshSelect(true); }
@@ -539,11 +540,11 @@
     show(null);
     parts.length = 0;
     Kit.keys.reset();
-    newAttempt();
+    newAttempt(false);
   }
-  function restartFromStart() { if (!G.practice) G.cps = []; newAttempt(); }
+  function restartFromStart() { if (!G.practice) G.cps = []; newAttempt(false); }
 
-  function newAttempt() {
+  function newAttempt(fromDeath) {
     var L = G.L;
     G.sessionAtt++;
     save.att[L.id] = (save.att[L.id] || 0) + 1; persist('att');
@@ -570,30 +571,28 @@
     G.trail.length = 0; G.rot = 0; G.sqx = G.sqy = 1; G.flashes = {};
     G.lastCpTick = s.tick;
     G.attemptX = s.x;
-    // The run waits for a press after every practice respawn, and after a try in which nobody
-    // pressed anything: an unattended game never crashes over and over by itself.
-    G.wait = !G.auto && G.sessionAtt > 1 && (G.practice || fromCp || !G.played);
+    // Auto-retries after any crash (and checkpoint respawns) pause cleanly with a pulsing prompt
+    // until the player presses Space/Up/Click, preventing AFK crash loops and ghost rounds.
+    G.wait = !G.auto && (!!fromDeath || (G.sessionAtt > 1 && (G.practice || fromCp)));
     G.played = false; G.reported = false; G.cpWanted = false; G.jumps0 = s.jumps;
     // a jump key still held from the last try (or the menu) does nothing until it is let go
     G.latch = !G.auto && jumpHeld();
     setupTutorial(s);
-    // play stats: one round spans checkpoint respawns; a fresh run starts when it moves
-    // (after the press a waiting run asks for), so an unattended game reports nothing.
+    // play stats: one round spans checkpoint respawns; a fresh run defers Kit.stats.round()
+    // until the player's first real jump press so idle/AFK runs never log zero-input ghost rounds.
     if (!fromCp) G.roundOpen = false;
-    if (!G.wait) startRound();
     checkUnlocks().forEach(function (u) { toast(itemName(u)); });
   }
 
   /* ---------------------------------------------------------- tutorial */
-  // Level 1 teaches by doing: until its tutorial has been finished on this PC (or after two
-  // crashes in a row before its end, for a new child), the run slows down in front of each of
-  // its steps, shows the spot to jump from and waits there in slow motion for the press.
-  // Passing the last step finishes it; a crash only means trying those few seconds again.
+  // Level 1 teaches by doing: on every fresh page load (shared school PCs rotate students),
+  // the run slows down in front of each step until 3 clean jumps finish the session coach
+  // (or comes back after two crashes in a row before its end).
   var takeoffCache = {};
   function setupTutorial(s) {
     var steps = G.L.def.tutorial, key = G.L.id + ':' + G.opt.haz.toFixed(3);
-    // (a PC that already beat level 1 knows how to jump)
-    G.tutOn = !!steps && !G.auto && ((!save.tut && !save.done[G.L.id]) || G.tutAgain);
+    // Ignore shared-PC save.tut on fresh page load so every new student gets the 3-jump coach.
+    G.tutOn = !!steps && !G.auto && (!sessionTutDone || G.tutAgain);
     G.tutStep = 0;
     if (!steps) { G.tutWins = []; return; }
     if (!takeoffCache[key]) takeoffCache[key] = steps.map(function (st) { return BD.takeoff(G.L, st.x, G.opt); });
@@ -617,6 +616,7 @@
     sfx.cp();
     if (G.tutStep < steps.length) return;
     G.tutOn = false; G.tutAgain = false; G.tutFails = 0;
+    sessionTutDone = true;
     if (!G.auto && G.tutReported) { G.tutReported = false; Kit.stats.tutorial('done'); }
     if (!save.tut) { save.tut = 1; persist('tut'); }
     popup('أحسنت!', 'أنت جاهز!', '#7dff5a');
@@ -688,7 +688,7 @@
     // two crashes in a row before the tutorial's end bring its help back (a new child on this PC)
     var steps = L.def.tutorial;
     if (steps && G.played && !G.auto) {
-      if (s.x < steps[steps.length - 1].x + 1.2) { if (++G.tutFails >= 2 && save.tut) G.tutAgain = true; }
+      if (s.x < steps[steps.length - 1].x + 1.2) { if (++G.tutFails >= 2 && sessionTutDone) G.tutAgain = true; }
       else G.tutFails = 0;
     }
     var p = pct(s);
@@ -875,7 +875,7 @@
     }
     if (G.dead) {
       G.deadT -= dt;
-      if (G.deadT <= 0) newAttempt();
+      if (G.deadT <= 0) newAttempt(true);
       return;
     }
     var held = jumpHeld(), pressed = jumpPressed();
@@ -884,12 +884,14 @@
       // a press is a new edge, so it also ends a latch; a held key alone does nothing
       if (G.latch && (pressed || !held)) G.latch = false;
       if (G.latch) held = pressed = false;
-      if (pressed) G.played = true;
+      if (pressed) {
+        G.played = true;
+        if (!G.roundOpen) startRound();
+      }
       if (G.wait) {
         if (!pressed) return;
         // the press that starts the run is not a jump (so it never jumps into anything)
         G.wait = false; G.latch = true; sfx.click();
-        startRound();
         return;
       }
     }
@@ -1845,9 +1847,10 @@
     get scene() { return scene; },
     get beat() { return lastBeat; },
     get level() { return G.L ? G.L.id : null; },
-    get state() { var s = G.s; return s ? { x: +s.x.toFixed(2), y: +s.y.toFixed(2), pct: G.L ? pct(s) : 0, dead: G.dead, won: G.won, mode: s.mode, grav: s.grav, stars: s.stars, attempt: G.sessionAtt, practice: G.practice, paused: G.paused, cps: G.cps.length, wait: G.wait, onGround: s.onGround, rate: +G.sim.rate.toFixed(3), deadBy: G.dead ? G.deadBy : null } : null; },
-    // level 1's tutorial: on for this try, the next step, its spots to jump from, done on this PC
-    get tutorial() { return { on: G.tutOn, step: G.tutStep, steps: G.L && G.L.def.tutorial ? G.L.def.tutorial.length : 0, spots: G.tutWins, done: !!save.tut }; },
+    get state() { var s = G.s; return s ? { x: +s.x.toFixed(2), y: +s.y.toFixed(2), pct: G.L ? pct(s) : 0, dead: G.dead, won: G.won, mode: s.mode, grav: s.grav, stars: s.stars, attempt: G.sessionAtt, practice: G.practice, paused: G.paused, cps: G.cps.length, wait: G.wait, onGround: s.onGround, rate: +G.sim.rate.toFixed(3), deadBy: G.dead ? G.deadBy : null, roundOpen: !!G.roundOpen } : null; },
+    // level 1's tutorial: on for this try, the next step, its spots to jump from, done in this session
+    get tutorial() { return { on: G.tutOn, step: G.tutStep, steps: G.L && G.L.def.tutorial ? G.L.def.tutorial.length : 0, spots: G.tutWins, done: sessionTutDone, savedDone: !!save.tut }; },
+    skipTutorial: function () { sessionTutDone = true; G.tutOn = false; G.tutAgain = false; },
     // the PC's difficulty (0..1) and how forgiving the current try is
     get difficulty() { return { level: dda.level, opt: G.opt }; },
     save: save,

@@ -1,5 +1,5 @@
 /* Skybound Golf (ضربة إلى الفضاء) — 9-hole 3D sky-island golf controller,
- * slingshot/keyboard controls, bespoke golf foley, RTL HUD & Kit integration. */
+ * instant Hole 1 play, 1-button power swing, dual forward/slingshot drag & Kit integration. */
 (() => {
   'use strict';
 
@@ -9,8 +9,9 @@
   const clamp = P.clamp, clamp01 = v => clamp(v, 0, 1);
   const wrapA = a => ((a = (a + M.PI) % TAU) < 0 ? a + TAU - M.PI : a - M.PI);
 
-  const canvas = $('game'), ui = $('ui'), pFill = $('power-fill'), pPct = $('power-pct');
+  const canvas = $('game'), ui = $('ui'), pFill = $('power-fill'), pSweet = $('power-sweet'), pPct = $('power-pct');
   const shotBar = $('shot-bar'), shotHint = $('shot-hint'), coachEl = $('coach-hint');
+  const swingBtn = $('swing-btn'), swingLbl = $('swing-lbl');
   const calloutEl = $('callout'), bannerEl = $('hole-banner'), gfxBtn = $('gfx-toggle'), camBtn = $('cam-toggle');
 
   $('stars-hud').innerHTML = '<svg class="pip"><use href="#ss"/></svg>'.repeat(3);
@@ -35,7 +36,7 @@
     : { light: false, set() {} };
   syncGfxUI(!!gfx.light);
 
-  /* Bespoke Golf Foley (Zero-BGM: strictly silent on title, intro, pause & modals) */
+  /* Bespoke Golf Foley (Zero-BGM: strictly silent while aiming, paused & on modals) */
   const au = Kit.audio;
   const tn = (freq, to, type, dur, vol, delay = 0) => au?.tone?.({ freq, to, type, dur, vol, delay });
   const nz = (dur, vol, filter, to, delay = 0) => au?.noise?.({ dur, vol, filter, to, delay });
@@ -62,9 +63,9 @@
   };
 
   /* State */
-  let phase = 'title', modalKind = '', modalReturn = 'title';
+  let phase = 'aim', modalKind = '', modalReturn = '';
   let paused = false, overview = false, live = false, failed = false, ctxLost = false, loop = null;
-  let titleHole = 0, holeIndex = 0, sim = null;
+  let holeIndex = 0, sim = null;
   const tourStrokes = HOLES.map(() => null), tourStars = HOLES.map(() => 0);
 
   let t = 0, renderDt = 0, introT = 0, holedT = 0, hitStop = 0, snap = true;
@@ -72,22 +73,17 @@
   let aimPreview = { points: [], landing: null };
   let holeCommitted = false, newRecord = false, roundOpen = false, tutStart = false, tutDone = false;
 
-  const drag = { active: false, id: -1, sx: 0, sy: 0, dist: 0, power: 0, baseYaw: 0 };
+  const drag = { active: false, id: -1, sx: 0, sy: 0, dist: 0, power: 0, baseYaw: 0, mode: '' };
   const orbit = { active: false, id: -1, lx: 0 };
-  const kbCharge = { active: false, code: '', t: 0, power: 0 };
+  const kbCharge = { active: false, code: '', t: 0, power: 0, tapMode: false, ptrId: -1, ptrAt: 0 };
 
   const pops = Array.from(D.querySelectorAll('#world-pops .world-pop'), el => ({ el, active: false, x: 0, y: 0, dy: 0, lastY: 0, life: 0, max: 0.95 }));
-  let hudHoleId = -1, hudStrokes = -1, hudStars = -1, hudScore = '', lastPow = -1, lastChg = false;
+  let hudHoleId = -1, hudStrokes = -1, hudStars = -1, hudScore = '', lastPow = -1, lastChg = false, lastTap = false;
 
   const focusCanvas = () => { try { canvas.focus({ preventScroll: true }); } catch {} };
   const activePower = () => (drag.active && drag.dist >= 14 ? drag.power : kbCharge.active ? kbCharge.power : 0);
   const starSvg = (n, cls) => [1, 2, 3].map(i => `<svg class="${cls}${i <= n ? ' on' : ''}"><use href="#ss"/></svg>`).join('');
 
-  function savedTotals() {
-    let stars = 0, done = 0;
-    for (const h of HOLES) { const k = String(h.id); if (save.bestStrokes[k] > 0) done++; stars += clamp(save.bestStars[k] | 0, 0, 3); }
-    return { stars, done };
-  }
   function tourTotals() {
     let st = 0, rel = 0, done = 0;
     for (let i = 0; i < HOLES.length; i++) if (tourStrokes[i] != null) { st += tourStrokes[i]; rel += tourStrokes[i] - HOLES[i].par; done++; }
@@ -128,24 +124,29 @@
   };
 
   /* UI & Modals */
-  function refreshTitleUI() {
-    const st = savedTotals(), h = HOLES[titleHole];
-    txt('title-stars', `${Kit.fmt(st.stars)}/${HOLES.length * 3}`);
-    txt('title-coins', Kit.fmt(save.coins));
-    txt('title-best', `${st.done}/${HOLES.length}`);
-    txt('title-hole-name', `الحفرة ${h.id} · ${h.nameAr}`);
-    txt('title-hole-meta', `${ZONES[h.zone].nameAr} · بار ${h.par}`);
+  const refreshHudCoins = () => { txt('hud-coins', Kit.fmt(save.coins)); };
+  function updateSweetSpot() {
+    if (!sim) return;
+    const d = M.hypot(sim.hole.cup.x - sim.ball.x, sim.hole.cup.z - sim.ball.z);
+    const ideal = clamp(M.pow(d / 25, 0.72), 0.18, 0.86);
+    pSweet.style.left = M.round(clamp(ideal - 0.08, 0.04, 0.80) * 100) + '%';
   }
   function updatePowerUI(pwr, chg) {
     const pct = M.round(clamp01(pwr) * 100);
     if (pct !== lastPow) { lastPow = pct; pFill.style.transform = `scaleX(${clamp01(pwr).toFixed(3)})`; pPct.textContent = pct + '%'; }
-    if (chg !== lastChg) {
-      lastChg = chg; shotBar.classList.toggle('charging', chg);
-      shotHint.innerHTML = chg ? 'أفلت للضرب · اسحب للداخل أو <span class="sg-key">Esc</span> للإلغاء' : 'اسحب للخلف · <span class="sg-key">Esc</span> إلغاء';
+    const tap = !!(kbCharge.active && kbCharge.tapMode);
+    if (chg !== lastChg || tap !== lastTap) {
+      lastChg = chg; lastTap = tap; shotBar.classList.toggle('charging', chg);
+      swingLbl.textContent = tap ? 'اضرب الآن!' : chg ? 'أفلت!' : 'اضرب!';
+      shotHint.innerHTML = tap
+        ? 'اضغط <span class="sg-key">مسافة</span> أو اضرب الآن للإطلاق · <span class="sg-key">Esc</span> إلغاء'
+        : chg
+          ? 'أفلت للضرب · <span class="sg-key">Esc</span> للإلغاء'
+          : 'اسحب للضرب · أو <span class="sg-key">مسافة</span> / اضرب! · <span class="sg-key">Esc</span> إلغاء';
     }
   }
   function updateHUD(force) {
-    if (!sim || phase === 'title') return;
+    if (!sim) return;
     const h = sim.hole, got = sim.collectedStars.length, tt = tourTotals();
     if (force || h.id !== hudHoleId) { hudHoleId = h.id; txt('hole-label', `الحفرة ${h.id}/${HOLES.length} · بار ${h.par}`); }
     if (force || sim.strokes !== hudStrokes) { hudStrokes = sim.strokes; txt('strokes-val', String(sim.strokes)); }
@@ -155,14 +156,15 @@
       hudScore = sTxt; const sb = $('score-badge'); sb.textContent = sTxt;
       sb.classList.toggle('under', tt.done > 0 && tt.rel < 0); sb.classList.toggle('over', tt.done > 0 && tt.rel > 0);
     }
-    const showCoach = !paused && !modalKind && phase === 'aim' && holeIndex === 0 && sim.strokes === 0 && !tutDone && savedTotals().done === 0;
+    if (force) refreshHudCoins();
+    // Always show visual coach hint on Hole 1 shot 1 of every fresh page load (ignore shared-PC save)
+    const showCoach = !paused && !modalKind && phase === 'aim' && holeIndex === 0 && sim.strokes === 0 && !tutDone;
     coachEl.hidden = !showCoach;
     if (showCoach && !tutStart) { tutStart = true; Kit.stats.tutorial('start'); }
   }
   function syncChrome() {
     ui.dataset.phase = phase;
-    const inTitle = phase === 'title';
-    hid('title-screen', !inTitle); hid('hud', inTitle);
+    hid('hud', false);
     bannerEl.hidden = phase !== 'intro' || paused || !!modalKind;
     shotBar.hidden = phase !== 'aim' || paused || !!modalKind;
     if (phase !== 'aim' || paused || modalKind) coachEl.hidden = true;
@@ -181,14 +183,14 @@
     else if (modalKind === 'scorecard') { txt('modal-heading', 'بطاقة الجولة'); renderScorecard(); }
     syncChrome();
   }
-  const closeSubModal = () => (modalReturn === 'pause' || modalReturn === 'result') ? setModal(modalReturn) : (setModal(''), phase !== 'title' && focusCanvas());
+  const closeSubModal = () => (modalReturn === 'pause' || modalReturn === 'result') ? setModal(modalReturn) : (setModal(''), updateHUD(true), focusCanvas());
 
   function renderHolesGrid() {
     $('holes-grid').innerHTML = ['meadow', 'clouds', 'space'].map(zid =>
       `<div class="zg"><div class="zt ${zid}">${ZONES[zid].nameAr}</div><div class="zc">${HOLES.map((h, i) => {
         if (h.zone !== zid) return '';
         const k = String(h.id), best = save.bestStrokes[k], st = clamp(save.bestStars[k] | 0, 0, 3);
-        return `<button type="button" class="hc${phase !== 'title' && i === holeIndex ? ' cur' : ''}" data-hole="${i}"><div class="hct"><span>#${h.id}</span><span>بار ${h.par}</span></div><div class="hcn">${h.nameAr}</div><div class="hcm">${best ? 'الأفضل: ' + best : 'جديدة'}</div><div class="ms">${starSvg(st, 'i')}</div></button>`;
+        return `<button type="button" class="hc${i === holeIndex ? ' cur' : ''}" data-hole="${i}"><div class="hct"><span>#${h.id}</span><span>بار ${h.par}</span></div><div class="hcn">${h.nameAr}</div><div class="hcm">${best ? 'الأفضل: ' + best : 'جديدة'}</div><div class="ms">${starSvg(st, 'i')}</div></button>`;
       }).join('')}</div></div>`
     ).join('');
   }
@@ -205,7 +207,7 @@
     if (!res.ok) return J.error();
     const bought = res.save.skins.length > save.skins.length;
     save = res.save; bought ? J.levelUp() : J.select();
-    view?.setBallSkin(save.skin); persist(); refreshTitleUI(); renderSkinsGrid(); dirty = true;
+    view?.setBallSkin(save.skin); persist(); refreshHudCoins(); renderSkinsGrid(); dirty = true;
   }
   function renderScorecard() {
     let sumSt = 0, sumStars = 0, played = 0;
@@ -225,23 +227,24 @@
     trajDirty = false;
     if (!sim || phase !== 'aim') { aimPreview = { points: [], landing: null }; return; }
     const pwr = activePower();
-    aimPreview = P.predictTrajectory(sim, aimYaw, pwr > 0.01 ? pwr : 0.34, pwr > 0.01 ? 26 : 10);
+    aimPreview = P.predictTrajectory(sim, aimYaw, pwr > 0.01 ? pwr : 0.40, pwr > 0.01 ? 26 : 14);
   }
   function cancelDrag(snd) {
     if (!drag.active) return;
-    Object.assign(drag, { active: false, id: -1, dist: 0, power: 0 });
+    Object.assign(drag, { active: false, id: -1, dist: 0, power: 0, mode: '' });
     canvas.classList.remove('dragging'); updatePowerUI(0, false); trajDirty = dirty = true;
     if (snd) J.back();
   }
   function cancelKbCharge(snd) {
     if (!kbCharge.active) return;
-    Object.assign(kbCharge, { active: false, code: '', t: 0, power: 0 });
+    Object.assign(kbCharge, { active: false, code: '', t: 0, power: 0, tapMode: false, ptrId: -1, ptrAt: 0 });
     updatePowerUI(0, false); trajDirty = dirty = true;
     if (snd) J.back();
   }
   const resetHeld = () => { cancelDrag(false); cancelKbCharge(false); orbit.active = false; orbit.id = -1; };
 
   /* Hole & Round Flow */
+  const ensureRound = () => { if (!roundOpen && sim) { Kit.stats.round('H' + sim.hole.id); roundOpen = true; } };
   const closeRound = (out, score) => { if (roundOpen) { Kit.stats.end(out || 'quit', score); roundOpen = false; } };
   const loadHoleVisuals = idx => { if (view) { view.loadHole(HOLES[idx]); view.setBallSkin(save.skin); view.clearFX(); } };
   function enterAim(keepYaw) {
@@ -249,51 +252,61 @@
     phase = 'aim';
     if (!keepYaw) aimYaw = sim.strokes === 0 ? sim.hole.defaultYaw : M.atan2(sim.hole.cup.z - sim.ball.z, sim.hole.cup.x - sim.ball.x);
     camYaw = aimYaw; aimCueMs = performance.now(); Kit.track.cue();
-    trajDirty = true; updatePowerUI(0, false); syncChrome(); updateHUD(true);
+    updateSweetSpot(); trajDirty = true; updatePowerUI(0, false); syncChrome(); updateHUD(true);
   }
-  function startHole(idx, playIntro) {
+  function startHole(idx, playIntro, deferRound) {
     idx = clamp(idx | 0, 0, HOLES.length - 1);
+    // Hole 1 skips the 0.9s intro flyover lockout so immediate clicks/drags/Space work on frame 1.
+    const doIntro = !!playIntro && idx > 0;
     resetHeld(); clearPops(); closeRound('quit');
-    holeIndex = titleHole = idx; paused = overview = holeCommitted = newRecord = false;
+    holeIndex = idx; paused = overview = holeCommitted = newRecord = false;
     holedT = hitStop = introT = calloutTimer = 0; calloutEl.hidden = true;
     sim = P.createHoleState(idx, { dda: ddaParams() });
     aimYaw = camYaw = sim.hole.defaultYaw;
-    hudHoleId = hudStrokes = hudStars = lastPow = -1; hudScore = ''; lastChg = false;
+    hudHoleId = hudStrokes = hudStars = lastPow = -1; hudScore = ''; lastChg = lastTap = false;
     loadHoleVisuals(idx); snap = true; setModal('');
 
     const h = sim.hole;
     txt('banner-zone', ZONES[h.zone].nameAr);
     txt('banner-title', `الحفرة ${h.id} · ${h.nameAr}`);
     txt('banner-sub', `بار ${h.par}${h.hintAr ? ' · ' + h.hintAr : ' · انقر للتخطي'}`);
-    Kit.stats.round('H' + h.id); roundOpen = true;
-    playIntro ? (phase = 'intro', syncChrome(), updateHUD(true)) : enterAim(false);
+    if (!deferRound) ensureRound();
+    doIntro ? (phase = 'intro', syncChrome(), updateHUD(true)) : enterAim(false);
     focusCanvas();
   }
-  const selectHole = idx => startHole(idx, true), resetHole = () => startHole(holeIndex, false);
-  const startNewTour = () => { tourStrokes.fill(null); tourStars.fill(0); startHole(0, true); };
+  const selectHole = idx => startHole(idx, idx > 0, false), resetHole = () => startHole(holeIndex, false, false);
+  const startNewTour = () => { tourStrokes.fill(null); tourStars.fill(0); startHole(0, false, false); };
 
-  function goTitle() {
-    closeRound('quit'); if (saveDirty) persist();
-    resetHeld(); clearPops(); paused = overview = false; phase = 'title';
-    sim = P.createHoleState(titleHole, { dda: ddaParams() });
-    loadHoleVisuals(titleHole); snap = true; refreshTitleUI(); setModal(''); syncChrome();
-  }
   function pauseGame(manual) {
-    if (phase === 'title' || phase === 'holed' || phase === 'scorecard' || modalKind === 'result' || modalKind === 'scorecard') return;
+    if (phase === 'holed' || phase === 'scorecard' || modalKind === 'result' || modalKind === 'scorecard') return;
     if (paused && modalKind === 'pause') return;
     resetHeld(); paused = true; setModal('pause'); if (manual) J.tap();
   }
-  const resumeGame = () => { if (paused || modalKind === 'pause') { paused = false; setModal(''); J.select(); focusCanvas(); } };
+  const resumeGame = () => { if (paused || modalKind === 'pause') { paused = false; setModal(''); updateHUD(true); J.select(); focusCanvas(); } };
   function toggleOverview() {
     if (phase !== 'aim' && phase !== 'rolling') return;
     overview = !overview; if (overview) { cancelDrag(false); cancelKbCharge(false); }
     camBtn.setAttribute('aria-pressed', String(overview)); J.toggle(overview); dirty = true;
   }
 
+  function startCharge(code, tapMode, ptrId) {
+    if (phase !== 'aim' || paused || modalKind || drag.active) return;
+    ensureRound();
+    Object.assign(kbCharge, { active: true, code, t: 0, power: 0.16, tapMode: !!tapMode, ptrId: ptrId ?? -1, ptrAt: performance.now() });
+    updatePowerUI(0.16, true); trajDirty = dirty = true;
+  }
+  function releaseCharge() {
+    if (!kbCharge.active) return;
+    const pwr = clamp01(M.max(0.16, kbCharge.power));
+    cancelKbCharge(false);
+    if (phase === 'aim' && !paused && !modalKind) fireShot(aimYaw, pwr);
+  }
+
   function fireShot(yaw, power) {
     if (!sim || phase !== 'aim' || paused || modalKind) return [];
     power = clamp01(power);
     if (power < 0.02) return [];
+    ensureRound();
     if (overview) { overview = false; camBtn.setAttribute('aria-pressed', 'false'); }
     if (aimCueMs > 0) { Kit.track.react(M.max(0, M.round(performance.now() - aimCueMs))); aimCueMs = 0; }
     if (!tutDone && tutStart) { tutDone = true; Kit.stats.tutorial('done'); }
@@ -319,7 +332,7 @@
       for (const id of col) if (!list.includes(id)) list.push(id);
       save.collectedStars[key] = list;
     }
-    save = P.sanitizeSave(save); persist(); refreshTitleUI();
+    save = P.sanitizeSave(save); persist(); refreshHudCoins();
     const d = res.strokes - h.par;
     dda.result(sim.maxedOut ? 0.12 : d <= -2 ? 1 : d === -1 ? 0.92 : d === 0 ? 0.78 : d === 1 ? 0.52 : 0.28);
     closeRound(sim.maxedOut ? 'lose' : 'win', res.scorePoints | 0);
@@ -338,7 +351,7 @@
     txt('next-hole', holeIndex < HOLES.length - 1 ? 'الحفرة التالية' : 'بطاقة الجولة');
     setModal('result');
   }
-  const advanceFromResult = () => holeIndex < HOLES.length - 1 ? startHole(holeIndex + 1, true) : (phase = 'scorecard', setModal('scorecard'));
+  const advanceFromResult = () => holeIndex < HOLES.length - 1 ? startHole(holeIndex + 1, true, false) : (phase = 'scorecard', setModal('scorecard'));
 
   /* Physics Events */
   function handleEvents(events) {
@@ -377,7 +390,7 @@
   }
 
   /* Main Loop */
-  const isLoopPaused = () => paused || phase === 'title' || phase === 'scorecard' || !!modalKind;
+  const isLoopPaused = () => paused || phase === 'scorecard' || !!modalKind;
   const axis = (p1, p2, n1, n2) => (Kit.keys.down(p1) || (p2 && Kit.keys.down(p2)) ? 1 : 0) - (Kit.keys.down(n1) || (n2 && Kit.keys.down(n2)) ? 1 : 0);
 
   function update(dt) {
@@ -386,22 +399,26 @@
     if (calloutTimer > 0 && (calloutTimer -= dt) <= 0) calloutEl.hidden = true;
     updatePops(dt);
 
-    if (phase === 'title' || phase === 'scorecard') { sim && P.step(sim, dt); return; }
+    if (phase === 'scorecard') { sim && P.step(sim, dt); return; }
     if (phase === 'intro') {
       P.step(sim, dt);
-      if ((introT = clamp01(introT + dt / (Kit.motion.reduced() ? 0.35 : 0.9))) >= 1) enterAim(false);
+      if ((introT = clamp01(introT + dt / (Kit.motion.reduced() ? 0.35 : 0.7))) >= 1) enterAim(false);
       return;
     }
     if (phase === 'aim' && sim) {
       P.step(sim, dt);
       if (!modalKind) {
         const ad = drag.active ? 0 : axis('ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA');
-        if (ad) { aimYaw = camYaw = wrapA(aimYaw + ad * (Kit.keys.down('ShiftLeft') || Kit.keys.down('ShiftRight') ? 0.55 : 1.75) * dt); trajDirty = true; }
+        if (ad) {
+          ensureRound();
+          aimYaw = camYaw = wrapA(aimYaw + ad * (Kit.keys.down('ShiftLeft') || Kit.keys.down('ShiftRight') ? 0.55 : 1.75) * dt);
+          trajDirty = true;
+        }
         const od = axis('KeyE', 0, 'KeyQ', 0);
         if (od) camYaw = wrapA(camYaw + od * 1.85 * dt);
         if (kbCharge.active) {
           const cyc = ((kbCharge.t += dt) / 1.1) % 2;
-          kbCharge.power = 0.08 + 0.92 * (cyc <= 1 ? cyc : 2 - cyc);
+          kbCharge.power = 0.16 + 0.84 * (cyc <= 1 ? cyc : 2 - cyc);
           updatePowerUI(kbCharge.power, true); trajDirty = true;
         }
       }
@@ -431,7 +448,7 @@
     const stepDt = paused ? 0 : (renderDt > 0 ? renderDt : 1 / 60);
     renderDt = 0;
     if (phase === 'aim' && trajDirty) refreshTrajectory();
-    const camMode = phase === 'title' ? 'title' : overview ? 'overview' : phase === 'intro' ? 'intro'
+    const camMode = overview ? 'overview' : phase === 'intro' ? 'intro'
       : phase === 'rolling' ? 'follow' : (phase === 'holed' || phase === 'scorecard') ? 'holed' : 'aim';
 
     view.sync({
@@ -439,7 +456,7 @@
       ball: sim ? sim.ball : null,
       aim: { active: phase === 'aim' && !overview && !modalKind, yaw: aimYaw, power: activePower(), points: aimPreview.points, landing: aimPreview.landing },
       camera: { mode: camMode, yaw: camYaw, introT, zoom: 1, snap },
-      hole: sim ? sim.hole : HOLES[titleHole], collectedStars: sim ? sim.collectedStars : []
+      hole: sim ? sim.hole : HOLES[0], collectedStars: sim ? sim.collectedStars : []
     });
     snap = false; view.render();
     if (paused) dirty = false;
@@ -448,9 +465,10 @@
 
   /* Pointer & Keyboard Controls */
   canvas.addEventListener('pointerdown', e => {
-    if (!live || paused || modalKind || phase === 'title' || phase === 'scorecard') return;
+    if (!live || paused || modalKind || phase === 'scorecard') return;
     if (e.button === 2) {
       if (drag.active) return cancelDrag(true);
+      if (kbCharge.active) return cancelKbCharge(true);
       if (phase === 'aim' || phase === 'rolling') {
         Object.assign(orbit, { active: true, id: e.pointerId, lx: e.clientX });
         try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -462,8 +480,9 @@
     if (phase === 'intro') return enterAim(false);
     if (phase === 'holed') return holedT >= 0.35 && openResultModal();
     if (phase !== 'aim') return;
+    if (kbCharge.active && kbCharge.tapMode) return releaseCharge();
     cancelKbCharge(false);
-    Object.assign(drag, { active: true, id: e.pointerId, sx: e.clientX, sy: e.clientY, dist: 0, power: 0, baseYaw: camYaw });
+    Object.assign(drag, { active: true, id: e.pointerId, sx: e.clientX, sy: e.clientY, dist: 0, power: 0, baseYaw: camYaw, mode: '' });
     canvas.classList.add('dragging');
     try { canvas.setPointerCapture(e.pointerId); } catch {}
   });
@@ -477,13 +496,29 @@
     if (e.buttons & 2) return cancelDrag(true);
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, dist = M.hypot(dx, dy);
     drag.dist = dist;
-    if (dist >= 14) { drag.power = clamp01((dist - 14) / 145); aimYaw = wrapA(drag.baseYaw + M.atan2(-dx, dy)); updatePowerUI(drag.power, true); }
-    else { drag.power = 0; updatePowerUI(0, false); }
+    if (dist >= 14) {
+      if (!drag.mode) drag.mode = dy < -4 ? 'forward' : 'pull';
+      ensureRound();
+      drag.power = clamp01((dist - 14) / 145);
+      // Supports BOTH forward drag toward the flag (dy < 0) AND classic pull-back slingshot (dy >= 0)
+      aimYaw = wrapA(drag.baseYaw + (drag.mode === 'forward' ? M.atan2(dx, -dy) : M.atan2(-dx, dy)));
+      updatePowerUI(drag.power, true);
+    } else {
+      drag.power = 0; drag.mode = ''; updatePowerUI(0, false);
+    }
     trajDirty = dirty = true;
   });
 
   const finishPtr = (e, cancel) => {
     if (orbit.active && (cancel || e.pointerId === orbit.id)) { orbit.active = false; orbit.id = -1; }
+    if (kbCharge.active && kbCharge.code === 'btn' && (cancel || e.pointerId === kbCharge.ptrId)) {
+      if (cancel) { cancelKbCharge(false); return; }
+      const heldMs = performance.now() - kbCharge.ptrAt;
+      kbCharge.ptrId = -1;
+      if (heldMs >= 180) releaseCharge();
+      else { kbCharge.tapMode = true; updatePowerUI(kbCharge.power, true); }
+      return;
+    }
     if (!drag.active || (!cancel && e.pointerId !== drag.id)) return;
     const ok = !cancel && drag.dist >= 14 && drag.power >= 0.01 && phase === 'aim' && !paused && !modalKind;
     const sy = aimYaw, sp = drag.power;
@@ -492,6 +527,21 @@
   };
   onW('pointerup', e => finishPtr(e, false));
   onW('pointercancel', e => finishPtr(e, true));
+
+  // 1-button Swing Button: hold-and-release OR tap-to-charge then tap-to-shoot
+  swingBtn.addEventListener('pointerdown', e => {
+    if (!live || paused || modalKind || phase !== 'aim' || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    e.stopPropagation();
+    if (kbCharge.active && kbCharge.tapMode) { releaseCharge(); return; }
+    if (drag.active) cancelDrag(false);
+    startCharge('btn', false, e.pointerId);
+    try { swingBtn.setPointerCapture(e.pointerId); } catch {}
+  });
+  swingBtn.addEventListener('click', e => {
+    if (e.detail > 0) { swingBtn.blur(); focusCanvas(); return; }
+    if (!live || paused || modalKind || phase !== 'aim') return;
+    if (kbCharge.active) releaseCharge(); else startCharge('btn', true, -1);
+  });
 
   const isForm = el => !!(el && (el.isContentEditable || el.closest?.('input,textarea,select,option,[role=textbox],[role=combobox],[role=slider],[role=spinbutton]')));
 
@@ -517,47 +567,37 @@
     if (c === 'KeyV' && !modalKind && (phase === 'aim' || phase === 'rolling')) return (e.preventDefault(), toggleOverview());
     if (c === 'Space' || c === 'Enter') {
       e.preventDefault();
-      if (phase === 'title' && !modalKind) return (J.select(), startHole(titleHole, true));
       if (modalKind === 'result') return (J.select(), advanceFromResult());
       if (modalKind === 'scorecard') return (J.select(), startNewTour());
       if (phase === 'intro' && !modalKind) return enterAim(false);
       if (phase === 'holed' && !modalKind && holedT >= 0.35) return openResultModal();
       if (phase === 'aim' && !modalKind && !paused && !drag.active) {
-        Object.assign(kbCharge, { active: true, code: c, t: 0, power: 0.08 });
-        updatePowerUI(0.08, true); trajDirty = dirty = true;
+        if (kbCharge.active && kbCharge.tapMode) return releaseCharge();
+        startCharge(c, false, -1);
       }
     }
   });
 
   onW('keyup', e => {
-    if (!kbCharge.active) return;
-    if (e.code === kbCharge.code || e.code === 'Space' || e.code === 'Enter') {
-      const pwr = clamp01(M.max(0.08, kbCharge.power));
-      cancelKbCharge(false);
-      if (phase === 'aim' && !paused && !modalKind) fireShot(aimYaw, pwr);
-    }
+    if (!kbCharge.active || kbCharge.tapMode) return;
+    if (e.code === kbCharge.code || e.code === 'Space' || e.code === 'Enter') releaseCharge();
   });
 
   /* Buttons & Delegated Grids */
-  const stepTitle = d => {
-    titleHole = (titleHole + d + HOLES.length) % HOLES.length;
-    sim = P.createHoleState(titleHole, { dda: ddaParams() });
-    loadHoleVisuals(titleHole); snap = dirty = true; refreshTitleUI(); J.tap();
-  };
-  const openM = (kind, ret) => () => { J.tap(); modalReturn = ret; setModal(kind); };
+  const openM = (kind, ret) => () => { resetHeld(); J.tap(); modalReturn = ret; setModal(kind); };
   const hudOn = (id, fn) => on(id, e => { fn(); if (e.detail > 0) e.currentTarget.blur(); });
-  const backTitle = () => { J.back(); goTitle(); }, selReset = () => { J.select(); resetHole(); };
+  const selReset = () => { J.select(); resetHole(); };
   [
-    ['hole-prev', () => stepTitle(-1)], ['hole-next', () => stepTitle(1)],
-    ['play', () => { J.select(); startHole(titleHole, true); }],
-    ['open-holes', openM('holes', 'title')], ['open-skins', openM('skins', 'title')],
-    ['resume', resumeGame], ['pause-restart', selReset], ['pause-holes', openM('holes', 'pause')], ['pause-menu', backTitle],
-    ['next-hole', () => { J.select(); advanceFromResult(); }], ['retry-hole', selReset], ['result-holes', openM('holes', 'result')], ['menu', backTitle],
-    ['play-again', () => { J.select(); startNewTour(); }], ['scorecard-menu', backTitle],
+    ['resume', resumeGame], ['pause-restart', selReset], ['pause-holes', openM('holes', 'pause')], ['pause-skins', openM('skins', 'pause')],
+    ['next-hole', () => { J.select(); advanceFromResult(); }], ['retry-hole', selReset],
+    ['result-holes', openM('holes', 'result')], ['result-skins', openM('skins', 'result')],
+    ['play-again', () => { J.select(); startNewTour(); }], ['scorecard-holes', openM('holes', 'scorecard')],
     ['close-modal', () => { J.back(); modalKind === 'pause' ? resumeGame() : closeSubModal(); }],
     ['holes-grid', e => { const b = e.target?.closest?.('[data-hole]'); if (b) { J.select(); selectHole(Number(b.dataset.hole)); } }],
     ['skins-grid', e => { const b = e.target?.closest?.('[data-skin]'); if (b) onSelectSkin(b.dataset.skin); }]
   ].forEach(([id, fn]) => on(id, fn));
+  hudOn('open-holes', openM('holes', ''));
+  hudOn('open-skins', openM('skins', ''));
   hudOn('pause', () => pauseGame(true));
   hudOn('gfx-toggle', () => { gfx.set(!gfx.light); syncGfxUI(gfx.light); J.toggle(gfx.light); });
   hudOn('cam-toggle', toggleOverview);
@@ -567,7 +607,7 @@
   function fail(err) {
     if (failed) return;
     failed = true; live = false; loop?.stop();
-    hid('title-screen', true); hid('hud', true); hid('modal', true); hid('webgl-error', false);
+    hid('hud', true); hid('modal', true); hid('webgl-error', false);
     Kit.fail(err);
   }
   const onCtxLost = () => { ctxLost = true; pauseGame(false); };
@@ -581,6 +621,8 @@
       get strokes() { return sim ? sim.strokes : 0; }, get par() { return sim ? sim.hole.par : HOLES[holeIndex].par; },
       get totalStrokes() { return tourTotals().strokes; }, get totalPar() { return COURSE_PAR; },
       get ball() { return sim ? sim.ball : null; }, get aimYaw() { return aimYaw; }, get power() { return activePower(); },
+      get dragMode() { return drag.mode; }, get roundOpen() { return roundOpen; },
+      get coachVisible() { return !coachEl.hidden; },
       get save() { return JSON.parse(JSON.stringify(save)); },
       get state() { return { phase, paused, modal: modalKind, holeIndex, holeId: sim ? sim.holeId : holeIndex + 1, strokes: sim ? sim.strokes : 0, overview }; },
       get paused() { return paused; }, get overview() { return overview; },
@@ -598,11 +640,11 @@
   onW('resize', layout); onW('pageshow', () => { dirty = true; }); onW('pagehide', () => { if (saveDirty) persist(); });
 
   try {
-    sim = P.createHoleState(titleHole, { dda: ddaParams() });
-    refreshTitleUI(); syncChrome();
+    // Boot directly onto live Hole 1 aiming (phase = 'aim', zero title gate, zero intro lockout)
+    startHole(0, false, true);
     Kit.webgl.boot(() => {
       view = A.createView(canvas, { gfx, reducedMotion: Kit.motion.reduced(), notice: 'ctx-notice', onContextLost: onCtxLost, onContextRestored: onCtxRestored });
-      loadHoleVisuals(titleHole); layout();
+      loadHoleVisuals(0); layout();
       const firstPaint = () => {
         if (failed) return;
         try { dirty = snap = true; render(); view.whenDrawn(goLive, 5000); } catch (e) { fail(e); }

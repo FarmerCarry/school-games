@@ -146,7 +146,6 @@ export async function testTypingTab({ browser, origin }) {
     await page.goto(`${origin}/games/typing-test/`);
     await page.waitForFunction(() => !!window.__game);
     await page.locator('[data-lang="en"]').click();
-    await page.locator('.pebble.next').click();
     await page.waitForFunction(() => __game.state.screen === 'play' && !!__game.state.next);
     await page.keyboard.type(await page.evaluate(() => __game.state.next));
     assert.equal((await state()).keys, 1, 'typing reaches the clouds');
@@ -197,8 +196,6 @@ export async function testGameTab({ browser, origin }) {
     assert.equal((await page.evaluate(() => __game.state())).paused, false, 'Escape resumes from a focused pause-menu button');
     await page.goto(`${origin}/games/merge-2048/`);
     await page.waitForFunction(() => !!window.__game);
-    await page.locator('#btnPlay').focus();
-    await page.keyboard.press('Enter');
     await page.locator('#btnPause').focus();
     await page.keyboard.press('Escape');
     assert.equal((await page.evaluate(() => __game.state())).screen, 'pause', '2048 Escape pauses from a focused HUD button');
@@ -208,6 +205,7 @@ export async function testGameTab({ browser, origin }) {
     await page.goto(`${origin}/games/fire-and-ice/`);
     await page.waitForFunction(() => !!window.__game);
     await page.evaluate(() => { __game.solo(true); __game.load(1); document.activeElement?.blur(); });
+    assert.equal(await page.evaluate(() => __game.activeHero), 'fire', 'Fire & Ice solo starts with fire active');
     // The captured Tab reaches the existing character-switch logic without
     // allowing the browser to move focus to an unrelated button.
     const fireTab = await page.evaluate(() => {
@@ -219,15 +217,16 @@ export async function testGameTab({ browser, origin }) {
     });
     assert.deepEqual(fireTab, { prevented: true, held: true }, 'Fire & Ice solo character-switch Tab stays captured');
     await page.evaluate(() => __game.bench(1));
+    assert.equal(await page.evaluate(() => __game.activeHero), 'ice', 'captured Tab switches activeHero to ice');
     const positions = await page.evaluate(() => ({ fire: __game.world.fire.x, ice: __game.world.ice.x }));
-    // Ice starts immediately left of Fire: moving left avoids the other
-    // character's collider and tests which character receives the input.
+    // Ice starts immediately left of Fire: moving left tests that Ice receives
+    // direct keyboard control (inactive Fire may auto-follow via Buddy AI).
     await page.keyboard.down('ArrowLeft');
     await page.evaluate(() => __game.bench(12));
     await page.keyboard.up('ArrowLeft');
-    const moved = await page.evaluate(() => ({ fire: __game.world.fire.x, ice: __game.world.ice.x }));
+    const moved = await page.evaluate(() => ({ fire: __game.world.fire.x, ice: __game.world.ice.x, active: __game.activeHero }));
+    assert.equal(moved.active, 'ice', 'ice remains the active hero while steering');
     assert.ok(moved.ice < positions.ice, `after Tab, movement controls the ice character: ${JSON.stringify({ positions, moved })}`);
-    assert.equal(moved.fire, positions.fire, 'switching characters leaves fire in place');
     // Exercise the supported drag-to-look fallback without depending on a
     // headless operating-system pointer-lock grant.
     await page.addInitScript(() => { HTMLCanvasElement.prototype.requestPointerLock = undefined; });

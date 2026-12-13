@@ -370,9 +370,10 @@ test('real rounds reach the statistics server as the contract says, with nothing
     [['go', int, 3, surprised, 'surprise', 0, 0], ['ld', int, 3, surprised, int], ['gx', int, 3, surprised, int, hist(6), hist(4)],
       ['fv', int, 3, surprised, 1], ['fv', int, 3, surprised, 0]], 'surprise');
   const [tier1, tier2] = events.filter(ev => ev[0] === 'rs' && ev[4] === 'tic-tac-toe').map(ev => ev[6]);
-  // A round's counters (rx): its wall time, the clicks of its last four moves (the first
-  // move's click starts the round), no idle lapse or pause, no reaction time and no DDA level.
-  const counters = [pos, 4, 0, 0, 0, 0, -1];
+  // A round's counters (rx): its wall time, at least the clicks of its last four moves (the first
+  // move's click starts the round; slow mouse movement between clicks may add throttled pointermove ticks),
+  // no idle lapse or pause, no reaction time and no DDA level.
+  const counters = [pos, v => int(v) && v >= 4, 0, 0, 0, 0, -1];
   like(events.filter(ev => slugOf(ev) === 'tic-tac-toe'), [
     ['go', int, 2, 'tic-tac-toe', tttSource, 0, 0],
     ['ld', int, 2, 'tic-tac-toe', v => int(v) && v < 120000],
@@ -438,9 +439,9 @@ test('off unless every gate holds: games are told telemetry: false and nothing i
       assert.deepEqual(state.posts, [], 'nothing is sent, neither while the page lives nor as it unloads');
       assert.deepEqual(await tmKeys(page), [], 'nothing queued');
       assert.equal(await tm(page, 'sg:site:rid'), null, 'no code is made or written');
-      // Only the portal's own favourites and recent games changed.
+      // Only the portal's own favourites, recent games, and period timestamps changed.
       const now = JSON.parse(await page.evaluate(() => JSON.stringify(localStorage)));
-      for (const key of Object.keys(now)) if (!/^sg:site:(?:favs|recent)$/.test(key) && !key.startsWith('sg:tic-tac-toe:')) assert.equal(now[key], JSON.parse(stored)[key], key);
+      for (const key of Object.keys(now)) if (!/^sg:site:(?:favs|recent|lastActive|periodStart)$/.test(key) && !key.startsWith('sg:tic-tac-toe:')) assert.equal(now[key], JSON.parse(stored)[key], key);
     });
   }
 });
@@ -1407,3 +1408,32 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
   }
   await checkBatches(page, batches(state));
 });
+
+test('middle-click and Ctrl-click preserve tile launch source in newly opened tabs instead of direct', async t => {
+  const state = await setup(t), { page } = state;
+  await page.goto(origin + '/');
+  // 1) Middle-click on a Bento featured tile -> new tab opens and reports src = 'featured'.
+  const [tab1] = await Promise.all([
+    state.context.waitForEvent('page'),
+    page.locator('.bento-grid .tile[data-slug="drift-king"]').click({ button: 'middle' })
+  ]);
+  await ready(tab1);
+  await setHidden(tab1, true);
+  await until(() => allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'drift-king' && ev[4] === 'featured'), 'middle-click Bento tab reports featured');
+  await tab1.close();
+
+  // 2) Ctrl-click on a category tile -> new tab opens and reports src = 'category'.
+  await page.goto(origin + '/#/c/sports');
+  await page.waitForFunction(() => document.body.className === 'route-cat' && document.querySelectorAll('#app .tile').length > 0);
+  const [tab2] = await Promise.all([
+    state.context.waitForEvent('page'),
+    page.locator('#app .tile[data-slug="pool-party"]').click({ modifiers: ['Control'] })
+  ]);
+  await ready(tab2);
+  await setHidden(tab2, true);
+  await until(() => allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'pool-party' && ev[4] === 'category'), 'Ctrl-click category tab reports category');
+  await tab2.close();
+  assert.equal(await tm(page, 'sg:site:tm:nav'), null, 'NAV_TAG is consumed and cleaned up after tabs open');
+  await checkBatches(page, batches(state));
+});
+

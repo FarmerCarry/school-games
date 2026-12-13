@@ -122,13 +122,13 @@
     var wgl = null;
     try {
       wgl = Kit.webgl.createRenderer(canvas, {
-        max: 1.5,
-        maxRatio: 1.5,
+        max: 1.25,
+        maxRatio: 1.25,
         softRatio: 0.75,
         lightScale: 0.75,
         antialias: false,
         srgb: true,
-        light: opts.light,
+        light: opts.gfx ? !!opts.gfx.light : opts.light,
         gfx: opts.gfx,
         powerPreference: 'high-performance'
       });
@@ -144,7 +144,8 @@
     var lightMode = !!wgl.light;
     var lowTier = isSoftware || lightMode;
 
-    var pacer = Kit.webgl.pacer(renderer);
+    var pacer = Kit.webgl.pacer(renderer, { software: isSoftware });
+    var drawCount = 0;
     var contextRestoredDirty = false;
     var ctxWatch = Kit.webgl.watchContext(canvas, {
       notice: opts.contextNotice || opts.notice,
@@ -1890,8 +1891,9 @@
       if (ch < 1) ch = 1;
       var ratio = Kit.webgl.pixelRatio({
         software: isSoftware,
+        gfx: opts.gfx,
         light: lightMode,
-        max: 1.5,
+        max: 1.25,
         softRatio: 0.75,
         lightScale: 0.75
       });
@@ -1904,7 +1906,7 @@
     function setLightMode(isLight) {
       lightMode = !!isLight;
       lowTier = isSoftware || lightMode;
-      activeCrowdCount = lowTier ? min(maxCrowd, 84) : maxCrowd;
+      activeCrowdCount = lowTier ? min(maxCrowd, 64) : maxCrowd;
       Kit.webgl.shrinkCount(crowdMesh, activeCrowdCount);
       var th = THEMES[currentTheme] || THEMES.school;
       if (beamConesMesh) {
@@ -2088,10 +2090,11 @@
       var reduced = !!(uiState.reducedMotion || (Kit.motion && Kit.motion.reduced()));
       var attract = !!uiState.attract;
       var phase = simState.phase || 'aim';
-      var playing = !attract && (phase === 'flight' || phase === 'celebrate' || uiState.playing !== false);
+      var playing = !attract && (phase === 'flight' || phase === 'celebrate' || !!uiState.playing);
+      var forceDraw = !!(contextRestoredDirty || uiState.forceDraw);
 
       var now = W.performance && W.performance.now ? W.performance.now() : Date.now();
-      if (pacer && !contextRestoredDirty && !pacer.mayDraw(now, playing)) return;
+      if (pacer && !forceDraw && !pacer.mayDraw(now, playing)) return;
       contextRestoredDirty = false;
 
       animTime += stepDt;
@@ -2821,6 +2824,7 @@
       camera.updateMatrixWorld();
 
       renderer.render(scene, camera);
+      drawCount++;
       if (pacer) pacer.markDrawn();
     }
 
@@ -2946,6 +2950,10 @@
       scene: scene,
       camera: camera,
       software: isSoftware,
+      maxDpr: 1.25,
+      drawCount: function () { return drawCount; },
+      pacerActive: function () { return !!(pacer && pacer.active); },
+      lightMode: function () { return lightMode; },
       setTheme: setTheme,
       setBallSkin: setBallSkin,
       setLightMode: setLightMode,

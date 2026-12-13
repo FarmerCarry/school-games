@@ -1,7 +1,7 @@
-/* Magnet Mayhem (فوضى المغناطيس) — Cartoon Invention Lab UI Styles.
- * Zero backdrop-filter over canvas; reduced-motion safe decorative animations. */
+/* Magnet Mayhem (فوضى المغناطيس) — Zero-Title 1-Click Magnetic Bumper Sumo UI Styles.
+ * Zero backdrop-filter over canvas; crisp high-contrast arcade pills. */
 :root {
-  --sg-bg: #192a63;
+  --sg-bg: #162458;
   --sg-panel: #161d46ee;
   --sg-accent: #ffd23f;
   --sg-accent-ink: #2b1d00;
@@ -16,10 +16,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
 }
-.mm-hud[hidden], .mm-pause[hidden], .mm-title[hidden], .mm-bar[hidden], .mm-combo[hidden], .mm-tip[hidden], .mm-title-cue[hidden], .res-stats[hidden], .res-duo[hidden] {
+.mm-hud[hidden], .mm-tools[hidden], .mm-pause[hidden], .mm-bar[hidden], .mm-combo[hidden], .res-stats[hidden], .res-duo[hidden] {
   display: none;
 }
 
@@ -27,8 +27,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  background: rgba(20, 26, 66, 0.9);
-  border: 3px solid rgba(255, 255, 255, 0.4);
+  background: rgba(20, 26, 66, 0.92);
+  border: 3px solid rgba(255, 255, 255, 0.42);
   border-radius: 999px;
   padding: 5px 18px;
   box-shadow: 0 5px 0 rgba(12, 16, 44, 0.55);
@@ -37,20 +37,15 @@
 .mm-stat {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-weight: 700;
 }
-.mm-stat .mm-lbl {
-  font-size: 15px;
-  opacity: 0.85;
-}
-.mm-stat b {
-  font-size: 26px;
-  line-height: 1;
-}
+.mm-stat .mm-lbl { font-size: 14px; opacity: 0.85; }
+.mm-stat b { font-size: 24px; line-height: 1; }
 .mm-stat.score b { color: #ffd23f; }
 .mm-stat.wave b { color: #5ce1ff; }
-.mm-stat.orbit b { color: #3ddc84; }
+.mm-stat.ko b { color: #2ee59d; }
+.mm-stat.coins b { color: #ffd23f; font-size: 20px; }
 
 .mm-team {
   display: flex;
@@ -59,11 +54,7 @@
   font-weight: 700;
   font-size: 18px;
 }
-.mm-team b {
-  font-size: 30px;
-  min-width: 28px;
-  text-align: center;
-}
+.mm-team b { font-size: 30px; min-width: 28px; text-align: center; }
 .mm-team.p1 { color: #5cd4ff; }
 .mm-team.p2 { color: #ff7585; }
 
@@ -72,7 +63,7 @@
   color: #2b1d00;
   font-weight: 700;
   font-size: 24px;
-  min-width: 56px;
+  min-width: 54px;
   padding: 3px 12px;
   border-radius: 999px;
   text-align: center;
@@ -91,18 +82,32 @@
   box-shadow: 0 4px 0 rgba(20, 26, 66, 0.55);
 }
 
-.mm-tip {
-  background: linear-gradient(180deg, #ffe247, #ffb703);
-  color: #2b1d00;
-  border: 3px solid #1c2250;
-  border-radius: 999px;
-  padding: 6px 20px;
-  font-weight: 700;
-  font-size: 19px;
-  box-shadow: 0 5px 0 rgba(28, 34, 80, 0.72);
-  text-align: center;
-  max-width: min(92vw, 680px);
+.mm-tools {
+  position: fixed;
+  top: 10px;
+  right: 68px;
+  z-index: 20;
+  display: flex;
+  gap: 8px;
 }
+.mm-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 3px solid #fff;
+  background: rgba(20, 26, 66, 0.92);
+  color: #fff;
+  font: 700 16px Fredoka, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #1c2250, 0 0 0 2px #1c2250;
+}
+.mm-pill-btn.duo { background: #ff5263; }
+.mm-pill-btn.duo[aria-pressed="true"] { background: #259dff; }
+.mm-pill-btn:hover { filter: brightness(1.08); }
+.mm-pill-btn:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
 
 .mm-pause {
   position: fixed;
@@ -128,108 +133,12 @@
   box-shadow: 0 3px 0 #1c2250, 0 0 0 2px #1c2250 !important;
 }
 
-.mm-title {
-  position: fixed;
-  inset: 0;
-  z-index: 9;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 16px;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(20, 26, 66, 0.24) 0%, rgba(20, 26, 66, 0.0) 38%, rgba(20, 26, 66, 0.28) 100%);
-}
-.title-top, .title-bottom {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  pointer-events: auto;
-}
-.title-pills { display: flex; gap: 10px; margin-bottom: 8px; }
-
-.mm-logo {
-  margin: 0;
-  font-size: clamp(44px, 6.8vw, 68px);
-  line-height: 1.06;
-  color: #fff9db;
-  -webkit-text-stroke: 8px #1c2250;
-  paint-order: stroke fill;
-  text-shadow: 0 6px 0 #1c2250, 0 12px 24px rgba(0, 0, 0, 0.38);
-}
-.mm-tag {
-  margin: 8px 0 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #1c2250;
-  background: rgba(255, 252, 240, 0.96);
-  border: 3px solid #1c2250;
-  border-radius: 999px;
-  padding: 4px 20px;
-  box-shadow: 0 4px 0 rgba(28, 34, 80, 0.55);
-}
-
-.cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-.mm-play-wrap {
-  position: relative;
-  display: inline-flex;
-  justify-content: center;
-}
-.mm-title-cue {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  white-space: nowrap;
-  padding: 5px 18px;
-  border-radius: 999px;
-  background: #ffd23f;
-  color: #2b1d00;
-  border: 3px solid #1c2250;
-  font-weight: 700;
-  font-size: 18px;
-  box-shadow: 0 4px 0 rgba(28, 34, 80, 0.65);
-  pointer-events: none;
-}
-.mm-play { font-size: 28px; padding: 14px 44px; }
-.mm-play.nudge { box-shadow: 0 6px 0 #166b3a, 0 0 0 5px rgba(255, 210, 63, 0.85); }
-.mm-duo { font-size: 22px; padding: 14px 28px; }
-.mm-shop-btn { font-size: 20px; padding: 14px 22px; }
-
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-sg-motion="reduce"]) .mm-title-cue {
-    animation: mm-bob 0.9s ease-in-out infinite;
-  }
-}
-@keyframes mm-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-.keys-hint {
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  background: rgba(16, 22, 54, 0.86);
-  padding: 6px 16px;
-  border-radius: 999px;
-  font-size: 15px;
-  border: 2px solid #fff3;
-}
-
-.mm-panel { min-width: min(90vw, 450px); }
+.mm-panel { min-width: min(90vw, 460px); }
 .mm-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 10px;
 }
 

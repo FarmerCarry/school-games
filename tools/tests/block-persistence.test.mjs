@@ -1,4 +1,4 @@
-// Block World — TNT Mine Dash persistence & Kit.saveStatus retry tests in real Chromium.
+// Block World — Vertical Mine Drop & Blast persistence & Kit.saveStatus retry tests in real Chromium.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
@@ -59,17 +59,15 @@ async function exhaustStorage(page, reserve = 0) {
 
 test('real quota failure shows Kit.saveStatus failed banner, preserves prior save, and retry succeeds', async t => {
   const page = await game(t);
-  await page.locator('#playBtn').click();
   await page.evaluate(() => { __game.saveData.gems = 120; __game.save(); });
   const before = await page.evaluate(() => localStorage.getItem('sg:block-world:save'));
-  assert.ok(before && before.length < 4096, 'compact RLE save < 4 KB');
+  assert.ok(before && before.length < 2048, 'compact 15x40 RLE save < 2 KB');
 
   await exhaustStorage(page);
   const failedSave = await page.evaluate(() => {
     __game.saveData.gems = 340123456;
-    // Also alter alternating tiles so the serialized RLE grows past the full quota.
     const w = __game.G.world;
-    for (let x = 2; x < 30; x += 2) w.set(x, 6, BW.T.DIAMOND);
+    for (let y = 5; y < 25; y++) for (let x = 1; x < BW.W - 1; x += 2) w.set(x, y, BW.T.DIAMOND);
     return { ok: __game.save(), error: __game.G.saveError, flash: __game.G.savedFlash };
   });
   assert.deepEqual(failedSave, { ok: false, error: 'save', flash: 0 });
@@ -87,7 +85,6 @@ test('a failed pointer retry returns keyboard control to gameplay while keyboard
   const page = await game(t, () => {
     Storage.prototype.setItem = function () { throw new DOMException('blocked', 'SecurityError'); };
   });
-  await page.locator('#playBtn').click();
   await page.evaluate(() => __game.save());
   const retryBtn = page.locator('.sg-save-status button');
   assert.equal(await retryBtn.isVisible(), true);
@@ -109,15 +106,13 @@ test('a failed pointer retry returns keyboard control to gameplay while keyboard
 });
 
 test('gems, wins, stars, and upgrades survive full reload; corrupt or legacy storage loads safely', async t => {
-  for (const raw of ['5', '{"bad":true}', JSON.stringify({ totalStars: 14, slots: 'corrupt' })]) {
+  for (const raw of ['5', '{"bad":true}', JSON.stringify({ v: 2, totalStars: 14, gems: 88, slots: 'corrupt' })]) {
     const page = await game(t, `localStorage.setItem('sg:block-world:save', ${JSON.stringify(raw)})`);
-    assert.equal(await page.evaluate(() => __game.G.mode), 'title');
-    await page.locator('#playBtn').click();
+    assert.equal(await page.evaluate(() => __game.G.mode), 'play', 'always boots safely into live Shaft 1');
     assert.equal(await page.evaluate(() => __game.save()), true);
   }
 
   const page = await game(t);
-  await page.locator('#playBtn').click();
   await page.evaluate(() => {
     __game.saveData.gems = 300;
     __game.buyUpgrade('drill');
@@ -130,5 +125,5 @@ test('gems, wins, stars, and upgrades survive full reload; corrupt or legacy sto
     jetpack: __game.saveData.upgrades.jetpack,
     gems: __game.saveData.gems
   }));
-  assert.deepEqual(loaded, { drill: 2, jetpack: 2, gems: 155 });
+  assert.deepEqual(loaded, { drill: 2, jetpack: 2, gems: 165 });
 });

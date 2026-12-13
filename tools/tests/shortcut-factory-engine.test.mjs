@@ -35,6 +35,15 @@ test('12 progressive 45-60s stages across 3 factory wings + Endless mode', () =>
     const w = SF.create({ level: lv.idx, seed: 100 + lv.idx });
     assert.ok(w.toys.length >= 8, `${lv.id} starts with toys on all 3 lanes`);
   }
+  // Idle boot waits for first drop before counting down timer; early 3-star finish waits >= 24s so L1-L3 last ~25-30s
+  const wIdle = SF.create({ level: 0, seed: 100 });
+  stepFrames(wIdle, 180);
+  assert.equal(wIdle.timeLeft, 45, 'timer does not drain before first player drop');
+  wIdle.atStart = false;
+  wIdle.score = wIdle.cfg.stars[2] + 50;
+  wIdle.toys = [{ id: 888, kind: 'duck', lane: 0, x: wIdle.claw.x, y: SF.LANES[0].y, r: 32, bobPhase: 0, scale: 1, pulled: false, offX: 0, offY: 0 }];
+  stepFrames(wIdle, 70, { dropPress: true });
+  assert.equal(wIdle.over, false, 'L1 does not cut short at < 24s even if 3-star score is reached early');
 });
 
 test('determinism: identical seed and drop inputs produce identical state', () => {

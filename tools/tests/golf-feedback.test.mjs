@@ -20,7 +20,7 @@ after(async () => {
   await server?.close();
 });
 
-async function openGame(t, { viewport = { width: 1100, height: 620 }, reducedMotion = 'no-preference', save = null, rawSaveKey = KEY, play = true } = {}) {
+async function openGame(t, { viewport = { width: 1100, height: 620 }, reducedMotion = 'no-preference', save = null, rawSaveKey = KEY } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion, serviceWorkers: 'block' });
   await context.addInitScript(installGolfHarness, { manual: true });
   if (save) {
@@ -36,15 +36,7 @@ async function openGame(t, { viewport = { width: 1100, height: 620 }, reducedMot
   t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'no page errors'); });
   await page.goto(server.origin + '/games/skybound-golf/');
   await page.waitForFunction(() => window.__game && window.golfTick);
-  if (play) {
-    await page.locator('#play').click();
-    await page.evaluate(() => advanceGolfFrames(2));
-    if (await page.evaluate(() => __game.phase === 'intro')) {
-      await page.locator('#game').click({ position: { x: 400, y: 300 } });
-      await page.evaluate(() => advanceGolfFrames(2));
-    }
-    assert.equal(await page.evaluate(() => __game.phase), 'aim');
-  }
+  assert.equal(await page.evaluate(() => __game.phase), 'aim', 'boots directly onto live Hole 1 aiming');
   return page;
 }
 
@@ -60,8 +52,8 @@ async function playShotToSettle(page, yaw, power, waitFrames = 0) {
   }, [yaw, power, waitFrames]);
 }
 
-test('Golf: finished hole saves once on cup capture and survives reload, menu and restart', async t => {
-  for (const exit of ['reload', 'menu', 'restart']) {
+test('Golf: finished hole saves once on cup capture and survives reload, hole picker and restart', async t => {
+  for (const exit of ['reload', 'holes', 'restart']) {
     const page = await openGame(t);
     await playShotToSettle(page, 0, 0.76);
     assert.equal(await phase(page), 'holed');
@@ -72,8 +64,14 @@ test('Golf: finished hole saves once on cup capture and survives reload, menu an
     if (exit !== 'reload') {
       await page.evaluate(() => advanceGolfFrames(90));
       assert.equal(await page.locator('#result-content').isVisible(), true);
-      await page.locator(exit === 'menu' ? '#menu' : '#retry-hole').click();
-      assert.equal(await phase(page), exit === 'menu' ? 'title' : 'aim');
+      if (exit === 'holes') {
+        await page.locator('#result-holes').click();
+        assert.equal(await page.locator('#holes-content').isVisible(), true);
+        await page.locator('#holes-grid [data-hole="0"]').click();
+      } else {
+        await page.locator('#retry-hole').click();
+      }
+      assert.equal(await phase(page), 'aim');
       assert.equal(await page.evaluate(() => golfProbe.saves), 1, 'no duplicate save on exit');
     }
 
@@ -163,7 +161,6 @@ test('Golf: result modal auto-opens, fits 1100x620 and 390x844 with zero overflo
 
 test('Golf: all 5 3D ball skins unlock, equip and persist across reload', async t => {
   const page = await openGame(t, {
-    play: false,
     save: { v: 4, coins: 2000, skin: 'classic', skins: ['classic'], bestStrokes: {}, bestStars: {}, collectedStars: {}, completedHoles: 0 }
   });
   await page.locator('#open-skins').click();
@@ -246,9 +243,25 @@ test('Golf: reduced motion disables hit-stop and responds to live preference cha
   assert.equal(drawsAfter - drawsBefore, 1, 'paused motion toggle repaints once and settles');
 });
 
-test('Golf: incompatible legacy v3 and corrupt saves reset cleanly to v4 without error', async t => {
-  const page = await openGame(t, { play: false, save: { v: 3, coins: 999, bestDist: 500, upgrades: { power: 8 } } });
-  assert.equal(await page.locator('#title-coins').textContent(), '0');
-  assert.equal(await page.locator('#title-stars').textContent(), '0/27');
-  assert.equal(await page.locator('#title-best').textContent(), '0/9');
+test('Golf: incompatible legacy v3 save resets cleanly to v4 without error', async t => {
+  const page = await openGame(t, { save: { v: 3, coins: 999, bestDist: 500, upgrades: { power: 8 } } });
+  assert.equal(await page.locator('#hud-coins').textContent(), '0');
+  const s = await page.evaluate(() => __game.save);
+  assert.equal(s.v, 4);
+  assert.equal(s.coins, 0);
+  assert.equal(s.completedHoles, 0);
+});
+
+test('Golf: coach hint shows on Hole 1 shot 1 of every fresh page load even with shared-PC completed saves', async t => {
+  const page = await openGame(t, {
+    save: { v: 4, coins: 150, skin: 'classic', skins: ['classic'], bestStrokes: { '1': 1, '2': 2 }, bestStars: { '1': 3, '2': 3 }, collectedStars: {}, completedHoles: 2 }
+  });
+  assert.equal(await page.locator('#coach-hint').isVisible(), true, 'fresh page load shows coach hint even when prior student completed Hole 1');
+  assert.equal(await page.evaluate(() => __game.coachVisible), true);
+  assert.equal(await page.evaluate(() => __game.roundOpen), false, 'no ghost round before first player input');
+
+  // After shot 1, coach hint disappears cleanly and round opens
+  await page.evaluate(() => { __game.shoot(0, 0.45); advanceGolfFrames(4); });
+  assert.equal(await page.locator('#coach-hint').isVisible(), false, 'coach hint hides after shot 1');
+  assert.equal(await page.evaluate(() => __game.roundOpen), true, 'shot opens telemetry round');
 });

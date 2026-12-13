@@ -9,67 +9,49 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game" tabindex="0"></canvas>
+<canvas id="game" tabindex="0" aria-label="دمج 2048: حرّك بالأسهم أو اسحب بالفأرة لدمج الحلوى والأرقام، واضغط مسافة أو H لاستخدام مطرقة الحلوى."></canvas>
 
 <div id="ui">
-  <!-- ============ TITLE ============ -->
-  <section id="scrTitle" class="scr">
-    <div class="logo">
-      <div class="logo-ar">دمج</div>
-      <div class="logo-tiles" dir="ltr"><span class="lt lt1">2</span><span class="lt lt2">0</span><span class="lt lt3">4</span><span class="lt lt4">8</span></div>
-    </div>
-
-    <div class="card side" id="sizeCard">
-      <h3>📐 حجم اللوحة</h3>
-      <div class="sizes" id="sizes"></div>
-    </div>
-
-    <div class="card side" id="themeCard">
-      <h3>🎨 الأشكال</h3>
-      <div class="themes" id="themes"></div>
-      <div class="besttile" id="bestTileLine"></div>
-    </div>
-
-    <div class="playrow">
-      <button type="button" class="bigbtn" id="btnPlay"><span id="playLbl">▶ العب</span></button>
-      <button type="button" class="midbtn" id="btnResumeT" hidden><span id="resumeLbl">▶ متابعة اللوحة</span><small id="resumeSub"></small></button>
-    </div>
-
-    <div class="howto">
-      <span class="hk"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↑</span><span class="sg-key">→</span><span class="sg-key">↓</span></span> أو <span dir="ltr"><span class="sg-key">W</span><span class="sg-key">A</span><span class="sg-key">S</span><span class="sg-key">D</span></span> حرّك</span>
-      <span class="hk"><span class="sg-key">اسحب</span> بالفأرة</span>
-      <span class="hk"><span class="sg-key">U</span> تراجع</span>
-      <span class="hk"><span class="sg-key">P</span> إيقاف</span>
-      <span class="hk"><span class="sg-key">Enter</span> ابدأ</span>
-    </div>
-    <div class="tagline">ادمج الأرقام المتشابهة… واصنع 2048!</div>
-  </section>
-
-  <!-- ============ HUD ============ -->
-  <section id="hud" class="scr" hidden>
+  <!-- ============ ZERO-TITLE LIVE HUD ============ -->
+  <section id="hud" class="scr">
     <div class="hud-right">
       <div class="mini-logo"><span>دمج</span> <b dir="ltr">2048</b></div>
-      <div class="box" id="scoreBox"><label>النقاط</label><b id="score">0</b></div>
-      <div class="box best" id="bestBox"><label>الأفضل <span id="sizeLbl" dir="ltr">4×4</span></label><b id="best">0</b></div>
-      <div class="box goal">
-        <label>الهدف</label>
-        <div class="goalrow"><canvas id="goalTile" width="120" height="120"></canvas><div class="goaltxt" id="goalTxt">2048</div></div>
+      <div class="box goal" id="goalBox">
+        <div class="stage-row"><span class="stage-badge" id="stageLbl">المرحلة 1</span><label>الهدف</label></div>
+        <div class="goalrow">
+          <canvas id="goalTile" width="120" height="120"></canvas>
+          <div class="goalmeta"><div class="goaltxt" id="goalTxt" dir="ltr">64</div><div class="goalname" id="goalName">تاج</div></div>
+        </div>
         <div class="bar"><div id="goalBar"></div></div>
       </div>
-      <div class="box next" id="nextBox">
-        <label>الشكل التالي</label>
-        <div class="goalrow"><canvas id="nextTile" width="120" height="120"></canvas><div class="nexttxt"><b id="nextName"></b><span id="nextReq"></span></div></div>
-        <div class="bar"><div id="nextBar"></div></div>
+      <div class="score-pair">
+        <div class="box" id="scoreBox"><label>النقاط</label><b id="score">0</b></div>
+        <div class="box best" id="bestBox"><label>الأفضل</label><b id="best">0</b></div>
       </div>
+      <div class="streak-pill" id="streakPill" hidden>🔥 كومبو <b id="streakNum" dir="ltr">×2</b></div>
+      <button type="button" class="resume-pill" id="btnResumeSaved" hidden>▶ تابع لوحتك السابقة</button>
     </div>
+
     <div class="hud-left">
-      <button type="button" class="hbtn undo" id="btnUndo"><span class="ic">↶</span> تراجع <span class="dots" id="undoDots"><b id="undoN" dir="ltr">3</b><i></i><i></i><i></i></span><span class="sg-key">U</span></button>
-      <button type="button" class="hbtn" id="btnTheme"><span class="ic">🎨</span> <span id="themeName">أرقام</span><span class="sg-key">T</span></button>
-      <button type="button" class="hbtn" id="btnRestart"><span class="ic">🔄</span> <span id="restartLbl">لعبة جديدة</span></button>
+      <button type="button" class="hbtn hammer" id="btnHammer" aria-pressed="false">
+        <span class="ic">🔨</span>
+        <span class="hm-meta">
+          <span class="hm-top"><b>مطرقة الحلوى</b><span class="hm-cnt" id="hammerCount" dir="ltr">0/3</span></span>
+          <span class="hm-pips" id="hammerPips"></span>
+        </span>
+        <span class="sg-key">H</span>
+      </button>
+      <button type="button" class="hbtn undo" id="btnUndo">
+        <span class="ic">↶</span> تراجع
+        <span class="dots" id="undoDots"><b id="undoN" dir="ltr">3</b><i></i><i></i><i></i></span>
+        <span class="sg-key">U</span>
+      </button>
+      <button type="button" class="hbtn" id="btnTheme"><span class="ic">🎨</span> <span id="themeName">حلوى</span><span class="sg-key">T</span></button>
+      <button type="button" class="hbtn" id="btnRestart"><span class="ic">🔄</span> <span id="restartLbl">لوحة جديدة</span></button>
       <button type="button" class="hbtn" id="btnPause"><span class="ic">⏸</span> إيقاف<span class="sg-key">P</span></button>
       <div class="hints">
-        <div><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↑</span><span class="sg-key">→</span><span class="sg-key">↓</span></span> حرّك</div>
-        <div><span class="sg-key">اسحب</span> بالفأرة</div>
+        <div><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↑</span><span class="sg-key">→</span><span class="sg-key">↓</span></span> أو <span class="sg-key">اسحب</span></div>
+        <div><span class="sg-key">مسافة</span> / <span class="sg-key">H</span> مطرقة سريعة</div>
       </div>
     </div>
   </section>
@@ -78,10 +60,23 @@
   <section id="scrPause" class="scr ovl" hidden>
     <div class="panel">
       <h2>استراحة ☕</h2>
+      <div class="sub" id="pauseSub">المرحلة 1 • الهدف 64</div>
       <div class="col">
         <button type="button" class="pbtn g" id="btnResume">▶ تابع اللعب <span class="sg-key">P</span></button>
-        <button type="button" class="pbtn" id="btnPauseRestart">🔄 لعبة جديدة <span class="sg-key">R</span></button>
-        <button type="button" class="pbtn" id="btnPauseMenu">🏠 القائمة</button>
+        <button type="button" class="pbtn" id="btnPauseRestart">🔄 لوحة جديدة <span class="sg-key">R</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STAGE WIN ============ -->
+  <section id="scrWin" class="scr ovl win" hidden>
+    <div class="panel">
+      <div class="wintile"><canvas id="winTile" width="220" height="220"></canvas></div>
+      <h2>أحسنت! صنعت <span dir="ltr" id="winNum">64</span>!</h2>
+      <div class="sub" id="winSub">🎉 أنجزت المرحلة 1 وحصلت على +1 مطرقة هدية!</div>
+      <div class="col">
+        <button type="button" class="pbtn g" id="btnKeep">🚀 الهدف التالي: <span dir="ltr" id="nextGoalBtn">128</span> <span class="sg-key">Enter</span></button>
+        <button type="button" class="pbtn" id="btnWinNew">🔄 لوحة جديدة <span class="sg-key">R</span></button>
       </div>
     </div>
   </section>
@@ -93,27 +88,14 @@
       <div class="newbest" id="overBest" hidden>🏆 رقم قياسي جديد!</div>
       <div class="res">
         <div class="rbox"><label>النقاط</label><b id="overScore">0</b></div>
-        <div class="rbox"><label>أكبر بلاطة</label><canvas id="overTile" width="120" height="120"></canvas></div>
+        <div class="rbox"><label>أكبر حلوى</label><canvas id="overTile" width="120" height="120"></canvas></div>
         <div class="rbox"><label>الأفضل</label><b id="overBestVal">0</b></div>
       </div>
       <div class="hint" id="overHint"></div>
       <div class="col">
-        <button type="button" class="pbtn g" id="btnAgain">🔄 حاول مجدداً <span class="sg-key">Enter</span></button>
-        <button type="button" class="pbtn y" id="btnOverUndo">↶ تراجع خطوة <small id="overUndoN"></small> <span class="sg-key">U</span></button>
-        <button type="button" class="pbtn" id="btnOverMenu">🏠 القائمة <span class="sg-key">Esc</span></button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ WIN ============ -->
-  <section id="scrWin" class="scr ovl win" hidden>
-    <div class="panel">
-      <div class="wintile"><canvas id="winTile" width="220" height="220"></canvas></div>
-      <h2>أحسنت! وصلت إلى <span dir="ltr" id="winNum">2048</span>!</h2>
-      <div class="sub">أنت بطل الدمج! 🎉</div>
-      <div class="col">
-        <button type="button" class="pbtn g" id="btnKeep">🚀 استمر في اللعب <span class="sg-key">Enter</span></button>
-        <button type="button" class="pbtn" id="btnWinNew">🔄 لعبة جديدة <span class="sg-key">R</span></button>
+        <button type="button" class="pbtn y" id="btnOverHammer" hidden>🔨 اسحق بلاطة وتابع! <span class="sg-key">H</span></button>
+        <button type="button" class="pbtn y" id="btnOverUndo" hidden>↶ تراجع خطوة <small id="overUndoN"></small> <span class="sg-key">U</span></button>
+        <button type="button" class="pbtn g" id="btnAgain">🔄 لوحة جديدة <span class="sg-key">Enter</span></button>
       </div>
     </div>
   </section>
@@ -122,6 +104,8 @@
 </div>
 
 <script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
 <script src="themes.js"></script>
 <script src="game.js"></script>
 </body>

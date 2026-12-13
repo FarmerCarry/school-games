@@ -70,7 +70,9 @@ async function until(page, cond, max = 3600) {
 }
 // Opens a level from the map with a real click on its pebble.
 async function openLevel(page, w, l) {
-  await page.locator('#btnTitleMap').click();
+  const curScreen = (await state(page)).screen;
+  if (curScreen === 'play') await page.locator('#btnHudMap').click();
+  else if (curScreen === 'title') await page.locator('#btnTitleMap').click();
   await step(page, 2);
   assert.equal((await state(page)).screen, 'map');
   // Worlds 6-11 are on the map's second page, behind the big arrow.
@@ -79,6 +81,18 @@ async function openLevel(page, w, l) {
   await page.locator(`.pebble[data-w="${w}"][data-l="${l}"]`).click();
   await step(page, 2);
   assert.equal((await state(page)).screen, 'play');
+}
+// Navigates from direct-booted W1-L1 to the optional Title screen (via Map -> Home).
+async function openTitle(page) {
+  if ((await state(page)).screen === 'play') {
+    await page.locator('#btnHudMap').click();
+    await step(page, 2);
+  }
+  if ((await state(page)).screen === 'map') {
+    await page.locator('#mapHome').click();
+    await step(page, 2);
+  }
+  assert.equal((await state(page)).screen, 'title');
 }
 // Moves the real mouse onto the first target, again and again, until the level ends.
 async function chase(page, { click = false, max = 400 } = {}) {
@@ -91,25 +105,44 @@ async function chase(page, { click = false, max = 400 } = {}) {
   return false;
 }
 
-test('Enter or Play starts gameplay immediately with no grip wall; returning saves jump to next level; #btnParty launches instant 60s arcade party', async t => {
+test('Fresh page load boots straight into live W1-L1 touch bubbles (zero title gate); returning shared-PC saves still start in W1-L1 with a 1-click Worlds/Resume pill; #btnParty launches instant 60s arcade party', async t => {
   const page = await game(t);
-  assert.equal((await state(page)).screen, 'title');
-  assert.equal(await page.locator('#gripImg').getAttribute('src'), null, 'grip-mouse.webp is lazy-loaded only when #scrGrip opens');
-  await page.keyboard.press('Enter');
-  await step(page);
-  const s = await state(page);
-  assert.equal(s.screen, 'play', 'Enter on fresh save launches straight into gameplay');
+  let s = await state(page);
+  assert.equal(s.screen, 'play', 'fresh load boots directly into live W1-L1 gameplay');
   assert.equal(s.world, 0); assert.equal(s.level, 0); assert.equal(s.mode, 'touch');
   assert.equal(s.party, false); assert.equal(s.hits, 0);
+  assert.equal(s.pendingRound, true, 'round start waits until the child pops the first bubble');
+  assert.equal(s.canResume, false, 'fresh save has no Resume pill');
+  assert.equal(await page.locator('#btnHudMap').isVisible(), true, 'Worlds/Map pill is visible in corner');
+  assert.equal(await page.locator('#btnHudResume').isVisible(), false);
+  assert.equal(await page.locator('#gripImg').getAttribute('src'), null, 'grip-mouse.webp is lazy-loaded only when #scrGrip opens');
 
+  // Moving the mouse onto the first bubble pops it immediately and starts Round 1.
+  assert.ok(await until(page, 's.targets.length > 0 && s.targets[0].y < 600'), 'a bubble rises immediately on boot');
+  const p0 = await page.evaluate(() => __game.targetPoint(0));
+  await page.mouse.move(p0.x, p0.y);
+  await step(page, 2);
+  s = await state(page);
+  assert.ok(s.hits >= 1, 'moving the mouse immediately pops a glowing bubble on boot');
+  assert.equal(s.pendingRound, false, 'first bubble pop starts Round 1 telemetry');
+
+  // Shared-PC save with later worlds unlocked STILL boots into live W1-L1 so new 5-7yo kids never land in W4-W11,
+  // while showing a friendly 1-click Resume pill for returning players.
   const back = await game(t, { save: SAVE(1) });
-  await back.locator('#btnPlay').click();
+  let bs = await state(back);
+  assert.equal(bs.screen, 'play'); assert.equal(bs.world, 0); assert.equal(bs.level, 0); assert.equal(bs.mode, 'touch');
+  assert.equal(bs.canResume, true, 'returning save surfaces the corner Resume pill');
+  assert.equal(await back.locator('#btnHudMap').isVisible(), true);
+  assert.equal(await back.locator('#btnHudResume').isVisible(), true);
+  assert.match(await back.locator('#btnHudResume').textContent(), /تابع/);
+  await back.locator('#btnHudResume').click();
   await step(back);
-  const bs = await state(back);
-  assert.equal(bs.screen, 'play', 'Play on returning save jumps straight into next open level');
-  assert.equal(bs.world, 1); assert.equal(bs.level, 0);
+  bs = await state(back);
+  assert.equal(bs.screen, 'play', 'clicking Resume jumps straight into the saved world in 1 click');
+  assert.equal(bs.world, 1); assert.equal(bs.level, 0); assert.equal(bs.mode, 'tap');
 
   const partyPage = await game(t);
+  await openTitle(partyPage);
   await partyPage.locator('#btnParty').click();
   await step(partyPage);
   const ps = await state(partyPage);
@@ -118,6 +151,7 @@ test('Enter or Play starts gameplay immediately with no grip wall; returning sav
 
 test('the optional picture cards under #btnHow turn on click-anywhere and can be skipped with X or Esc', async t => {
   const page = await game(t);
+  await openTitle(page);
   const how = await page.locator('#btnHow').boundingBox();
   await page.mouse.dblclick(how.x + how.width / 2, how.y + how.height / 2);
   await step(page);
@@ -138,6 +172,7 @@ test('the optional picture cards under #btnHow turn on click-anywhere and can be
 
   for (const skip of ['x', 'Escape']) {
     const p2 = await game(t);
+    await openTitle(p2);
     await p2.locator('#btnHow').click();
     await step(p2);
     assert.equal((await state(p2)).screen, 'grip');
@@ -149,7 +184,6 @@ test('the optional picture cards under #btnHow turn on click-anywhere and can be
 
 test('auto-fast-track boosts experienced kids to Tier 4 when first 3 bubbles pop in under 1.2s each', async t => {
   const page = await game(t, { save: SAVE(0), dda: { _: { w1: [0.35, 1] } } });
-  await page.locator('#btnPlay').click();
   await step(page);
   assert.equal((await state(page)).tier, 2);
   for (let popped = 0; popped < 3; ) {
@@ -165,9 +199,9 @@ test('auto-fast-track boosts experienced kids to Tier 4 when first 3 bubbles pop
 });
 
 test('a double click on a button acts once: its second click never lands on the next screen', async t => {
-  // Worlds 1-3 open: double-clicking the title Map button opens the map without clicking through.
+  // Worlds 1-3 open: double-clicking the HUD Map button opens the map without clicking through.
   const page = await game(t, { save: SAVE(3) });
-  const mapBtn = await page.locator('#btnTitleMap').boundingBox();
+  const mapBtn = await page.locator('#btnHudMap').boundingBox();
   await page.mouse.dblclick(mapBtn.x + mapBtn.width / 2, mapBtn.y + mapBtn.height / 2);
   await step(page, 2);
   assert.equal((await state(page)).screen, 'map', 'a double click on Map opens the map');
@@ -188,7 +222,6 @@ test('a double click on a button acts once: its second click never lands on the 
 
 test('world 1 pops by hovering only, and a near miss within the margin still pops', async t => {
   const page = await game(t, { save: SAVE(0) });
-  await page.keyboard.press('Enter');
   await step(page);
   assert.ok(await until(page, 's.targets.length > 0 && s.targets[0].y < 600'), 'a bubble rises');
   // The pointer has not moved yet: a bubble passing a resting Bop never pops by itself.
@@ -325,7 +358,6 @@ test('world 4: the arrow keys (and A, D) move the basket under the fruit', async
 
 test('P and Esc pause and resume; a paused level stays frozen; leaving the window pauses', async t => {
   const page = await game(t, { save: SAVE(0) });
-  await page.keyboard.press('Enter');
   await until(page, 's.targets.length > 0');
   for (const key of ['KeyP', 'Escape']) {
     await page.keyboard.press(key);
@@ -348,6 +380,7 @@ test('P and Esc pause and resume; a paused level stays frozen; leaving the windo
 
 test('every row reads right to left: the picture cards\' dots, the party\'s waves, Map then Again', async t => {
   const page = await game(t);
+  await openTitle(page);
   await page.locator('#btnHow').click();
   await step(page);
   const dots = await page.locator('.grip-dots i').evaluateAll(list => list.map(i => i.getBoundingClientRect().x));
@@ -376,7 +409,6 @@ test('every row reads right to left: the picture cards\' dots, the party\'s wave
 
 test('stars and unlocks are saved at once and survive a reload', async t => {
   const page = await game(t, { save: SAVE(0), dda: { _: { w1: [0.05, 4] } } });
-  await page.keyboard.press('Enter');
   await step(page);
   assert.equal((await state(page)).screen, 'play');
   assert.ok(await chase(page));
@@ -385,15 +417,17 @@ test('stars and unlocks are saved at once and survive a reload', async t => {
   await page.reload();
   await page.waitForFunction(() => window.__game && window.bb.step);
   assert.ok((await page.evaluate(() => __game.save)).stars[0][0] >= 1);
-  await page.locator('#btnTitleMap').click();
+  // Reload still boots into live W1-L1 with Resume pill visible, and Map shows Level 2 open.
+  assert.equal((await state(page)).screen, 'play');
+  assert.equal((await state(page)).canResume, true);
+  await page.locator('#btnHudMap').click();
   await step(page, 2);
   assert.equal((await state(page)).screen, 'map');
   assert.equal(await page.locator('.pebble[data-w="0"][data-l="1"]').evaluate(b => b.classList.contains('next') && !b.classList.contains('locked')), true, 'level 2 is open');
   assert.equal(await page.locator('.pebble[data-w="1"][data-l="0"]').evaluate(b => b.classList.contains('locked')), true, 'world 2 waits for level 3');
   assert.ok(await page.locator('.pebble[data-w="0"][data-l="0"] .st svg.on').count() >= 1);
-  // Damaged saves still load a playable game.
+  // Damaged saves still load a playable game immediately.
   const broken = await game(t, { save: { stars: 'x', best: [-1], color: 99 } });
-  await broken.keyboard.press('Enter');
   await step(broken);
   assert.equal((await state(broken)).screen, 'play');
 });
@@ -406,7 +440,7 @@ test('the mute button and M mute every sound and remember it', async t => {
   assert.equal(await page.evaluate(() => localStorage.getItem('sg:site:muted')), 'true');
   await page.keyboard.press('KeyM');
   assert.equal(await page.evaluate(() => Kit.audio.muted), false);
-  assert.equal((await state(page)).screen, 'title', 'M never starts the game');
+  assert.equal((await state(page)).pendingRound, true, 'M never starts the deferred boot round');
 });
 
 test('reduced motion turns off screen shake; full motion shakes on a pop', async t => {
@@ -492,7 +526,6 @@ test('spoken hints use only an Arabic voice installed on the PC, never an online
     const page = await ctx.newPage();
     await page.goto(`${server.origin}/games/bubble-bop/`);
     await page.waitForFunction(() => window.__game && window.bb);
-    await page.keyboard.press('Enter');
     await page.evaluate(() => { for (let i = 0; i < 400 && !__game.state.ghost; i++) bb.run(1); });
     assert.equal((await page.evaluate(() => __game.state)).ghost, true, 'the first hint shows');
     assert.deepEqual(await page.evaluate(() => window.spoken), expected ? [expected] : [], `voices ${voices.map(v => v.name)}`);
@@ -504,7 +537,6 @@ test('the difficulty tier sets the bubbles: tier 1 gets bigger bubbles than tier
   const seen = {};
   for (const [name, level] of [['easy', 0.12], ['hard', 0.6]]) {
     const page = await game(t, { save: SAVE(0), dda: { _: { w1: [level, 4] } } });
-    await page.locator('#btnPlay').click();
     await step(page);
     assert.equal((await state(page)).screen, 'play', name);
     assert.ok(await until(page, 's.targets.length > 0'), name + ': a bubble rises');
@@ -522,12 +554,15 @@ const SAVE11 = (done, open = 0) => ({ v: 1, stars: Array.from({ length: 11 }, (_
   best: Array(11).fill(0), grip: true, color: 0, hat: 0, seenStars: 0 });
 const at = (page, x, y) => page.evaluate(([x, y]) => __game.point(x, y), [x, y]);
 
-test('a five-world save opens world 6 on the map\'s second page; the arrows and ← → turn the pages', async t => {
+test('a five-world save boots into W1-L1 with Resume pill, and opens world 6 on the map\'s second page; the arrows and ← → turn the pages', async t => {
   const page = await game(t, { save: SAVE(5) });
   assert.equal((await page.evaluate(() => __game.save)).stars.length, 11, 'an old save grows to eleven worlds');
-  await page.locator('#btnTitleMap').click();
-  await step(page, 2);
   let s = await state(page);
+  assert.equal(s.screen, 'play'); assert.equal(s.world, 0); assert.equal(s.level, 0);
+  assert.equal(s.canResume, true, 'Resume pill is visible for returning W6 save');
+  await page.locator('#btnHudMap').click();
+  await step(page, 2);
+  s = await state(page);
   assert.equal(s.screen, 'map'); assert.equal(s.mapPage, 1, 'the map opens where the next level is');
   const visible = sel => page.locator(sel).isVisible();
   assert.ok(await visible('.pebble[data-w="5"][data-l="0"]') && await visible('.pebble[data-w="10"][data-l="P"]'));
@@ -719,6 +754,7 @@ test('world 11 mixes the five new skills, part after part', async t => {
 
 test('Arcade Party (#btnParty): Chain-Pop Shockwaves, Golden Pinata 5-mini burst, combo fever multiplier, live PB crown, and instant Enter/Space replay', async t => {
   const page = await game(t, { save: SAVE(0, { best: [12, 0, 0, 0, 0] }), reducedMotion: 'no-preference' });
+  await openTitle(page);
   await page.locator('#btnParty').click();
   await step(page, 2);
   let s = await state(page);

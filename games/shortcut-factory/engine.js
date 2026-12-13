@@ -43,9 +43,9 @@
 
   // 12 punchy 45-60s stages across 3 factory wings
   var LEVELS = [
-    { idx: 0,  id: 'L1',  wing: 0, duration: 45, stars: [110, 240, 400],  beltSpeed: 135, clawSweep: 340, bootRate: 0.04, specialRate: 0.30 },
-    { idx: 1,  id: 'L2',  wing: 0, duration: 45, stars: [175, 320, 500],  beltSpeed: 150, clawSweep: 360, bootRate: 0.08, specialRate: 0.26 },
-    { idx: 2,  id: 'L3',  wing: 0, duration: 45, stars: [240, 410, 620],  beltSpeed: 165, clawSweep: 380, bootRate: 0.11, specialRate: 0.28 },
+    { idx: 0,  id: 'L1',  wing: 0, duration: 45, stars: [150, 320, 580],  beltSpeed: 135, clawSweep: 340, bootRate: 0.04, specialRate: 0.30 },
+    { idx: 1,  id: 'L2',  wing: 0, duration: 45, stars: [210, 420, 720],  beltSpeed: 150, clawSweep: 360, bootRate: 0.08, specialRate: 0.26 },
+    { idx: 2,  id: 'L3',  wing: 0, duration: 45, stars: [270, 520, 860],  beltSpeed: 165, clawSweep: 380, bootRate: 0.11, specialRate: 0.28 },
     { idx: 3,  id: 'L4',  wing: 0, duration: 45, stars: [350, 560, 800],  beltSpeed: 180, clawSweep: 400, bootRate: 0.15, specialRate: 0.30 },
     { idx: 4,  id: 'L5',  wing: 1, duration: 50, stars: [430, 680, 960],  beltSpeed: 195, clawSweep: 420, bootRate: 0.16, specialRate: 0.33 },
     { idx: 5,  id: 'L6',  wing: 1, duration: 50, stars: [520, 800, 1120], beltSpeed: 210, clawSweep: 440, bootRate: 0.18, specialRate: 0.35 },
@@ -166,6 +166,7 @@
       },
       phase: 'play',
       time: 0,
+      playTime: 0,
       timeLeft: cfg.duration,
       score: 0,
       coinsEarned: 0,
@@ -368,8 +369,8 @@
       evs.push({ type: 'feverStart', x: cl.x, y: CLAW_HOME_Y + 30, endlessBonus: w.endless ? 6 : 0 });
     }
 
-    // Early 3-star victory finish on normal stages so skilled kids finish punchy & fast!
-    if (!w.demo && !w.endless && w.score >= w.cfg.stars[2]) {
+    // Early 3-star victory finish on normal stages after at least ~24s of active play!
+    if (!w.demo && !w.endless && w.score >= w.cfg.stars[2] && w.playTime >= 24) {
       finishRound(w, evs);
     }
   }
@@ -625,8 +626,9 @@
       if (b.y > H + 100) w.tossedBoots.splice(bi, 1);
     }
 
-    // Countdown timer
-    if (!w.demo) {
+    // Countdown timer starts on the player's first drop so zero-title boot never times out idle!
+    if (!w.demo && (!w.atStart || w.grabs > 0)) {
+      w.playTime += dt;
       w.timeLeft = Math.max(0, w.timeLeft - dt);
       if (w.timeLeft <= 0) {
         // Wait briefly if claw is carrying a caught toy back up? No, score any carried toy cleanly!

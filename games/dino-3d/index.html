@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="title">
+<body data-mode="playing">
 <svg class="defs" aria-hidden="true" focusable="false" width="0" height="0">
   <symbol id="i-play" viewBox="0 0 64 64"><path d="M21 11 Q17 9 17 14 L17 50 Q17 55 21 53 L52 35 Q56 32 52 29 Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 64 64"><rect x="15" y="12" width="12" height="40" rx="5"/><rect x="37" y="12" width="12" height="40" rx="5"/></symbol>
@@ -31,7 +31,7 @@
 
 <div id="ui">
   <!-- Minimal Title Screen over Live Running 3-Lane 3D Dino -->
-  <section id="title" class="screen" aria-label="الديناصور ثلاثي الأبعاد">
+  <section id="title" class="screen" aria-label="الديناصور ثلاثي الأبعاد" hidden>
     <div class="top-stats">
       <div class="pill star-pill" aria-label="النجوم"><svg aria-hidden="true"><use href="#i-star"/></svg><b id="title-stars" dir="ltr">0</b></div>
       <div class="pill egg-pill" aria-label="البيض"><svg aria-hidden="true"><use href="#i-egg"/></svg><b id="title-eggs" dir="ltr">0</b></div>
@@ -156,6 +156,19 @@
       <span class="sg-key" dir="ltr">↓</span>
     </button>
 
+    <!-- Non-blocking quick HUD dock for World Map, Endless, and Hats/Wardrobe -->
+    <div class="hud-quick" id="hud-quick">
+      <button type="button" class="hud-mini-btn map-btn" id="hud-map" aria-label="خريطة العوالم" title="خريطة العوالم">
+        <svg aria-hidden="true"><use href="#i-map"/></svg><span>العوالم</span>
+      </button>
+      <button type="button" class="hud-mini-btn endless-btn" id="hud-endless" aria-label="جري بلا نهاية" title="جري بلا نهاية">
+        <svg aria-hidden="true"><use href="#i-inf"/></svg><span>لا نهائي</span>
+      </button>
+      <button type="button" class="hud-mini-btn wardrobe-btn" id="hud-wardrobe" aria-label="خزانة المظهر" title="المظهر والقبعات">
+        <svg aria-hidden="true"><use href="#i-hat"/></svg><span>المظهر</span>
+      </button>
+    </div>
+
     <div class="coach-hint" id="coach" hidden></div>
     <div class="world-banner" id="banner" hidden></div>
     <div id="floats" aria-hidden="true"></div>
@@ -230,6 +243,7 @@
 
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/webgl.js"></script>
+<script src="../../shared/gfx.js"></script>
 <script src="../../shared/juice.js"></script>
 <script src="../../lib/three/three.min.js"></script>
 <script src="engine.js"></script>
