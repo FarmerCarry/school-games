@@ -1,428 +1,731 @@
 /*
- * Sneaky Levels — worlds, levels and trap scripts.
- * Maps are painted with a tiny builder: room() gives a 32x18 box with the
- * ceiling in rows 0-2 and the floor in rows 13-17; f() fills a rectangle
- * (inclusive) with a map character, s() sets one tile. See engine.js legend.
- * A hint is a string, or a list of { before: column, text } entries picked by
- * where the player last died (the last entry has no `before`).
- * Worlds 6 and later live in their own files (w6-ice.js ...): each registers its
- * mechanic with the engine and art plug-ins, then calls TrollLevels.addWorld().
- * A level's `sol` is its recorded solution (solutions.js holds levels 1-30's).
- * Optional level fields read by game.js: msg, winMsg, hint, fakeHint (shown until
- * the real hint is due), pal (borrow world pal's look), hudName and card ([small,
- * big] title card lines) to pretend to be another level, noIntro (no title card),
- * noPill (no death counter in the HUD).
+ * المراحل الماكرة — the five worlds and their 30 levels (see engine.js for the map legend and
+ * the tricks). Every level plays one or two tricks; the first level of a world shows its new
+ * idea gently. `hint` is shown when the player is stuck; a trick's own `hint` is shown after
+ * the second death it causes. The recorded solutions live in solutions.js.
  */
 (function (root) {
   'use strict';
+  var SL = root.SL;
+  var E = '................................';
+  function rows(top, list) { var out = []; for (var i = 0; i < top; i++) out.push(E); return out.concat(list); }
 
-  function room(ceil, floor) {
-    ceil = ceil == null ? 3 : ceil; floor = floor == null ? 13 : floor;
-    var g = [];
-    for (var y = 0; y < 18; y++) {
-      var r = [];
-      for (var x = 0; x < 32; x++) r.push((y < ceil || y >= floor || x === 0 || x === 31) ? '#' : ' ');
-      g.push(r);
-    }
-    var b = {
-      f: function (x0, y0, x1, y1, ch) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) g[y][x] = ch; return b; },
-      s: function (x, y, ch) { g[y][x] = ch; return b; },
-      done: function () { return g.map(function (r) { return r.join(''); }); }
-    };
-    return b;
-  }
-  // Common: a spike pit from col x0..x1 (rows 13-16 opened, spikes on row 16).
-  function pit(b, x0, x1, noSpikes) {
-    b.f(x0, 13, x1, 16, ' ');
-    if (!noSpikes) b.f(x0, 16, x1, 16, '^');
-    return b;
-  }
-  // A bottomless hole from col x0..x1.
-  function hole(b, x0, x1) { return b.f(x0, 13, x1, 17, ' '); }
-  // Moves a standing door to (tx, ty) without doorTo's giggle (a shuffle makes many moves).
-  function slide(L, d, tx, ty, speed, then) {
-    d.m = { tx: tx * L.T, ty: ty * L.T - 20, speed: speed * L.T, delay: 0, then: then || null };
-  }
-  // Doors d (at column xa) and e (at xb) on row 12 trade places in s seconds:
-  // d hops over the top, e slides along the floor.
-  function swapDoors(L, d, e, xa, xb, s) {
-    var n = Math.abs(xb - xa), h = 2 * Math.sqrt(n * n / 4 + 9) / s;
-    slide(L, e, xa, 12, n / s);
-    slide(L, d, (xa + xb) / 2, 9, h, function () { slide(L, d, xb, 12, h); });
-    L.sfx('whoosh');
-  }
-  // A spiky block in a wall flies across the room (and stays off screen). In flight
-  // only its spikes are solid to you: a player who lands on it falls through, and
-  // is not carried away.
-  function shoot(L, ch, dx, speed) { L.g(ch).setFake().move(dx, 0, speed, 0.3); L.sfx('buzz'); }
-  // Where a group's first tile is now, in tiles.
-  function gx(L, g) { return g.tiles[0].x + g.ox / L.T; }
-
-  var WORLDS = [
-    ['عالم البرتقال', 'sun', '#ffa41b', '#ffb443', '#1c1226', '#3a2a44'],
-    ['عالم البحر', 'sea', '#3fe0c5', '#5deacf', '#0f2350', '#26407a'],
-    ['عالم الحلوى', 'candy', '#ff8fc7', '#ffa6d3', '#3b1a5c', '#5a3480'],
-    ['عالم الغابة', 'forest', '#c6f25a', '#d4f77c', '#13402a', '#2a5e40'],
-    ['عالم الفضاء', 'space', '#9d8cff', '#ae9fff', '#1b1446', '#382d70']
-  ].map(function (w) { return { name: w[0], n: 6, theme: w[1], bg: w[2], bg2: w[3], ink: w[4], ink2: w[5], accent: '#ffffff' }; });
-
-  function mk(fn, ceil, floor) { var b = room(ceil, floor); fn(b); return b.done(); }
-  function add(name, hint, map, script, extra) {
-    var o = { name: name, hint: hint, map: typeof map === 'function' ? mk(map) : map };
-    if (script) o.script = script;
-    if (extra) Object.assign(o, extra);
-    L.push(o);
-  }
-
-  var L = [];
-
-  /* ======================= WORLD 1 — orange ======================= */
-
-  // 1-1: a spike pops up right before the door.
-  add('مجرد ممر', 'عندما يظهر الشوك، اقفز فوقه!',
-    function (b) { b.s(2, 12, 'P').s(21, 12, '1').s(27, 12, 'D'); },
-    function (L) { L.onX(18.6, function () { L.sp(1).pop(); }); },
-    { msg: 'مرحلة سهلة جدًا... أليس كذلك؟' });
-
-  // 1-2: the floor is shy.
-  add('الأرض خجولة', 'اقفز فوق الجزء الخجول من الأرض.',
-    function (b) { b.f(13, 13, 15, 17, 'a').s(2, 12, 'P').s(27, 12, 'D'); },
-    function (L) { L.when(function () { return L.on('a'); }, function () { L.g('a').drop(0.05); }); });
-
-  // 1-3: the door runs away, spikes pop on the way.
-  add('الباب الهارب', 'الباب يهرب إلى اليمين. انتبه للأشواك في الطريق!',
-    function (b) { b.s(2, 12, 'P').s(19, 12, 'D').f(23, 12, 24, 12, '1'); },
-    function (L) {
-      L.onX(15, function () { L.doorTo(L.door, 28, 12, 14); L.msg('باي باي!'); });
-      L.onX(21, function () { L.sp(1).pop(); });
-    });
-
-  // 1-4: the ceiling is tired and sits down.
-  add('السقف المتعب', 'ادخل تحت السقف ثم ارجع بسرعة! بعدها اقفز فوقه.',
-    function (b) { b.f(1, 3, 30, 4, '#').f(12, 3, 17, 4, 'a').s(2, 12, 'P').s(27, 12, 'D'); },
-    function (L) { L.when(L.zone(12, 0, 18, 20), function () { L.g('a').drop(0.18, true); }); });
-
-  // 1-5: a completely normal level. Really.
-  add('مرحلة عادية جدًا', 'لا يوجد فخ. حقًا!',
-    function (b) { pit(b, 10, 21).f(13, 13, 14, 16, '#').f(18, 13, 19, 16, '#').s(2, 12, 'P').s(27, 12, 'D'); },
-    null, { msg: 'هذه مرحلة عادية تمامًا. ثق بي!', winMsg: 'رأيت؟ لم يكن هناك أي فخ!' });
-
-  // 1-6: a crumbling bridge, then a surprise spike.
-  add('الجسر المنهار', 'لا تتوقف على الجسر! وبعده اقفز فورًا.',
-    function (b) { pit(b, 7, 23).f(7, 13, 23, 13, 'a').s(2, 12, 'P').s(27, 12, '1').s(29, 12, 'D'); },
-    function (L) { L.g('a').crumble(0.1); L.onX(24, function () { L.sp(1).pop(); }); });
-
-  /* ======================= WORLD 2 — teal ======================= */
-
-  // 2-1: the spring is a trap; the wall's bottom is fake.
-  add('النطّاطة', 'لا تلمس النطّاطة! أسفل الجدار ليس حقيقيًا...',
-    function (b) { b.f(1, 3, 30, 4, '#').f(8, 5, 20, 5, '1').f(17, 5, 18, 12, '#').f(17, 12, 18, 12, '=').s(13, 12, 'J').s(3, 12, 'P').s(27, 12, 'D'); },
-    function (L) { L.when(function () { return L.world.p.vy < -1000; }, function () { L.sp(1).pop(); }); });
-
-  // 2-2: the closest door is a fake.
-  add('الباب المزيف', 'الباب القريب مزيف! اقفز فوقه واصعد الدرج.',
-    function (b) { b.f(16, 11, 17, 12, '#').f(20, 9, 21, 12, '#').f(24, 7, 30, 12, '#').s(2, 12, 'P').s(11, 12, 'E').s(28, 6, 'D'); });
-
-  // 2-3: fake floor, invisible bridge.
-  add('الجسر الخفي', 'ثق بالبريق! الجسر مخفي... وحافة الأرض مزيفة.',
-    function (b) { pit(b, 9, 22).f(9, 13, 10, 13, '=').f(11, 13, 20, 13, '!').s(2, 12, 'P').s(27, 12, 'D'); },
-    null, { msg: 'لا يوجد جسر؟ هممم...' });
-
-  // 2-4: controls flip on the pillars.
-  add('عكس التحكم', 'عندما ينعكس التحكم، توقف وانتظر قليلًا.',
-    function (b) { pit(b, 9, 24).f(12, 13, 13, 16, '#').f(16, 13, 18, 16, '#').f(22, 13, 23, 16, '#').s(2, 12, 'P').s(28, 12, 'D'); },
-    function (L) {
-      L.when(function () { return L.grounded() && L.px() >= 12 && L.px() < 14; }, function () { L.reverse(2.5); });
-      L.when(function () { return L.grounded() && L.px() >= 22 && L.px() < 24; }, function () { L.reverse(2.5); });
-    });
-
-  // 2-5: the platform runs away when you jump.
-  add('المنصة الخجولة', 'اخدع المنصة بقفزة صغيرة أولًا، وانتظر عودتها!',
-    function (b) { pit(b, 10, 18).f(13, 13, 15, 13, 'a').s(2, 12, 'P').s(27, 12, 'D'); },
-    function (L) {
-      L.when(function () { return L.air() && L.px() >= 7.5 && L.px() < 12; }, function () {
-        var a = L.g('a');
-        a.move(3, 0, 18, 0, function () { a.move(-3, 0, 6, 1.1, function () { L.msg('عدتُ!'); }); });
-        L.msg('هيهي!');
-      });
-    });
-
-  // 2-6: gravity flip.
-  add('انقلاب', 'امشِ على السقف! وعندما يظهر الشوك اقفز.',
-    function (b) { b.f(8, 12, 23, 12, '^').f(6, 10, 6, 12, 'G').f(24, 3, 24, 5, 'G').f(15, 3, 16, 3, '1').s(2, 12, 'P').s(29, 12, 'D'); },
-    function (L) { L.when(function () { return L.world.gs < 0 && L.px() >= 12.6; }, function () { L.sp(1).pop(); }); });
-
-  /* ======================= WORLD 3 — pink ======================= */
-
-  // 3-1: a hungry saw chases you.
-  add('المنشار الجائع', 'لا تتوقف! المنشار أبطأ منك.',
-    function (b) { b.f(11, 11, 11, 12, '#'); pit(b, 16, 18).f(22, 11, 23, 12, '#').s(2, 12, 'P').s(29, 12, 'D'); },
-    function (L) {
-      var s = L.saw({ x: -1, y: 9, mode: 'chase', speed: 5.6, active: false });
-      L.onX(5, function () { L.wake(s); L.msg('هل سمعت شيئًا؟'); });
-    });
-
-  // 3-2: the elevator goes all the way up. Jump off in time!
-  add('المصعد', 'اقفز من المصعد إلى الرف قبل أن يصل إلى الأشواك.',
-    function (b) { b.f(24, 6, 30, 12, '#').f(20, 12, 22, 12, 'a').f(19, 3, 23, 3, 'v').s(3, 12, 'P').s(28, 5, 'D'); },
-    function (L) {
-      // The elevator rides up into the spikes, then comes back down (with a
-      // warning shake) so a missed jump never leaves the player stuck below.
-      var a = L.g('a');
-      var arm = function () {
-        L.when(function () { return L.on('a'); }, function () {
-          L.sfx('elevator');
-          a.move(0, -9, 3, 0.25, function () { a.move(0, 9, 4, 0.9, arm); });
-        });
-      };
-      arm();
-    });
-
-  // 3-3: blocks rain from the ceiling. Don't run into the last one!
-  add('مطر الطوب', 'بعد الطوبة الرابعة، توقف وانتظر الأخيرة ثم اقفز فوقها.',
-    function (b) { b.f(7, 3, 8, 4, 'a').f(11, 3, 12, 4, 'b').f(15, 3, 16, 4, 'c').f(19, 3, 20, 4, 'd').f(25, 3, 26, 4, 'e').s(2, 12, 'P').s(29, 12, 'D'); },
-    function (L) {
-      [['a', 6.5], ['b', 10.5], ['c', 14.5], ['d', 18.5], ['e', 21.6]].forEach(function (q) {
-        L.onX(q[1], function () { L.g(q[0]).drop(0.12, true); });
-      });
-    });
-
-  // 3-4: pistons — the last one is lazy... until you walk under it.
-  add('المكابس', 'المكبس الأخير يسقط عندما تقترب منه. اقترب ببطء، ثم مُرّ تحته وهو يرتفع!',
-    function (b) { b.f(8, 3, 9, 6, 'a').f(14, 3, 15, 6, 'b').f(21, 3, 22, 6, 'c').s(2, 12, 'P').s(28, 12, 'D'); },
-    function (L) {
-      function cyc(ch, first) {
-        var g = L.g(ch);
-        var go = function () {
-          g.move(0, 6, 16, 0.4, function () {
-            L.sfx('slam'); L.shake(5);
-            g.move(0, -6, 5, 0.3, function () { L.after(0.9, go); });
-          });
-        };
-        L.after(first, go);
-      }
-      cyc('a', 0.6); cyc('b', 1.5);
-      var c = L.g('c');
-      var arm = function () {
-        L.when(L.zone(19.2, 0, 23.6, 20), function () {
-          c.move(0, 6, 24, 0.04, function () {
-            L.sfx('slam'); L.shake(6);
-            c.move(0, -6, 3, 0.8, arm);
-          });
-        });
-      };
-      arm();
-    });
-
-  // 3-5: the shy door flies up — but only watches your feet.
-  add('الباب الخجول', 'الباب يطير عندما تمشي... لكن ماذا لو قفزت؟',
-    function (b) { b.s(2, 12, 'P').s(26, 12, 'D').s(23, 12, '1'); },
-    function (L) {
-      var d = L.door, up = false, first = true;
-      L.world.ticks.push(function () {
-        var want = L.grounded() && L.px() > 19;
-        if (want && !up) {
-          up = true; L.doorTo(d, 26, 6, 14);
-          if (first) { first = false; L.sp(1).pop(0.1); L.msg('لا تنظر إليّ!'); }
-        } else if (!want && up) { up = false; L.doorTo(d, 26, 12, 22); }
-      });
-    });
-
-  // 3-6: everything at once.
-  add('الفوضى', 'اركض على الجسر، ثم الحق بالباب واقفز فوق الأشواك.',
-    function (b) { hole(b, 7, 14).f(7, 13, 14, 13, 'a').f(18, 3, 19, 4, 'b').s(2, 12, 'P').s(24, 12, 'D').s(27, 12, '1'); },
-    function (L) {
-      L.g('a').crumble(0.12);
-      var s = L.saw({ x: -1, y: 8, mode: 'chase', speed: 4.6, active: false });
-      L.onX(4, function () { L.wake(s); });
-      L.onX(17.3, function () { L.g('b').drop(0.1, true); });
-      L.onX(21, function () { L.doorTo(L.door, 29, 12, 12); });
-      L.onX(24.6, function () { L.sp(1).pop(); });
-    });
-
-  /* ======================= WORLD 4 — lime ======================= */
-
-  // 4-1: three doors, one is real. Look behind you!
-  add('لا تثق بأحد', 'هل نظرت خلفك؟',
-    function (b) { b.s(1, 12, 'D').s(5, 12, 'P').s(10, 12, '1').s(14, 12, 'E').s(20, 12, '2').s(26, 12, 'E'); },
-    function (L) { L.onX(8.2, function () { L.sp(1).pop(); }); L.onX(18.2, function () { L.sp(2).pop(); }); },
-    { msg: 'ثلاثة أبواب... واحد فقط حقيقي!' });
-
-  // 4-2: ceiling walk with patrolling saws.
-  add('المنشاران', 'على السقف: اقفز فوق المنشار عندما يقترب.',
-    function (b) { b.f(9, 12, 22, 12, '^').f(7, 10, 7, 12, 'G').f(25, 3, 25, 5, 'G').s(2, 12, 'P').s(30, 12, 'D'); },
-    function (L) {
-      L.saw({ x: 10, y: 3.6, mode: 'path', speed: 3, path: [[10, 3.6], [22, 3.6]], r: 26 });
-      L.saw({ x: 27, y: 12.4, mode: 'path', speed: 2.2, path: [[27, 12.4], [29.2, 12.4]], r: 22 });
-    });
-
-  // 4-3: gravity flips on its own.
-  add('الجاذبية المجنونة', 'الجاذبية تنقلب وحدها! قف عند حافة الأشواك وانتظر الانقلاب، ثم تحرك.',
-    function (b) { b.f(13, 12, 19, 12, '^').f(4, 3, 11, 3, 'v').f(21, 3, 27, 3, 'v').s(2, 12, 'P').s(29, 12, 'D'); },
-    function (L) { L.every(2.4, function () { L.flip(); }, 2.4); L.world.flipWarn = 2.4; },
-    { msg: 'انتبه... الغرفة تنقلب!' });
-
-  // 4-4: the floor follows you — keep running!
-  add('الأرض تنهار', 'لا تتوقف أبدًا! اقفز فوق الأشواك الصغيرة.',
-    function (b) { hole(b, 5, 28).f(5, 13, 28, 13, 'a').s(12, 12, '^').s(21, 12, '^').s(2, 12, 'P').s(30, 12, 'D'); },
-    function (L) {
-      L.g('a').crumble(0.16);
-      var s = L.saw({ x: -1, y: 9, mode: 'chase', speed: 4.4, active: false });
-      L.onX(3.5, function () { L.wake(s); });
-    });
-
-  // 4-5: the door goes back to the start.
-  add('العودة',
-    [{ before: 11, text: 'انتبه للأرض الخجولة في البداية: اقفز فوقها!' }, { text: 'الباب عاد إلى البداية! ارجع واقفز فوق الأشواك.' }],
-    function (b) { b.f(8, 13, 9, 17, 'b').s(2, 12, 'P').s(28, 12, 'D').s(19, 12, '1').s(12, 12, '2'); },
-    function (L) {
-      L.when(function () { return L.on('b'); }, function () { L.g('b').drop(0.05); });
-      L.onX(25.5, function () {
-        var d = L.door;
-        L.doorTo(d, 28, 5, 22, 0, function () {
-          L.doorTo(d, 2, 5, 24, 0, function () { L.doorTo(d, 2, 12, 16); });
-        });
-        L.msg('نسيت شيئًا؟');
-        L.sp(1).pop(0.2); L.sp(2).pop(0.2);
-        L.g('b').hide();
-        var s = L.saw({ x: 32, y: 8, mode: 'chase', speed: 3.6, active: false });
-        L.after(0.7, function () { L.wake(s); });
-      });
-    });
-
-  // 4-6: the sneaky king — a bit of everything.
-  add('الملك الماكر', 'الباب الأول مزيف، النطّاطة فخ، الجسر ينهار، والتحكم ينعكس!',
-    function (b) { b.f(1, 3, 30, 4, '#').f(10, 5, 15, 5, 'v'); hole(b, 15, 20).f(15, 13, 20, 13, 'a').s(2, 12, 'P').s(7, 12, 'E').s(12, 12, 'J').s(25, 12, '1').s(27, 12, 'D'); },
-    function (L) {
-      L.g('a').crumble(0.12);
-      L.when(function () { return L.grounded() && L.px() >= 21 && L.px() < 23.5; }, function () { L.reverse(1.6); });
-      L.onX(23.5, function () { L.sp(1).pop(); });
-      L.onX(24.5, function () { L.doorTo(L.door, 30, 12, 10); L.msg('امسكني!'); });
-    }, { msg: 'المرحلة الأخيرة... أو هكذا تظن!' });
-
-  /* ======================= WORLD 5 — space ======================= */
-
-  // 5-1: no way across... until you stand still at the edge for a moment.
-  add('الصبر', 'أحيانًا يكون الحل ألا تفعل شيئًا! قف عند الحافة ولا تتحرك.',
-    function (b) { pit(b, 8, 24).f(8, 13, 24, 13, 'a').s(2, 12, 'P').s(28, 12, 'D'); },
-    function (L) {
-      var a = L.g('a'), still = 0;
-      a.active = false;
-      L.world.ticks.push(function () {
-        if (a.active) return;
-        // standing still near the edge for 1.5 s (90 steps) brings the bridge
-        still = L.grounded() && Math.abs(L.world.p.vx) < 20 && L.px() > 5 ? still + 1 : 0;
-        if (still > 90) { a.show(); L.world.reveal(a); L.msg('حسنًا... هذا جسر لصبرك!'); }
-      });
-    }, { msg: 'لا يوجد طريق... استسلم!' });
-
-  // 5-2: the shell game — two fake doors drop in and shuffle with the real one.
-  add('لعبة الأبواب', 'راقب الباب الحقيقي ولا ترمش! ثم اقفز فوق الأبواب المزيفة.',
-    function (b) { b.s(2, 12, 'P').s(11, 12, 'E').s(16, 12, 'D').s(21, 12, 'E'); },
-    function (L) {
-      var X = [11, 16, 21], at = [L.fakes[0], L.door, L.fakes[1]];
-      var dropped = false;
-      L.fakes.forEach(function (d) { d.y = -3 * L.T; }); // waiting above the screen
-      L.onX(5, function () {
-        dropped = true;
-        L.msg('ثلاثة أبواب! أين الحقيقي؟');
-        slide(L, L.fakes[0], 11, 12, 24); slide(L, L.fakes[1], 21, 12, 24);
-      });
-      // the shuffle waits for the 2.2 s level title card, so no swap hides behind it
-      L.when(function () { return dropped && L.t() > 2.2; }, function () {
-        [[1, 2], [0, 1], [2, 0], [1, 2], [0, 2]].forEach(function (q, k) {
-          L.after(0.8 + k * 0.75, function () {
-            var d = at[q[0]];
-            swapDoors(L, d, at[q[1]], X[q[0]], X[q[1]], 0.6);
-            at[q[0]] = at[q[1]]; at[q[1]] = d;
-          });
-        });
-        L.after(4.6, function () { L.msg('اختر!'); });
-      });
-    }, { msg: 'باب واحد فقط؟ سهل!' });
-
-  // 5-3: moon gravity — a full jump floats you up into the ceiling spikes.
-  add('القمر', 'على القمر القفزة عالية جدًا! اضغط القفز ضغطة قصيرة.',
-    function (b) { pit(b, 6, 7).f(12, 3, 30, 6, '#').f(14, 7, 18, 7, 'v').f(20, 7, 26, 7, 'v'); pit(b, 15, 17); pit(b, 21, 25).s(2, 12, 'P').s(28, 12, 'D'); },
-    function (L) { L.onX(11, function () { L.gravity(0.4); L.msg('أهلًا بك على القمر!'); L.sfx('moon'); }); });
-
-  // 5-4: the walls shoot spiky blocks — jump the low ones, stay down for the high one.
-  // Then the door runs back to the start, and the left wall shoots too.
-  add('الشوك الطائر', 'المنخفضة: اقفز. العالية: لا تقفز! والباب يهرب... فارجع واقفز فوق الأخيرة.',
-    function (b) { b.s(30, 12, 'a').s(29, 12, '<').s(30, 11, 'b').s(29, 11, '<').s(1, 12, 'c').s(2, 12, '>').s(4, 12, 'P').s(28, 12, 'D'); },
-    function (L) {
-      var a = L.g('a'), b = L.g('b');
-      L.onX(7, function () { shoot(L, 'a', -33, 10); });
-      // each block waits until the one before has gone past you
-      L.when(function () { return gx(L, a) < L.px() - 1 && L.px() >= 10; }, function () { shoot(L, 'b', -33, 10); });
-      L.when(function () { return gx(L, b) < L.px() - 1 && L.px() >= 20; }, function () {
-        var d = L.door;
-        L.doorTo(d, 28, 5, 18, 0, function () { L.doorTo(d, 6, 5, 18, 0, function () { L.doorTo(d, 6, 12, 18); }); });
-        L.msg('إلى البداية!');
-        L.after(0.8, function () { shoot(L, 'c', 33, 12); });
-      });
-    }, { msg: 'ما هذا الصوت في الجدار؟' });
-
-  // 5-5: the floor hates waiting — stand still and the spikes come out.
-  add('لا تقف!', 'لا تقف أبدًا! وأنت تنتظر المنصة أو المكبس، اقفز في مكانك.',
-    function (b) { pit(b, 10, 19).f(17, 13, 19, 13, 'a').f(23, 3, 24, 8, 'b').f(5, 12, 9, 12, '1').f(20, 12, 22, 12, '1').f(25, 12, 27, 12, '1').s(2, 12, 'P').s(29, 12, 'D'); },
-    function (L) {
-      var a = L.g('a'), b = L.g('b'), sp = L.sp(1), still = 0;
-      // only standing over a spike strip counts (a spike's sharp part is 24 px wide)
-      var onStrip = function () { return sp.list.some(function (s) { return Math.abs(L.px() * L.T - s.x - 20) < 25; }); };
-      L.world.ticks.push(function () {
-        still = L.grounded() && !L.on('a') && Math.abs(L.world.p.vx) < 30 && onStrip() ? still + 1 : 0;
-        if (still > 55) sp.pop();
-        else if (still > 12) sp.list.forEach(function (s) { s.target = 0.4; s.speed = 3; }); // a warning peek
-        else if (!still && sp.list[0].target) sp.hide();
-      });
-      var ride = function () { a.move(-7, 0, 3, 1, function () { a.move(7, 0, 3, 1, ride); }); };
-      L.onX(5, ride);
-      var slam = function () {
-        b.move(0, 4, 14, 1.2, function () {
-          L.sfx('slam'); L.shake(5);
-          b.move(0, -4, 4, 1.4, slam);
-        });
-      };
-      slam();
-    }, { msg: 'تعلّمت الصبر؟ انسَه! هنا لا تقف أبدًا!' });
-
-  // 5-6: the sneaky king returns — a bit of everything from space.
-  add('عودة الملك الماكر',
-    [{ before: 17, text: 'الأرض خجولة في البداية، وعلى القمر اضغط القفز ضغطة قصيرة.' }, { text: 'البابان يتبادلان مكانيهما! راقب الحقيقي، واقفز فوق الشوكة الطائرة.' }],
-    function (b) { b.f(4, 13, 5, 17, 'b').f(9, 3, 30, 6, '#').f(11, 7, 16, 7, 'v'); pit(b, 12, 15).s(30, 12, 'a').s(29, 12, '<').s(2, 12, 'P').s(21, 12, 'E').s(26, 12, 'D'); },
-    function (L) {
-      L.when(function () { return L.on('b'); }, function () { L.g('b').drop(0.05); });
-      L.onX(8, function () { L.gravity(0.4); L.msg('القمر مرة أخرى!'); L.sfx('moon'); });
-      L.onX(19, function () {
-        swapDoors(L, L.door, L.fakes[0], 26, 21, 0.7);
-        shoot(L, 'a', -33, 12);
-        L.msg('هيهي! أين الباب الآن؟');
-      });
-    }, { msg: 'لقد عدت! هذه المرة لن تنجو!', winMsg: 'مستحيل! هزمتني مرة أخرى!' });
-
-  // Title-screen demo: a little bot falls for the traps, then wins.
-  var DEMO = {
-    name: 'demo',
-    map: room(4, 13).s(3, 12, 'P').s(13, 12, '1').s(20, 12, 'D').s(24, 12, '2').done(),
-    script: function (L) {
-      L.onX(10.9, function () { L.sp(1).pop(); });
-      L.onX(16.5, function () { L.doorTo(L.door, 28, 12, 14); });
-      L.onX(21.6, function () { L.sp(2).pop(); });
+  /* ------------------------------------------------------------ 1 · the garden */
+  SL.addWorld({ name: 'الحديقة الماكرة', theme: 'garden', color: '#5fd35a', idea: 'كل شيء هنا يبدو عاديًا... أليس كذلك؟' }, [
+    {
+      name: 'أهلًا بك!', coach: true,
+      hint: 'اقفز بالسهم ↑ أو المسافة',
+      map: rows(10, [
+        '...........C....................',
+        '................................',
+        '..........##...............###..',
+        '..P.......##..........D....###..',
+        '######..########################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [{ near: 4, door: [28, 11], say: 'هيهي! امسكني إن استطعت!' }]
     },
-    bots: ['R400', 'R63 RJ20 R400', 'R63 RJ20 R78 RJ20 R400']
-  };
+    {
+      name: 'الجسر الهش',
+      hint: 'الجسر يسقط! اقفز على المنصّات العالية',
+      map: rows(10, [
+        '.............C..................',
+        '................................',
+        '..........##...##...............',
+        '.P.....F............F.......D...',
+        '#########aaaaaaaaaaa##bb########',
+        '#########...........##..########',
+        '#########^^^^^^^^^^^##^^########',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [13, 15], rows: [13, 13], fall: 'a', shake: 0.25, hint: 'الجسر يسقط! اقفز على المنصّات العالية ⬆' },
+        { zone: [21, 21], rows: [13, 13], fall: 'b', shake: 0.1, hint: 'هذه الأرض الصغيرة تسقط! اقفز فوقها 🦘' }
+      ]
+    },
+    {
+      name: 'أشواك مخفية',
+      hint: 'انتظر حتى تختفي الأشواك ثم امشِ',
+      groups: { s: { kind: 'spike', hidden: true }, t: { kind: 'spike', hidden: true } },
+      map: rows(10, [
+        '..........C.....................',
+        '................................',
+        '................................',
+        '.P.......sss..F...tttttt......D.',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [6, 7], show: 's', hint: 'أشواك تخرج فجأة! اقفز فوقها 🦘' },
+        { zone: [15, 16], show: 't', say: 'هاهاها!', who: 'spikes', hint: 'انتظر قليلًا حتى تنزل الأشواك ⏳' },
+        { after: 1, wait: 1.6, hide: 't' }
+      ]
+    },
+    {
+      name: 'انتبه فوقك!',
+      hint: 'المكعب الذي سقط صار درجًا! اصعد عليه',
+      groups: { a: { land: true }, b: { land: true }, c: { land: true } },
+      map: rows(8, [
+        '.......aa......bb.....cc........',
+        '.......aa......bb.....cc.C......',
+        '.............................D..',
+        '..........................######',
+        '..........................######',
+        '.P.........F..............######',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [7, 8], fall: 'a', shake: 0.2, hint: 'اركض بسرعة تحت المكعب 🏃' },
+        { zone: [12, 13], fall: 'b', shake: 0.2, hint: 'توقّف! انتظر حتى يسقط المكعب ثم اقفز فوقه ✋' },
+        { zone: [20, 21], fall: 'c', shake: 0.3 }
+      ]
+    },
+    {
+      name: 'لا تصدّق عينيك',
+      hint: 'بعض الجدران مزيفة... جرّب المشي فيها 🙈',
+      map: rows(10, [
+        '...................====..##.....',
+        '...................=C.=..##.....',
+        '........#..#.......====..==.....',
+        '.P.....................E.==..D..',
+        '########====####################',
+        '########....####################',
+        '########^^^^####################',
+        '################################'
+      ]),
+      tricks: [
+        { fake: true, say: 'هاهاها! لستُ الباب الحقيقي!', who: 'fake' }
+      ]
+    },
+    {
+      name: 'الباب العنيد',
+      hint: 'الباب يهرب دائمًا إلى مكان جديد... لاحقه!',
+      map: rows(8, [
+        '..........................C.....',
+        '................................',
+        '.........................####...',
+        '......................bb........',
+        '..................##............',
+        '.P......D.....F.................',
+        '##########aaa###################',
+        '##########...###################',
+        '##########^^^###################',
+        '################################'
+      ]),
+      tricks: [
+        { near: 3, door: [21, 13], say: 'لن تمسكني!' },
+        { zone: [10, 11], rows: [13, 13], fall: 'a', shake: 0.2, hint: 'الأرض هنا تسقط! اقفز من أوّلها 🦘' },
+        { after: 0, near: 3, door: [27, 9], say: 'إلى الأعلى!' },
+        { on: 'b', fall: 'b', shake: 0.45, hint: 'الدرجة تسقط! اقفز عنها بسرعة' }
+      ]
+    }
+  ]);
 
-  // A world file adds its world (with n = its level count) and its levels in play order.
-  function addWorld(world, levels) {
-    if (levels.length !== world.n) throw new Error(world.name + ': ' + levels.length + ' levels, n = ' + world.n);
-    WORLDS.push(world);
-    levels.forEach(function (lv) { L.push(lv); });
-  }
+  /* ------------------------------------------------------------ 2 · the candy castle */
+  SL.addWorld({ name: 'قلعة الحلوى', theme: 'candy', color: '#ff6fb5', idea: 'نوابض ومنصّات حلوى... وحلوى طُعم!' }, [
+    {
+      name: 'نوابض الحلوى',
+      hint: 'قف على النابض فيرميك عاليًا، وأمسك ← أو → وأنت تطير',
+      map: rows(6, [
+        '................................',
+        '...........................D....',
+        '......................########..',
+        '.............-----..............',
+        '........###.....................',
+        '........###.....................',
+        '........###.....................',
+        '.P....J.###^^^^^^^J.......C.....',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [{ near: 3, door: [30, 13], say: 'وييي! زحليقة!' }]
+    },
+    {
+      name: 'سُلّم المصّاصات',
+      hint: 'هذه المنصّة تسقط! اقفز عنها بسرعة',
+      groups: { a: { kind: 'oneway' } },
+      map: rows(2, [
+        '........................C.......',
+        '..................D.............',
+        '................------..........',
+        '................................',
+        '.......................----.....',
+        '................................',
+        '..................aaaa..........',
+        '..............F.................',
+        '.............----...............',
+        '................................',
+        '........----....................',
+        '.P..............................',
+        '########^^^^^^^^^^^^^^^^^^^^^^^^',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [{ on: 'a', fall: 'a', shake: 0.3, hint: 'المنصّة تسقط! اقفز فورًا عندما تلمسها 🦘' }]
+    },
+    {
+      name: 'الحلوى الطُعم',
+      hint: 'خذ النجمة ثم اقفز بسرعة!',
+      groups: { s: { kind: 'spike', hidden: true } },
+      map: rows(8, [
+        '..............C.................',
+        '................................',
+        '................................',
+        '.............###................',
+        '...........aa###bb..............',
+        '.P......F..aa###bb...sss.....D..',
+        '###########..###..##############',
+        '###########..###..##############',
+        '###########^^###^^##############',
+        '################################'
+      ]),
+      tricks: [
+        { coin: true, fall: 'ab', shake: 0.15, say: 'هيهي! كانت طُعمًا!', who: 'coin', hint: 'بعد أن تأخذ النجمة تسقط الدرجات! اقفز إلى اليمين' },
+        { coin: true, show: 's', hint: 'أشواك تخرج بعد النجمة! اقفز فوقها' }
+      ]
+    },
+    {
+      name: 'الجسر الخفي',
+      hint: 'الجسر غير مرئي... امشِ بثقة، واقفز فوق الفتحة!',
+      groups: { g: { ghost: true }, h: { ghost: true }, s: { kind: 'spike', hidden: true } },
+      map: rows(10, [
+        '................................',
+        '................C...............',
+        '................................',
+        '.P....F...............ss......D.',
+        '#########ggggggg..hhhhh#########',
+        '#########.......................',
+        '#########^^^^^^^^^^^^^^#########',
+        '################################'
+      ]).map(function (r, i) { return i === 15 ? '#########..............#########' : r; }),
+      tricks: [
+        { zone: [5, 6], say: 'الجسر غير مرئي... هل تجرؤ؟', who: 'door' },
+        { on: 'h', show: 's', hint: 'أشواك على آخر الجسر! اقفز إلى الأرض' }
+      ]
+    },
+    {
+      name: 'السقف المزيف',
+      hint: 'النابض يرميك عاليًا... هل السقف حقيقي؟',
+      groups: { a: {} },
+      map: rows(4, [
+        '................C...............',
+        '................................',
+        '................................',
+        '..........................D.....',
+        '#####=====##########aaa#########',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.P.....J............^^^...E.....',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { fake: true, say: 'هاها! أنا باب مزيف! الحقيقي في الأعلى', who: 'fake' },
+        { on: 'a', fall: 'a', shake: 0.15, hint: 'هذه الأرض تسقط! اقفز فوقها' }
+      ]
+    },
+    {
+      name: 'برجا الحلوى',
+      hint: 'الباب قفز إلى البرج الآخر! اقفز على المنصّات',
+      groups: { a: { kind: 'oneway' } },
+      map: rows(6, [
+        '............C...................',
+        '......D.........................',
+        '....####....F.....aaaa......####',
+        '....####...----.........--..####',
+        '....####....................####',
+        '....####....................####',
+        '....####....................####',
+        '.PJ.####....................####',
+        '########^^^^^^^^^^^^^^^^^^^^####',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { near: 3, door: [30, 7], say: 'إلى البرج الآخر!' },
+        { on: 'a', fall: 'a', shake: 0.3, hint: 'المنصّة الطويلة تسقط! اقفز عنها بسرعة' }
+      ]
+    }
+  ]);
 
-  root.TrollLevels = {
-    WORLDS: WORLDS, LEVELS: L, DEMO: DEMO, addWorld: addWorld,
-    // map helpers for world files
-    B: { room: room, mk: mk, pit: pit, hole: hole, slide: slide, swapDoors: swapDoors, shoot: shoot, gx: gx }
-  };
-})(typeof window !== 'undefined' ? window : globalThis);
+  /* ------------------------------------------------------------ 3 · the crystal cave */
+  SL.addWorld({ name: 'كهف البلّور', theme: 'cave', color: '#9b7bff', idea: 'منصّات تطير، أزرار سحرية، وبلّورات تسقط!' }, [
+    {
+      name: 'المنصّات الطائرة',
+      hint: 'قف على المنصّة فتحملك. إذا تعطّلت اقفز إلى المنصّة العالية',
+      groups: { a: { loop: [4, 0, 2.6] }, b: { loop: [0, -3, 2.4] }, c: { loop: [5, 0, 3] } },
+      map: rows(6, [
+        '..............C.................',
+        '................................',
+        '..................-------.......',
+        '................................',
+        '.................cc.............',
+        '.............bb.................',
+        '.P....aa.....................D..',
+        '######^^^^^^^^^^^^^^^^^^^^######',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { on: 'c', stop: 'c', say: 'أوه! تعطّلت!', who: 'c' },
+        { after: 0, wait: 0.8, fall: 'c', shake: 0.5, hint: 'المنصّة تعطّلت! اقفز إلى المنصّة العالية ⬆' }
+      ]
+    },
+    {
+      name: 'الزرّ السحري',
+      hint: 'اضغط الزرّ بقدميك ثم اركض فوق الجسر!',
+      groups: { b: { hidden: true }, c: { land: true } },
+      map: rows(4, [
+        '.......................cc.......',
+        '.......................cc.......',
+        '................................',
+        '................................',
+        '................................',
+        '.............................D..',
+        '..........................######',
+        '............C.............######',
+        '..........................######',
+        '.P...B..........B.........######',
+        '########bbbbbbbb################',
+        '########........################',
+        '########^^^^^^^^################',
+        '################################'
+      ]),
+      tricks: [
+        { btn: 0, show: 'b', say: 'ظهر جسر!', who: 'door' },
+        { after: 0, wait: 2.2, hide: 'b', hint: 'الجسر يختفي بسرعة! اركض 🏃' },
+        { btn: 1, fall: 'c', shake: 0.3, hint: 'ابتعد عن المكعب حتى يسقط، ثم اصعد عليه' }
+      ]
+    },
+    {
+      name: 'بلّورات متساقطة',
+      hint: 'انتظر حتى تسقط البلّورات ثم اقفز فوقها',
+      groups: { a: { kind: 'spike', dir: 'v', land: true }, b: { kind: 'spike', dir: 'v', land: true }, d: { kind: 'spike', dir: 'v', land: true } },
+      map: rows(0, [
+        '################################',
+        '################################',
+        '################################',
+        '........a.....bb........ddd.....',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.....................C..........',
+        '................................',
+        '................................',
+        '.P...............F...........D..',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [7, 8], fall: 'a', shake: 0.2, hint: 'البلّورة تسقط! اركض تحتها بسرعة 🏃' },
+        { zone: [9, 10], fall: 'b', shake: 0.25, hint: 'توقّف! انتظر حتى تسقط البلّورات ثم اقفز فوقها ✋' },
+        { zone: [20, 21], fall: 'd', shake: 0.3, hint: 'بلّورات كثيرة! انتظرها ثم اقفز ✋' }
+      ]
+    },
+    {
+      name: 'المنصّة الخجولة',
+      hint: 'المنصّة تهرب ثم تعود... انتظرها!',
+      groups: { p: {}, s: { kind: 'spike', hidden: true } },
+      map: rows(10, [
+        '................C...............',
+        '................................',
+        '................................',
+        '.P..F...ppp.............ss....D.',
+        '########................########',
+        '########................########',
+        '########^^^^^^^^^^^^^^^^########',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [6, 7], rows: [13, 13], place: ['p', 13, 0, 9], say: 'أنا خجولة!', who: 'p' },
+        { after: 0, wait: 1.3, place: ['p', 0, 0, 9] },
+        { after: 1, on: 'p', place: ['p', 13, 0, 3.5] },
+        { after: 2, show: 's', hint: 'أشواك عند آخر الطريق! اقفز من المنصّة' }
+      ]
+    },
+    {
+      name: 'الصخور الغارقة',
+      hint: 'الصخور تغرق عندما تقف عليها... لا تتوقّف!',
+      groups: { a: {}, b: {}, c: {}, d: {}, e: {} },
+      map: rows(9, [
+        '..............C.................',
+        '................................',
+        '................................',
+        '................................',
+        '.P....aaa.bbb..c..ddd.eee.....D.',
+        '######......................####',
+        '######......................####',
+        '######^^^^^^^^^^^^^^^^^^^^^^####',
+        '################################'
+      ]),
+      tricks: [
+        { on: 'a', move: ['a', 0, 6, 1.4] },
+        { on: 'b', move: ['b', 0, 6, 1.4] },
+        { on: 'c', fall: 'c', shake: 0.25, hint: 'الصخرة الصغيرة تسقط فورًا! اقفز عنها بسرعة' },
+        { on: 'd', move: ['d', 0, 6, 1.4] },
+        { on: 'e', move: ['e', 0, 6, 1.4] }
+      ]
+    },
+    {
+      name: 'قلب الكهف',
+      hint: 'الباب هرب إلى الأعلى! تسلّق المنصّات إلى اليسار',
+      via: [[27, 13]],
+      groups: { a: { loop: [6, 0, 3] }, b: { hidden: true }, x: { kind: 'spike', dir: 'v', land: true } },
+      map: [
+        '################################',
+        '################################',
+        '....................xx..........',
+        '................................',
+        '................................',
+        '..............C.................',
+        '#########.......................',
+        '................................',
+        '...........------...............',
+        '................................',
+        '...................-----........',
+        '................................',
+        '..........................----..',
+        '.P.....aa.......#B..........D...',
+        '#######.........####bbbbb#######',
+        '#######.........####.....#######',
+        '#######^^^^^^^^^####^^^^^#######',
+        '################################'
+      ],
+      tricks: [
+        { btn: 0, show: 'b', say: 'ظهر جسر!', who: 'door' },
+        { zone: [19, 20], rows: [12, 13], fall: 'x', shake: 0.25, hint: 'البلّورة تسقط على الجسر! انتظرها ثم اقفز' },
+        { near: 3, door: [2, 5], say: 'إلى الأعلى، إلى الأعلى!' }
+      ]
+    }
+  ]);
+
+  /* ------------------------------------------------------------ 4 · the toy factory */
+  SL.addWorld({ name: 'مصنع الألعاب', theme: 'factory', color: '#ff9f1c', idea: 'مناشير ومكابس... ومصنع للأبواب المزيفة!' }, [
+    {
+      name: 'المناشير الدوّارة',
+      hint: 'اقفز فوق المنشار عندما يقترب',
+      groups: { a: { kind: 'saw', loop: [4, 0, 2.2] }, b: { kind: 'saw', loop: [0, -4, 1.8] }, c: { kind: 'saw', hidden: true } },
+      map: rows(10, [
+        '..........C.....................',
+        '................................',
+        '................................',
+        '.P......a........b.....c.....D..',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [{ zone: [20, 21], show: 'c', say: 'ززززز!', who: 'saw', hint: 'منشار مخفي يخرج من الأرض! اقفز فوقه' }]
+    },
+    {
+      name: 'المكابس',
+      hint: 'مرّ تحت المكبس عندما يرتفع',
+      groups: {
+        a: { loop: [0, 4, 1.8] }, b: { loop: [0, 4, 1.5], phase: 0.5 }, c: { loop: [0, 4, 1.3], phase: 0.25 }, d: {}
+      },
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '........aa....bb....cc...dd.....',
+        '........aa....bb....cc...dd.....',
+        '........aa....bb....cc...dd.....',
+        '................................',
+        '.................C..............',
+        '................................',
+        '.P..........................D...',
+        '################################',
+        '################################',
+        '################################',
+        '################################'
+      ],
+      tricks: [
+        { zone: [24, 24], move: [['d', 0, 4, 12], ['d', 0, -4, 3, 0.4]], hint: 'المكبس الأخير يضرب فجأة! اركض تحته بسرعة 🏃' }
+      ]
+    },
+    {
+      name: 'الجدار الزاحف',
+      hint: 'الجدار الشائك يلاحقك! لا تتوقّف',
+      groups: { w: { kind: 'spike', dir: '>' }, a: { kind: 'oneway' } },
+      map: rows(5, [
+        '................................',
+        'w...............................',
+        'w.....................C.........',
+        'w...............................',
+        'w..........................####.',
+        'w...............aaaa.......####.',
+        'w.........................J####D',
+        'w...............................',
+        'wP..........................####',
+        '#######..####..#####...####..###',
+        '#######..####..#####...####..###',
+        '#######^^####^^#####^^^####^^###',
+        '################################'
+      ]),
+      tricks: [{ time: 1, move: ['w', 30, 0, 2.6], say: 'الجدار يتحرّك! اهرب!', who: 'w' }]
+    },
+    {
+      name: 'منشار الجائزة',
+      hint: 'بعد أن تأخذ النجمة يتدحرج المنشار نحوك... اقفز!',
+      groups: { s: { kind: 'saw' }, a: {} },
+      map: rows(9, [
+        '..............C.................',
+        '................................',
+        '.............###................',
+        '..........##.###................',
+        '.P.....F..##.###............s.D.',
+        '#######aaa######################',
+        '#######...######################',
+        '#######^^^######################',
+        '################################'
+      ]),
+      tricks: [
+        { zone: [7, 7], rows: [13, 13], fall: 'a', shake: 0.15, hint: 'الأرض تسقط! اقفز من عند العلم' },
+        { coin: true, move: ['s', -24, 0, 5], say: 'استيقظ المنشار!', who: 'saw', hint: 'المنشار يتدحرج نحوك! اقفز فوقه في آخر لحظة' }
+      ]
+    },
+    {
+      name: 'مصنع الأبواب',
+      hint: 'الباب الحقيقي هرب... انظر خلفك!',
+      groups: { a: { kind: 'saw', loop: [0, -3, 1.6] }, b: { kind: 'saw', loop: [0, -3, 1.3], phase: 0.5 } },
+      map: rows(8, [
+        '................................',
+        '................................',
+        '................................',
+        '..........................C.....',
+        '................................',
+        '...........a.......b............',
+        '.P....F.......E.......E.....D...',
+        '################################',
+        '################################',
+        '################################'
+      ]),
+      tricks: [
+        { fake: true, say: 'هاها! مزيف!', who: 'fake' },
+        { near: 3, door: [27, 7], say: 'وداعًا!' },
+        { after: 1, door: [3, 13], say: 'أنا خلفك!' }
+      ]
+    },
+    {
+      name: 'آلة المقالب',
+      hint: 'منشار، مكبس، أرض تسقط... ثم الباب!',
+      groups: { a: { kind: 'saw', loop: [5, 0, 2] }, p: { loop: [0, 4, 1.4] }, f: {}, s: { kind: 'saw', hidden: true } },
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '..............pp................',
+        '..............pp................',
+        '..............pp................',
+        '.......................C........',
+        '................................',
+        '................................',
+        '.P....a.........F...........s.D.',
+        '##################fff###########',
+        '##################...###########',
+        '##################^^^###########',
+        '################################'
+      ],
+      tricks: [
+        { zone: [18, 18], rows: [13, 13], fall: 'f', shake: 0.15, hint: 'الأرض بعد المكبس تسقط! اقفز' },
+        { zone: [25, 26], show: 's', move: ['s', -6, 0, 4], say: 'ززز!', who: 'saw', hint: 'منشار يخرج ويتدحرج! اقفز فوقه' }
+      ]
+    }
+  ]);
+
+  /* ------------------------------------------------------------ 5 · the upside-down moon */
+  SL.addWorld({ name: 'القمر المقلوب', theme: 'moon', color: '#4dc3ff', idea: 'المس السهم فتنقلب الجاذبية... وتمشي على السقف!' }, [
+    {
+      name: 'اقلب!',
+      hint: 'المس السهم فتمشي على السقف. القفز يصير إلى الأسفل!',
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '##############..################',
+        '..........................G.....',
+        '................................',
+        '..............C.................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.P....G.........................',
+        '#########^^^^^^^^^^^^^^#####..D.',
+        '################################',
+        '################################',
+        '################################'
+      ].map(function (r, i) { return i === 14 ? '#########^^^^^^^^^^^^^^#########' : i === 13 ? '.P....G.......................D.' : r; }),
+      tricks: []
+    },
+    {
+      name: 'فوق وتحت',
+      hint: 'أشواك في الأعلى والأسفل... اقلب في المكان الصحيح',
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '#######vvvv##########vvvv#######',
+        '...........G.....G..............',
+        '................................',
+        '................................',
+        '................................',
+        '................C...............',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.P....G..........G.........G..D.',
+        '##########^^^^^^^#####^^^^^#####',
+        '################################',
+        '################################',
+        '################################'
+      ],
+      tricks: []
+    },
+    {
+      name: 'قلبة مفاجئة',
+      hint: 'الجاذبية تنقلب وحدها! السقف آمن هناك',
+      groups: { s: { kind: 'spike', dir: 'v', hidden: true } },
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '#################sss############',
+        '................................',
+        '..........................G.....',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '........................C.......',
+        '................................',
+        '................................',
+        '.P.....F.....................D..',
+        '#############=======############',
+        '#############.......############',
+        '#############^^^^^^^############',
+        '################################'
+      ],
+      tricks: [
+        { zone: [11, 12], rows: [12, 13], flip: true, say: 'انقلبت الجاذبية!', who: 'door', hint: 'الأرض أمامك مزيفة! امشِ على السقف' },
+        { zone: [15, 16], rows: [3, 5], show: 's', hint: 'أشواك في السقف! اقفز فوقها (إلى الأسفل)' }
+      ]
+    },
+    {
+      name: 'الباب المقلوب',
+      hint: 'الباب معلّق في السقف! اقلب لتصل إليه',
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '.......................C........',
+        '..........................D.....',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.P..........G..........G........',
+        '#########^^^^^^^^^^^############',
+        '################################',
+        '################################',
+        '################################'
+      ].map(function (r, i) { return i === 13 ? '.P......G.......................' : r; }),
+      tricks: [{ near: 3, door: [27, 13], wait: 0.1, say: 'وقعتُ إلى الأرض!' }]
+    },
+    {
+      name: 'متاهة القمر',
+      hint: 'اتبع الأسهم: كل سهم يقلبك',
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '#####vvv#########vvvv###########',
+        '..........G..........G.........#',
+        '...............................#',
+        '..........######...............#',
+        '..........######.......C.......#',
+        '..........######...............#',
+        '...............................#',
+        '...............................#',
+        '...............................#',
+        '...............................#',
+        '.P...G..............G.......D..#',
+        '########^^^^^#########^^^^######',
+        '################################',
+        '################################',
+        '################################'
+      ],
+      tricks: []
+    },
+    {
+      name: 'الملك الماكر',
+      hint: 'الباب الأخير يهرب كثيرًا... لاحقه حتى النهاية!',
+      groups: { f: {}, w: { kind: 'saw', loop: [0, 4, 1.6] } },
+      map: [
+        '################################',
+        '################################',
+        '################################',
+        '################################',
+        '.....................w......G...',
+        '................................',
+        '.......................C........',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '................................',
+        '.P....D..........G..............',
+        '#########fff#######^^^^^^^^#####',
+        '#########...####################',
+        '#########^^^####################',
+        '################################'
+      ],
+      tricks: [
+        { near: 3, door: [14, 13], say: 'لن تمسك الملك!' },
+        { zone: [9, 9], rows: [13, 13], fall: 'f', shake: 0.15, hint: 'الأرض تسقط! اقفز فوقها' },
+        { after: 0, near: 3, door: [24, 5], say: 'إلى السقف!' },
+        { after: 2, near: 3, door: [30, 13], say: 'وإلى الأرض!' }
+      ]
+    }
+  ]);
+
+  root.SL = SL;
+})(typeof window !== 'undefined' ? window : this);
