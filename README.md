@@ -159,21 +159,23 @@ runners (a potato, a rubber duck, a pickle, a cupcake, a golden toaster…). Fro
 again at stage 1 with more speed per step for good. Six candy themes, no end to the stages, `Kit.dda`
 sets how busy the road is, and the light 2D canvas stays smooth on the lab PCs. P or Esc pauses.
 
-**برج السندويش (Sandwich Tower)** is a goofy one-button stacker. An ingredient slides above the
-plate; press Space, Enter, ↓, S or click to drop it. Whatever hangs over the piece below is sliced
-off and tumbles away with a splat, so the next piece is only as wide as what was left. A drop right
-on top is **مثالي!**: it snaps into place, scores +3 with a rising chime, and three perfects in a
-row grow the piece back. Silly things land in the sandwich too: a snoring cat, a sneaker, a rubber
-duck, a pillow, a toaster with googly eyes, a cactus… When the sandwich is tall enough the top bun
-drops and a giant face (a purple hippo at first) slides in and eats it in big crunchy bites. Twelve
-levels in three worlds: the school canteen is a gentle slide (levels 1–2 cannot be lost), in the
-cloud picnic pieces come from alternating sides and some wobble, and in the space diner pieces swing
-on a crane rope and fall slowly. From level 3 a piece that misses costs one of three hearts. «إلى
-القمر» climbs past the clouds into space and a candy galaxy, with milestones every 25 pieces. «تحدّي
-اللاعبين» puts two towers side by side (S/Space against ↓/Enter, or a click on your half); first to
-15 wins. Stars unlock six more eaters (a T-rex, a robot, a shark, a fluffy monster, an alien and
-grandpa walrus). `Kit.dda` sets the slide speed and how wide a perfect is, and the light 2D canvas
-stays smooth on the lab PCs. P or Esc pauses.
+**برج السندويش (Sandwich Tower)** is a goofy one-button stacker. A crane slides the next
+ingredient over the plate; press Space, Enter, ↓, S or click to drop it. Its shadow on the tower
+shows where it will land (wind included) and turns green when the drop would be **مثالي!**: it
+snaps to the middle and the streak climbs a chime ladder. An off-centre piece stays crooked and the
+whole tower sways like jelly; if the weight above any piece leans past its edge, that part topples,
+and a piece dropped mostly off the edge tumbles away. Each of those costs one of three hearts (none
+on levels 1 and 2, which also pull crooked pieces part of the way back). Three perfects in a row
+slide the crooked pieces back towards the middle, and five give a heart back. Silly things land in
+the sandwich too (a sleepy cat, a shoe, a rubber duck, a teddy…) for bonus points. At the goal the
+top bun drops by itself and the eater comes in for three big bites. Twelve levels in three worlds
+(the school kitchen, a windy park picnic, and a moon diner with low gravity and wind); stars count
+misses, so a clean tower earns three. «إلى القمر» has no goal: the sky darkens into stars as the
+tower climbs, and when the hearts run out the eater still eats what you built. «سباق لاعبين» puts
+two towers side by side (S/Space against ↓/Enter, or a click on your half); a tower that runs out
+of hearts crumbles and starts again, and the first to 10 wins. Stars unlock four more eaters (a
+dog, a dinosaur, a shark and a robot). `Kit.dda` sets the crane speed and the perfect zone,
+separately for levels and «إلى القمر». P or Esc pauses; R tries again from the result card.
 
 **حديقة البونك (Bonk Garden)** is a goofy whack-a-mole game. Googly-eyed potatoes and carrots pop
 out of a 3×3 garden (4×3 later); click one to bonk it with a squeaky toy hammer: «بونك!», it

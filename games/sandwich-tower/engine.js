@@ -1,427 +1,398 @@
-/* Sandwich Tower (برج السندويش): the pure engine. No DOM, no Kit, no timers, no Math.random.
- *
- * One ingredient at a time slides (or swings on a crane) above the tower top; a drop lets
- * it fall straight down. Whatever overhangs the piece below is sliced off, so the next
- * piece is only as wide as what is left. A drop close enough to the middle is "perfect":
- * it snaps onto the piece below, and three perfects in a row grow the piece back a little.
- * A piece that misses the tower tumbles off (from level 3 on that costs a heart). At the
- * level's goal the top bun drops by itself and a giant eater chomps the whole sandwich.
- *
- * Units are logical pixels. x runs right as on screen; y is the height above the plate
- * (up is +). The UI layer (game.js) owns the save object and passes difficulty in.
- */
+/* برج السندويش — pure stacking engine (no DOM, no Kit). A crane slides the next ingredient
+ * over the tower; a drop falls straight down (wind can push it). Close to the middle snaps
+ * PERFECT; off-centre pieces stay crooked, and a tower whose weight leans past its support
+ * topples from that point. Mistakes cost hearts, never the whole tower at once. */
 (function (root) {
   'use strict';
-  var ST = {};
-  var M = Math;
-  ST.HOVER = 150;        // the moving piece floats this far above the tower top
-  ST.GRAVITY = 2600;     // px/s² for a falling piece (world 3 falls slower)
-  ST.WAIT = 0.12;        // seconds from a landing to the next piece
-  ST.GROW = 30;          // px a run of perfects adds back
-  ST.GROW_RUN = 3;       // perfects in a row that grow the piece
-  ST.TOL_TIME = 0.025;   // a perfect also allows this many seconds of the piece's travel
-  ST.EAT_IN = 0.55;      // the eater slides in
-  ST.BITE = 0.36;        // one bite
-  ST.BITES = 7;          // the most bites for a whole sandwich
-  ST.BURP = 0.9;
-  ST.BUN_WAIT = 0.25;    // from the bun landing to the eater
-  ST.LOST = 1.1;         // from the last heart to the result
-  ST.MAX_PIECES = 400;   // endless keeps the newest pieces only
-  ST.DUO_GOAL = 15;
-  ST.ROPE = 340;         // the crane rope in world 3
 
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-  ST.clamp = clamp;
+  var W = 1280, H = 720, PLATE_W = 300, PLATE_H = 26;
+  var GRAV = 2900;
+
+  // w: width, h: height, silly: a funny bonus piece.
+  var FOOD = {
+    bread: { w: 250, h: 40 }, lettuce: { w: 262, h: 22 }, tomato: { w: 222, h: 22 }, cheese: { w: 244, h: 18 },
+    ham: { w: 240, h: 20 }, egg: { w: 206, h: 24 }, pickles: { w: 214, h: 18 }, pancake: { w: 232, h: 26 },
+    onion: { w: 216, h: 20 }, bun: { w: 254, h: 56 },
+    cat: { w: 236, h: 58, silly: 1 }, shoe: { w: 214, h: 48, silly: 1 }, duck: { w: 176, h: 56, silly: 1 },
+    pizza: { w: 226, h: 24, silly: 1 }, book: { w: 214, h: 34, silly: 1 }, fish: { w: 228, h: 40, silly: 1 },
+    donut: { w: 200, h: 40, silly: 1 }, teddy: { w: 190, h: 60, silly: 1 }
+  };
+  var FOODS = ['lettuce', 'tomato', 'cheese', 'ham', 'egg', 'pickles', 'pancake', 'onion'];
+  var SILLY = ['cat', 'shoe', 'duck', 'pizza', 'book', 'fish', 'donut', 'teddy'];
+
+  // speed: crane px/s; wind: px/s push while falling; silly: share of funny pieces.
+  var LEVELS = [
+    { world: 0, target: 6, speed: 210, range: 300, wind: 0, silly: 0.12, free: 1, pull: 0.5 },
+    { world: 0, target: 7, speed: 230, range: 310, wind: 0, silly: 0.16, free: 1, pull: 0.35 },
+    { world: 0, target: 8, speed: 250, range: 320, wind: 0, silly: 0.2, pull: 0.22 },
+    { world: 0, target: 9, speed: 265, range: 330, wind: 0, silly: 0.22, pull: 0.12 },
+    { world: 1, target: 9, speed: 280, range: 330, wind: 0, silly: 0.24 },
+    { world: 1, target: 10, speed: 295, range: 340, wind: 40, silly: 0.25 },
+    { world: 1, target: 11, speed: 310, range: 340, wind: 55, silly: 0.26 },
+    { world: 1, target: 12, speed: 325, range: 350, wind: 70, silly: 0.28 },
+    { world: 2, target: 12, speed: 335, range: 350, wind: 0, silly: 0.3, moon: 1 },
+    { world: 2, target: 13, speed: 350, range: 360, wind: 50, silly: 0.3, moon: 1 },
+    { world: 2, target: 14, speed: 365, range: 360, wind: 70, silly: 0.32, moon: 1 },
+    { world: 2, target: 15, speed: 380, range: 370, wind: 85, silly: 0.34, moon: 1 }
+  ];
+  var WORLDS = ['مطبخ المدرسة', 'نزهة الحديقة', 'مطعم القمر'];
+  var EATERS = [
+    { id: 'monster', name: 'الوحش الجائع', need: 0 },
+    { id: 'dog', name: 'الكلب بوبي', need: 6 },
+    { id: 'dino', name: 'الديناصور', need: 14 },
+    { id: 'shark', name: 'القرش', need: 22 },
+    { id: 'robot', name: 'الروبوت', need: 30 }
+  ];
+  var DUO_TARGET = 10;
+
   function rng(seed) {
-    var a = seed >>> 0;
+    var t = (seed >>> 0) || 7;
     return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      var t = a;
-      t = M.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + M.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      t += 0x6D2B79F5;
+      var r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     };
   }
-  ST.rng = rng;
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
 
-  /* ------------------------------------------------------------ pieces */
-  // h: the slab's thickness. silly items land as a slab of the current width too.
-  ST.KINDS = {
-    bread: { h: 30 }, bun: { h: 44 }, lettuce: { h: 20 }, tomato: { h: 20 }, cheese: { h: 18 },
-    cucumber: { h: 22 }, egg: { h: 22 }, patty: { h: 28 }, falafel: { h: 28 }, pickles: { h: 20 },
-    cat: { h: 38, silly: 1 }, sneaker: { h: 34, silly: 1 }, duck: { h: 36, silly: 1 }, pillow: { h: 32, silly: 1 },
-    donut: { h: 32, silly: 1 }, melon: { h: 30, silly: 1 }, pizza: { h: 24, silly: 1 }, gamepad: { h: 30, silly: 1 },
-    toaster: { h: 40, silly: 1 }, cactus: { h: 42, silly: 1 }
-  };
-  ST.REAL = ['lettuce', 'tomato', 'cheese', 'cucumber', 'egg', 'patty', 'falafel', 'pickles'];
-  ST.SILLY = ['cat', 'sneaker', 'duck', 'pillow', 'donut', 'melon', 'pizza', 'gamepad', 'toaster', 'cactus'];
-
-  /* ------------------------------------------------------------ levels */
-  ST.WORLDS = [
-    { id: 'canteen', name: 'مقصف المدرسة' },
-    { id: 'clouds', name: 'نزهة الغيوم' },
-    { id: 'space', name: 'مطعم الفضاء' }
-  ];
-  // goal pieces, start width, slide speed (px/s), slide reach either side of the tower,
-  // floor width (a slice never leaves less), hearts (0 = misses are free), extra perfect
-  // tolerance (px), how it moves, and the silly item each level shows first.
-  function L(goal, w0, speed, amp, floor, hearts, tolBonus, move, feature, more) {
-    var s = { goal: goal, w0: w0, speed: speed, amp: amp, floor: floor, hearts: hearts, tolBonus: tolBonus, move: move,
-      feature: feature, silly: 0.3, wobble: 0, period: 4, gravity: ST.GRAVITY };
-    for (var k in more) s[k] = more[k];
-    return s;
+  function levelInfo(mode, level, ease) {
+    if (mode === 'endless') return { world: 0, target: 0, speed: 230, range: 320, wind: 0, silly: 0.3 };
+    if (mode === 'duo') return { world: 1, target: DUO_TARGET, speed: 250, range: 300, wind: 0, silly: 0.25 };
+    return LEVELS[clamp(level | 0, 1, LEVELS.length) - 1];
   }
-  ST.LEVELS = [
-    // World 1, the school canteen: a plain slide from the left. Levels 1 and 2 cannot be
-    // lost: misses are free and the floor width is wider than the reach, so even a drop at
-    // the very edge lands.
-    L(6, 320, 170, 200, 220, 0, 26, 'slide', 'cat', { silly: 0.22 }),
-    L(8, 310, 185, 170, 180, 0, 18, 'slide', 'sneaker', { silly: 0.26 }),
-    L(10, 300, 195, 215, 72, 3, 12, 'slide', 'duck', { silly: 0.3 }),
-    L(12, 290, 210, 230, 64, 3, 8, 'slide', 'pillow', { silly: 0.32 }),
-    // World 2, the cloud picnic: faster, from alternating sides, some pieces wobble.
-    L(12, 290, 230, 240, 60, 3, 8, 'alt', 'donut', { silly: 0.34 }),
-    L(14, 290, 245, 245, 58, 3, 7, 'alt', 'melon', { silly: 0.36, wobble: 0.3 }),
-    L(15, 285, 260, 250, 56, 3, 6, 'alt', 'pizza', { silly: 0.38, wobble: 0.45 }),
-    L(16, 285, 275, 255, 54, 3, 5, 'alt', 'gamepad', { silly: 0.4, wobble: 0.6 }),
-    // World 3, the space diner: the piece swings on a crane rope and falls slowly.
-    L(16, 290, 0, 220, 56, 3, 10, 'swing', 'toaster', { silly: 0.4, period: 4.0, gravity: 1100 }),
-    L(18, 290, 0, 225, 54, 3, 9, 'swing', 'cactus', { silly: 0.42, period: 3.8, gravity: 1100 }),
-    L(19, 285, 0, 230, 52, 3, 8, 'swing', 'cat', { silly: 0.45, period: 3.6, gravity: 1050 }),
-    L(20, 285, 0, 235, 50, 3, 8, 'swing', 'duck', { silly: 0.5, period: 3.4, gravity: 1000 })
-  ];
-  ST.COUNT = ST.LEVELS.length;
-  ST.worldOf = function (level) { return M.floor((clamp(level, 1, ST.COUNT) - 1) / 4); };
-  // «إلى القمر»: as high as you can, the moves change and the speed ramps with the height.
-  ST.ENDLESS = L(0, 300, 195, 220, 56, 3, 9, 'mix', 'cat', { silly: 0.3 });
-  // The two-player duel: first to 15, two towers side by side, no difficulty adjustment.
-  ST.DUO = L(ST.DUO_GOAL, 230, 215, 170, 50, 3, 8, 'alt', 'cat', { silly: 0.35 });
-  ST.spec = function (mode, level) {
-    if (mode === 'endless') return ST.ENDLESS;
-    if (mode === 'duo') return ST.DUO;
-    return ST.LEVELS[clamp(M.floor(level) || 1, 1, ST.COUNT) - 1];
-  };
-  // Stars: one for the finish, two and three by perfects.
-  ST.starNeed = function (goal) { return [M.ceil(goal * 0.3), M.ceil(goal * 0.6)]; };
-  ST.stars = function (goal, perfects) {
-    var n = ST.starNeed(goal);
-    return perfects >= n[1] ? 3 : perfects >= n[0] ? 2 : 1;
-  };
 
-  /* ------------------------------------------------------------- eaters */
-  // The giant faces that chomp the sandwich; star totals unlock them (stars are never spent).
-  ST.EATERS = [
-    { id: 'hippo', name: 'هيبو', need: 0 },
-    { id: 'rex', name: 'ريكسو', need: 4 },
-    { id: 'robot', name: 'روبوتو', need: 9 },
-    { id: 'shark', name: 'قرشوش', need: 14 },
-    { id: 'fluffy', name: 'فروفرو', need: 20 },
-    { id: 'alien', name: 'زوغلو', need: 26 },
-    { id: 'walrus', name: 'جدّو الفظ', need: 32 }
-  ];
-  ST.MEDALS = [25, 50, 100]; // endless heights that each give a star once
-
-  /* -------------------------------------------------------------- saves */
-  ST.newSave = function () {
-    var z = [];
-    for (var i = 0; i < ST.COUNT; i++) z.push(0);
-    return { v: 1, stars: z.slice(), best: z.slice(), endless: 0, eater: 0, seen: 1, coach: false, duo: [0, 0] };
-  };
-  function int(v, lo, hi, d) { return typeof v === 'number' && v === v && v >= lo && v <= hi ? M.floor(v) : d; }
-  // Anything odd in a stored save falls back to the fresh value for that field.
-  ST.loadSave = function (raw) {
-    var s = ST.newSave();
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return s;
-    for (var i = 0; i < ST.COUNT; i++) {
-      if (Array.isArray(raw.stars)) s.stars[i] = int(raw.stars[i], 0, 3, 0);
-      if (Array.isArray(raw.best)) s.best[i] = int(raw.best[i], 0, 1e6, 0);
-    }
-    // A level only counts as beaten when every level before it was beaten too.
-    for (var j = 1; j < ST.COUNT; j++) if (!s.stars[j - 1]) { s.stars[j] = 0; }
-    s.endless = int(raw.endless, 0, 1e5, 0);
-    s.eater = int(raw.eater, 0, ST.EATERS.length - 1, 0);
-    if (!ST.eaterOpen(s, s.eater)) s.eater = 0;
-    s.seen = M.max(1, M.min(ST.eatersOpen(s), int(raw.seen, 1, ST.EATERS.length, 1)));
-    s.coach = raw.coach === true;
-    if (Array.isArray(raw.duo)) { s.duo[0] = int(raw.duo[0], 0, 1e6, 0); s.duo[1] = int(raw.duo[1], 0, 1e6, 0); }
-    return s;
-  };
-  ST.totalStars = function (save) {
-    var n = 0;
-    for (var i = 0; i < ST.COUNT; i++) n += save.stars[i];
-    for (var j = 0; j < ST.MEDALS.length; j++) if (save.endless >= ST.MEDALS[j]) n++;
-    return n;
-  };
-  ST.eaterOpen = function (save, i) { return !!ST.EATERS[i] && ST.totalStars(save) >= ST.EATERS[i].need; };
-  ST.eatersOpen = function (save) { var n = 0; for (var i = 0; i < ST.EATERS.length; i++) if (ST.eaterOpen(save, i)) n++; return n; };
-  ST.levelOpen = function (save, level) { return level === 1 || (level >= 2 && level <= ST.COUNT && save.stars[level - 2] > 0); };
-  // The next unbeaten level (1-based), or 0 when every level is beaten.
-  ST.nextLevel = function (save) {
-    for (var i = 0; i < ST.COUNT; i++) if (!save.stars[i]) return i + 1;
-    return 0;
-  };
-  // Writes a finished round into the save. Returns what the result screen shows.
-  ST.record = function (save, w) {
-    var t = w.towers[0], before = ST.eatersOpen(save), out = { stars: 0, newBest: false, score: t.score, height: t.height, eaters: [] };
-    if (w.mode === 'levels') {
-      var i = w.level - 1;
-      if (w.won) {
-        out.stars = ST.stars(w.spec.goal, t.perfects);
-        out.newStars = M.max(0, out.stars - save.stars[i]);
-        save.stars[i] = M.max(save.stars[i], out.stars);
-      }
-      out.newBest = w.won && t.score > save.best[i];
-      if (w.won) save.best[i] = M.max(save.best[i], t.score);
-    } else if (w.mode === 'endless') {
-      out.newBest = t.height > save.endless;
-      save.endless = M.max(save.endless, t.height);
-    } else if (w.mode === 'duo' && w.winner >= 0) {
-      save.duo[w.winner]++;
-    }
-    for (var e = before; e < ST.EATERS.length; e++) if (ST.eaterOpen(save, e)) out.eaters.push(e);
-    return out;
-  };
-
-  /* -------------------------------------------------------------- world */
-  // o: { mode: 'levels'|'endless'|'duo'|'demo', level, speedMul, tol (base perfect px), seed,
-  //      cx (single tower centre), spec (override) }
-  ST.create = function (o) {
-    o = o || {};
-    var mode = o.mode || 'levels';
-    var w = {
-      mode: mode, level: mode === 'levels' ? clamp(M.floor(o.level) || 1, 1, ST.COUNT) : 0,
-      spec: o.spec || ST.spec(mode, o.level), t: 0, phase: 'play', pt: 0, ev: [], towers: [],
-      eat: null, won: false, winner: -1, speedMul: typeof o.speedMul === 'number' && o.speedMul > 0 ? o.speedMul : 1,
-      tol: typeof o.tol === 'number' && o.tol >= 0 ? o.tol : 12, eatFast: 1
+  function makeTower(x0, info, opts, rand) {
+    var t = {
+      x0: x0, pieces: [{ id: 'plate', x: x0, y: 0, w: PLATE_W, h: PLATE_H, off: 0, perfect: true }],
+      hearts: 3, maxHearts: 3, drops: 0, landed: 0, perfects: 0, combo: 0, bestCombo: 0, misses: 0,
+      score: 0, sway: 0, swayV: 0, debris: [], queue: [], hanging: null, falling: null,
+      crane: { x: x0 - info.range * 0.5, dir: 1 }, rest: 0, done: false, lastFood: '',
+      bun: false, rebuildT: 0, rand: rand
     };
-    var seed = (o.seed >>> 0) || 1;
-    var cxs = mode === 'duo' ? [320, 960] : [typeof o.cx === 'number' ? o.cx : 640];
-    for (var i = 0; i < cxs.length; i++) w.towers.push(makeTower(w, i, cxs[i], seed + i * 7919));
-    return w;
-  };
-  function makeTower(w, i, cx, seed) {
-    var s = w.spec;
-    var t = { i: i, cx: cx, rng: rng(seed), pieces: [], top: 0, tx: cx, tw: s.w0, cur: null, phase: 'wait', pt: 0,
-      drops: 0, perfects: 0, combo: 0, bestCombo: 0, run: 0, hearts: s.hearts || 3, misses: 0, score: 0, height: 0,
-      idx: 0, sides: 0, eaten: 0, lastKind: '', cam: 0, out: false };
-    spawn(w, t);
+    fillQueue(t, info, opts);
+    t.hanging = t.queue.shift();
+    fillQueue(t, info, opts);
     return t;
   }
-  function emit(w, e) { if (w.ev.length < 64) w.ev.push(e); }
-
-  function nextKind(w, t) {
-    var i = t.idx++, s = w.spec, r = t.rng;
-    if (i === 0) return 'bread';
-    if (i === 2 && s.feature) return s.feature;
-    if (i % 7 === 0) return 'bread'; // a middle slice: a club sandwich
-    var silly = s.silly + M.min(0.25, t.height * 0.005);
-    var list = r() < silly ? ST.SILLY : ST.REAL, k = list[M.floor(r() * list.length)];
-    if (k === t.lastKind) k = list[(list.indexOf(k) + 1 + M.floor(r() * (list.length - 1))) % list.length];
-    return k;
-  }
-  function spawn(w, t) {
-    var s = w.spec, kind = nextKind(w, t), move = s.move, wob = 0, f = 1, amp = s.amp, period = s.period, g = s.gravity;
-    var bonus = s.tolBonus, floor = s.floor;
-    t.lastKind = kind;
-    if (move === 'mix') {
-      // Endless: plain slides first, then sides and wobbles, then the crane, then all mixed,
-      // faster and less forgiving the higher it gets.
-      var h = t.height;
-      f = M.min(2.6, 1 + M.min(0.9, h / 70) + M.max(0, h - 63) / 150);
-      bonus = M.max(2, s.tolBonus - h / 12);
-      floor = M.max(36, s.floor - h / 5);
-      amp = s.amp + M.min(40, h * 0.5);
-      move = h < 20 ? 'slide' : h < 40 ? 'alt' : h < 60 ? 'swing' : ['slide', 'alt', 'swing'][M.floor(t.rng() * 3)];
-      if (move === 'alt' && h >= 25 && t.rng() < 0.4) wob = 0.5;
-      period = 4.2 / M.pow(f, 0.8);
-      g = move === 'swing' ? 1100 : ST.GRAVITY;
-    } else if (move === 'alt' && s.wobble && t.rng() < s.wobble) wob = 0.55;
-    var side = move === 'slide' ? -1 : (t.sides % 2 ? 1 : -1);
-    t.sides++;
-    if (w.mode === 'duo') {
-      var laneLo = t.i * 640 + 16, laneHi = (t.i + 1) * 640 - 16;
-      var maxAmp = M.min(t.tx - (laneLo + t.tw / 2), (laneHi - t.tw / 2) - t.tx);
-      amp = M.max(36, M.min(amp, maxAmp));
+  function fillQueue(t, info, opts) {
+    while (t.queue.length < 2) {
+      var count = t.drops + t.queue.length + (t.hanging ? 1 : 0);
+      var id;
+      if (count === 0) id = 'bread';
+      else if (count > 1 && t.rand() < info.silly) id = SILLY[Math.floor(t.rand() * SILLY.length) % SILLY.length];
+      else {
+        do { id = FOODS[Math.floor(t.rand() * FOODS.length) % FOODS.length]; } while (id === t.lastFood);
+      }
+      t.lastFood = id;
+      t.queue.push(id);
     }
-    var speed = s.speed * w.speedMul * f;
-    t.cur = {
-      kind: kind, w: t.tw, h: ST.KINDS[kind].h, x: t.tx + side * amp, y: t.top + ST.HOVER, cx: t.tx, amp: amp,
-      dir: -side, side: side, speed: speed, v: speed, wob: wob, ph: t.rng() * 6.283, move: move,
-      period: period / w.speedMul, t: 0, vy: 0, g: g, swing: side, bonus: bonus, floor: floor, face: t.rng() < 0.45 ? 1 + M.floor(t.rng() * 3) : 0
+  }
+
+  function create(opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'endless' || opts.mode === 'duo' ? opts.mode : 'level';
+    var level = clamp(opts.level | 0 || 1, 1, LEVELS.length);
+    var d = clamp(opts.dda == null ? 0.35 : opts.dda, 0, 1);
+    var info = levelInfo(mode, level);
+    var rand = rng(opts.seed || 1);
+    var w = {
+      mode: mode, level: level, info: info, dda: d, t: 0, ev: [], phase: 'play', phaseT: 0,
+      speedMul: lerp(0.82, 1.18, d), perfectR: lerp(30, 13, d), windT: 0, wind: 0,
+      towers: [], result: null, winner: -1
     };
-    t.cur.base = t.cur.y;
-    if (move === 'swing') { t.cur.v = 0; arc(t.cur); }
-    t.phase = 'slide';
-    emit(w, { type: 'spawn', tower: t.i, kind: kind, move: move });
+    if (mode === 'duo') {
+      var seed = opts.seed || 1;
+      w.towers.push(makeTower(W * 0.27, info, opts, rng(seed)));
+      w.towers.push(makeTower(W * 0.73, info, opts, rng(seed)));
+      w.perfectR = 22;
+      w.speedMul = 1;
+    } else {
+      w.towers.push(makeTower(W * 0.5, info, opts, rand));
+    }
+    return w;
   }
-  // A swinging piece hangs on a rope from a pivot above the screen: it rises at the ends of
-  // its swing, and swing is the rope's angle (radians, + to the right).
-  function arc(c) {
-    var dx = c.x - c.cx, L = ST.ROPE;
-    c.y = c.base + L - M.sqrt(M.max(0, L * L - dx * dx));
-    c.swing = M.asin(clamp(dx / L, -1, 1));
+
+  function top(t) { return t.pieces[t.pieces.length - 1]; }
+  function height(t) { var p = top(t); return p.y + p.h; }
+  function stacked(t) { return t.pieces.length - 1 - (t.bun ? 1 : 0); }
+  function craneY(t) { return height(t) + 220; }
+  function craneRange(w, t) { return w.mode === 'duo' ? 150 : w.info.range; }
+
+  // Drop the hanging piece of tower i. Returns false if nothing can drop now.
+  function drop(w, i) {
+    var t = w.towers[i || 0];
+    if (!t || w.phase !== 'play' || t.done || t.falling || !t.hanging || t.rest > 0 || t.rebuildT > 0) return false;
+    var f = FOOD[t.hanging];
+    t.falling = { id: t.hanging, x: t.crane.x, y: craneY(t) - 40 - f.h, vy: -60, w: f.w, h: f.h };
+    t.hanging = null;
+    t.drops++;
+    w.ev.push({ type: 'drop', tower: i || 0 });
+    return true;
   }
-  // How far a piece travels each second right now (a swing is fastest in the middle).
-  function moveCur(c, dt) {
-    c.t += dt;
-    if (c.move === 'swing') {
-      var om = 2 * M.PI / c.period, ph = c.side * M.PI / 2 + om * c.t;
-      c.x = c.cx + c.amp * M.sin(ph);
-      c.v = c.amp * om * M.abs(M.cos(ph));
-      arc(c);
+
+  // Where the hanging piece would land if dropped now (wind included), for the shadow.
+  function landingX(w, i) {
+    var t = w.towers[i || 0];
+    if (!t || !t.hanging) return t ? t.crane.x : 0;
+    var f = FOOD[t.hanging], y = craneY(t) - 40 - f.h, vy = -60, x = t.crane.x, land = height(t), g = GRAV * (w.info.moon ? 0.62 : 1), dt = 1 / 60;
+    for (var n = 0; n < 240 && y > land; n++) { vy += g * dt; y -= vy * dt; x += w.wind * dt; }
+    return x;
+  }
+
+  function landPiece(w, ti, t, f) {
+    var sup = top(t);
+    var dx = f.x - sup.x;
+    var half = (sup.w + f.w) / 2;
+    if (Math.abs(dx) > half * 0.66) {
+      // Mostly off the edge: it tumbles away.
+      t.debris.push({ id: f.id, x: f.x, y: sup.y + sup.h, w: f.w, h: f.h, vx: (dx > 0 ? 1 : -1) * 180, vy: 260, rot: 0, vr: (dx > 0 ? 1 : -1) * 5, life: 2 });
+      loseHeart(w, ti, t, 'tumble');
+      t.combo = 0;
       return;
     }
-    c.v = c.speed * (1 + c.wob * M.sin(c.t * 5.2 + c.ph));
-    c.x += c.dir * c.v * dt;
-    var hi = c.cx + c.amp, lo = c.cx - c.amp;
-    if (c.x > hi) { c.x = hi - (c.x - hi); c.dir = -1; } else if (c.x < lo) { c.x = lo + (lo - c.x); c.dir = 1; }
-    c.swing = (c.x - c.cx) / c.amp;
-  }
-  // The perfect window for the piece in flight, in px either side of the tower top.
-  ST.tolerance = function (w, c) {
-    if (!c) return w.tol + w.spec.tolBonus;
-    return w.tol + (c.bonus != null ? c.bonus : w.spec.tolBonus) + (c.dropV != null ? c.dropV : c.v) * ST.TOL_TIME;
-  };
-
-  // A drop request for tower i. Only a sliding piece drops; true when it did.
-  ST.drop = function (w, i) {
-    var t = w.towers[i || 0];
-    if (!t || w.phase !== 'play' || t.out || t.phase !== 'slide') return false;
-    t.phase = 'fall';
-    t.cur.vy = 0; t.cur.dropV = t.cur.v;
-    t.drops++;
-    emit(w, { type: 'drop', tower: t.i, kind: t.cur.kind, x: t.cur.x });
-    return true;
-  };
-
-  function land(w, t) {
-    var c = t.cur, s = w.spec, tw = t.tw, d = c.x - t.tx, side = d >= 0 ? 1 : -1;
-    var piece = { kind: c.kind, x: c.x, w: c.w, h: c.h, y: t.top, at: w.t, face: c.face, perfect: false, puff: 0 };
-    var ev = { type: 'land', tower: t.i, kind: c.kind, d: d, perfect: false, grow: false, gain: 1 };
-    if (M.abs(d) <= ST.tolerance(w, c)) {
-      piece.x = t.tx; piece.perfect = true;
-      t.perfects++; t.combo++; t.run++;
-      t.bestCombo = M.max(t.bestCombo, t.combo);
-      ev.perfect = true; ev.gain = 3;
-      if (t.run % ST.GROW_RUN === 0 && piece.w < s.w0) { piece.w = M.min(s.w0, piece.w + ST.GROW); ev.grow = true; }
+    var perfect = Math.abs(dx) <= w.perfectR;
+    // The first levels pull a crooked piece part of the way back to the middle.
+    var x = perfect ? sup.x : f.x - dx * (w.info.pull || 0);
+    var p = { id: f.id, x: x, y: sup.y + sup.h, w: f.w, h: f.h, off: x - sup.x, perfect: perfect };
+    t.pieces.push(p);
+    t.landed++;
+    var silly = !!FOOD[f.id].silly;
+    if (perfect) {
+      t.perfects++;
+      t.combo++;
+      t.bestCombo = Math.max(t.bestCombo, t.combo);
+      t.score += 20 * Math.min(5, t.combo) + (silly ? 30 : 10);
+      w.ev.push({ type: 'perfect', tower: ti, combo: t.combo, x: x, y: p.y + p.h, silly: silly, id: f.id });
+      if (t.combo % 3 === 0) straighten(w, ti, t);
+      if (t.combo % 5 === 0 && t.hearts < t.maxHearts) { t.hearts++; w.ev.push({ type: 'heart', tower: ti }); }
     } else {
-      var overlap = M.min(c.x + c.w / 2, t.tx + tw / 2) - M.max(c.x - c.w / 2, t.tx - tw / 2);
-      if (overlap <= 0) { miss(w, t, side); return; }
-      // The overhang is sliced off; a level's floor width puffs a thin piece back up.
-      var cut = c.w - overlap, keep = M.max(overlap, M.min(tw, c.floor != null ? c.floor : s.floor));
-      piece.x = keep > overlap ? clamp(c.x, t.tx - tw / 2 + keep / 2, t.tx + tw / 2 - keep / 2)
-        : (M.max(c.x - c.w / 2, t.tx - tw / 2) + M.min(c.x + c.w / 2, t.tx + tw / 2)) / 2;
-      if (w.mode === 'duo') piece.x = clamp(piece.x, t.i * 640 + 180, (t.i + 1) * 640 - 180);
-      piece.w = keep; piece.puff = keep > overlap ? 1 : 0;
-      if (cut > 0.5) emit(w, { type: 'slice', tower: t.i, kind: c.kind, side: side, w: cut, h: c.h, y: t.top, x: t.tx + side * (tw / 2 + cut / 2), face: c.face });
-      t.combo = 0; t.run = 0;
+      t.combo = 0;
+      t.score += silly ? 40 : 10;
+      w.ev.push({ type: 'land', tower: ti, off: p.off / (half || 1), x: x, y: p.y + p.h, silly: silly, id: f.id });
     }
-    t.score += ev.gain;
-    t.pieces.push(piece);
-    if (t.pieces.length > ST.MAX_PIECES) t.pieces.shift();
-    t.top += c.h; t.tx = piece.x; t.tw = piece.w; t.height++;
-    ev.x = piece.x; ev.y = piece.y; ev.w = piece.w; ev.h = piece.h; ev.combo = t.combo; ev.score = t.score; ev.height = t.height;
-    emit(w, ev);
-    t.cur = null; t.phase = 'wait'; t.pt = 0;
-    if (w.phase !== 'play') return;
-    if (s.goal && t.height >= s.goal) {
-      if (w.mode === 'duo') w.winner = t.i;
-      w.won = true;
-      startBun(w, t);
-    } else if (w.mode === 'endless' && t.height % 25 === 0) emit(w, { type: 'milestone', height: t.height });
+    t.swayV += clamp(p.off, -60, 60) * 0.9 + (perfect ? 0 : (p.off > 0 ? 8 : -8));
+    topple(w, ti, t);
+    if (w.mode !== 'endless' && !t.done && stacked(t) >= w.info.target && w.towers[ti] === t) finishTower(w, ti, t);
   }
-  function miss(w, t, side) {
-    var c = t.cur, cost = w.spec.hearts > 0;
-    t.misses++; t.combo = 0; t.run = 0;
-    if (cost) t.hearts--;
-    emit(w, { type: 'miss', tower: t.i, kind: c.kind, x: c.x, y: c.y, w: c.w, h: c.h, vy: c.vy, side: side, face: c.face, heart: cost, hearts: t.hearts });
-    t.cur = null; t.phase = 'wait'; t.pt = 0;
-    if (cost && t.hearts <= 0 && w.phase === 'play') out(w, t);
-  }
-  // A tower with no hearts left.
-  function out(w, t) {
-    t.out = true;
-    if (w.mode === 'duo') {
-      var other = w.towers[1 - t.i];
-      w.winner = other.i; w.won = true;
-      startBun(w, other);
-    } else if (w.mode === 'endless' && t.height > 0) {
-      w.won = false;
-      startBun(w, t);
-    } else {
-      w.won = false; w.phase = 'lost'; w.pt = 0;
-      emit(w, { type: 'lose', tower: t.i });
-    }
-  }
-  function startBun(w, t) {
-    w.phase = 'bun'; w.pt = 0; w.eat = { tower: t.i };
-    t.cur = { kind: 'bun', w: t.tw * 1.04, h: ST.KINDS.bun.h, x: t.tx, y: t.top + ST.HOVER * 0.9, vy: 0, g: ST.GRAVITY, face: 0, v: 0, swing: 0, move: 'drop' };
-    t.phase = 'bun';
-    emit(w, { type: 'goal', tower: t.i, won: w.won });
-  }
-  function startEat(w, t) {
-    var n = t.pieces.length, k = M.max(1, M.ceil(n / ST.BITES));
-    w.phase = 'eat'; w.pt = 0;
-    w.eat = { tower: t.i, t: 0, pt: 0, phase: 'in', k: k, bite: 0, bites: M.ceil(n / k), closed: false };
-    emit(w, { type: 'eat', tower: t.i, bites: w.eat.bites });
-  }
-  function finish(w) {
-    w.phase = 'done'; w.pt = 0;
-    emit(w, { type: 'done', won: w.won, winner: w.winner });
-  }
-  // The top of what is left of the tower while it is eaten.
-  ST.leftTop = function (t) {
-    var n = t.pieces.length - t.eaten;
-    return n > 0 ? t.pieces[n - 1].y + t.pieces[n - 1].h : 0;
-  };
 
-  function stepTower(w, t, dt) {
-    var c = t.cur;
-    if (t.phase === 'slide') moveCur(c, dt);
-    else if (t.phase === 'fall' || t.phase === 'bun') {
-      c.vy += c.g * dt; c.y -= c.vy * dt;
-      if (c.y <= t.top) {
-        c.y = t.top;
-        if (t.phase === 'fall') land(w, t);
-        else {
-          t.pieces.push({ kind: 'bun', x: c.x, w: c.w, h: c.h, y: t.top, at: w.t, face: 0, perfect: true, puff: 0 });
-          t.top += c.h; t.cur = null; t.phase = 'done'; w.phase = 'bunwait'; w.pt = 0;
-          emit(w, { type: 'bun', tower: t.i, x: c.x, y: t.top - c.h, w: c.w });
+  // Three perfects in a row: the crooked pieces slide halfway back towards the middle.
+  function straighten(w, ti, t) {
+    var moved = 0;
+    for (var i = 1; i < t.pieces.length; i++) {
+      var below = t.pieces[i - 1], p = t.pieces[i];
+      var off = (p.x - below.x) * 0.5;
+      var nx = below.x + off;
+      moved += Math.abs(nx - p.x);
+      p.x = nx;
+      p.off = off;
+    }
+    w.ev.push({ type: 'straighten', tower: ti, moved: moved });
+  }
+
+  // Each piece must hold the weight above it: if the centre of everything from piece k up
+  // is past the edge of piece k-1, pieces k.. fall off.
+  function topple(w, ti, t) {
+    var n = t.pieces.length;
+    for (var k = 1; k < n; k++) {
+      var sum = 0, mass = 0;
+      for (var j = k; j < n; j++) { var m = t.pieces[j].w * t.pieces[j].h; sum += t.pieces[j].x * m; mass += m; }
+      var com = sum / mass, sup = t.pieces[k - 1];
+      if (Math.abs(com - sup.x) > sup.w * 0.47) {
+        var fallen = t.pieces.splice(k);
+        var dir = com > sup.x ? 1 : -1;
+        for (var q = 0; q < fallen.length; q++) {
+          var fp = fallen[q];
+          t.debris.push({ id: fp.id, x: fp.x, y: fp.y, w: fp.w, h: fp.h, vx: dir * (140 + q * 40), vy: 200 + q * 30, rot: 0, vr: dir * (2 + q), life: 2.4 });
         }
+        t.landed = stacked(t);
+        w.ev.push({ type: 'topple', tower: ti, count: fallen.length });
+        loseHeart(w, ti, t, 'topple');
+        return true;
       }
-    } else if (t.phase === 'wait') {
-      t.pt += dt;
-      if (t.pt >= ST.WAIT && w.phase === 'play' && !t.out) spawn(w, t);
     }
-    // The camera keeps the tower top in the lower middle of the screen.
-    var focus = w.eat && w.eat.tower === t.i && (w.phase === 'eat' || w.phase === 'done') ? ST.leftTop(t) : t.top;
-    var target = M.max(0, focus - 160);
-    t.cam += (target - t.cam) * M.min(1, dt * (w.phase === 'eat' ? 7 : 4));
+    return false;
   }
 
-  ST.step = function (w, dt) {
-    w.t += dt; w.pt += dt;
-    for (var i = 0; i < w.towers.length; i++) stepTower(w, w.towers[i], dt);
-    if (w.phase === 'bunwait' && w.pt >= ST.BUN_WAIT) startEat(w, w.towers[w.eat.tower]);
-    else if (w.phase === 'eat') {
-      var e = w.eat, t = w.towers[e.tower], d = dt * w.eatFast;
-      e.t += d; e.pt += d;
-      if (e.phase === 'in' && e.pt >= ST.EAT_IN) { e.phase = 'bite'; e.pt = 0; e.closed = false; }
-      if (e.phase === 'bite') {
-        if (!e.closed && e.pt >= ST.BITE * 0.6) {
-          e.closed = true;
-          var left = t.pieces.length - t.eaten, k = M.min(e.k, left);
-          t.eaten += k;
-          emit(w, { type: 'bite', tower: t.i, count: k, left: left - k, bite: e.bite, y: ST.leftTop(t), x: t.tx });
-        }
-        if (e.pt >= ST.BITE) {
-          e.bite++; e.pt = 0; e.closed = false;
-          if (t.eaten >= t.pieces.length) { e.phase = 'burp'; emit(w, { type: 'burp', tower: t.i }); }
-        }
-      } else if (e.phase === 'burp' && e.pt >= ST.BURP) { e.phase = 'gone'; finish(w); }
-    } else if (w.phase === 'lost' && w.pt >= ST.LOST) finish(w);
-    return w;
-  };
+  // Levels 1 and 2 never cost a heart: a beginner always gets to the chomp.
+  function loseHeart(w, ti, t, why) {
+    t.misses++;
+    if (w.info.free) { w.ev.push({ type: 'miss', tower: ti, why: why, hearts: t.hearts, free: true }); return; }
+    t.hearts--;
+    w.ev.push({ type: 'miss', tower: ti, why: why, hearts: t.hearts });
+    if (t.hearts > 0) return;
+    if (w.mode === 'endless' && stacked(t) > 0) { finishTower(w, ti, t); return; } // the eater still gets its meal
+    if (w.mode === 'duo') {
+      // In the duo race a tower that runs out of hearts crumbles and starts again.
+      t.rebuildT = 1.2;
+      w.ev.push({ type: 'crumble', tower: ti });
+      return;
+    }
+    t.done = true;
+    w.phase = 'lost';
+    w.phaseT = 0;
+    decide(w, false);
+    w.ev.push({ type: 'lost', tower: ti });
+  }
 
-  root.ST = ST;
-})(typeof window !== 'undefined' ? window : this);
+  function finishTower(w, ti, t) {
+    t.done = true;
+    // The top bun lands by itself, always neatly.
+    var sup = top(t), f = FOOD.bun;
+    t.pieces.push({ id: 'bun', x: sup.x, y: sup.y + sup.h, w: f.w, h: f.h, off: 0, perfect: true });
+    t.bun = true;
+    t.score += 50;
+    if (w.mode === 'duo') { w.winner = ti; }
+    w.phase = 'bun';
+    w.phaseT = 0;
+    decide(w, true);
+    w.ev.push({ type: 'bun', tower: ti });
+  }
+
+  function stars(w) {
+    var t = w.towers[0];
+    if (w.mode !== 'level' || w.phase === 'lost' || !t.bun) return 0;
+    return t.misses === 0 ? 3 : t.misses === 1 ? 2 : 1;
+  }
+
+  function step(w, dt) {
+    w.t += dt;
+    w.phaseT += dt;
+    // Wind turns around every few seconds on windy levels.
+    if (w.info.wind) {
+      w.windT -= dt;
+      if (w.windT <= 0) { w.windT = 3.5; w.wind = (w.wind > 0 ? -1 : 1) * w.info.wind; w.ev.push({ type: 'wind', dir: w.wind > 0 ? 1 : -1 }); }
+    }
+    for (var i = 0; i < w.towers.length; i++) stepTower(w, i, w.towers[i], dt);
+    if (w.phase === 'bun' && w.phaseT > 0.6) { w.phase = 'chomp'; w.phaseT = 0; w.ev.push({ type: 'chomp' }); }
+    else if ((w.phase === 'chomp' && w.phaseT > 2.1) || (w.phase === 'lost' && w.phaseT > 1.4)) {
+      w.phase = 'done';
+      w.ev.push({ type: 'done', won: w.result.won });
+    }
+  }
+
+  // The outcome is fixed the moment the bun lands or the last heart goes, so leaving during
+  // the chomp or the lost pause keeps it.
+  function decide(w, won) {
+    if (w.result) return;
+    var t = w.towers[w.winner > 0 ? w.winner : 0];
+    w.result = {
+      mode: w.mode, level: w.level, won: won, stars: won ? stars(w) : 0,
+      score: w.mode === 'duo' ? 0 : t.score, height: stacked(t), perfects: t.perfects, bestCombo: t.bestCombo,
+      winner: w.winner, misses: t.misses
+    };
+    w.ev.push({ type: 'decided', won: won });
+  }
+
+  function stepTower(w, ti, t, dt) {
+    // The crane slides between its stops at a steady speed (slower near the stops).
+    if (!t.done && w.phase === 'play' && t.rebuildT <= 0) {
+      var range = craneRange(w, t), lo = t.x0 - range, hi = t.x0 + range;
+      var speed = w.info.speed * w.speedMul * (1 + Math.min(0.25, stacked(t) * 0.012));
+      var edge = Math.min(t.crane.x - lo, hi - t.crane.x);
+      var slow = edge < 50 ? 0.55 + 0.45 * (edge / 50) : 1;
+      t.crane.x += t.crane.dir * speed * slow * dt;
+      if (t.crane.x > hi) { t.crane.x = hi; t.crane.dir = -1; }
+      if (t.crane.x < lo) { t.crane.x = lo; t.crane.dir = 1; }
+    }
+    if (t.rest > 0) {
+      t.rest -= dt;
+      if (t.rest <= 0 && !t.hanging && !t.done) { t.hanging = t.queue.shift(); fillQueue(t, w.info); }
+    }
+    if (t.rebuildT > 0) {
+      t.rebuildT -= dt;
+      if (t.rebuildT <= 0) {
+        for (var r = t.pieces.length - 1; r >= 1; r--) {
+          var p = t.pieces[r];
+          t.debris.push({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, vx: (t.rand() - 0.5) * 300, vy: 300, rot: 0, vr: (t.rand() - 0.5) * 8, life: 2 });
+        }
+        t.pieces.length = 1;
+        t.hearts = t.maxHearts;
+        t.landed = 0;
+        t.combo = 0;
+        t.falling = null;
+        if (!t.hanging) { t.hanging = t.queue.shift(); fillQueue(t, w.info); }
+      }
+    }
+    var f = t.falling;
+    if (f) {
+      f.vy += GRAV * (w.info.moon ? 0.62 : 1) * dt;
+      f.y -= f.vy * dt;
+      f.x += w.wind * dt;
+      var land = height(t);
+      if (f.y <= land) {
+        f.y = land;
+        t.falling = null;
+        landPiece(w, ti, t, f);
+        t.rest = 0.22;
+      }
+    }
+    // The tower sways like jelly after each landing.
+    t.swayV += (-t.sway * 38 - t.swayV * 6) * dt;
+    t.sway += t.swayV * dt;
+    for (var d = t.debris.length - 1; d >= 0; d--) {
+      var b = t.debris[d];
+      b.life -= dt;
+      b.vy += GRAV * 0.5 * dt;
+      b.y -= b.vy * dt * 0.6;
+      b.x += b.vx * dt;
+      b.rot += b.vr * dt;
+      if (b.life <= 0) t.debris.splice(d, 1);
+    }
+    if (t.debris.length > 24) t.debris.splice(0, t.debris.length - 24);
+  }
+
+  /* ------------------------------------------------------------ saves */
+  function loadSave(raw) {
+    var s = { v: 2, stars: [], best: 0, eater: 'monster', coach: false, seen: 1 };
+    for (var i = 0; i < LEVELS.length; i++) s.stars.push(0);
+    if (!raw || typeof raw !== 'object') return s;
+    if (Array.isArray(raw.stars)) for (var j = 0; j < LEVELS.length; j++) {
+      var v = raw.stars[j];
+      s.stars[j] = typeof v === 'number' && v >= 0 && v <= 3 ? Math.floor(v) : 0;
+    }
+    if (typeof raw.best === 'number' && raw.best >= 0 && raw.best < 100000) s.best = Math.floor(raw.best);
+    else if (typeof raw.endless === 'number' && raw.endless >= 0 && raw.endless < 100000) s.best = Math.floor(raw.endless);
+    if (raw.coach === true) s.coach = true;
+    if (typeof raw.seen === 'number' && raw.seen >= 1 && raw.seen <= EATERS.length) s.seen = Math.floor(raw.seen);
+    if (typeof raw.eater === 'string' && eaterOpen(s, raw.eater)) s.eater = raw.eater;
+    return s;
+  }
+  function totalStars(s) { var n = 0; for (var i = 0; i < s.stars.length; i++) n += s.stars[i]; return n; }
+  function unlocked(s) {
+    var n = 1;
+    for (var i = 0; i < LEVELS.length - 1; i++) if (s.stars[i] > 0) n = i + 2;
+    return Math.min(LEVELS.length, n);
+  }
+  function eatersOpen(s) {
+    var n = 0, t = totalStars(s);
+    for (var i = 0; i < EATERS.length; i++) if (t >= EATERS[i].need) n++;
+    return n;
+  }
+  function eaterOpen(s, id) {
+    for (var i = 0; i < EATERS.length; i++) if (EATERS[i].id === id) return totalStars(s) >= EATERS[i].need;
+    return false;
+  }
+  function record(s, res) {
+    var out = { newStars: 0, newBest: false, opened: 0, eater: null };
+    var beforeStars = totalStars(s), beforeOpen = unlocked(s);
+    if (res.mode === 'level' && res.won) {
+      var old = s.stars[res.level - 1] || 0;
+      if (res.stars > old) { s.stars[res.level - 1] = res.stars; out.newStars = res.stars - old; }
+    }
+    if (res.mode === 'endless' && res.height > s.best) { s.best = res.height; out.newBest = true; }
+    out.opened = unlocked(s) > beforeOpen ? unlocked(s) : 0;
+    var after = totalStars(s);
+    for (var i = 0; i < EATERS.length; i++) if (EATERS[i].need > beforeStars && EATERS[i].need <= after) out.eater = EATERS[i];
+    return out;
+  }
+
+  var api = {
+    W: W, H: H, FOOD: FOOD, FOODS: FOODS, SILLY: SILLY, LEVELS: LEVELS, WORLDS: WORLDS, EATERS: EATERS, DUO_TARGET: DUO_TARGET,
+    PLATE_W: PLATE_W, create: create, step: step, drop: drop, top: top, height: height, stacked: stacked, craneY: craneY, landingX: landingX,
+    stars: stars, loadSave: loadSave, totalStars: totalStars, unlocked: unlocked, eaterOpen: eaterOpen, eatersOpen: eatersOpen, record: record, rng: rng
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.ST = api;
+})(this);
