@@ -36,7 +36,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | ابحث وكبّر | Seek & Zoom (hidden objects: a lens that follows the mouse, warmer/colder rim, hints, stickers) | 1 | ألغاز |
 | سلك الشرارة | Steady Hand (guide a spark along wires with the mouse) | 1 | تحديات، أركيد |
 | إكس أو | Tic-tac-toe | 1-2 | ألغاز، لاعبان على نفس الجهاز |
-| مغامرة الكيبورد | Keyboard Obby (hop across a giant 3D school keyboard) | 1 | تحديات، أركيد |
+| مغامرة الكيبورد | Keyboard Obby (learn the keys: hop across a giant school keyboard) | 1 | تحديات، أركيد |
 | زوووم +1 | Zooom +1 (silly +1-speed runner on a road of giant keycaps) | 1 | جري، أركيد |
 | برج السندويش | Sandwich Tower (one-button sandwich stacker that a giant face eats + 2-player race) | 1-2 | أركيد، لاعبان |
 | حديقة البونك | Bonk Garden (goofy whack-a-mole with a squeaky hammer) | 1 | أركيد، تحديات |
@@ -138,14 +138,15 @@ micro-aim, hold-and-release `Space`/`Enter` to shoot, `Q`/`E` to orbit, `V` for 
 laser gates, glide across aurora ice, and collect 3 golden stars per hole to unlock five 3D golf
 balls.
 
-**مغامرة الكيبورد (Keyboard Obby)** is a 3D obby on a giant copy of the school's Dell Arabic
-keyboard, floating over a jelly sea. Press the glowing key and Zarroor (زرّور), a little keycap with
-feet, hops onto it (keys are matched by position, so either input language works); a wrong key only
-makes him wobble. Crumbling and sinking keys, bumper bars and slowly rising jelly add pressure, but a
-fall just bounces him back to the last checkpoint, and after three falls in one place the hazards
-ease off. Five worlds (home row, top row, bottom row, digits, whole keyboard with words) and 29
-levels in «عربي» or «English»; a small keyboard at the bottom always lights the next key. Coins
-buy colours and hats.
+**مغامرة الكيبورد (Keyboard Obby)** teaches where the keys are. Zarroor (زرّور), a little jelly,
+sits on a giant copy of the school's Dell Arabic keyboard; press the key that glows and he hops onto
+it (keys are matched by position, so either input language works). Each level adds one or two keys
+(F and J with their bumps first, then the rest of the home row, the top row, the bottom row, the
+digits and the Arabic-only keys) and its path keeps coming back to them, ending on the big Enter.
+There is no losing: a wrong key only wobbles him, and after two misses or a few quiet seconds the
+game names the finger to use. The last level of each world is a race against a slow jelly wave
+that costs a star if it catches up. Quick hops build a combo, coins on the way buy colours, and the
+big legend can be Arabic or Latin. `Kit.dda` sets the path length and the wave speed.
 
 **زوووم +1 (Zooom +1)** is a silly speed runner, pure fun with no typing to learn. Hold ↑, W, Space or
 the mouse button and a googly-eyed toast runs down a road of giant candy-coloured keycaps that pop up

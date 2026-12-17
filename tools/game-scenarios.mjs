@@ -61,8 +61,8 @@ export const scenarios = {
   // Nov 2026, most often on the first 3D page of a fresh browser, but also on
   // a warm one (PR #90). Same bound as Road Hopper's title.
   'dino-3d': defaults([], `window.Dino3DGame.mode === 'playing'`, `[window.Dino3DGame.state.score,window.Dino3DGame.state.distance,window.Dino3DGame.state.player]`, hold('Space', 180), '#pause-button', `window.Dino3DGame.mode === 'paused'`, '#restart', `window.Dino3DGame.state.score < 10`),
-  // Keyboard Obby: a first visit starts world 1, level 1, with the hero on the space bar.
-  // Only the real key the next glowing key shows hops the hero (a wrong key only wobbles it).
+  // Keyboard Obby: a first visit starts world 1, level 1, whose first glowing key is F.
+  // Only the real key that glows hops the hero (a wrong key only wobbles it).
   'keyboard-obby': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === 'w1l1'`, `[${g}.state.time,${g}.state.hops,${g}.state.hero,${g}.state.jelly]`, async page => {
     const before = await page.evaluate(() => window.__game.state.hops);
     for (let i = 0; i < 40 && await page.evaluate(hops => window.__game.state.hops <= hops, before); i++) {
