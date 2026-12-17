@@ -36,10 +36,10 @@ window.CATEGORIES = [
 // Key labels: arrows and letters as printed on the keyboard; 'مسافة' = Space,
 // 'انقر' = click, 'الفأرة' = mouse, 'اسحب' = drag.
 window.GAMES = [
-  { slug: 'tic-tac-toe', roundMinutes: [1, 2], inputStyle: 'pointer', title: 'إكس أو', en: 'Tic Tac Toe', cats: ['two-player', 'puzzle'], players: '1-2', color: '#b688ff',
-    blurb: 'ثلاث علامات في صف! العب الوضع الكلاسيكي أو إكس أو المتلاشية بلا تعادل ضد 4 روبوتات أو صديقك!',
-    tip: 'في وضع إكس أو المتلاشية يبقى لكل لاعب 3 قطع فقط فتختفي الأقدم ولا تنتهي الجولة بالتعادل أبدًا!',
-    controls: [{ keys: ['الفأرة'], action: 'اختر مربعًا فارغًا' }, { keys: ['←', '↑', '→', '↓', 'Enter'], action: 'اختر مربعًا ثم العب' }] },
+  { slug: 'tic-tac-toe', roundMinutes: [1, 3], inputStyle: 'pointer', title: 'إكس أو', en: 'Tic Tac Toe', cats: ['two-player', 'puzzle'], players: '1-2', color: '#b688ff',
+    blurb: 'كأس إكس أو! اهزم 6 أبطال مضحكين من الكتكوت النعسان إلى الملك تاج على لوحات كلاسيكية ومتلاشية وكبيرة، أو تحدَّ صديقك!',
+    tip: 'من يفز بـ 3 جولات يربح المباراة. اجمع النجوم لتفتح أشكالًا جديدة للعلامات، وفي اللوحة المتلاشية تختفي أقدم علامة لك!',
+    controls: [{ keys: ['الفأرة'], action: 'اختر مربعًا فارغًا' }, { keys: ['←', '↑', '→', '↓', 'Enter'], action: 'اختر مربعًا ثم العب' }, { keys: ['R'], action: 'جولة جديدة' }, { keys: ['P', 'Esc'], action: 'استراحة' }] },
   { slug: 'splat-strike', roundMinutes: [3, 5], inputStyle: 'mixed', title: 'ضربة الطلاء', en: 'Splat Strike', cats: ['shooter', 'battle'], players: '1', color: '#ff3d8b', hot: 5,
     blurb: 'معركة طلاء ثلاثية الأبعاد! صوّب ولطّخ الروبوتات واربح المباراة!',
     controls: [{ keys: ['W', 'A', 'S', 'D'], action: 'تحرّك' }, { keys: ['الفأرة'], action: 'صوّب' }, { keys: ['انقر'], action: 'أطلق الطلاء' }, { keys: ['مسافة'], action: 'قفز' }] },

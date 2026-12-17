@@ -6,13 +6,91 @@
 <title>إكس أو</title>
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
 <link rel="stylesheet" href="../../shared/game.css">
-<link rel="stylesheet" href="../../shared/board-game.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="boardApp" class="board-app" data-game="tic-tac-toe"></main>
+<main id="boardApp" class="board-app" data-mode="computer" data-board="classic">
+  <header class="game-header">
+    <div class="mode-choices" role="group" aria-label="طريقة اللعب">
+      <button id="pcButton" class="chip" type="button" aria-pressed="true"><span aria-hidden="true">🏆</span> الكأس</button>
+      <button id="localButton" class="chip" type="button" aria-pressed="false"><span aria-hidden="true">👫</span> صديق</button>
+    </div>
+    <h1 class="logo"><span class="lx">إكس</span> <span class="lo">أو</span></h1>
+    <div class="hud-tools">
+      <span id="starPill" class="star-pill" title="نجوم الكأس">⭐ <b id="starCount" dir="ltr">0</b></span>
+    </div>
+  </header>
+
+  <section class="arena" aria-label="ساحة اللعب">
+    <div class="side side-one">
+      <div id="avatarOne" class="avatar" aria-hidden="true"></div>
+      <div id="nameOne" class="side-name">أنت</div>
+      <div id="pipsOne" class="pips" dir="ltr" aria-label="جولات اللاعب الأول"></div>
+    </div>
+
+    <div class="board-wrap">
+      <div id="gameBoard" class="board" dir="ltr" role="grid" aria-label="لوحة إكس أو" data-moves="0" data-turn="1" data-winner="0" data-draw="false" data-size="3"></div>
+      <svg id="winLine" class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line pathLength="1" x1="0" y1="0" x2="0" y2="0"/></svg>
+      <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+      <div id="banner" class="banner" hidden aria-hidden="true"></div>
+    </div>
+
+    <div class="side side-two">
+      <div id="bubble" class="bubble" hidden></div>
+      <div id="avatarTwo" class="avatar" aria-hidden="true"></div>
+      <div id="nameTwo" class="side-name">كتكوت</div>
+      <div id="pipsTwo" class="pips" dir="ltr" aria-label="جولات اللاعب الثاني"></div>
+    </div>
+  </section>
+
+  <footer class="match-bar">
+    <p id="turnLine" class="turn-line" aria-live="polite">دورك! اختر مربعًا</p>
+    <div class="match-actions">
+      <button id="rematchButton" class="act good" type="button" hidden>جولة جديدة ▶</button>
+      <button id="nextBotButton" class="act gold" type="button" hidden>الخصم التالي ▶</button>
+      <button id="leaveMatch" class="act" type="button"><span aria-hidden="true">🗺</span> الخريطة</button>
+      <button id="pauseButton" class="act tool-act" type="button" aria-label="استراحة" title="استراحة (P / Esc)">⏸</button>
+    </div>
+  </footer>
+
+  <section id="cupLayer" class="cup" hidden aria-label="خريطة الكأس">
+    <div class="cup-inner">
+      <h2 class="cup-title">كأس إكس أو 🏆</h2>
+      <p class="cup-sub">اهزم الأبطال الستة واحدًا تلو الآخر! من يفز بـ 3 جولات يربح.</p>
+      <div id="cupRoad" class="cup-road"></div>
+      <div class="cup-row">
+        <div class="cup-card friends">
+          <h3>👫 العب مع صديقك</h3>
+          <div class="local-boards">
+            <button type="button" class="lb" data-local-board="classic">كلاسيك 3×3</button>
+            <button type="button" class="lb" data-local-board="vanish">المتلاشية 👻</button>
+            <button type="button" class="lb" data-local-board="big">الكبيرة 4×4</button>
+          </div>
+        </div>
+        <div class="cup-card skins">
+          <h3>🎨 أشكال العلامات</h3>
+          <div id="skinRow" class="skin-row"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pauseLayer" class="sg-overlay" hidden role="dialog" aria-modal="true" aria-label="استراحة">
+    <div class="sg-panel ttt-panel">
+      <h2 class="sg-title">استراحة ⏸</h2>
+      <p class="sg-sub">اللوحة بانتظارك!</p>
+      <div class="pause-actions">
+        <button id="resumeButton" class="sg-btn good" type="button">تابع ▶</button>
+        <button id="restartRound" class="sg-btn" type="button">أعد الجولة</button>
+        <button id="pauseMap" class="sg-btn secondary" type="button">🗺 الخريطة</button>
+      </div>
+    </div>
+  </section>
+</main>
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
-<script src="../../shared/board-rules.js"></script>
-<script src="../../shared/board-game.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

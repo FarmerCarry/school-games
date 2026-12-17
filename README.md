@@ -72,7 +72,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
 | ساحة الثعابين | Snake Arena | 1 | تحدي الروبوتات، أركيد |
 
-The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. The board game (tic-tac-toe) uses a compact board with local two-player and computer modes.
+The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. Tic-tac-toe uses a DOM board with a cup of computer opponents and a same-PC two-player mode.
 
 **معركة البالونات (Balloon Blast)** is a water-balloon maze. Drop a balloon, step away, and the splash pops crates and traps a rival in a bubble. Play against three computers, with a friend on the same keyboard, or through three adventure worlds. Stars and coins open more critters. Rounds are reported with the site's anonymous play statistics, the same way as every other game.
 
@@ -116,13 +116,15 @@ checks that every level can be won and is lost when nothing is built.
 
 ### Tic-tac-toe
 
-Choose **لاعبان على نفس الجهاز** to take turns with a classmate using the same mouse
-or keyboard, or **العب ضد الكمبيوتر** to play alone. No names, accounts, or game server
-are needed. **Both modes work without an internet connection.**
-
-Player one uses X; player two uses O.
-The board shows whose turn it is, highlights winning moves, and detects draws.
-Choose **العب مرة أخرى** after a round; the starting player alternates between rounds.
+**إكس أو** opens straight onto a live board in the «كأس إكس أو» cup: six funny opponents, from a
+sleepy chick to King Taj, each beaten by winning 3 rounds first. The first two point at the square
+that wins and the one that blocks; later ones bring the 4×4 board (three in a row) and «المتلاشية»
+(each side keeps only its three newest marks, so a round never ends in a draw), and the king changes
+board every round. A won match gives 1–3 stars and opens the next opponent, and stars open new mark
+shapes (stars and moons, fruit, hearts, bolts, crowns). Every opponent stays beatable, and `Kit.dda`
+makes them sloppier for a child who keeps losing. **👫 صديق** plays a classmate on the same PC on any
+of the three boards. No names, accounts or game server are needed, and both modes work offline.
+The starting player alternates between rounds; R starts the next round and P/Esc pauses.
 The fast build bundles each game into one HTML file, with the existing shared fonts,
 and the offline cache updates the games on the next site visit.
 

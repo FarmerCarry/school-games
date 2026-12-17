@@ -271,7 +271,7 @@ ranges. The full contract is [`TELEMETRY.md`](TELEMETRY.md).
 
 | Reports | Games |
 |---|---|
-| rounds, outcome and score | all 45 (tic-tac-toe through `shared/board-game.js`); no score: critter-mart, tank-splat, the board game and two-player rounds |
+| rounds, outcome and score | all 45; no score: critter-mart, tank-splat, the board game and two-player rounds |
 | hits and misses | ball-storm, balloon-blast, block-world, bonk-garden, chaos-island, cloud-hop, desk-karts, dino-3d, egg-rush, frog-pinball, keyboard-obby, lucky-lake, magic-crayon, recess-kitchen, road-hopper, robo-swarm, sandwich-tower, seek-zoom, skybound-golf, splat-strike, steady-hand, word-garden, zoom-plus-one |
 | reaction times (`Kit.track.cue` / `react`) | ball-storm, bonk-garden, chaos-island, cloud-hop, dino-3d, frog-pinball, keyboard-obby, road-hopper, skybound-golf, word-garden |
 | difficulty tier and level | every game that uses `Kit.dda` (reported by Kit at each read) |

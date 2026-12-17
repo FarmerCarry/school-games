@@ -1,93 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
 <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="#23195c"/>
-    <stop offset="100%" stop-color="#0d102d"/>
-  </linearGradient>
-  <radialGradient id="glow" cx="50%" cy="52%" r="58%">
-    <stop offset="0%" stop-color="#a855f7" stop-opacity=".42"/>
-    <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
-  </radialGradient>
-  <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="#2d3e7d"/>
-    <stop offset="100%" stop-color="#18224a"/>
-  </linearGradient>
-  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="#3c5594"/>
-    <stop offset="100%" stop-color="#253663"/>
-  </linearGradient>
-  <linearGradient id="winTile" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="#34d399"/>
-    <stop offset="100%" stop-color="#158067"/>
-  </linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b4ff0"/><stop offset=".55" stop-color="#3b2a9e"/><stop offset="1" stop-color="#211b66"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#ffe98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffe98a" stop-opacity="0"/></radialGradient>
 </defs>
-<rect width="400" height="400" rx="46" fill="url(#bg)"/>
-<rect width="400" height="400" rx="46" fill="url(#glow)"/>
-<circle cx="54" cy="340" r="56" fill="#ff597016"/>
-<circle cx="352" cy="64" r="52" fill="#ffc93c14"/>
-
-<!-- Tilted 3D Cyber-Toy Battle Pad -->
-<g transform="translate(42 66) rotate(4 152 152)">
-  <rect x="-4" y="16" width="312" height="312" rx="30" fill="#080c21" opacity=".78"/>
-  <rect x="0" y="9" width="304" height="304" rx="27" fill="#0f1738"/>
-  <rect width="304" height="304" rx="27" fill="url(#pad)" stroke="#6882db" stroke-width="4"/>
-
-  <!-- 3x3 Raised Arcade Tiles (Diagonal 0, 4, 8 Lit Emerald for Win!) -->
-  <g stroke="#526db8" stroke-width="2.5">
-    <rect x="14" y="14" width="84" height="84" rx="15" fill="url(#winTile)" stroke="#a7f3d0" stroke-width="3"/>
-    <rect x="110" y="14" width="84" height="84" rx="15" fill="url(#tile)"/>
-    <rect x="206" y="14" width="84" height="84" rx="15" fill="url(#tile)" stroke="#fde047" stroke-dasharray="7 5"/>
-    <rect x="14" y="110" width="84" height="84" rx="15" fill="url(#tile)"/>
-    <rect x="110" y="110" width="84" height="84" rx="15" fill="url(#winTile)" stroke="#a7f3d0" stroke-width="3"/>
-    <rect x="206" y="110" width="84" height="84" rx="15" fill="url(#tile)"/>
-    <rect x="14" y="206" width="84" height="84" rx="15" fill="url(#tile)"/>
-    <rect x="110" y="206" width="84" height="84" rx="15" fill="url(#tile)"/>
-    <rect x="206" y="206" width="84" height="84" rx="15" fill="url(#winTile)" stroke="#a7f3d0" stroke-width="3"/>
-  </g>
-
-  <!-- Vanishing X Ghost Mark in Top-Right Tile (Vanishing XO Twist!) -->
-  <g stroke="#ffc93c" stroke-width="13" stroke-linecap="round" opacity=".48">
-    <path d="m229 37 38 38m0-38-38 38"/>
-  </g>
-
-  <!-- Turbo-Coral O Plasma Rings -->
-  <g fill="none" stroke="#ff5970" stroke-width="13">
-    <circle cx="152" cy="56" r="22"/>
-    <circle cx="56" cy="152" r="22"/>
-    <circle cx="152" cy="248" r="22"/>
-  </g>
-  <g fill="none" stroke="#ffb3be" stroke-width="3.5" opacity=".7">
-    <circle cx="152" cy="56" r="22"/>
-    <circle cx="56" cy="152" r="22"/>
-    <circle cx="152" cy="248" r="22"/>
-  </g>
-
-  <!-- Winning Gold Crossed X Energy Blades -->
-  <g stroke="#995704" stroke-width="15" stroke-linecap="round" transform="translate(0 3)">
-    <path d="m36 36 40 40m0-40-40 40M132 132l40 40m0-40-40 40m96 56 40 40m0-40-40 40"/>
-  </g>
-  <g stroke="#ffd24c" stroke-width="14" stroke-linecap="round">
-    <path d="m36 36 40 40m0-40-40 40M132 132l40 40m0-40-40 40m96 56 40 40m0-40-40 40"/>
-  </g>
-
-  <!-- Electric Winning Laser Beam -->
-  <path d="M40 40L264 264" stroke="#fde047" stroke-width="13" stroke-linecap="round" opacity=".52"/>
-  <path d="M40 40L264 264" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+<rect width="400" height="400" fill="url(#bg)"/>
+<circle cx="200" cy="190" r="190" fill="url(#glow)"/>
+<g fill="#fff" opacity=".18"><circle cx="54" cy="66" r="34"/><circle cx="352" cy="330" r="46"/><circle cx="340" cy="60" r="16"/></g>
+<g transform="rotate(-6 200 220)">
+<rect x="78" y="104" width="244" height="244" rx="30" fill="#26184a"/>
+<rect x="78" y="94" width="244" height="244" rx="30" fill="#fff4dc" stroke="#26184a" stroke-width="7"/>
+<g fill="#fff" stroke="#d9c6a4" stroke-width="5">
+<rect x="96" y="112" width="64" height="64" rx="14"/><rect x="168" y="112" width="64" height="64" rx="14"/><rect x="240" y="112" width="64" height="64" rx="14"/>
+<rect x="96" y="184" width="64" height="64" rx="14"/><rect x="168" y="184" width="64" height="64" rx="14"/><rect x="240" y="184" width="64" height="64" rx="14"/>
+<rect x="96" y="256" width="64" height="64" rx="14"/><rect x="168" y="256" width="64" height="64" rx="14"/><rect x="240" y="256" width="64" height="64" rx="14"/>
 </g>
-
-<!-- Expressive Professor Mech Rival Badge in Top-Left -->
-<g transform="translate(18 14) rotate(-8 46 46)">
-  <circle cx="46" cy="49" r="41" fill="#14163d" stroke="#7c8ce8" stroke-width="4"/>
-  <path d="M29 24l3.5-13 13.5 8 13.5-8 3.5 13Z" fill="#facc15" stroke="#854d0e" stroke-width="3" stroke-linejoin="round"/>
-  <rect x="18" y="23" width="56" height="51" rx="15" fill="#6366f1" stroke="#312e81" stroke-width="4"/>
-  <rect x="25" y="35" width="42" height="31" rx="10" fill="#13112e"/>
-  <polygon points="29,43 41,45.5 30,50" fill="#facc15"/>
-  <circle cx="56" cy="46.5" r="4.5" fill="#facc15"/>
-  <circle cx="56" cy="46.5" r="9.5" fill="#fde04724" stroke="#facc15" stroke-width="3.2"/>
-  <path d="M36 58q10 3.5 18-2" fill="none" stroke="#fde047" stroke-width="3.4" stroke-linecap="round"/>
+<g fill="#fff2a8" stroke="#ffb300" stroke-width="5"><rect x="96" y="112" width="64" height="64" rx="14"/><rect x="168" y="184" width="64" height="64" rx="14"/><rect x="240" y="256" width="64" height="64" rx="14"/></g>
+<g stroke="#ff4f8b" stroke-width="13" stroke-linecap="round">
+<path d="M112 128l32 32M144 128l-32 32"/><path d="M184 200l32 32M216 200l-32 32"/><path d="M256 272l32 32M288 272l-32 32"/>
 </g>
-
-<!-- Sparkle Accents -->
-<path d="m350 42 4 11 11 4-11 4-4 11-4-11-11-4 11-4Z" fill="#ffc93c"/>
-<path d="m36 346 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z" fill="#a855f7"/>
+<g fill="none" stroke="#33c3ff" stroke-width="12"><circle cx="272" cy="144" r="18"/><circle cx="128" cy="288" r="18"/><circle cx="272" cy="216" r="18"/></g>
+<path d="M104 120L296 312" stroke="#26184a" stroke-width="20" stroke-linecap="round" opacity=".9"/>
+<path d="M104 120L296 312" stroke="#ffd23f" stroke-width="12" stroke-linecap="round"/>
+</g>
+<g transform="translate(18 236) rotate(-8)">
+<ellipse cx="50" cy="128" rx="36" ry="7" fill="#0004"/>
+<path d="M42 30q8 -14 14 2q8 -10 8 6" fill="#ffd23f" stroke="#26184a" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="50" cy="78" rx="46" ry="48" fill="#ffd23f" stroke="#26184a" stroke-width="6"/>
+<path d="M8 84q-14 6 -8 18q11 -2 14 -10M92 84q14 6 8 18q-11 -2 -14 -10" fill="#ffc21a" stroke="#26184a" stroke-width="5" stroke-linejoin="round"/>
+<circle cx="34" cy="66" r="9" fill="#fff" stroke="#26184a" stroke-width="4"/><circle cx="35" cy="66" r="4" fill="#26184a"/>
+<circle cx="66" cy="66" r="9" fill="#fff" stroke="#26184a" stroke-width="4"/><circle cx="67" cy="66" r="4" fill="#26184a"/>
+<path d="M40 80l10 14 10 -14z" fill="#ff9a1f" stroke="#26184a" stroke-width="4" stroke-linejoin="round"/>
+<ellipse cx="22" cy="86" rx="7" ry="4" fill="#ff8fb1"/><ellipse cx="78" cy="86" rx="7" ry="4" fill="#ff8fb1"/>
+</g>
+<g transform="translate(300 18)">
+<path d="M14 10h62v26q0 30 -31 34q-31 -4 -31 -34z" fill="#ffd23f" stroke="#26184a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M14 18h-12q0 24 16 26M76 18h12q0 24 -16 26" fill="none" stroke="#26184a" stroke-width="6"/>
+<rect x="34" y="70" width="22" height="12" fill="#ffd23f" stroke="#26184a" stroke-width="5"/>
+<rect x="22" y="82" width="46" height="12" rx="4" fill="#ff5c8a" stroke="#26184a" stroke-width="5"/>
+<path d="M45 22l4 9 9 1 -7 6 2 9 -8 -5 -8 5 2 -9 -7 -6 9 -1z" fill="#fff"/>
+</g>
+<g fill="#ffd23f" stroke="#26184a" stroke-width="3" stroke-linejoin="round">
+<path d="M40 36l4 9 9 1 -7 6 2 9 -8 -5 -8 5 2 -9 -7 -6 9 -1z"/>
+<path d="M360 150l3 7 7 1 -5 5 1 7 -6 -4 -6 4 1 -7 -5 -5 7 -1z"/>
+</g>
 </svg>
