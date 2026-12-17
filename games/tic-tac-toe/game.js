@@ -564,12 +564,14 @@
     }
   }
 
+  var FIELDS = 'input,textarea,select,[role=textbox],[role=combobox],[role=slider],[role=spinbutton]';
   document.addEventListener('keydown', function (e) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     var code = e.code, t = e.target, onCell = !!(t && t.dataset && t.dataset.move != null);
+    // letters and arrows typed into a text field or a slider belong to it, not to the game
+    if (t && (t.isContentEditable || (t.closest && t.closest(FIELDS)))) return;
     if (code === 'Escape' || code === 'KeyP') {
       if (e.repeat) return;
-      if (code === 'KeyP' && t && t.matches && t.matches('input,textarea')) return;
       e.preventDefault();
       if (paused) resume(); else pause();
       return;

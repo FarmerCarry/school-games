@@ -658,7 +658,7 @@
     var playing = mode === 'play' && run && !settled;
     var live = mode === 'play' || mode === 'title' || mode === 'map' || mode === 'skins';
     if (!live && !dirty) return;
-    if (!pace.mayDraw(performance.now(), playing)) return;
+    if (!dirty && !pace.mayDraw(performance.now(), playing)) return;
     dirty = false;
     var t = clock;
     if (run && (mode === 'play' || mode === 'pause' || mode === 'over')) {
