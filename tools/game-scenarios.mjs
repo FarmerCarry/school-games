@@ -273,7 +273,7 @@ const inputSnapshots = {
   'sandwich-tower': `${g}.state.drops`, 'bonk-garden': `${g}.state.swings`, 'cloud-hop': `${g}.state.x`,
   'ball-storm': `${g}.state.paddle`, 'frog-pinball': `${g}.state.flipL`,
   'block-world': `${g}.player.x`, 'candy-rope': `${g}.world().ropes.filter(r => r.alive).length`,
-  'snake-arena': `SA.game.kb`, 'egg-rush': `${g}.state.p1.x`,
+  'snake-arena': `${g}.kb`, 'egg-rush': `${g}.state.p1.x`,
   'blob-battle': `${g}.info().player`, 'splat-strike': `[${g}.state.player.x,${g}.state.player.z]`,
   // Only the child's lens button, keys, wheel or pointer move Seek and Zoom's magnifying glass.
   'seek-zoom': `${g}.state.lens`,
@@ -291,9 +291,9 @@ for (const [slug, expr] of Object.entries(inputSnapshots)) scenarios[slug].input
 // something only the player's input causes; sgInput.before is the input snapshot
 // taken just before the input.
 const inputSeen = {
-  // A stationary pointer steers the snake too. Only ← → switch to key steering,
-  // and while → is held the snake steers 1.2 rad clockwise of its heading.
-  'snake-arena': `SA.game.kb && Math.sin(SA.world.player.want - SA.world.player.ang) > 0.5`,
+  // The snake glides by itself, and the mouse steers it once it moves. Only ← → switch to
+  // key steering, and while → is held the snake aims 0.9 rad clockwise of its heading.
+  'snake-arena': `${g}.kb && Math.sin(${g}.player.want - ${g}.player.ang) > 0.5`,
   // Unsteered, the car drives straight until it falls off at the first corner and its
   // heading spins as it falls. Only holding Space turns it on the road.
   'drift-king': `${g}.car.state === 'drive' && ${g}.car.turning > 0.5`,

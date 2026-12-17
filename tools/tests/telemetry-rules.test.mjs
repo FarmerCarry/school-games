@@ -30,7 +30,7 @@ const gameFiles = walk(path.join(repo, 'games')).filter(file => /\.(?:html|js)$/
 
 // Files that Node verifiers and regression tests load with a stub Kit (engines,
 // physics, rules, simulations, level data, verifiers and developer tools).
-const ENGINE = /(?:^|\/)(?:engine|physics|sim\w*|balance-sim|rules|core|levels|data|ai|endless|verify[\w-]*|solutions|words)\.js$|^games\/[^/]+\/(?:dev|tools)\/|^games\/snake-arena\/world\.js$/;
+const ENGINE = /(?:^|\/)(?:engine|physics|sim\w*|balance-sim|rules|core|levels|data|ai|endless|verify[\w-]*|solutions|words)\.js$|^games\/[^/]+\/(?:dev|tools)\//;
 
 test('no network APIs in the shared scripts, the portal or any game, except the statistics sender', () => {
   for (const file of ['shared/kit.js', 'shared/juice.js', 'js/site.js', 'js/offline.js', 'js/catalog.js', SENDER]) {
@@ -108,7 +108,7 @@ test('engine, simulation, level and verifier files never call Kit.stats or Kit.t
   // Guard the pattern itself: these known simulation files must stay covered.
   for (const known of ['games/candy-rope/sim.js', 'games/block-burst/core.js',
     'games/candy-rope/dev/solve.js', 'games/tic-tac-toe/engine.js',
-    'games/snake-arena/world.js',
+    'games/snake-arena/engine.js',
     'games/word-garden/words.js', 'games/steady-hand/levels.js',
     'games/recess-kitchen/engine.js', 'games/desk-karts/engine.js',
     'games/magic-crayon/engine.js', 'games/robo-swarm/engine.js',
