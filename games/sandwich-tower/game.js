@@ -49,7 +49,7 @@
     if (s === 'title') paintTitle();
     if (s === 'levels') paintLevels();
     if (s === 'eaters') paintEaters();
-    if (s === 'play') { try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (s === 'play') { if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
   }
   function paintTitle() {
     lastLevel = Math.min(ST.unlocked(save), Math.max(1, lastLevel));

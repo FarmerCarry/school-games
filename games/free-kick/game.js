@@ -121,7 +121,7 @@
     if (s === 'title') paintTitle();
     if (s === 'map') paintMap();
     if (s === 'balls') paintBalls();
-    if (s === 'play') { try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (s === 'play') { if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
   }
   function paintTitle() {
     var n = nextLevel();

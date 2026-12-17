@@ -531,7 +531,9 @@
   function onCellHover(e) {
     if (canMove() && J && e.currentTarget.dataset.v === '0') J.hover();
   }
-  function focusQuiet(el) { try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); } }
+  // Never pulls focus into the game while the player is busy outside it (the portal's help,
+  // another window): a pause on blur must leave the focus where the player put it.
+  function focusQuiet(el) { if (!document.hasFocus()) return; try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); } }
   function enabledCell(i) { return cells[i] && !cells[i].disabled; }
   function restoreFocus() {
     if (!keyboardUsed || !canMove()) return;

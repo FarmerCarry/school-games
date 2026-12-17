@@ -184,6 +184,7 @@ body {
 .match-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .act { font-size: 18px; padding: 6px 16px; min-height: 42px; white-space: nowrap; }
 .act.good { background: #3ddc84; animation: nudge 1.4s ease-in-out infinite; }
+.act.good:active { animation: none; }
 .act.gold { background: #ffd23f; }
 .act.tool-act { padding-inline: 12px; }
 .act[hidden] { display: none; }
@@ -310,6 +311,7 @@ body {
 @keyframes glow { from { box-shadow: 0 0 0 0 #34c75966; } to { box-shadow: 0 0 0 8px #34c75922; } }
 @keyframes slash { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes banner { from { transform: translate(-50%, -50%) scale(.4); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
-@keyframes nudge { 0%, 100% { transform: none; } 50% { transform: scale(1.05); } }
+/* a glow, not a size change: the button stays put for a finger (and for a test's click) */
+@keyframes nudge { 0%, 100% { box-shadow: 0 4px 0 var(--ink), 0 0 0 0 #3ddc8400; } 50% { box-shadow: 0 4px 0 var(--ink), 0 0 0 9px #3ddc8466; } }
 [data-sg-motion="reduce"] .cell.poofed::before { display: none; }
 [data-sg-motion="reduce"] .cell.fading .mark { opacity: .45; }

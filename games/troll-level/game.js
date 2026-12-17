@@ -63,7 +63,7 @@
     if (m === 'title') paintTitle();
     if (m === 'select') paintSelect();
     if (m === 'skins') paintSkins();
-    if (m === 'play') { Kit.keys.reset(); try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (m === 'play') { Kit.keys.reset(); if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
     dirty = true;
   }
   function paintTitle() {

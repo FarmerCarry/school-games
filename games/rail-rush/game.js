@@ -349,7 +349,7 @@
     if (m === 'title') paintTitle();
     if (m === 'map') paintMap();
     if (m === 'skins') paintSkins();
-    if (m === 'play') { try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (m === 'play') { if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
     dirty = true;
   }
   function paintTitle() {
