@@ -38,6 +38,7 @@ export const SHARED_TESTS = new Set([
   'critter-mart-engine.test.mjs',
   'desk-karts-engine.test.mjs',
   'dino-3d-engine.test.mjs',
+  'drift-king-engine.test.mjs',
   'egg-rush-engine.test.mjs',
   'engine-regressions.test.mjs',
   'free-kick-engine.test.mjs',
@@ -74,6 +75,7 @@ export const SHARED_TESTS = new Set([
   'three-exports.test.mjs',
   'thumb-encoding.test.mjs',
   'troll-level-engine.test.mjs',
+  'tunnel-blitz-engine.test.mjs',
   'word-garden-engine.test.mjs',
   'zoom-plus-one-engine.test.mjs'
 ]);

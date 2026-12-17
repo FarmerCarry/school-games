@@ -70,7 +70,7 @@ window.GAMES = [
     blurb: 'اقفز مع الإيقاع، اقلب الجاذبية وطِر بالصاروخ! هل تنهي المراحل الخمس؟',
     controls: [{ keys: ['مسافة', '↑', 'W', 'انقر'], action: 'قفز (اضغط مطولًا لتقفز باستمرار أو لتطير بالصاروخ)' }] },
   { slug: 'drift-king', roundMinutes: [1, 3], inputStyle: 'one-button', title: 'ملك الانزلاق', en: 'Drift King', cats: ['racing'], players: '1', color: '#ffc21a', hot: 8,
-    blurb: 'انزلق بزر واحد فوق الغيوم، اجمع العملات واشترِ سيارات مجنونة!',
+    blurb: 'انزلق بزر واحد فوق جزر السماء، خذ المنعطفات بإتقان لتشعل التيربو، واشترِ سيارات مجنونة!',
     controls: [{ keys: ['مسافة', 'انقر'], action: 'اضغط مطولًا للالتفاف، واترك للعودة' }] },
   { slug: 'robo-swarm', roundMinutes: [3, 5], inputStyle: 'mixed', title: 'هجوم الروبوتات', en: 'Robo Swarm', cats: ['shooter', 'battle', 'two-player'], players: '1-2', color: '#ff8a24',
     blurb: 'قُد الآلي المدرّع وسط موجات الروبوتات، التقط كبسولات الأسلحة الفورية وفجّر الزعيم العملاق!',
