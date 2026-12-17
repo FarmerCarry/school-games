@@ -73,7 +73,8 @@ export const scenarios = {
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.hops === 0 && ${g}.state.next === 0 && !${g}.state.started`),
   'rail-rush': defaults(['#playBtn'], `${g}.state.mode === 'play'`, select(`${g}.state`, ['x','y','dist','score','lane']), hold('ArrowRight'), '#pauseBtn', `${g}.state.mode === 'pause' || ${g}.state.mode === 'paused'`, '#restartBtn', `${g}.state.dist < 15`),
   'neon-slope': defaults(['#btnPlay'], `${g}.state.mode === 'play'`, select(`${g}.state`, ['x','y','dist','gemsRun']), holdUntilChanged('ArrowRight', `${g}.state.x`), '#btnPause', `${g}.state.mode === 'paused'`, '#btnRestart', `${g}.state.dist < 15`),
-  'tunnel-blitz': defaults(['#playBtn'], `${g}.info().state === 'play'`, select(`${g}.info()`, ['rot','D','score','orbsRun']), hold('ArrowRight'), '#pauseBtn', `${g}.info().state === 'paused'`, '#restartBtn', `${g}.info().D < 15`),
+  // The tunnel only spins while ← → (or A D, or the mouse held on one side) is down.
+  'tunnel-blitz': defaults(['#playBtn'], `${g}.state.screen === 'play'`, select(`${g}.state`, ['rot','D','score','orbsRun']), hold('ArrowRight'), '#pauseBtn', `${g}.state.screen === 'pause'`, '#restartBtn', `${g}.state.D < 15`),
   'beat-dash': defaults(['#b-play','#b-go'], `${g}.scene === 'play' && !${g}.state.paused`, select(`${g}.state`, ['x','y','pct','dead','attempt']), hold('Space', 160), '#b-pause', `${g}.state.paused`, '#b-restart', `${g}.state.pct < 5`),
   // The runner stands on the start pad until ↑ (or Space, W, the mouse) is held; every
   // new keycap row it steps on counts a step. Restart puts it back on the pad.
@@ -262,7 +263,7 @@ for (const slug of ['tic-tac-toe']) scenarios[slug] = {
 // that a movement control works, and neither is a player that moves by itself.
 const inputSnapshots = {
   'dino-3d': 'window.Dino3DGame.inputJumps',
-  'rail-rush': `${g}.state.lane`, 'neon-slope': `${g}.state.x`, 'tunnel-blitz': `${g}.info().rot`,
+  'rail-rush': `${g}.state.lane`, 'neon-slope': `${g}.state.x`, 'tunnel-blitz': `${g}.state.rot`,
   'beat-dash': `${g}.state.y`, 'drift-king': `${g}.car.head`,
   'tank-splat': `${g}.state().p1.x`,
   'critter-mart': `${g}.state().actions`, 'cake-guards': `${g}.state.towers`,
