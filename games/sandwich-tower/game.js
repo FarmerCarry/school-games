@@ -130,7 +130,7 @@
 
   // Called the moment the outcome is decided (the bun lands or the last heart goes): stats,
   // DDA and the save are done then, and the result card shows after the chomp.
-  var pendingNews = null, resultAt = 0;
+  var pendingNews = null, cardT = 0;
   function settle(res) {
     if (!roundOpen) return;
     roundOpen = false;
@@ -186,7 +186,7 @@
       if (res.won || res.mode !== 'level') { J.levelUp(); for (var s = 1; s <= res.stars; s++) J.star(s); }
       else J.fail();
     }
-    resultAt = performance.now();
+    cardT = 0;
   }
 
   function pause() {
@@ -229,7 +229,7 @@
     }
     if (screen === 'pause' && c === 'Space') { e.preventDefault(); resume(); }
     else if (screen === 'title' && (c === 'Enter' || c === 'Space')) { e.preventDefault(); start('level', lastLevel); }
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    else if (screen === 'result' && cardT > 0.6) {
       // Space is left out so a drop key mashed at the end cannot skip the card.
       if (c === 'KeyR') again();
       else if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); if (!$('btnNext').hidden) next(); else again(); }
@@ -334,6 +334,7 @@
 
   /* ------------------------------------------------------------ loop */
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     if (screen !== 'play' || !world) return;
     if (Kit.hitstop.tick(dt)) return;
     ST.step(world, dt);

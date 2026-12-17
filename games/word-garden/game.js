@@ -124,7 +124,7 @@
     $('resNews').textContent = news;
     $('resNext').hidden = idx >= WG.COUNT - 1;
     $('resAgain').textContent = r.stars < 3 ? '↻ حاول بلا أخطاء' : '↻ مرة أخرى';
-    resultAt = performance.now();
+    resultAt = clock;
     setScreen('result');
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
@@ -180,7 +180,8 @@
     }
     if (screen === 'title' && (c === 'Enter' || c === 'NumpadEnter')) { e.preventDefault(); start(lang, nextLevel(lang)); }
     else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    // game time, not the wall clock: a held key cannot skip the card, however slow the PC is
+    else if (screen === 'result' && clock - resultAt > 0.6) {
       if (c === 'KeyR') start(lang, idx);
       else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(lang, idx + 1); }
     }

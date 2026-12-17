@@ -118,12 +118,12 @@ test('a whole level: Enter at the end, the win counts at once, the card waits a 
   const saved = await stored(page);
   assert.equal(saved.stars[0], 3);
   assert.equal(saved.coins, s.coins);
-  await step(page, 110);
+  for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
   assert.equal((await state(page)).screen, 'result');
   assert.equal(await page.locator('#resStars .on').count(), 3);
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).screen, 'result', 'Enter waits a moment');
-  await page.waitForTimeout(650);
+  await step(page, 40); // the card waits 0.6 s of game time
   await page.keyboard.press('Enter');
   s = await state(page);
   assert.deepEqual([s.screen, s.id], ['play', 'w1l2']);

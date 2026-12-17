@@ -30,7 +30,7 @@
   var dda = Kit.dda('steady-hand', { id: 'main', start: 0.25, target: 0.7 });
 
   /* ------------------------------------------------------------ state */
-  var screen = 'title', idx = 0, world = null, roundOpen = false, celebrate = 0, resultAt = 0, settled = null;
+  var screen = 'title', idx = 0, world = null, roundOpen = false, celebrate = 0, cardT = 0, settled = null;
   var input = { x: -999, y: -999, inside: false, kx: 0, ky: 0 };
   var trail = [], popups = [], flash = 0, dropT = -9, coach = 0;
   var demo = null;
@@ -141,7 +141,7 @@
     $('resNews').textContent = news;
     $('resNext').hidden = idx >= SH.LEVELS.length - 1;
     $('resAgain').textContent = r.stars < 3 ? '↻ حاول بلا لمس' : '↻ مرة أخرى';
-    resultAt = performance.now();
+    cardT = 0;
     setScreen('result');
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
@@ -181,7 +181,7 @@
     else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
     else if (screen === 'pause' && c === 'KeyR') start(idx);
     else if (screen === 'play' && c === 'KeyR') start(idx);
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    else if (screen === 'result' && cardT > 0.6) {
       if (c === 'KeyR') start(idx);
       else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1); }
     }
@@ -264,6 +264,7 @@
 
   /* ------------------------------------------------------------ loop */
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     if (screen === 'title' || screen === 'map' || screen === 'skins') { stepDemo(dt); return; }
     if (screen !== 'play' || !world) return;
     keyDir();

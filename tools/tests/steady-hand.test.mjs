@@ -167,7 +167,7 @@ test('a whole level: the lamp lights, stars, time and fireflies are saved; Enter
   assert.equal(s.done, true);
   assert.deepEqual(await log(page), ['round:L1', 'win'], 'the win counts the moment the lamp lights');
   assert.equal((await stored(page)).stars[0], 3);
-  await step(page, 120);
+  for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
   s = await state(page);
   assert.equal(s.screen, 'result');
   assert.equal(await page.locator('#resStars .on').count(), 3);
@@ -175,7 +175,7 @@ test('a whole level: the lamp lights, stars, time and fireflies are saved; Enter
   assert.deepEqual(await page.evaluate(() => sh.results), [1]);
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).screen, 'result', 'Enter waits a moment so a held key cannot skip the card');
-  await page.waitForTimeout(650);
+  await step(page, 40); // the card waits 0.6 s of game time
   await page.keyboard.press('KeyR');
   assert.deepEqual([(await state(page)).screen, (await state(page)).id], ['play', '1-1']);
   await page.keyboard.press('Escape');

@@ -149,14 +149,14 @@ test('a look-alike or an empty spot is a miss; a whole round wins at once; Enter
   assert.equal(saved.stars[1], 3);
   assert.equal(saved.stickers.length, 5, 'every thing found is a sticker');
   assert.deepEqual(await page.evaluate(() => sz.results), [1]);
-  await step(page, 110);
+  for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
   assert.equal((await state(page)).screen, 'result');
   assert.equal(await page.locator('#resStars .on').count(), 3);
   assert.equal(await page.locator('#resWrong').textContent(), '2');
   assert.equal(await page.locator('#resNews').isVisible(), true);
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).screen, 'result', 'Enter waits a moment so a held key cannot skip the card');
-  await page.waitForTimeout(650);
+  await step(page, 40); // the card waits 0.6 s of game time
   await page.keyboard.press('Enter');
   s = await state(page);
   assert.deepEqual([s.screen, s.id], ['play', '1-3']);

@@ -29,7 +29,7 @@
   var dda = Kit.dda('keyboard-obby', { id: 'main', start: 0.2, target: 0.75 });
 
   /* ------------------------------------------------------------ state */
-  var screen = 'title', idx = 0, run = null, roundOpen = false, celebrate = 0, resultAt = 0, settled = null, coach = 0;
+  var screen = 'title', idx = 0, run = null, roundOpen = false, celebrate = 0, cardT = 0, settled = null, coach = 0;
   var hero = { from: null, to: 'Space', t: 1, sq: 0, mood: '', moodT: 0, x: 0, y: 0 };
   var flashes = [], popups = [], clock = 0, demo = null;
 
@@ -135,7 +135,7 @@
     $('resNews').textContent = news;
     $('resNext').hidden = idx >= KO.COUNT - 1;
     $('resAgain').textContent = r.stars < 3 ? '↻ حاول بلا أخطاء' : '↻ مرة أخرى';
-    resultAt = performance.now();
+    cardT = 0;
     setScreen('result');
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
@@ -166,7 +166,7 @@
     if (e.repeat) return;
     if (screen === 'title' && (c === 'Enter' || c === 'NumpadEnter' || c === 'Space')) { e.preventDefault(); start(nextLevel()); }
     else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    else if (screen === 'result' && cardT > 0.6) {
       if (c === 'KeyR') start(idx);
       else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1); }
     }
@@ -243,6 +243,7 @@
 
   /* ------------------------------------------------------------ loop */
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     clock += dt;
     if (screen === 'title' || screen === 'map' || screen === 'skins') { stepDemo(dt); return; }
     if (screen !== 'play' || !run) return;

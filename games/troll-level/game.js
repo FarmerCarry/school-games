@@ -40,7 +40,7 @@
   /* ------------------------------------------------------------ state */
   var mode = 'title', idx = 0, st = null, roundOpen = false, settled = null, winT = 0, clock = 0, deathsHere = 0;
   var coach = 0, coachStep = 0, banner = null, hint = null, bubbles = [], pops = [], springFx = {}, squash = 0;
-  var far = 0, stuckT = 0, hintShown = {}, skipOffered = false, levelT = 0, resultAt = 0, blinkT = 3;
+  var far = 0, stuckT = 0, hintShown = {}, skipOffered = false, levelT = 0, cardT = 0, blinkT = 3;
   var touch = { l: false, r: false, j: false };
   function lvl(i) { return SL.LEVELS[i]; }
   function worldOf(i) { return SL.WORLDS[lvl(i).world]; }
@@ -188,7 +188,7 @@
     $('w-news').textContent = news;
     $('btn-next').hidden = r.last;
     $('btn-next').textContent = r.last ? '' : 'التالي ▶';
-    resultAt = performance.now();
+    cardT = 0;
     setMode(r.last ? 'end' : 'win');
     if (r.last) { $('e-stars').textContent = LTR(SL.totalStars(save) + '/' + N * 3); $('e-deaths').textContent = LTR(save.deaths); }
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
@@ -242,7 +242,7 @@
     var go = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
     if (mode === 'title' && go && !isButton(e.target)) { e.preventDefault(); start(nextLevel()); }
     else if (mode === 'pause' && go && !isButton(e.target)) { e.preventDefault(); resume(); }
-    else if ((mode === 'win' || mode === 'end') && performance.now() - resultAt > 500 && !isButton(e.target)) {
+    else if ((mode === 'win' || mode === 'end') && cardT > 0.5 && !isButton(e.target)) {
       if (c === 'KeyR') start(idx);
       else if (go && mode === 'win') { e.preventDefault(); start(idx + 1); }
     }
@@ -314,6 +314,7 @@
   /* ------------------------------------------------------------ the frame */
   var god = false;
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     clock += dt;
     fx.update(dt); shake.update(dt);
     for (var i = pops.length - 1; i >= 0; i--) { pops[i].t -= dt; pops[i].y -= 30 * dt; if (pops[i].t <= 0) pops.splice(i, 1); }

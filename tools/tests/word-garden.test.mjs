@@ -140,13 +140,13 @@ test('Arabic on a PC set to English, and the mouse: a wrong bubble fades, a whol
   assert.deepEqual(await page.evaluate(() => wg.results), [0.65]);
   const saved = await stored(page);
   assert.deepEqual([saved.ar.stars[0], saved.flowers, saved.lang], [2, 17, 'ar']);
-  await step(page, 130);
+  for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
   assert.equal((await state(page)).screen, 'result');
   assert.equal(await page.locator('#resStars .on').count(), 2);
   assert.equal(await page.locator('#resErr').textContent(), '1');
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).screen, 'result', 'Enter waits a moment so a held key cannot skip the card');
-  await page.waitForTimeout(650);
+  await step(page, 40);
   await page.keyboard.press('Enter');
   s = await state(page);
   assert.deepEqual([s.screen, s.id, s.mode], ['play', '1-2', 'one']);

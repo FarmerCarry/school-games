@@ -31,7 +31,7 @@
   var dda = Kit.dda('seek-zoom', { id: 'main', start: 0.3, target: 0.7 });
 
   /* ------------------------------------------------------------ state */
-  var screen = 'title', idx = 0, world = null, roundOpen = false, celebrate = 0, resultAt = 0, settled = null;
+  var screen = 'title', idx = 0, world = null, roundOpen = false, celebrate = 0, cardT = 0, settled = null;
   var lens = { x: W / 2, y: (TOP + H - TRAY) / 2, z: SZ.Z_MIN, show: SZ.Z_MIN, on: true };
   var pointer = { inside: false, x: 0, y: 0 }, moved = 0;
   var hintCharge = 0, hintRing = null, lastFind = 0, combo = 0, coach = 0, nudge = 0;
@@ -169,7 +169,7 @@
     $('resNews').textContent = news;
     $('resNext').hidden = idx >= SZ.COUNT - 1;
     $('resAgain').textContent = r.stars < 3 ? '↻ حاول بنجوم أكثر' : '↻ مرة أخرى';
-    resultAt = performance.now();
+    cardT = 0;
     setScreen('result');
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
@@ -235,7 +235,7 @@
     if (screen === 'title' && (c === 'Enter' || c === 'NumpadEnter' || c === 'Space')) { e.preventDefault(); start(nextRound()); }
     else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
     else if (screen === 'pause' && c === 'KeyR') start(idx);
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    else if (screen === 'result' && cardT > 0.6) {
       if (c === 'KeyR') start(idx);
       else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1); }
     }
@@ -340,6 +340,7 @@
 
   /* ------------------------------------------------------------ loop */
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     if (screen === 'title' || screen === 'map' || screen === 'album') { stepDemo(dt); return; }
     if (screen !== 'play' || !world) return;
     var K = Kit.keys, kx = (K.anyDown(['ArrowRight', 'KeyD']) ? 1 : 0) - (K.anyDown(['ArrowLeft', 'KeyA']) ? 1 : 0);

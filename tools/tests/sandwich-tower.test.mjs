@@ -150,7 +150,7 @@ test('a won level: the bun, the chomp, three stars, the next level, and progress
   assert.equal(await page.locator('#btnNext').isVisible(), true);
   assert.equal(await page.locator('#resNews').textContent(), 'فُتحت المرحلة 2!');
   assert.equal((await stored(page)).stars[0], 3);
-  await page.waitForTimeout(650);
+  await page.evaluate(() => zp.run(40)); // the card waits 0.6 s of game time
   await page.keyboard.press('Enter');
   s = await state(page);
   assert.deepEqual([s.screen, s.level, s.drops], ['play', 2, 0]);
@@ -224,7 +224,7 @@ test('mouse clicks drop too; a lost level shows أوبس! and R tries it again',
   assert.equal(await page.locator('#resTitle').textContent(), 'أوبس! 🥪');
   assert.equal(await page.locator('#resStars .on').count(), 0);
   assert.equal(await page.locator('#btnNext').isVisible(), false);
-  await page.waitForTimeout(650);
+  await page.evaluate(() => zp.run(40)); // the card waits 0.6 s of game time
   await page.keyboard.press('KeyR');
   s = await state(page);
   assert.deepEqual([s.screen, s.level, s.drops, s.hearts], ['play', 3, 0, 3]);

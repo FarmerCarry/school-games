@@ -183,7 +183,7 @@ test('a whole stage: five kicks, rings for bonus points, stars saved, the next s
   assert.equal(await page.locator('#resGoals').textContent(), '5/5');
   assert.equal(await page.locator('#resNext').isVisible(), true);
   assert.equal((await stored(page)).stars[0], 3);
-  await page.waitForTimeout(650);
+  await step(page, 40); // the card waits 0.6 s of game time
   await page.keyboard.press('Enter');
   s = await state(page);
   assert.equal(s.id, 'w1-2');

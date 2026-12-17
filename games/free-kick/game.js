@@ -42,7 +42,7 @@
   var TEAM = '#1dd1a1', DUO_SHIRTS = ['#ff5d5d', '#3da9ff'];
 
   /* ------------------------------------------------------------ state */
-  var screen = 'title', mode = 'cup', idx = 0, game = null, demo = null, roundOpen = false, settled = null, resultAt = 0, resultIn = 0;
+  var screen = 'title', mode = 'cup', idx = 0, game = null, demo = null, roundOpen = false, settled = null, cardT = 0, resultIn = 0;
   var actions = 0, clock = 0, coach = 0, coachKicks = 0, popups = [], tip = null, banner = null, duo = null;
   var pointer = { x: W / 2, y: 300, down: false, kickX: null }, keySteer = false;
 
@@ -236,7 +236,7 @@
       $('resNext').hidden = !r.won || idx >= FK.COUNT - 1;
       $('resAgain').textContent = r.won ? '↻ مرة أخرى' : '↻ حاول مجددًا';
     }
-    resultAt = performance.now();
+    cardT = 0;
     setScreen('result');
     if (J && !r.duo) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
@@ -288,7 +288,7 @@
     if (e.repeat) return;
     if (screen === 'title' && isShoot(c)) { e.preventDefault(); start(nextLevel(), 'cup'); }
     else if (screen === 'pause' && isShoot(c)) { e.preventDefault(); resume(); }
-    else if (screen === 'result' && performance.now() - resultAt > 600) {
+    else if (screen === 'result' && cardT > 0.6) {
       if (c === 'KeyR') start(idx, mode);
       else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1, 'cup'); }
     }
@@ -405,6 +405,7 @@
 
   /* ------------------------------------------------------------ loop */
   function update(dt) {
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     clock += dt;
     if (screen === 'title' || screen === 'map' || screen === 'balls') { stepDemo(dt); return; }
     if (screen !== 'play' || !game) return;
