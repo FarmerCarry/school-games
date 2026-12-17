@@ -50,6 +50,7 @@ export const SHARED_TESTS = new Set([
   'magic-crayon-engine.test.mjs',
   'magnet-mayhem-engine.test.mjs',
   'merge-2048-engine.test.mjs',
+  'neon-slope-engine.test.mjs',
   'offline-controller.test.mjs',
   'offline-download.test.mjs',
   'offline-readiness.test.mjs',
@@ -57,6 +58,7 @@ export const SHARED_TESTS = new Set([
   'paper-glider-engine.test.mjs',
   'penalty-cup-engine.test.mjs',
   'perf-measurement.test.mjs',
+  'rail-rush-engine.test.mjs',
   'recess-kitchen-engine.test.mjs',
   'robo-swarm-engine.test.mjs',
   'sandwich-tower-engine.test.mjs',
@@ -71,6 +73,7 @@ export const SHARED_TESTS = new Set([
   'telemetry-unit.test.mjs',
   'three-exports.test.mjs',
   'thumb-encoding.test.mjs',
+  'troll-level-engine.test.mjs',
   'word-garden-engine.test.mjs',
   'zoom-plus-one-engine.test.mjs'
 ]);
