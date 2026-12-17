@@ -149,10 +149,10 @@ test('the session score counts both players, resets with the mode and celebrates
 
 test('a double-click on Play again or Pause does not also press the button that slides under it', async t => {
   const status = page => page.evaluate(() => [boardApp.dataset.mode, boardApp.dataset.paused, gameBoard.dataset.moves, score1.textContent]);
-  for (const game of ['tic-tac-toe', 'connect-four']) {
+  for (const game of ['tic-tac-toe']) {
     const page = await openBoard(t, { game });
     await page.locator('#localButton').click();
-    await play(page, game === 'tic-tac-toe' ? [0, 3, 1, 4, 2] : [0, 1, 0, 1, 0, 1, 0]);
+    await play(page, [0, 3, 1, 4, 2]);
     const again = await page.locator('#rematchButton').boundingBox();
     await page.mouse.dblclick(again.x + again.width / 2, again.y + again.height / 2);
     assert.deepEqual(await status(page), ['local', 'false', '0', '1'], `${game}: the new round starts unpaused`);
@@ -171,20 +171,6 @@ test('a double-click on Play again or Pause does not also press the button that 
     await page.keyboard.press('Enter');
     assert.deepEqual(await status(page), ['local', 'false', '1', '1'], `${game}: Enter still resumes the round`);
   }
-});
-
-test('a double-click on a Connect 4 column with reduced motion drops one disc, not the other player\'s too', async t => {
-  const page = await openBoard(t, { game: 'connect-four' });
-  await page.locator('#localButton').click();
-  const column = async move => {
-    const box = await page.locator(`#gameBoard [data-move="${move}"]`).boundingBox();
-    return [box.x + box.width / 2, box.y + box.height * 0.8];
-  };
-  await page.mouse.dblclick(...await column(3));
-  assert.deepEqual(await page.evaluate(() => [gameBoard.dataset.moves, gameBoard.dataset.turn]), ['1', '2']);
-  // The other player's own click right after still plays.
-  await page.mouse.click(...await column(4));
-  assert.deepEqual(await page.evaluate(() => [gameBoard.dataset.moves, gameBoard.dataset.turn]), ['2', '1']);
 });
 
 test('a level picked mid-round starts with the next round and keeps the session score', async t => {
@@ -213,36 +199,8 @@ test('a level picked mid-round starts with the next round and keeps the session 
   assert.equal(await page.locator('#score1').textContent(), '1', 'an untouched round restarts on the new level and keeps the score');
 });
 
-test('a level picked while the winning disc falls or after it lands waits, so the win still celebrates', async t => {
-  const page = await openBoard(t, { game: 'connect-four', init: () => { Math.random = () => 0.99; } });
-  await page.locator('#pcButton').click();
-  await play(page, [0, 0, 0]);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await watchConfetti(page);
-  const falling = await page.evaluate(() => {
-    document.querySelector('#gameBoard [data-move="0"]').click();
-    document.querySelector('[data-level="medium"]').click();
-    return document.querySelectorAll('#gameBoard .dropping').length;
-  });
-  assert.equal(falling, 1, 'the level was picked mid-fall');
-  await page.waitForFunction(() => window.confettiSeen.pieces === 24);
-  assert.equal(await page.locator('#gameBoard').getAttribute('data-winner'), '1');
-  assert.equal(await pressed(page), 'medium');
-  assert.equal(await page.locator('#modeDescription').textContent(), 'يبدأ «متوسط» في الجولة التالية.');
-  // The note stays on one line in every side-menu width, so the level buttons do not jump under the cursor.
-  for (const [width, height] of [[1100, 620], [960, 540], [692, 388]]) {
-    await page.setViewportSize({ width, height });
-    assert.equal(await page.locator('#modeDescription').evaluate(note => note.offsetHeight < parseFloat(getComputedStyle(note).lineHeight) * 1.5), true, `one line at ${width}x${height}`);
-  }
-  // A level picked after the disc has landed waits as well.
-  await page.locator('[data-level="hard"]').click();
-  assert.equal(await page.locator('#gameBoard').getAttribute('data-winner'), '1');
-  assert.equal(await page.locator('#turnLine').textContent(), 'جديد! هزمت الكمبيوتر السهل!');
-  assert.deepEqual([await marked(page, 'pending'), await marked(page, 'playing')], [['hard'], ['easy']]);
-});
-
 test('the failed-save warning leaves the match controls and turn line clear', async t => {
-  for (const game of ['tic-tac-toe', 'connect-four']) {
+  for (const game of ['tic-tac-toe']) {
     const page = await openBoard(t, {
       game,
       init: () => {
@@ -260,7 +218,7 @@ test('the failed-save warning leaves the match controls and turn line clear', as
     }
     await page.setViewportSize({ width: 1100, height: 620 });
     await page.locator('[data-level="easy"]').click();
-    await play(page, game === 'tic-tac-toe' ? [0, 1, 2] : [0, 0, 0, 0]);
+    await play(page, [0, 1, 2]);
     assert.equal(await page.locator('#gameBoard').getAttribute('data-winner'), '1');
     assert.equal(await page.locator('.sg-save-status[data-state="failed"]').isVisible(), true);
     for (const [width, height] of sizes) {
@@ -325,8 +283,8 @@ test('Robot Rival personas render expressive SVG badges and react when thinking 
   assert.equal(await page.locator('#winBeam').isVisible(), true);
 });
 
-test('Twist mode supports Vanishing XO and Power-Disc Connect 4 while keeping Classic as default', async t => {
-  // 1. Vanishing XO in browser
+test('Twist mode supports Vanishing XO while keeping Classic as default', async t => {
+  // Vanishing XO in browser
   const xo = await openBoard(t, { game: 'tic-tac-toe' });
   assert.equal(await xo.locator('#boardApp').getAttribute('data-variant'), 'classic');
   await xo.locator('[data-variant="twist"]').click();
@@ -343,26 +301,5 @@ test('Twist mode supports Vanishing XO and Power-Disc Connect 4 while keeping Cl
   await moves(xo, 7);
   assert.equal(await xo.locator('#gameBoard .one').count(), 3, 'P1 still has at most 3 marks on board');
   assert.equal(await xo.locator('#gameBoard [data-move="0"]').isEnabled(), true, 'vanished cell becomes playable again');
-
-  // 2. Power-Disc Connect 4 in browser
-  const c4 = await openBoard(t, { game: 'connect-four' });
-  assert.equal(await c4.locator('#boardApp').getAttribute('data-variant'), 'classic');
-  await c4.locator('[data-variant="twist"]').click();
-  await c4.locator('#localButton').click();
-  assert.equal(await c4.locator('#powerBar').isVisible(), true);
-  // Fill column 0 with 6 alternating discs so P2 sits on top at index 0.
-  for (let i = 0; i < 6; i++) {
-    await c4.locator('#gameBoard [data-move="0"]').click();
-    await moves(c4, i + 1);
-  }
-  assert.equal(await c4.locator('#gameBoard [data-move="0"]').isEnabled(), false, 'full column locked for normal disc');
-  // Toggle Anvil via keyboard shortcut Q — column 0 becomes playable to crush top enemy disc!
-  await c4.keyboard.press('KeyQ');
-  assert.equal(await c4.locator('#powerAnvil').getAttribute('aria-pressed'), 'true');
-  assert.equal(await c4.locator('#gameBoard [data-move="0"]').isEnabled(), true, 'Anvil unlocks enemy-topped full column');
-  await c4.locator('#gameBoard [data-move="0"]').click();
-  await moves(c4, 7);
-  assert.equal(await c4.locator('#anvilCount').textContent(), '1', 'now displays P2 remaining anvil count');
-  assert.equal(await c4.locator('#gameBoard [data-cell="0"]').evaluate(el => el.classList.contains('one')), true, 'Anvil replaced top disc with P1');
 });
 

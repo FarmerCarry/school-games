@@ -155,7 +155,7 @@ async function openOfflineGame(page, slug) {
   assert.ok(response.fromServiceWorker(), slug + ' document comes from the offline worker');
   await frame.waitForLoadState('load');
   assert.ok(await frame.locator('canvas, .sg-overlay, button').count() > 0, slug + ' initializes its game document');
-  if (slug === 'connect-four' || slug === 'tic-tac-toe') {
+  if (slug === 'tic-tac-toe') {
     await frame.locator('#localButton').click();
     await frame.locator('#gameBoard [data-move="0"]').click();
     await frame.locator('#gameBoard [data-move="1"]').click();
@@ -276,7 +276,7 @@ try {
     check(true, 'cache eviction removes readiness and reconnect repairs it');
     await offlineReload(context, [page]);
     await context.setOffline(true);
-    for (const slug of ['rail-rush', 'merge-2048', 'fire-and-ice', 'road-hopper', 'block-world', 'skybound-golf', 'connect-four', 'tic-tac-toe']) {
+    for (const slug of ['rail-rush', 'merge-2048', 'road-hopper', 'block-world', 'skybound-golf', 'tic-tac-toe']) {
       await openOfflineGame(page, slug);
       check(true, 'offline game loads: ' + slug);
     }
@@ -291,7 +291,7 @@ try {
     await installed(inspector, origin + BASE, v1);
     await offlineReload(context, [page]);
     await context.setOffline(true);
-    await openOfflineGame(page, 'typing-test');
+    await openOfflineGame(page, 'word-garden');
     await page.evaluate(() => { location.hash = '#/'; });
     await context.setOffline(false);
     check(true, 'online cache repair restores the portal and an unvisited game for offline use');
@@ -319,8 +319,8 @@ try {
     const otherTab = await context.newPage();
     await otherTab.goto(origin + BASE);
     await otherTab.evaluate(() => { window.updateTabSentinel = 'idle-home-tab'; });
-    await openOfflineGame(page, 'connect-four');
-    const liveGame = page.frames().find(frame => frame.url().includes('/games/connect-four/'));
+    await openOfflineGame(page, 'tic-tac-toe');
+    const liveGame = page.frames().find(frame => frame.url().includes('/games/tic-tac-toe/'));
     await liveGame.evaluate(() => { window.updateGameSentinel = 'same-game'; });
     await page.evaluate(() => { window.updateTabSentinel = 'playing-tab'; });
     mounts.set(BASE, v2.dir);
@@ -384,9 +384,9 @@ try {
       await page.reload({ waitUntil: 'load' });
       assert.ok(await page.locator('#app .tile img').count() > 20, 'offline portal tiles');
       await page.waitForFunction(() => document.getElementById('offlineStatus')?.dataset.state === 'ready');
-      await page.goto(origin + BASE + '#/play/connect-four', { waitUntil: 'load' });
+      await page.goto(origin + BASE + '#/play/tic-tac-toe', { waitUntil: 'load' });
       await page.waitForFunction(() => document.querySelector('#stage iframe') && !document.querySelector('#stage iframe').hasAttribute('inert'));
-      roundFrame = page.frames().find(frame => frame.url().includes('/games/connect-four/'));
+      roundFrame = page.frames().find(frame => frame.url().includes('/games/tic-tac-toe/'));
       await roundFrame.evaluate(() => parent.postMessage({ type: 'sg:round', version: 1, phase: 'start', result: '' }, location.origin));
       await page.evaluate(() => { window.promptSentinel = 'same-doc'; });
     } finally { await context.setOffline(false); }
@@ -413,7 +413,7 @@ try {
     await page.waitForFunction(() => !document.getElementById('updateNote').hidden);
     await Promise.all([page.waitForEvent('load'), page.locator('#updateNote').click()]);
     await page.waitForFunction(() => document.querySelector('#stage iframe') && document.getElementById('offlineStatus')?.dataset.state === 'ready');
-    check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && !window.promptSentinel && location.hash === '#/play/connect-four' &&
+    check(await page.evaluate(version => window.SG_OFFLINE_VERSION === version && !window.promptSentinel && location.hash === '#/play/tic-tac-toe' &&
       document.getElementById('updateNote').hidden, v3.version), 'a tap reloads into the new version and reopens the same game');
     staleWorker = null;
     await Promise.all([

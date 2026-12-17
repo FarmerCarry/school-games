@@ -28,7 +28,7 @@ const inventory = copyClassroomSite(ROOT, folder, {mode: process.env.SG_ROOT ? '
 fs.writeFileSync(path.join(artifactDir, 'download-inventory.json'), JSON.stringify({ root: ROOT, folder, files: inventory }, null, 2) + '\n');
 console.log(`Verified ${inventory.length} downloaded files at ${folder}`);
 
-const GAMES = ['tic-tac-toe', 'connect-four', 'air-hockey', 'merge-2048', 'pizza-clicker', 'dino-3d', 'cake-guards', 'neon-slope', 'road-hopper'];
+const GAMES = ['tic-tac-toe', 'penalty-cup', 'merge-2048', 'critter-mart', 'dino-3d', 'cake-guards', 'neon-slope', 'road-hopper'];
 const gameFile = slug => path.join(folder, 'games', slug, 'index.html');
 const cases = [], errors = [];
 let browser;
@@ -186,7 +186,7 @@ try {
       // file:// navigation that never fires load, or aborts it with
       // net::ERR_ABORTED while the file is on disk. main run 40967117213 timed
       // out opening road-hopper, then failed to find that game's Play button,
-      // and aborted pool-party. Closing the page ends that navigation first.
+      // and aborted another game. Closing the page ends that navigation first.
       function watchPage(page) {
         const bucket = [];
         let accept = true;
@@ -310,15 +310,6 @@ try {
           assert.ok(result.checks.length, 'the game completes observable gameplay checks');
         }, { processes: PROCESS_TRACED.has(slug) });
       }
-      await check(label + '-pool-party', async (page, mark) => {
-        await gotoDownloaded(page, path.join(folder, 'games', 'pool-party', 'index.html'));
-        mark('dom');
-        await page.locator('#btnTrick').click();
-        assert.equal(await page.locator('#lvgrid .lvl').count(), 12, 'all twelve trick-shot puzzles are available in the downloaded menu');
-        await page.locator('#lvBack').click();
-        const result = await runScenario(page, 'pool-party', { mode: 'performance', onStage: mark });
-        assert.ok(result.checks.length, 'Pool completes observable gameplay checks after leaving the puzzle menu');
-      });
     } finally { await context.close(); }
     await browser.close();
     browser = null;

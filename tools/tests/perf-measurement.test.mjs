@@ -18,14 +18,14 @@ function report(values = [100, 102, 104, 106, 108]) {
       startRequestedMs: value + 20, playableMs: value + 1000, startToPlayableMs: 980,
       inputResponsiveMs: value + 1100, startToInputMs: 1080, scriptToInputMs: value,
       httpRequests: 6, encodedBytes: 1000, dpr: 1, controlledByServiceWorker: false, fromServiceWorker: 0 };
-    return { target: 'hoop-heads', repetition: index + 1, errors: [], cold: navigation, warm: { ...navigation },
+    return { target: 'steady-hand', repetition: index + 1, errors: [], cold: navigation, warm: { ...navigation },
       activity: { seconds: 8, frameCount: 200, medianFrameMs: 16, p95FrameMs: value / 5, maxFrameMs: value / 2,
         longTasks: 0, scriptMs: value, heapMB: 2, heapGrowMB: 0, peakHeapMB: 3, savesPerMin: 0, restarts: 0 } };
   });
-  return { format: 2, config: { samples: values.length, targets: ['hoop-heads'], seconds: 8, graphics: 'software', deviceScaleFactor: 1, serviceWorkers: 'block', scenarioVersion: 'readiness-v1', toolSha256: 'same-tool' },
+  return { format: 2, config: { samples: values.length, targets: ['steady-hand'], seconds: 8, graphics: 'software', deviceScaleFactor: 1, serviceWorkers: 'block', scenarioVersion: 'readiness-v1', toolSha256: 'same-tool' },
     environment: { browserVersion: 'test-edge', renderer: 'software', platform: 'win32' },
     build: { commit: 'commit', root: 'root', assets: [{ file: 'index.html', bytes: 1000, localGzipBytes: 500, localBrotliBytes: 400 }] },
-    samples, summary: summarize(samples, ['hoop-heads']) };
+    samples, summary: summarize(samples, ['steady-hand']) };
 }
 
 test('comparison refuses mismatched profiles, missing samples, failed input and SW/DPR contamination', () => {
@@ -86,7 +86,7 @@ test('load improvement cannot conceal a playable regression and noisy medians ar
 
 test('delayed initialization/countdown/input remain visible after load; idle gaps are excluded from active frames', async t => {
   const fixture = `<!doctype html><html><head><title>Delayed readiness fixture</title><link rel="icon" href="data:,"></head><body>
-    <section id="scrTitle"><button data-act="cpu" disabled>Start</button></section><canvas></canvas>
+    <section id="scrTitle"><button id="btnPlay" disabled>Start</button></section><canvas></canvas>
     <script>
       window.__game = { state: 'title', match: { phase: 'intro' } };
       window.sgInput = { seen: false };
@@ -110,7 +110,7 @@ test('delayed initialization/countdown/input remain visible after load; idle gap
   const browser = await launchChromium({ headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
-  await context.addInitScript(installObservers, { target: 'hoop-heads', active: "window.__game?.state === 'play'", ready: "window.__game?.match?.phase === 'play'" });
+  await context.addInitScript(installObservers, { target: 'steady-hand', active: "window.__game?.state === 'play'", ready: "window.__game?.match?.phase === 'play'" });
   const page = await context.newPage();
   await page.goto(server.origin + '/fixture');
   await page.waitForFunction(() => window.__perf.firstUsefulMs !== null);
@@ -180,7 +180,7 @@ test('portal useful screen waits for decoded fully opaque artwork, not gradient 
 
 test('step summary formats metrics, flags zero-sample targets, and surfaces >=98% budget headroom warnings', () => {
   const rep = report();
-  rep.config.targets = ['hoop-heads', 'portal'];
+  rep.config.targets = ['steady-hand', 'portal'];
   rep.samples.push({ target: 'portal', repetition: 1, error: 'Timeout', errors: [] });
   rep.summary = summarize(rep.samples, rep.config.targets);
   const budgets = {
@@ -197,7 +197,7 @@ test('step summary formats metrics, flags zero-sample targets, and surfaces >=98
   assert.equal(out.headroomWarnings[0].name, 'shared:webgl');
   assert.deepEqual(out.guardrailWarnings, []);
   assert.match(out.markdown, /Software Runtime Performance Summary/);
-  assert.match(out.markdown, /\| `hoop-heads` \| ✅ 5\/5 \|/);
+  assert.match(out.markdown, /\| `steady-hand` \| ✅ 5\/5 \|/);
   assert.match(out.markdown, /\| `portal` \| ❌ 0\/5 \|/);
   assert.match(out.markdown, /`shared:webgl`.*99\.66%/);
   assert.match(out.markdown, /within performance guardrails/);
@@ -205,7 +205,7 @@ test('step summary formats metrics, flags zero-sample targets, and surfaces >=98
 
 test('step summary emits guardrail warnings when portal useful, game p95, or heap growth exceed thresholds', () => {
   const rep = report();
-  rep.config.targets = ['portal', 'hoop-heads', 'rail-rush'];
+  rep.config.targets = ['portal', 'steady-hand', 'rail-rush'];
   const nav = { loadMs: 200, dclMs: 180, firstUsefulMs: PERF_GUARDRAILS.portalColdUsefulMs + 420, readyForStartMs: 5500,
     startRequestedMs: 5520, playableMs: null, startToPlayableMs: null, inputResponsiveMs: 5600, startToInputMs: 80,
     scriptToInputMs: 120, httpRequests: 5, encodedBytes: 50000, dpr: 1, controlledByServiceWorker: false, fromServiceWorker: 0 };

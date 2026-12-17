@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Repeatable startup + real-UI gameplay report. No product instrumentation.
  * SG_ROOT=_site PLAYWRIGHT_CHANNEL=msedge node tools/perf.mjs
- *   --samples 5 --seconds 8 --json artifacts/perf.json portal hoop-heads splat-strike
+ *   --samples 5 --seconds 8 --json artifacts/perf.json portal steady-hand splat-strike
  * --latency is synthetic HTTP response delay, never a physical HDD measurement.
  * Warm means HTTP-cache-warmed, with service workers blocked and storage reset.
  * First useful is a fonts/layout/two-rAF paint-opportunity proxy; playable is a
@@ -106,19 +106,14 @@ export function installObservers({ target, active, ready }) {
       return visible(document.getElementById('chips')) && visible(document.querySelector('.bento-grid .hero-tile')) &&
         images.length > 0 && images.every(artworkReady);
     }
-    if (target === 'hoop-heads') return visible(document.getElementById('scrTitle')) && visible(document.querySelector('[data-act="cpu"]'));
     if (target === 'splat-strike') return visible(document.getElementById('title')) && visible(document.getElementById('playBtn')) && document.getElementById('mapSeg')?.children.length > 0;
     if (target === 'steady-hand') return visible(document.getElementById('scrTitle')) &&
       visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
     if (target === 'desk-karts') return visible(document.getElementById('hud')) &&
       visible(document.getElementById('scene'));
-    if (target === 'pool-party') return visible(document.getElementById('scr-title')) &&
-      visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
     if (target === 'rail-rush') return visible(document.getElementById('title')) &&
       visible(document.getElementById('playBtn')) && [...document.querySelectorAll('canvas')].some(visible);
-    if (target === 'typing-test') return visible(document.getElementById('scrTitle')) &&
-      visible(document.querySelector('[data-lang="en"]')) && [...document.querySelectorAll('canvas')].some(visible);
-    if (target === 'connect-four' || target === 'tic-tac-toe') return visible(document.getElementById('boardApp')) &&
+    if (target === 'tic-tac-toe') return visible(document.getElementById('boardApp')) &&
       visible(document.getElementById('localButton')) && visible(document.getElementById('pcButton'));
     // Generic canvas games need a visible surface, not the first hidden canvas
     // in a results view. This remains a content/paint-opportunity proxy.
@@ -127,11 +122,9 @@ export function installObservers({ target, active, ready }) {
   function startReady() {
     if (target === 'portal') return usefulScreen();
     if (!window.__game && !window.GolfArt && !document.getElementById('boardApp')) return false;
-    const button = target === 'hoop-heads' ? document.querySelector('[data-act="cpu"]')
-      : target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
-      : target === 'steady-hand' || target === 'pool-party' ? document.getElementById('btnPlay')
-      : target === 'typing-test' ? document.querySelector('[data-lang="en"]')
-      : target === 'connect-four' || target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
+    const button = target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
+      : target === 'steady-hand' ? document.getElementById('btnPlay')
+      : target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
     return usefulScreen() && (!button || !button.disabled);
   }
   const pending = {};

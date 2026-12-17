@@ -56,15 +56,12 @@ const games = [
   { slug: 'beat-dash', start: () => __game.start(0), resume: '#b-resume',
     snapshot: () => ({ paused: __game.state.paused, x: __game.state.x, y: __game.state.y, attempts: __game.state.attempt }),
     paused: state => state.paused === true },
-  { slug: 'air-hockey', start: () => document.querySelector('#btnPlay').click(), resume: '#btnResume',
-    snapshot: () => { const s = __game.state(); return { paused: s.paused, time: s.t, pucks: s.pucks, mallets: s.mallets, score: s.score, scene: s.screen }; },
-    paused: state => state.paused === true },
   { slug: 'blob-battle', start: () => document.querySelector('#btnPlay').click(), resume: '#btnResume',
     snapshot: () => { const s = __game.info(); return { state: s.state, T: s.T, player: s.player, mass: s.mass }; },
     paused: state => state.state === 'pause' },
-  { slug: 'hoop-heads', start: () => __game.start({mode: 'duo'}), resume: '#pResume',
-    snapshot: () => ({ state: __game.state, time: __game.match.time, ball: { x: __game.match.ball.x, y: __game.match.ball.y }, players: __game.match.players.map(p => ({x: p.x, y: p.y, score: p.score})) }),
-    paused: state => state.state === 'pause' }
+  { slug: 'snake-arena', start: () => { document.querySelector('#btnPlay').click(); __game.god(9999); }, resume: '#btnResume',
+    snapshot: () => ({ state: __game.state, time: __game.info().time, player: __game.player }),
+    paused: state => state.state === 'paused' }
 ];
 
 for (const game of games) {
@@ -125,33 +122,11 @@ test('shared preferences follow system motion, persist overrides and expose mute
   assert.equal(await frame.locator('.sg-mute').getAttribute('aria-pressed'), 'true', 'saved mute state is exposed after reload');
 });
 
-test('typing play freezes away from the game and requires explicit resume', async t => {
-  const context = await browser.newContext(); t.after(() => context.close());
-  const page = await context.newPage();
-  await page.goto(`${server.origin}/games/typing-test/index.html`);
-  await page.locator('[data-lang="en"]').click();
-  await page.waitForFunction(() => __game.state.screen === 'play' && !!__game.state.next);
-  await page.keyboard.type(await page.evaluate(() => __game.state.next));
-  assert.equal(await page.evaluate(() => __game.state.keys), 1);
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await page.locator('#scrPause').waitFor({state: 'visible'});
-  const clock = await page.evaluate(() => __game.state.t);
-  await page.waitForTimeout(1100);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  assert.equal(await page.locator('#scrPause').isVisible(), true, 'focus coming back does not resume');
-  assert.equal(await page.evaluate(() => __game.state.t), clock, 'the clouds stay where they were');
-  await page.locator('#btnResume').click();
-  assert.equal(await page.locator('#scrPause').isVisible(), false);
-  assert.equal(await page.evaluate(() => __game.state.screen), 'play');
-  assert.equal(await page.evaluate(() => __game.state.keys), 1);
-});
-
 test('optional font download failures preserve playable games in the real portal', async t => {
   const cases = [
     { slug: 'critter-mart', start: '#playBtn', playing: () => __game.mode === 'play' },
-    { slug: 'swing-hook', start: '#btnPlay', playing: () => __game.mode === 'play' },
+    { slug: 'snake-arena', start: '#btnPlay', playing: () => __game.state === 'play' },
     { slug: 'blob-battle', start: '#btnPlay', playing: () => __game.info().state === 'play' },
-    { slug: 'maze-dash', start: null, playing: () => __game.state.screen === 'play' },
     { slug: 'troll-level', start: '#btn-play', playing: () => __game.mode === 'play' },
     { slug: 'block-burst', start: null, playing: () => __game.state === 'play' }
   ];

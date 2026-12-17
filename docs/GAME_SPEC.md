@@ -7,8 +7,8 @@ expert play the same games, so every game scales (see "Kit v2 for game authors")
 calls from games, no links to other sites. The platform contract is [`ARCHITECTURE.md`](ARCHITECTURE.md);
 where the two disagree, it wins.
 
-**Board games:** Connect 4 (`connect-four`) and tic-tac-toe (`tic-tac-toe`) offer
-two players taking turns on the same PC and a computer opponent. Both modes must
+**Board game:** tic-tac-toe (`tic-tac-toe`) offers two players taking turns on the
+same PC and a computer opponent. Both modes must
 work offline and from `file://`, without player names, accounts, or a game server.
 
 The aim is **fun**: the kind of game a child picks on Poki or CrazyGames and asks for

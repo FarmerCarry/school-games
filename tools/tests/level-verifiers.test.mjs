@@ -17,18 +17,6 @@ function verifier(game, args = [], inject = '', file = 'verify-levels.js') {
   return result;
 }
 
-test('Swing verification fails when the simulation cannot finish a selected level', () => {
-  const result = verifier('swing-hook', ['1'], `require('./games/swing-hook/sim.js').step = w => { w.st = 'dead'; };`);
-  assert.match(result.stdout, /NOT SOLVED/);
-  assert.equal(result.status, 1);
-});
-
-test('Swing verification succeeds when a selected real level is solved and replayed', () => {
-  const result = verifier('swing-hook', ['1']);
-  assert.match(result.stdout, /ALL LEVELS COMPLETABLE/);
-  assert.equal(result.status, 0);
-});
-
 test('Block verification keeps balance thresholds strict unless report mode is explicitly selected', () => {
   // Keep the strong bot winning while making the weaker model miss its threshold.
   const inject = `const rules = require('./games/block-burst/rules.js');
@@ -65,50 +53,6 @@ test('Sneaky Levels verification wins every level with its recorded solution', (
   });
   assert.ifError(result.error);
   assert.match(result.stdout, /ALL LEVELS BEATABLE/);
-  assert.equal(result.status, 0);
-});
-
-// Maze Dash's verifier searches every level state: exit reachable, every dot
-// collectable (the "all dots" star), no dead ends, no unavoidable timed hazard.
-function mazeVerifier(args = []) {
-  const result = spawnSync(process.execPath, [path.join(repo, 'games/maze-dash/tools/verify.js'), ...args], {
-    cwd: repo, encoding: 'utf8', timeout: 90000
-  });
-  assert.ifError(result.error);
-  return result;
-}
-
-test('Maze Dash verification proves every hand-made level can be finished with every dot', () => {
-  const result = mazeVerifier();
-  assert.match(result.stdout, /all levels OK/);
-  assert.equal(result.status, 0);
-});
-
-// Fixed seeds keep this check the same on every run; a failure names the seed to replay.
-test('Maze Dash verification climbs seeded endless mazes to 600 m', () => {
-  const result = mazeVerifier(['--endless', '3', '--seed', '1']);
-  assert.match(result.stdout, /\(seeds 1\.\.3\) climbable to 600 m/);
-  assert.equal(result.status, 0);
-});
-
-// Fire & Ice replays its scripted two-player solutions through the real engine:
-// both players reach their doors with every gem, inside each level's par time.
-test('Fire & Ice verification fails when the engine cannot finish a level', () => {
-  const result = verifier('fire-and-ice', ['1'], `const vm = require('vm'), run = vm.runInContext;
-    vm.runInContext = (code, ctx, options) => {
-      const value = run(code, ctx, options);
-      if (options.filename === 'engine.js') ctx.FI.step = () => {};
-      return value;
-    };`);
-  assert.match(result.stdout, /^L1 .* FAIL state=play/m);
-  assert.match(result.stdout, /1 LEVEL\(S\) FAILED/);
-  assert.equal(result.status, 1);
-});
-
-test('Fire & Ice verification solves every level with every gem within par', () => {
-  const result = verifier('fire-and-ice');
-  assert.doesNotMatch(result.stdout, /FAIL/);
-  assert.match(result.stdout, /ALL LEVELS SOLVED/);
   assert.equal(result.status, 0);
 });
 

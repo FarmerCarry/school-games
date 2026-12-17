@@ -66,5 +66,4 @@ workflow; other changes run only the quick level-1 check in
 
 `tools/tests/balance-replay.test.mjs` verifies seeded sequence compatibility,
 independent search branches, deterministic policies, replayable failed seeds and
-saved rescue inventory. It also covers Air Hockey's stationary fire-power launch,
-velocity direction/cap and paused clock.
+saved rescue inventory.

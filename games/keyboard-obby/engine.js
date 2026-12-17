@@ -17,8 +17,8 @@
   KO.KB_W = 15; KO.KB_ROWS = 5;
 
   /* ------------------------------------------------------------ keyboard */
-  // THE KEYBOARD TABLE: the school's Dell keyboard with the Windows Arabic 101 layout (the
-  // same table as games/key-runner/engine.js). Rows are physical and never mirrored. Each
+  // THE KEYBOARD TABLE: the school's Dell keyboard with the Windows Arabic 101 layout.
+  // Rows are physical and never mirrored. Each
   // key: code (KeyboardEvent.code, the physical key, so it works whichever language Windows
   // types), the Latin legend, the Arabic legend (the Arabic-Indic digit on a digit key), the
   // finger (0-3 left pinky..index, 4-7 right index..pinky, 8 thumbs, -1 a key the game never

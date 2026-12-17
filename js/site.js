@@ -1016,10 +1016,10 @@
   /* --------------------------------------------------------- play next */
   // Proven organic non-hot gems (45d high retention, low bounce) used by Play-Next v2 and Surprise v2.
   var ORGANIC_GEMS = {
-    'snake-arena': 1, 'neon-slope': 1, 'rail-rush': 1, 'sumo-bonk': 1,
+    'snake-arena': 1, 'neon-slope': 1, 'rail-rush': 1,
     'lucky-lake': 1, 'zoom-plus-one': 1, 'sandwich-tower': 1, 'paper-glider': 1,
-    'ball-storm': 1, 'keyboard-obby': 1, 'swing-hook': 1, 'air-hockey': 1,
-    'cake-guards': 1, 'paint-grab': 1, 'tic-tac-toe': 1
+    'ball-storm': 1, 'keyboard-obby': 1,
+    'cake-guards': 1, 'tic-tac-toe': 1
   };
   function genreOverlap(a, b) {
     var n = 0;

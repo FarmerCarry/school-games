@@ -43,53 +43,10 @@ async function activate(page, selector, key) {
 }
 
 for (const key of ['Space']) {
-  test(`Pool Party ${key} activates focused settings, mute and two-player controls only`, async t => {
-    const page = await gamePage(t, 'pool-party');
-    const before = await page.evaluate(() => window.__game.save.aim);
-    await activate(page, '#btnAim', key);
-    assert.notEqual(await page.evaluate(() => window.__game.save.aim), before);
-    assert.equal(await page.evaluate(() => window.__game.screen), 'title');
-
-    await activate(page, '.sg-mute', key);
-    assert.equal(await page.evaluate(() => Kit.audio.muted), true);
-    assert.equal(await page.evaluate(() => window.__game.screen), 'title');
-    await activate(page, '#btn2p', key);
-    assert.equal(await page.evaluate(() => window.__game.kind), 'pvp');
-    assert.equal(await page.evaluate(() => window.__game.screen), 'game');
-    assert.equal(await page.evaluate(() => Kit.keys.down('Space') || Kit.keys.down('Enter')), false);
-  });
-
-  test(`Fire and Ice ${key} selects solo mode without also starting a level`, async t => {
-    const page = await gamePage(t, 'fire-and-ice');
-    await activate(page, '#modeSolo', key);
-    assert.equal(await page.evaluate(() => window.__game.save.solo), true);
-    assert.equal(await page.evaluate(() => window.__game.mode), 'title');
-    await page.locator('#game').focus();
-    await page.keyboard.press(key);
-    await page.waitForFunction(() => window.__game.mode === 'play');
-    const x = await page.evaluate(() => window.__game.world.fire.x);
-    await page.keyboard.down('ArrowRight');
-    await page.waitForFunction(x => window.__game.world.fire.x > x + 1, x);
-    await page.keyboard.up('ArrowRight');
-  });
-
-  test(`Paint Grab ${key} opens the focused skins menu and retains canvas shortcuts`, async t => {
-    const page = await gamePage(t, 'paint-grab');
-    await activate(page, '#bSkins', key);
-    assert.equal(await page.evaluate(() => window.__game.state), 'skins');
-    await page.locator('#game').focus();
-    await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(() => window.__game.state), 'title');
-    await page.keyboard.press(key);
-    assert.equal(await page.evaluate(() => window.__game.state), 'play');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(() => window.__game.state), 'pause');
-  });
-
-  test(`Hoop Heads and Troll Level allow native ${key} on menu buttons`, async t => {
-    const hoop = await gamePage(t, 'hoop-heads');
-    await activate(hoop, '[data-act="shop"]', key);
-    assert.equal(await hoop.evaluate(() => window.__game.state), 'shop');
+  test(`Snake Arena and Troll Level allow native ${key} on menu buttons`, async t => {
+    const snake = await gamePage(t, 'snake-arena');
+    await activate(snake, '#btnSkins', key);
+    assert.equal(await snake.evaluate(() => window.__game.state), 'skins');
     const troll = await gamePage(t, 'troll-level');
     await activate(troll, '#btn-levels', key);
     assert.equal(await troll.evaluate(() => window.__game.mode), 'select');
@@ -97,7 +54,7 @@ for (const key of ['Space']) {
 }
 
 test('editable controls, browser chords and keys handled by UI stay out of gameplay', async t => {
-  const page = await gamePage(t, 'paint-grab');
+  const page = await gamePage(t, 'snake-arena');
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.id = 'keyboard-fixture';
@@ -110,21 +67,25 @@ test('editable controls, browser chords and keys handled by UI stay out of gamep
   assert.equal(await page.locator('#keyboard-fixture').inputValue(), 'a my name');
   assert.equal(await page.evaluate(() => Kit.audio.muted), false, 'typing M must not mute the game');
   await page.keyboard.press('Enter');
+  await settle(page);
   assert.equal(await page.evaluate(() => window.__game.state), 'title');
   await page.keyboard.down('ArrowRight');
   assert.equal(await page.evaluate(() => Kit.keys.down('ArrowRight')), false);
   await page.keyboard.up('ArrowRight');
 
-  await page.locator('#game').focus();
+  await page.locator('#cv').focus();
   await page.keyboard.press('Control+Space');
   await page.keyboard.press('Control+m');
+  await settle(page);
   assert.equal(await page.evaluate(() => window.__game.state), 'title');
   assert.equal(await page.evaluate(() => Kit.audio.muted), false);
   await page.evaluate(() => window.addEventListener('keydown', e => {
     if (e.code === 'Space') e.preventDefault();
   }, { capture: true, once: true }));
   await page.keyboard.press('Space');
+  await settle(page);
   assert.equal(await page.evaluate(() => window.__game.state), 'title', 'UI handled key must not also start a match');
   await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__game.state === 'play', null, { timeout: 2000 }).catch(() => {});
   assert.equal(await page.evaluate(() => window.__game.state), 'play', 'Kit scroll blocking still permits game-owned Space');
 });

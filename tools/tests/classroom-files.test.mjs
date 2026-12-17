@@ -12,7 +12,7 @@ test('classroom download preserves nested files under Arabic and spaced paths', 
     const source = path.join(temp,'source games');
     const destination = path.join(temp,'ألعاب المدرسة','Downloaded games with spaces');
     const files = ['index.html','css/site.css','js/catalog.js','js/site.js',
-      'games/tic-tac-toe/index.html','games/air-hockey/game.js','shared/fonts/خط المدرسة.woff2'];
+      'games/tic-tac-toe/index.html','games/snake-arena/main.js','shared/fonts/خط المدرسة.woff2'];
     for (const file of files) {
       const name = path.join(source,file);fs.mkdirSync(path.dirname(name),{recursive:true});
       fs.writeFileSync(name,Buffer.from(`fixture:${file}:\u0000\u00ff`));

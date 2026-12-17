@@ -100,7 +100,7 @@ async function playIn(state, slug) {
 }
 
 test('every catalog game reports its visit and its rounds to the statistics sender', { timeout: 30 * 60 * 1000 }, async t => {
-  assert.equal(slugs.length, 65);
+  assert.equal(slugs.length, 45);
   const state = await session(t, { url: INGEST, allowLocal: true }), { page } = state;
   await page.goto(server.origin + '/');
   const report = {}, missing = [];
@@ -133,7 +133,7 @@ test('without an address the same play sends nothing and no game posts statistic
   const state = await session(t, null), { page } = state;
   await page.goto(server.origin + '/');
   assert.equal(await page.evaluate(() => SGTelemetry.active()), false);
-  for (const slug of ['bubble-bop', 'tic-tac-toe', 'road-hopper', 'key-runner', 'math-gates']) await playIn(state, slug);
+  for (const slug of ['steady-hand', 'tic-tac-toe', 'road-hopper', 'keyboard-obby']) await playIn(state, slug);
   await page.goto(server.origin + '/favicon.svg');
   await page.waitForTimeout(500);
   assert.deepEqual(state.posts, []);

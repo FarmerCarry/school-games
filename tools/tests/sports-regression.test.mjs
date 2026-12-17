@@ -49,38 +49,6 @@ async function returnAfter(page, slug, seconds) {
   await page.goto(`${base}/games/${slug}/`);
 }
 
-test('Pizza Empire preserves unclaimed offline earnings and collects later absences exactly once', async t => {
-  const page = await newPage(t, 'pizza-clicker', {
-    pizzas: 85, lifetime: 100, runBaked: 100,
-    owned: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], t: now - 3600000
-  });
-  const start = () => page.evaluate(() => document.getElementById('bPlay').click());
-  const state = () => page.evaluate(() => ({
-    modal: __game.modal, balance: __game.S.pizzas, pending: __game.S.pendingOffline,
-    savedPending: JSON.parse(localStorage.getItem('sg:pizza-clicker:save')).pendingOffline
-  }));
-  await start();
-  const initial = await state();
-  assert.equal(initial.modal, 'offline');
-  assert.ok(initial.pending > 300);
-  assert.equal(initial.savedPending, initial.pending);
-  await page.reload(); await start();
-  assert.deepEqual(await state(), initial);
-  await returnAfter(page, 'pizza-clicker', 3600); await start();
-  const accumulated = await state();
-  assert.ok(accumulated.pending > initial.pending);
-  assert.equal(accumulated.balance, initial.balance);
-  assert.equal(accumulated.savedPending, accumulated.pending);
-  await page.evaluate(() => document.querySelector('#mcard [data-act="take"]').click());
-  const collected = await state();
-  assert.equal(collected.balance, initial.balance + accumulated.pending);
-  assert.equal(collected.pending, 0);
-  assert.equal(collected.savedPending, 0);
-  assert.equal(collected.modal, null);
-  await page.reload(); await start();
-  assert.deepEqual(await state(), collected);
-});
-
 test('Critter Mart preserves unclaimed offline earnings and collects later absences exactly once', async t => {
   const page = await newPage(t, 'critter-mart', {
     v: 1, coins: 0, tut: 2, rate: 10, last: now - 3600000

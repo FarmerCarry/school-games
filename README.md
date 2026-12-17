@@ -3,8 +3,8 @@
 A light, ad-free games website **in Arabic** for children aged 5–11: a small Poki-style portal
 with original browser games, all written from scratch for this site. The site and all of its
 games are in Arabic, laid out right-to-left. The games scale from a 5-year-old who has never
-held a mouse to an 11-year-old expert (33 of the 58 games—including Bubble Bop, Road Hopper,
-Dino 3D, Beat Dash, Math Gates, Word Garden, Shortcut Factory, Robo Swarm and Balloon Blast—adapt
+held a mouse to an 11-year-old expert (37 of the 45 games—including Road Hopper, Dino 3D,
+Beat Dash, Word Garden, Robo Swarm and Balloon Blast—adapt
 their difficulty dynamically via `Kit.dda` to how children play on each PC), and none of them
 plays background music.
 
@@ -29,17 +29,13 @@ Only `js/telemetry.js` sends, and only when the fast build is given the server's
 the address, the offline ZIP run from a folder and a browser with Global Privacy Control send
 nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 
-## The games (58)
+## The games (45)
 
 | Game | English name | Players | Type |
 |---|---|---|---|
-| فقاعات بوب | Bubble Bop (first game for new mouse users) | 1 | نقطة البداية، أركيد |
 | ابحث وكبّر | Seek & Zoom (hidden objects: movable magnifying glass, mouse wheel, click) | 1 | ألغاز |
 | سلك الشرارة | Steady Hand (guide a spark along wires with the mouse) | 1 | تحديات، أركيد |
-| أربعة على التوالي | Connect 4 | 1-2 | ألغاز، لاعبان على نفس الجهاز |
 | إكس أو | Tic-tac-toe | 1-2 | ألغاز، لاعبان على نفس الجهاز |
-| أصابع البرق | Lightning Fingers (typing game with lightning clouds and a speed test, Arabic + English) | 1 | تحديات، أركيد |
-| عدّاء المفاتيح | Key Runner (find the keys on the school keyboard) | 1-2 | تحديات، لاعبان |
 | مغامرة الكيبورد | Keyboard Obby (hop across a giant 3D school keyboard) | 1 | تحديات، أركيد |
 | زوووم +1 | Zooom +1 (silly +1-speed runner on a road of giant keycaps) | 1 | جري، أركيد |
 | برج السندويش | Sandwich Tower (one-button sandwich stacker that a giant face eats + 2-player race) | 1-2 | أركيد، لاعبان |
@@ -48,57 +44,39 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
 | حديقة الكلمات | Word Garden (type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
-| مصنع الاختصارات | Shortcut Factory (Ctrl+C, V, X, Z and other shortcuts) | 1 | ألغاز، تحديات |
 | ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
-| مقلاع الألوان | Splat Catapult (slingshot paint forts + 2-player duel) | 1-2 | تصويب، ألغاز، لاعبان |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
-| بوابات الحساب | Math Gates (three-lane crowd runner for practising math) | 1 | جري، ألغاز |
 | منحدر النيون | Neon Slope | 1 | جري، أركيد |
 | نفق السرعة | Tunnel Blitz | 1 | جري، أركيد |
 | قفزة الإيقاع | Beat Dash | 1 | جري، أركيد |
-| الخطّاف الطائر | Swing Hook | 1 | أركيد |
-| جنون الدراجات | Moto Madness | 1 | سباقات |
 | ملك الانزلاق | Drift King | 1 | سباقات |
 | سباق المكاتب | Desk Karts (3D Micro Machines-style school-desk toy kart racing) | 1-2 | سباقات، لاعبان، أركيد |
-| النار والجليد | Fire & Ice (2.5D Three.js temple co-op puzzle platformer across 15 levels) | 1-2 | لاعبان، ألغاز |
 | هجوم الروبوتات | Robo Swarm | 1-2 | تصويب، تحدي الروبوتات، لاعبان |
 | معركة البالونات | Balloon Blast | 1-2 | تحدي الروبوتات، لاعبان |
 | دبابات الألوان | Paint Tanks | 1-3 | لاعبان، تحدي الروبوتات |
-| مصارعة السومو | Sumo Bonk | 1-2 | لاعبان، رياضة |
-| هوكي الهواء | Air Hockey (3D neon table) | 1-2 | لاعبان، رياضة |
-| سلة الرؤوس الكبيرة | Hoop Heads | 1-2 | رياضة، لاعبان |
-| كرة القدم المجنونة | Wacky Soccer | 1-2 | رياضة، لاعبان |
-| حفلة البلياردو | Pool Party | 1-2 | رياضة، لاعبان |
 | ضربة إلى الفضاء | Skybound Golf | 1 | رياضة، أركيد |
 | سوق الحيوانات | Critter Mart | 1 | بناء وإدارة |
-| إمبراطورية البيتزا | Pizza Empire | 1 | بناء وإدارة |
 | مطبخ الفسحة | Recess Kitchen (3D isometric co-op school canteen rush) | 1-2 | لاعبان، أركيد، بناء وإدارة |
 | سباق البيض | Egg Rush (3D school sports-day egg-and-spoon race) | 1-2 | لاعبان، جري، أركيد |
 | بحيرة الحظ | Lucky Lake (fishing) | 1-2 | لاعبان، أركيد |
 | عالم المكعبات | Block World | 1 | بناء وإدارة، أركيد |
 | حرّاس الكعكة | Cake Guards (tower defense) | 1 | استراتيجية |
-| قلعة الألعاب | Toy Castle (3D tabletop toy-brick castle tug-of-war + 2-player battle) | 1-2 | استراتيجية، لاعبان، تحدي الروبوتات |
 | انفجار المكعبات | Block Burst | 1 | ألغاز |
 | دمج 2048 | 2048 | 1 | ألغاز |
-| سلّة الفواكه | Juicy Drop (2.5D 3D-fruit merge jar) | 1 | ألغاز، أركيد، تحديات |
 | جزيرة الفوضى | Chaos Island (3D tropical island disaster survival) | 1-2 | لاعبان، أركيد |
 | حبل الحلوى | Munch Rope | 1 | ألغاز |
 | القلم السحري | Magic Crayon (2.5D 3D toy diorama: draw crayon bridges, boost & bounce tracks for a monster truck) | 1 | ألغاز، أركيد |
-| اندفاع المتاهة | Maze Dash | 1 | أركيد |
 | عبور الطريق | Road Hopper | 1 | أركيد |
 | المراحل الماكرة | Sneaky Levels | 1 | أركيد |
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
-| لوّن الأرض | Paint Grab | 1 | تحدي الروبوتات |
 | ساحة الثعابين | Snake Arena | 1 | تحدي الروبوتات، أركيد |
 
-The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. The two board games use a compact board with local two-player and computer modes.
+The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. The board game (tic-tac-toe) uses a compact board with local two-player and computer modes.
 
 **معركة البالونات (Balloon Blast)** is a water-balloon maze. Drop a balloon, step away, and the splash pops crates and traps a rival in a bubble. Play against three computers, with a friend on the same keyboard, or through three adventure worlds. Stars and coins open more critters. Rounds are reported with the site's anonymous play statistics, the same way as every other game.
 
 **هجوم الروبوتات (Robo Swarm)** is a recess-sized survivors game. You only move: the foam blaster fires by itself at the nearest wind-up robot. Popped robots drop bolts, and every level pauses for a choice of three upgrade cards (up to a rubber-duck tornado or a paint cannon). Survive four minutes to pop the King Robot, or pick a quick run when recess is short. Two players share one keyboard. Coins buy a heart, a little speed, or a card reroll, and beating a map opens the next arena. Rounds are reported with the site's anonymous play statistics, the same way as every other game.
-
-**فقاعات بوب (Bubble Bop)** is the «ابدأ من هنا» starter game for a 6-year-old who has never used a mouse or keyboard. It is a real arcade game with no words to read, no way to lose and no timer in its levels. Bop, a round glowing friend, floats with the mouse pointer. Eleven worlds teach one input each through play. The first five: touch bubbles with Bop to pop them (no click needed), click on or near balloons, press the long Space bar so a frog catches fireflies, move a basket under falling fruit with ← → (or A/D), and a party world that mixes these four. The next six: drag baby turtles to the pool of their colour, double-click sleeping clams to find pearls, press and hold the button (or Space) to blow a bubble until it fills a ring, steer a submarine to starfish with all four arrows (or WASD), press the letter a balloon carries, and a grand party world that mixes these five. The letter world draws an on-screen keyboard like the school's own (Latin letter top-left, Arabic letter bottom-right, F and J bumps); keys are found by their place, so either input language works, and the key to press always glows. It starts with F and J, then the home row and the rows above and below. Each world has three short levels (one to three stars) and a 60-second party round with combos, gold targets and a best score; the map shows worlds 1–5 and 6–11 on two pages turned with big arrows. Hit areas are bigger than the pictures, targets drift towards Bop, mashing and stray keys never cost anything, and an on-screen mouse, Space bar, arrow keys and keyboard light up with the real ones. A wordless hand shows the move after a few idle seconds and repeats while the child waits. Difficulty follows the child (Kit.dda): a 6–7-year-old starts with huge, slow targets, a generous double-click gap and hold window and turtles that can also be carried with two clicks, a 10–11-year-old with a brisk challenge, and each world adapts to how the last level went. Stars (up to 99) unlock colours and hats for Bop. Two optional picture cards show how to hold the mouse and where the keys are. P or Esc pauses. Progress stays in this browser, and saves from the five-world version keep all their stars.
 
 **الديناصور ثلاثي الأبعاد (Dino 3D)** is a smooth low-poly 3D journey runner: a cute little dinosaur
 runs home to reunite with its dino family across five distinct worlds (Golden Desert, Lush Jungle,
@@ -110,15 +88,6 @@ arches (or fast-falls in midair), and →/D/Shift unleashes a glowing sonic-ring
 crates, cracked boulders and obstacles into confetti. Levels award 1–3 stars and eggs unlock 6
 smooth dino colours and 6 cute 3D hats. P/Esc pauses, `Kit.dda` adapts obstacle cadence, and
 software WebGL automatically drops MSAA, scales to 0.75× and fence-paces menus.
-
-**عدّاء المفاتيح (Key Runner)** teaches where every key is. A little runner hops across giant
-keycap stones printed like the school's Dell Arabic keyboard (Latin letter top-left, Arabic letter
-bottom-right); pressing the key on the next stone makes it hop and adds +1 speed. An on-screen
-keyboard always shows the key to press, glowing. Seven worlds go Space and arrows, F and J, the
-home row, the top row, the bottom row, numbers, then all keys with short Arabic words. A slow
-child never falls: the runner waits at the edge. Keys are read by their place, so it works with
-either input language. Two players race on split lanes, one on the left half of the keyboard and
-one on the right. Esc pauses, because P is a letter here.
 
 **سباق البيض (Egg Rush)** is a 3D school sports-day egg-and-spoon race built with Three.js. Chunky
 cartoon runners sprint down colourful tracks holding a spoon with a wobbling egg: lean with ← → / A D
@@ -145,22 +114,17 @@ the next wave, F plays faster, U/X upgrade or sell, P/Esc pauses. Level 1's two-
 skipped, and its first wave starts by itself 6 s after the first tower. `node games/cake-guards/verify.js`
 checks that every level can be won and is lost when nothing is built.
 
-### Connect 4 and tic-tac-toe
+### Tic-tac-toe
 
 Choose **لاعبان على نفس الجهاز** to take turns with a classmate using the same mouse
 or keyboard, or **العب ضد الكمبيوتر** to play alone. No names, accounts, or game server
 are needed. **Both modes work without an internet connection.**
 
-Player one uses X in tic-tac-toe and yellow in Connect 4; player two uses O and red.
+Player one uses X; player two uses O.
 The board shows whose turn it is, highlights winning moves, and detects draws.
 Choose **العب مرة أخرى** after a round; the starting player alternates between rounds.
 The fast build bundles each game into one HTML file, with the existing shared fonts,
 and the offline cache updates the games on the next site visit.
-
-**حفلة البلياردو (Pool Party)** includes 12 trick-shot puzzles alongside local two-player and
-computer matches. The final two puzzles ask you to pot a ball and leave the cue-ball centre
-inside a marked circle: practise backspin to draw it back, or topspin to follow through.
-Existing puzzle stars and unlocks carry over, and the galaxy table still unlocks at 30 stars.
 
 **ضربة إلى الفضاء (Skybound Golf)** is a 9-hole 3D floating sky-island arcade golf game in
 three.js ascending across three zones — Meadow Islands, Cloud Islands, and low-gravity Aurora &
@@ -171,18 +135,6 @@ micro-aim, hold-and-release `Space`/`Enter` to shoot, `Q`/`E` to orbit, `V` for 
 `R` to retry). Bank off golden boards, bounce off mushroom/cloud/UFO bumpers, time windmill and
 laser gates, glide across aurora ice, and collect 3 golden stars per hole to unlock five 3D golf
 balls.
-
-**أصابع البرق (Lightning Fingers)** is a typing game for children. Pick «عربي» or «English», then type
-the word on a cloud before it reaches the little town: the first letter picks the cloud, the next
-key always glows on an on-screen copy of the school keyboard (Latin and Arabic legends), and a
-finished word is zapped by a friendly lightning bolt into a rainbow. A wrong key only shakes the
-cloud (no Backspace needed); hamza forms are accepted, the B key's «لا» counts, and keys still
-count when the PC's input language is the other one. Five worlds per language (letters; 3-letter,
-4-letter and longer words; short phrases), four levels each with 1–3 stars; speed is shown as an
-animal from a snail to a rocket. «اختبار السرعة» is a 30 s or 60 s test with Monkeytype's WPM and
-accuracy formulas, a personal best and a history chart. For a class race, click **تحدٍّ للصف** →
-«للمعلم: رمز جديد», pick a test and write the 4-digit code on the board; every student who types
-that code gets exactly the same words.
 
 **مغامرة الكيبورد (Keyboard Obby)** is a 3D obby on a giant copy of the school's Dell Arabic
 keyboard, floating over a jelly sea. Press the glowing key and Zarroor (زرّور), a little keycap with
@@ -285,16 +237,6 @@ right key lights up after a short wait (at once after two wrong tries). Five wor
 and two-word phrases; for the youngest tiers hamza forms, ة/ه and ى/ي count as the same letter, and
 the B key's «لا» counts. Seeds buy plants and decorations for the garden screen.
 
-**مصنع الاختصارات (Shortcut Factory)** is a 3D toy factory in Three.js that teaches real computer
-keyboard shortcuts. Toys ride a conveyor belt beneath a friendly robot arm toward delivery boxes with
-picture orders: click or use arrows to select a toy, then press real `Ctrl+C` (copy to hologram
-clipboard), `Ctrl+V` (paste onto the belt), `Ctrl+X` (cut), `Delete` (recycle broken toys),
-`Ctrl+Z` / `Ctrl+Y` (undo/redo and foil the cheeky gremlin), `Ctrl+A` (select all), and `Ctrl+S`
-(seal a finished box). Twelve levels across three factory halls introduce one shortcut at a time with
-a glowing on-screen keyboard and ghost hand hint, plus an endless Rush mode, robot-arm skins, and
-`Kit.dda` pacing. Shortcuts work by physical key position (Arabic/English layouts) and never use
-browser-reserved keys such as Ctrl+W.
-
 **ابحث وكبّر (Seek & Zoom)** is a hidden-object game with an always-visible movable magnifying glass
 over a fixed full-screen world. Five busy scenes drawn in code (park, market, beach, toy room, space
 station) list things to find as pictures with short words: move the magnifying glass to inspect,
@@ -313,26 +255,11 @@ finale, then five expansion worlds adding variable-width corridors, patrolling s
 switch-opened energy barriers (permanent and timed), a laboratory mashup, and a galaxy finale.
 Coins buy spark colours and trails.
 
-**بوابات الحساب (Math Gates)** is a three-lane crowd runner for practising math. A crowd of candy
-runners runs by itself; ← → or A / D (or the mouse) change lane. Rows of three gates (+ − × ÷, later
-two-step gates) change the crowd's number, which is always shown, and exactly one gate is best;
-question rows like «7 + 5 = ?» have three answer gates, and a wrong answer shows the right one. At
-the finish the crowd meets a rival crowd in a number battle, then climbs a bonus staircase for
-coins. Five worlds: + and − to 20, to 100, multiplication, division, and everything mixed; results
-are always whole numbers and the difficulty follows the PC's results like the other games.
-
 **ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
 made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of
 anything violent. Free-for-all or 5 v 5 teams against bots (easy / normal / hard) on three maps,
 with coins to unlock colours and hats. Click the game to capture the mouse; Esc gives it back
 and pauses.
-
-**مقلاع الألوان (Splat Catapult)** is a physics slingshot game. Pull back a water-paint balloon with
-the mouse (or aim with the arrows and hold Space) to topple cardboard, wood and stone forts and
-splat the cheeky paint-gremlins inside; click or press Space in mid-air to trigger special trick
-balloons (three-way split, heavy drop, bouncy rubber and rainbow splash). Four worlds of four levels
-scale trajectory guide length and fort sturdiness to the PC (`Kit.dda`), and two classmates can take
-turns in a hotseat fort duel on the same PC. Coins buy balloon skins and slingshot frames.
 
 **مطبخ الفسحة (Recess Kitchen)** is a sunlit 3D isometric cooperative school-canteen rush for one or
 two players. Picture order tickets line the top bar (burgers, cheeseburgers, fresh salads, crispy
@@ -353,15 +280,6 @@ uses an elevated overhead chase camera (`↑↓←→` / `WASD` + `Space`/`Shift
 with a smooth framing zoom camera and automatic catch-up warp. Stars and coins unlock 4 kart bodies
 and 6 vibrant paints.
 
-**قلعة الألعاب (Toy Castle)** is a 3D three.js tabletop toy-diorama tug-of-war battle game. Two
-colourful plastic-brick castles face each other across Playroom Carpet, Block Castle, and Space Desk
-arenas while energy refills automatically: summon Foam Knights, Toy Blasters, Wind-Up Dino Tanks and
-towering Mega Mechs with `1–4` (or `Q/W/E/R` or clicks), and aim each castle's top-mounted Cork Cannon
-with the mouse or `A`/`D` + `Space` to bonk rival squads and pop floating parachute energy crates.
-Nine short campaign battles across three worlds feature crowned bosses, 1–3 stars, coins, unlockable
-castle paints & roof toppers and `Kit.dda` scaling, plus symmetric two-player local battles on one
-keyboard (`1–4`/`Q–R`, `A`/`D`, `S`/`Space` vs `7–0`/`U–P`, `←`/`→`, `↓`/`Enter`).
-
 **القلم السحري (Magic Crayon)** is a 2.5D three.js physics puzzle set inside sunny toy dioramas.
 Draw chunky 3D waxy crayon tubes with the mouse — Bridge (`1`), Turbo Boost (`2`), and Spring
 Bounce (`3`) — then press `Space` to launch a smiling 3D toy monster truck over gaps, ramps, crates,
@@ -369,13 +287,6 @@ bumpers and hazards to grab three spinning stars and reach the waving checkered 
 right-click) and instant restart (`R`) support experimenting across 21 handcrafted levels in three
 themed worlds (Notebook Desk, Playroom Blocks and low-gravity Space Poster), with adaptive ink and
 gravity assist (`Kit.dda`) and six unlockable 3D monster truck skins.
-
-**سلّة الفواكه (Juicy Drop)** is a 2.5D Suika-style physics merge puzzle rendered in Three.js inside a
-sunny kitchen scene. Move the cute smiling cloud with the mouse or ← → and click or press Space to
-drop glossy 3D fruits with faces into a glass jar: matching fruits pop together into the next bigger
-fruit all the way to the giant watermelon, while merge combos earn lightning charges (`S`) that pop
-the smallest fruits to free space. Includes next-fruit preview, fruit-wheel guide, unlockable jar
-skins, best-score celebration, and `Kit.dda` pacing.
 
 ## Putting it online (GitHub Pages, free)
 
@@ -502,7 +413,7 @@ that address. Nothing is sent, and no other server is asked.
 See [Performance evidence and measurement](docs/PERFORMANCE.md) for retained/reverted
 experiments, exact byte costs, reproducible measurement commands and timing limits.
 
-Critter Mart and Pizza Empire show a persistent warning if saving is blocked or
+Critter Mart shows a persistent warning if saving is blocked or
 storage is full. Retry keeps the current session and clears the warning only after
 the pending data is saved. Block World's final celebration survives a reload until
 the player acknowledges it.
@@ -646,16 +557,14 @@ node tools/build.mjs --out .work/kill-switch --kill-sw
 cp .work/kill-switch/sw.js sw.js
 ```
 
-Level-specific verifiers live beside their games. Swing Hook exits nonzero for unsolved
-levels or failed solution replays. Block Burst's default check also fails its statistical
-balance thresholds. On every change CI runs the Sneaky Levels, Maze Dash, Fire & Ice,
-Skybound Golf and Cake Guards verifiers, and Swing Hook and Block Burst on one level
-(`tools/tests/level-verifiers.test.mjs`). Block Burst's full balance check (about 4
+Level-specific verifiers live beside their games. Block Burst's verifier exits nonzero for
+unsolved levels, and its default check also fails its statistical balance thresholds. On
+every change CI runs the Sneaky Levels, Skybound Golf and Cake Guards verifiers, and Block
+Burst on one level (`tools/tests/level-verifiers.test.mjs`). Block Burst's full balance check (about 4
 minutes) runs on every push to `main`, and on pull requests that change `games/block-burst/`
 or the workflow:
 
 ```
-node games/swing-hook/verify-levels.js
 node games/block-burst/verify-levels.js
 node games/cake-guards/verify.js
 node games/block-burst/verify-levels.js --report-balance
@@ -680,9 +589,7 @@ independent holdouts. Actual student playtests remain necessary for difficulty f
 
 ## Credits and licenses
 
-- Games, art, sounds and site: original work made for this project. أصابع البرق computes
-  its speed-test results with the same published rules as Monkeytype (WPM and accuracy),
-  so students' scores are comparable; the code is our own.
+- Games, art, sounds and site: original work made for this project.
 - [three.js](https://threejs.org) r159, MIT license (`lib/three/LICENSE`).
 - Fredoka font (Latin) and Baloo Bhaijaan 2 font (Arabic), SIL Open Font License
   (`shared/fonts/LICENSE-*.txt`).

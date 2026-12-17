@@ -43,8 +43,8 @@ async function openGame(page, slug) {
 test('favorites remain consistent during failed saves and persist after recovery', async t => {
   const page = await newPage(t);
   await page.goto(`${origin}${base}`);
-  await page.evaluate(() => localStorage.setItem('sg:site:favs', JSON.stringify(['pool-party'])));
-  await openGame(page, 'air-hockey');
+  await page.evaluate(() => localStorage.setItem('sg:site:favs', JSON.stringify(['lucky-lake'])));
+  await openGame(page, 'snake-arena');
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -57,23 +57,23 @@ test('favorites remain consistent during failed saves and persist after recovery
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
   assert.match(await page.locator('#toast').textContent(), /تعذّر الحفظ/, 'failed saves explain that the change is temporary');
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['pool-party'], 'a failed write leaves previous favorites intact');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['lucky-lake'], 'a failed write leaves previous favorites intact');
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'false', 'a second click removes the temporary favorite');
   await favorite.click();
   await page.locator('#logo').click();
   await page.locator('#chips a[href="#/favorites"]').click();
   const favorites = page.locator('.favorites-grid');
-  await favorites.locator('.tile[data-slug="air-hockey"]').waitFor();
+  await favorites.locator('.tile[data-slug="snake-arena"]').waitFor();
   assert.equal(await favorites.locator('.tile').count(), 2, 'favorites filter includes both saved and temporary favorites');
-  await favorites.locator('.tile[data-slug="air-hockey"]').click();
+  await favorites.locator('.tile[data-slug="snake-arena"]').click();
   await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.Kit);
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true', 'temporary state survives portal navigation');
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'false');
   await page.evaluate(() => window.restoreFavoriteStorage());
   await favorite.click();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['air-hockey', 'pool-party'], 'a later successful write persists the current state');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['snake-arena', 'lucky-lake'], 'a later successful write persists the current state');
   assert.doesNotMatch(await page.locator('#toast').textContent(), /تعذّر الحفظ/);
   await page.reload();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true', 'successfully saved favorites survive reload');
@@ -102,68 +102,6 @@ test('inherited object names show the missing-route page', async t => {
   }
 });
 
-test('typing game: letters reach the clouds, Shift+Tab returns to the portal, codes and Tab keep working', async t => {
-  const page = await newPage(t);
-  const frame = await openGame(page, 'typing-test');
-  const state = () => frame.evaluate(() => window.__game.state);
-  await frame.locator('[data-lang="en"]').click();
-  await frame.waitForFunction(() => window.__game.state.screen === 'play' && !!window.__game.state.next);
-  await page.keyboard.type(await frame.evaluate(() => window.__game.state.next));
-  assert.equal((await state()).keys, 1, 'a letter typed in the portal reaches the cloud');
-
-  await page.keyboard.press('Shift+Tab');
-  await page.waitForFunction(() => document.activeElement.id === 'favBtn');
-  assert.equal((await state()).screen, 'pause', 'leaving the game for the portal pauses it');
-  await frame.locator('#btnResume').focus();
-  await page.keyboard.press('Enter');
-  await frame.waitForFunction(() => window.__game.state.screen === 'play');
-  assert.equal((await state()).keys, 1, 'Enter on Resume resumes the same level');
-
-  // From the title, the class challenge takes a code typed on the keyboard.
-  await frame.locator('#btnPause').click();
-  await frame.locator('#btnMap').click();
-  await frame.locator('#mapHome').click();
-  await frame.locator('#btnClass').click();
-  const code = await frame.evaluate(() => window.__game.engine.makeCode(1, 123));
-  await page.keyboard.type(code);
-  await page.keyboard.press('Enter');
-  await frame.waitForFunction(() => window.__game.state.screen === 'test');
-  assert.equal((await state()).code, code, 'typing a code then Enter starts that challenge');
-
-  // From the pause menu, the ordinary Tab order leads out of the game.
-  await frame.evaluate(() => document.activeElement && document.activeElement.blur());
-  await page.keyboard.press('Escape');
-  await frame.waitForFunction(() => window.__game.state.screen === 'pause');
-  let escaped = false;
-  for (let i = 0; i < 30; i++) {
-    await page.keyboard.press('Tab');
-    if (await page.evaluate(() => document.activeElement.tagName !== 'IFRAME')) { escaped = true; break; }
-  }
-  assert.ok(escaped, 'the pause menu provides a keyboard path out of the iframe');
-});
-
-test('Fire and Ice retains solo Tab switching and Shift+Tab can leave play', async t => {
-  const page = await newPage(t);
-  const frame = await openGame(page, 'fire-and-ice');
-  await frame.evaluate(() => {
-    window.__game.solo(true);
-    window.__game.load(1);
-    document.querySelector('canvas').focus();
-  });
-  const before = await frame.evaluate(() => ({ active: window.__game.activeHero, ice: window.__game.world.ice.x }));
-  assert.equal(before.active, 'fire', 'solo starts controlling fire');
-  await page.keyboard.press('Tab');
-  assert.equal(await frame.evaluate(() => document.activeElement.tagName), 'CANVAS');
-  await frame.waitForFunction(() => window.__game.activeHero === 'ice');
-  await page.keyboard.down('ArrowRight');
-  await frame.waitForFunction(x => window.__game.world.ice.x > x + 1, before.ice);
-  await page.keyboard.up('ArrowRight');
-  await page.keyboard.press('Shift+Tab');
-  await page.waitForFunction(() => document.activeElement.id === 'favBtn');
-  assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'IFRAME');
-  assert.equal(await frame.evaluate(() => window.__game.mode), 'paused');
-});
-
 test('Splat Strike retains its Tab scoreboard and Shift+Tab can leave play', async t => {
   const page = await newPage(t);
   // Exercise the supported drag-to-look fallback without depending on an OS
@@ -187,20 +125,10 @@ test('Splat Strike retains its Tab scoreboard and Shift+Tab can leave play', asy
   assert.equal(await frame.evaluate(() => window.__game.state.paused), true);
 });
 
-test('instant-play games (bubble-bop and skybound-golf) stay unpaused and playable when opened in the portal', async t => {
+test('instant-play games (skybound-golf) stay unpaused and playable when opened in the portal', async t => {
   const page = await newPage(t);
 
-  // 1) Bubble Bop boots straight into live W1-L1 without getting auto-paused by portal focus handoff or duplicate sg:ready.
-  const bb = await openGame(page, 'bubble-bop');
-  await page.waitForTimeout(300);
-  const bbState = await bb.evaluate(() => ({
-    screen: window.__game.state.screen,
-    pauseHidden: document.getElementById('scrPause')?.hidden
-  }));
-  assert.equal(bbState.screen, 'play', 'bubble-bop stays in live play after portal boot');
-  assert.equal(bbState.pauseHidden, true, 'bubble-bop pause overlay stays hidden on portal boot');
-
-  // 2) Skybound Golf boots straight into live Hole 1 aiming without getting auto-paused by portal focus handoff.
+  // Skybound Golf boots straight into live Hole 1 aiming without getting auto-paused by portal focus handoff.
   const sg = await openGame(page, 'skybound-golf');
   await page.waitForTimeout(300);
   const sgState = await sg.evaluate(() => ({

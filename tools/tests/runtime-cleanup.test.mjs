@@ -86,10 +86,6 @@ async function game(t, id, { deferFonts = false } = {}) {
   await page.goto(`${server.origin}/games/${id}/`);
   await page.waitForFunction(() => window.__game);
   await page.evaluate(deferred => deferred ? runtime.waitNativeFonts() : document.fonts.ready, deferFonts);
-  if (id === 'wacky-soccer') await page.evaluate(() => {
-    const draw = WS.art.drawBg;
-    WS.art.drawBg = function () { runtime.paints++; return draw.apply(this, arguments); };
-  });
   return page;
 }
 
@@ -171,23 +167,6 @@ test('Critter Mart critical saves reset the three-second checkpoint, but failure
   assert.deepEqual(hiddenWrites, { counts: [1, 1], mode: 'pause' });
 });
 
-test('Wacky Soccer lets goal/wind effects settle before freezing, then resumes the match', async t => {
-  const page = await game(t, 'wacky-soccer');
-  await page.evaluate(() => {
-    document.getElementById('b1p').click(); document.getElementById('bGo').click();
-    __game.setMod('wind'); runtime.step(200); __game.goal(0); __game.world.windX = 1;
-    document.getElementById('bPause').click();
-  });
-  const time = await page.evaluate(() => __game.match.t);
-  assert.ok(await page.evaluate(() => { runtime.paints = 0; runtime.step(10); return runtime.paints; }) > 0, 'goal effects finish visibly');
-  await assertFrozenAndResize(page);
-  assert.equal(await page.evaluate(() => __game.info().parts), 0, 'paused wind stops spawning new particles');
-  assert.equal(await page.evaluate(() => __game.match.t), time);
-  await page.evaluate(() => { document.getElementById('bResume').click(); runtime.paints = 0; runtime.step(60); });
-  assert.equal(await page.evaluate(() => runtime.paints), 60);
-  assert.ok(await page.evaluate(t => __game.match.t !== t, time));
-});
-
 test('Block World finishes effects, freezes pause, redraws resize, and resumes play', async t => {
   const page = await game(t, 'block-world');
   await page.evaluate(() => { document.getElementById('playBtn').click(); document.getElementById('modeSurv').click(); });
@@ -238,7 +217,7 @@ test('Rail Rush freezes paused WebGL work, redraws resize, and resumes distance'
 
 
 test('late font readiness repaints each frozen game, then leaves it idle again', async t => {
-  for (const id of ['critter-mart', 'wacky-soccer', 'block-world', 'rail-rush']) {
+  for (const id of ['critter-mart', 'block-world', 'rail-rush']) {
     const page = await game(t, id, { deferFonts: true });
     if (id === 'block-world') {
       await page.evaluate(() => { document.getElementById('playBtn').click(); document.getElementById('modeSurv').click(); });
@@ -248,9 +227,6 @@ test('late font readiness repaints each frozen game, then leaves it idle again',
     // evaluate calls (Rail Rush draws its shop portraits 1.2 s after load).
     const frozen = await page.evaluate(id => {
       if (id === 'critter-mart') { __game.start(); __game.pause(); }
-      if (id === 'wacky-soccer') {
-        document.getElementById('b1p').click(); document.getElementById('bGo').click(); document.getElementById('bPause').click();
-      }
       if (id === 'block-world') document.getElementById('pausebtn').click();
       if (id === 'rail-rush') { __game.restart(); document.getElementById('pauseBtn').click(); }
       runtime.step(600, false); runtime.draw(120); runtime.paints = 0; runtime.draw(60);
