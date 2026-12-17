@@ -14,9 +14,6 @@ const source = fs.readFileSync(path.join(repo, 'games/keyboard-obby/engine.js'),
 const sandbox = { window: {} };
 vm.runInNewContext(source, sandbox);
 const KO = sandbox.window.KO;
-const krBox = { window: {} };
-vm.runInNewContext(fs.readFileSync(path.join(repo, 'games/key-runner/engine.js'), 'utf8'), krBox);
-const KR = krBox.window.KR;
 const DT = 1 / 60;
 const plain = v => JSON.parse(JSON.stringify(v));
 const LEVELS = KO.WORLDS.flatMap((W, w) => W.levels.map((spec, l) => ({ w, l, spec })));
@@ -57,13 +54,7 @@ test('the engine is pure: no Kit, no page, no timers, no unseeded randomness', (
   assert.doesNotMatch(code, /\bKit\b|\bdocument\b|setTimeout|setInterval|requestAnimationFrame|Math\.random|localStorage/);
 });
 
-test('the keyboard table is the school Dell Arabic 101 keyboard, key for key (the same table as Key Runner)', () => {
-  const main = KR.KEYS.filter(k => k.finger !== 9);
-  assert.equal(KO.KEYS.length, main.length);
-  KO.KEYS.forEach((k, i) => {
-    const r = main[i];
-    for (const f of ['code', 'lat', 'ar', 'finger', 'row', 'x', 'w', 'sym']) assert.equal(k[f], r[f], `${k.code}.${f}`);
-  });
+test('the keyboard table is the school Dell Arabic 101 keyboard, key for key', () => {
   // Every row is 15 keys wide, with the real stagger.
   for (let r = 0; r < 5; r++) {
     const row = KO.KEYS.filter(k => k.row === r);

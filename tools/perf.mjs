@@ -116,9 +116,7 @@ export function installObservers({ target, active, ready }) {
       visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
     if (target === 'rail-rush') return visible(document.getElementById('title')) &&
       visible(document.getElementById('playBtn')) && [...document.querySelectorAll('canvas')].some(visible);
-    if (target === 'typing-test') return visible(document.getElementById('scrTitle')) &&
-      visible(document.querySelector('[data-lang="en"]')) && [...document.querySelectorAll('canvas')].some(visible);
-    if (target === 'connect-four' || target === 'tic-tac-toe') return visible(document.getElementById('boardApp')) &&
+    if (target === 'tic-tac-toe') return visible(document.getElementById('boardApp')) &&
       visible(document.getElementById('localButton')) && visible(document.getElementById('pcButton'));
     // Generic canvas games need a visible surface, not the first hidden canvas
     // in a results view. This remains a content/paint-opportunity proxy.
@@ -130,8 +128,7 @@ export function installObservers({ target, active, ready }) {
     const button = target === 'hoop-heads' ? document.querySelector('[data-act="cpu"]')
       : target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
       : target === 'steady-hand' || target === 'pool-party' ? document.getElementById('btnPlay')
-      : target === 'typing-test' ? document.querySelector('[data-lang="en"]')
-      : target === 'connect-four' || target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
+      : target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
     return usefulScreen() && (!button || !button.disabled);
   }
   const pending = {};

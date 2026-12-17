@@ -107,9 +107,9 @@ export async function testPortalKeyboard({ browser, origin }) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(`${origin}/#/play/air-hockey`);
+    await page.goto(`${origin}/#/play/pool-party`);
     await page.waitForSelector('#stage iframe');
-    const frame = page.frames().find(f => f.url().includes('/games/air-hockey/'));
+    const frame = page.frames().find(f => f.url().includes('/games/pool-party/'));
     await frame.waitForSelector('#btnPlay');
     await frame.locator('#btnPlay').focus();
     await page.keyboard.press('Tab');
@@ -138,62 +138,10 @@ export async function testPortalKeyboard({ browser, origin }) {
   } finally { await context.close(); }
 }
 
-export async function testTypingTab({ browser, origin }) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const page = await context.newPage();
-  const state = () => page.evaluate(() => __game.state);
-  try {
-    await page.goto(`${origin}/games/typing-test/`);
-    await page.waitForFunction(() => !!window.__game);
-    await page.locator('[data-lang="en"]').click();
-    await page.waitForFunction(() => __game.state.screen === 'play' && !!__game.state.next);
-    await page.keyboard.type(await page.evaluate(() => __game.state.next));
-    assert.equal((await state()).keys, 1, 'typing reaches the clouds');
-    // P, M and R are letters here: they never pause, mute or restart.
-    const muted = await page.evaluate(() => Kit.audio.muted);
-    await page.keyboard.type('pmr');
-    assert.equal((await state()).screen, 'play', 'P is a letter, not pause');
-    assert.equal(await page.evaluate(() => Kit.audio.muted), muted, 'M is a letter, not mute');
-    assert.equal((await state()).keys, 1, 'R does not restart the level');
-    // Tab is not captured: it moves focus to a control and neither types nor restarts.
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON', 'Tab reaches the next control');
-    assert.equal((await state()).keys, 1, 'Tab types nothing');
-    await page.locator('#btnPause').focus();
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => __game.state.screen === 'pause');
-    await page.locator('#btnRestart').focus();
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => __game.state.screen === 'play');
-    assert.equal((await state()).keys, 1, 'Escape from a focused pause-menu button resumes, it does not restart');
-    // The class challenge dialog closes with Escape from its focused button.
-    await page.goto(`${origin}/games/typing-test/`);
-    await page.waitForFunction(() => !!window.__game);
-    await page.locator('#btnClass').focus();
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => __game.state.screen === 'klass');
-    await page.locator('#classClose').focus();
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => __game.state.screen === 'title');
-    console.log('  ✓ typing game: letters stay letters, Tab navigates, Escape pauses and closes');
-  } finally { await context.close(); }
-}
-
 export async function testGameTab({ browser, origin }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   try {
-    await page.goto(`${origin}/games/air-hockey/`);
-    await page.waitForFunction(() => !!window.__game);
-    await page.evaluate(() => { document.activeElement?.blur(); });
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => !__game.state().demo);
-    await page.locator('#pauseBtn').focus();
-    await page.keyboard.press('Escape');
-    assert.equal((await page.evaluate(() => __game.state())).paused, true, 'Escape pauses with a native button focused');
-    await page.locator('#btnResume').focus();
-    await page.keyboard.press('Escape');
-    assert.equal((await page.evaluate(() => __game.state())).paused, false, 'Escape resumes from a focused pause-menu button');
     await page.goto(`${origin}/games/merge-2048/`);
     await page.waitForFunction(() => !!window.__game);
     await page.locator('#btnPause').focus();
@@ -202,31 +150,6 @@ export async function testGameTab({ browser, origin }) {
     await page.locator('#btnResume').focus();
     await page.keyboard.press('Escape');
     assert.equal((await page.evaluate(() => __game.state())).screen, 'play', '2048 Escape resumes from a focused pause-menu button');
-    await page.goto(`${origin}/games/fire-and-ice/`);
-    await page.waitForFunction(() => !!window.__game);
-    await page.evaluate(() => { __game.solo(true); __game.load(1); document.activeElement?.blur(); });
-    assert.equal(await page.evaluate(() => __game.activeHero), 'fire', 'Fire & Ice solo starts with fire active');
-    // The captured Tab reaches the existing character-switch logic without
-    // allowing the browser to move focus to an unrelated button.
-    const fireTab = await page.evaluate(() => {
-      const e = new KeyboardEvent('keydown', { code: 'Tab', key: 'Tab', cancelable: true });
-      window.dispatchEvent(e);
-      const result = { prevented: e.defaultPrevented, held: Kit.keys.down('Tab') };
-      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab', key: 'Tab' }));
-      return result;
-    });
-    assert.deepEqual(fireTab, { prevented: true, held: true }, 'Fire & Ice solo character-switch Tab stays captured');
-    await page.evaluate(() => __game.bench(1));
-    assert.equal(await page.evaluate(() => __game.activeHero), 'ice', 'captured Tab switches activeHero to ice');
-    const positions = await page.evaluate(() => ({ fire: __game.world.fire.x, ice: __game.world.ice.x }));
-    // Ice starts immediately left of Fire: moving left tests that Ice receives
-    // direct keyboard control (inactive Fire may auto-follow via Buddy AI).
-    await page.keyboard.down('ArrowLeft');
-    await page.evaluate(() => __game.bench(12));
-    await page.keyboard.up('ArrowLeft');
-    const moved = await page.evaluate(() => ({ fire: __game.world.fire.x, ice: __game.world.ice.x, active: __game.activeHero }));
-    assert.equal(moved.active, 'ice', 'ice remains the active hero while steering');
-    assert.ok(moved.ice < positions.ice, `after Tab, movement controls the ice character: ${JSON.stringify({ positions, moved })}`);
     // Exercise the supported drag-to-look fallback without depending on a
     // headless operating-system pointer-lock grant.
     await page.addInitScript(() => { HTMLCanvasElement.prototype.requestPointerLock = undefined; });
@@ -247,6 +170,6 @@ export async function testGameTab({ browser, origin }) {
     await page.waitForFunction(() => !document.getElementById('board').hidden);
     await page.keyboard.up('Tab');
     await page.waitForFunction(() => document.getElementById('board').hidden);
-    console.log('  ✓ Fire & Ice and Splat Strike: gameplay Tab shortcuts');
+    console.log('  ✓ 2048 Escape and Splat Strike: gameplay keyboard shortcuts');
   } finally { await context.close(); }
 }

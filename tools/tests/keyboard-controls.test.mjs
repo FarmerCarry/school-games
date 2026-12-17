@@ -59,20 +59,6 @@ for (const key of ['Space']) {
     assert.equal(await page.evaluate(() => Kit.keys.down('Space') || Kit.keys.down('Enter')), false);
   });
 
-  test(`Fire and Ice ${key} selects solo mode without also starting a level`, async t => {
-    const page = await gamePage(t, 'fire-and-ice');
-    await activate(page, '#modeSolo', key);
-    assert.equal(await page.evaluate(() => window.__game.save.solo), true);
-    assert.equal(await page.evaluate(() => window.__game.mode), 'title');
-    await page.locator('#game').focus();
-    await page.keyboard.press(key);
-    await page.waitForFunction(() => window.__game.mode === 'play');
-    const x = await page.evaluate(() => window.__game.world.fire.x);
-    await page.keyboard.down('ArrowRight');
-    await page.waitForFunction(x => window.__game.world.fire.x > x + 1, x);
-    await page.keyboard.up('ArrowRight');
-  });
-
   test(`Paint Grab ${key} opens the focused skins menu and retains canvas shortcuts`, async t => {
     const page = await gamePage(t, 'paint-grab');
     await activate(page, '#bSkins', key);

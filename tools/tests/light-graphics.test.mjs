@@ -25,7 +25,6 @@ const GAMES = {
   'neon-slope': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.start(); } },
   'road-hopper': { canvas: 'gl', webgl: true, start: g => { g.god(); g.start(); } },
   'moto-madness': { canvas: 'game', webgl: false, start: g => { g.start(0); } },
-  'air-hockey': { canvas: 'game', webgl: true, start: () => { document.getElementById('btnPlay').click(); } },
   'hoop-heads': { canvas: 'game', webgl: true, start: g => { g.start({ mode: 'cpu', stage: 0 }); } }
 };
 

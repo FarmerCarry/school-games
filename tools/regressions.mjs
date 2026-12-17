@@ -5,7 +5,7 @@ import { launchChromium } from './browser.mjs';
 import { startTestServer } from './test-server.mjs';
 import { testHoop, testHoopRewards } from './regressions-hoop.mjs';
 import { testMass, testSnake } from './regressions-mass.mjs';
-import { testNativeControls, testPortalKeyboard, testTypingTab, testGameTab } from './regressions-keyboard.mjs';
+import { testNativeControls, testPortalKeyboard, testGameTab } from './regressions-keyboard.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = process.env.SG_ROOT ? path.resolve(REPO, process.env.SG_ROOT) : REPO;
@@ -23,7 +23,6 @@ if (!unitOnly) {
   try {
     await testNativeControls({ browser, origin: server.origin, repo: REPO });
     await testPortalKeyboard({ browser, origin: server.origin });
-    await testTypingTab({ browser, origin: server.origin });
     await testGameTab({ browser, origin: server.origin });
     const context = await browser.newContext();
     try {

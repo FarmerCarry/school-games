@@ -28,7 +28,7 @@ const inventory = copyClassroomSite(ROOT, folder, {mode: process.env.SG_ROOT ? '
 fs.writeFileSync(path.join(artifactDir, 'download-inventory.json'), JSON.stringify({ root: ROOT, folder, files: inventory }, null, 2) + '\n');
 console.log(`Verified ${inventory.length} downloaded files at ${folder}`);
 
-const GAMES = ['tic-tac-toe', 'connect-four', 'air-hockey', 'merge-2048', 'pizza-clicker', 'dino-3d', 'cake-guards', 'neon-slope', 'road-hopper'];
+const GAMES = ['tic-tac-toe', 'hoop-heads', 'merge-2048', 'critter-mart', 'dino-3d', 'cake-guards', 'neon-slope', 'road-hopper'];
 const gameFile = slug => path.join(folder, 'games', slug, 'index.html');
 const cases = [], errors = [];
 let browser;

@@ -201,8 +201,8 @@ const setHidden = (page, hidden) => page.evaluate(h => {
   document.dispatchEvent(new Event('visibilitychange'));
 }, hidden);
 // One event for the session, without a game frame: the heart of a visit opened by hand.
-const heart = (page, on) => page.evaluate(on => SGTelemetry.fav('air-hockey', on), on);
-const openVisit = page => page.evaluate(() => SGTelemetry.open('air-hockey', false));
+const heart = (page, on) => page.evaluate(on => SGTelemetry.fav('hoop-heads', on), on);
+const openVisit = page => page.evaluate(() => SGTelemetry.open('hoop-heads', false));
 
 // Expected values may be predicates.
 const int = v => Number.isInteger(v) && v >= 0;
@@ -287,7 +287,7 @@ test('the server\'s validator agrees with this test on the contract', { skip: !s
   assert.deepEqual(schema.WIRES, [2, 3]);
   assert.equal(schema.MAX_W, 691200);
   const batch = { v: 3, b: '0123456789abcdef', s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '8c21d0e94a6f', z: ZONE,
-    ev: [['ss', 0], ['pw', 1, 850, 48, 12, 320, 1], ['go', 1, 1, 'air-hockey', 'catalog', 0, 1], ['er', 2, 1, 'air-hockey', 'x', 'webgl'], ['se', 3, 0, 'u']], w: 4 };
+    ev: [['ss', 0], ['pw', 1, 850, 48, 12, 320, 1], ['go', 1, 1, 'hoop-heads', 'catalog', 0, 1], ['er', 2, 1, 'hoop-heads', 'x', 'webgl'], ['se', 3, 0, 'u']], w: 4 };
   const kept = schema.validateBatch(batch);
   assert.ok(kept, 'a batch without a, u or profile fields is accepted');
   assert.deepEqual([kept.dropped, kept.events], [0, batch.ev]);
@@ -314,16 +314,11 @@ test('real rounds reach the statistics server as the contract says, with nothing
   assert.deepEqual(await rid(page), { v: 1, pc: '8c21d0e94a6f' });
   assert.deepEqual(await tmKeys(page), [], 'nothing waits yet, and no sharing note');
 
-  // A child follows an old search link (its words are never sent), then opens the starter
-  // card, then two rounds of tic-tac-toe with a rematch in between, hearts it, and opens a
-  // game by the Surprise button.
+  // A child follows an old search link (its words are never sent), then plays two rounds of
+  // tic-tac-toe with a rematch in between, hearts it, and opens a game by the Surprise button.
   await page.goto(origin + '/#/search/' + encodeURIComponent('زرافة سرية'));
   await page.waitForFunction(() => document.body.className === 'route-home');
-  const starter = await page.locator('#app > a.starter').getAttribute('data-slug');
-  await page.locator('#app > a.starter').click();
-  await ready(page);
   await home(page);
-  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === starter), 'the starter game closing');
   const tttSource = await page.locator('.catalog-grid .tile[data-slug="tic-tac-toe"] .hot').count() ? 'featured' : 'catalog';
   const ttt = await play(page, 'tic-tac-toe');
   assert.ok((await ttt.evaluate(() => window.prefs)).every(p => p.telemetry === true), 'the game is told the sender is on');
@@ -363,27 +358,26 @@ test('real rounds reach the statistics server as the contract says, with nothing
   assert.equal(sessions.length, 1, 'one session per page load: there are no players to switch between');
   const events = sessions[0][1];
   assert.ok(list.every(b => b.p === '8c21d0e94a6f'), 'this PC\'s code');
-  // The starter game and the surprise game are checked only for their open, load and close.
+  // The surprise game is checked only for its open, load, close and hearts.
   const visit = slug => events.filter(ev => slugOf(ev) === slug && ['go', 'ld', 'gx'].includes(ev[0]));
-  like(visit(starter), [['go', int, 1, starter, 'starter', 0, 0], ['ld', int, 1, starter, int], ['gx', int, 1, starter, int, hist(6), hist(4)]], 'starter');
   like(visit(surprised).concat(events.filter(ev => ev[0] === 'fv' && ev[3] === surprised)),
-    [['go', int, 3, surprised, 'surprise', 0, 0], ['ld', int, 3, surprised, int], ['gx', int, 3, surprised, int, hist(6), hist(4)],
-      ['fv', int, 3, surprised, 1], ['fv', int, 3, surprised, 0]], 'surprise');
+    [['go', int, 2, surprised, 'surprise', 0, 0], ['ld', int, 2, surprised, int], ['gx', int, 2, surprised, int, hist(6), hist(4)],
+      ['fv', int, 2, surprised, 1], ['fv', int, 2, surprised, 0]], 'surprise');
   const [tier1, tier2] = events.filter(ev => ev[0] === 'rs' && ev[4] === 'tic-tac-toe').map(ev => ev[6]);
   // A round's counters (rx): its wall time, at least the clicks of its last four moves (the first
   // move's click starts the round; slow mouse movement between clicks may add throttled pointermove ticks),
   // no idle lapse or pause, no reaction time and no DDA level.
   const counters = [pos, v => int(v) && v >= 4, 0, 0, 0, 0, -1];
   like(events.filter(ev => slugOf(ev) === 'tic-tac-toe'), [
-    ['go', int, 2, 'tic-tac-toe', tttSource, 0, 0],
-    ['ld', int, 2, 'tic-tac-toe', v => int(v) && v < 120000],
-    ['rs', int, 2, 1, 'tic-tac-toe', 'local', tierOf, 0],
-    ['re', int, 2, 1, 'tic-tac-toe', 'e', 'local', pos, -1, tier1, 0, 0, zeros(6), counters],
-    ['rs', int, 2, 2, 'tic-tac-toe', 'local', tierOf, 1],
-    ['re', int, 2, 2, 'tic-tac-toe', 'e', 'local', pos, -1, tier2, 0, 0, zeros(6), counters],
-    ['fv', int, 2, 'tic-tac-toe', 1],
+    ['go', int, 1, 'tic-tac-toe', tttSource, 0, 0],
+    ['ld', int, 1, 'tic-tac-toe', v => int(v) && v < 120000],
+    ['rs', int, 1, 1, 'tic-tac-toe', 'local', tierOf, 0],
+    ['re', int, 1, 1, 'tic-tac-toe', 'e', 'local', pos, -1, tier1, 0, 0, zeros(6), counters],
+    ['rs', int, 1, 2, 'tic-tac-toe', 'local', tierOf, 1],
+    ['re', int, 1, 2, 'tic-tac-toe', 'e', 'local', pos, -1, tier2, 0, 0, zeros(6), counters],
+    ['fv', int, 1, 'tic-tac-toe', 1],
     // tic-tac-toe draws no frames; every click went through Kit's input-latency histogram.
-    ['gx', int, 2, 'tic-tac-toe', pos, v => hist(6)(v) && v.reduce((a, b) => a + b) > 0, zeros(4)]
+    ['gx', int, 1, 'tic-tac-toe', pos, v => hist(6)(v) && v.reduce((a, b) => a + b) > 0, zeros(4)]
   ], 'tic-tac-toe');
   like(events[0], ['ss', 0], 'the session start has only its time');
   const gx = events.find(ev => ev[0] === 'gx' && ev[3] === 'tic-tac-toe');
@@ -547,7 +541,7 @@ test('the queue survives a reload, sends oldest first, and keeps at most 128 KB 
   const envelope = (b, ev) => ({ v: 3, b, s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '', z: '', ev });
   // Five batches of about 26 KB (200 of the largest events the server takes), the oldest
   // first, then entries the sender must drop.
-  const most = ['re', 1, 1, 1, 'air-hockey', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
+  const most = ['re', 1, 1, 1, 'hoop-heads', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
   const big = i => ({ t: now - 3600000 + i, w0: now - 3700000, e: envelope(i.toString(16).padStart(16, 'a'), Array.from({ length: 200 }, () => most)) });
   const seeded = [
     { t: now - 8 * 86400000, w0: now - 8 * 86400000, e: envelope('b'.repeat(16), [['ss', 0]]) },        // more than 7 days old
@@ -614,7 +608,7 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
   await setHidden(page, false);
 
   // A game, then the page unloads: the open game closes and the session ends at once.
-  await play(page, 'air-hockey');
+  await play(page, 'hoop-heads');
   const before = state.posts.length;
   await page.goto(origin + '/seed.html');
   await until(() => state.posts.slice(before).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'se')), 'the unloading page\'s send');
@@ -624,8 +618,8 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
     JSON.stringify(unload.map(p => [p.type, p.method, p.url, p.headers['content-type']])));
   const last = unload.map(p => JSON.parse(p.body)).find(b => b.ev.some(ev => ev[0] === 'se'));
   assert.equal(last.s, first.s, 'the same session');
-  like(last.ev.slice(-2), [['gx', int, 1, 'air-hockey', int, hist(6), hist(4)], ['se', int, int, 'u']]);
-  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'air-hockey'));
+  like(last.ev.slice(-2), [['gx', int, 1, 'hoop-heads', int, hist(6), hist(4)], ['se', int, int, 'u']]);
+  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'hoop-heads'));
   // The unloaded page never saw the answer, so its batches wait for the next page.
   const left = (await queue(page)).map(x => x.e.b);
   assert.ok(left.includes(last.b), 'an unloading page keeps what it handed to fetch');
@@ -704,7 +698,7 @@ test('a hidden page hands fetch only what fits in 60 KB of keepalive bodies in f
   await page.clock.pauseAt(new Date(Date.now() + 60000));
   await page.goto(origin + '/seed.html');
   const now = await page.evaluate(() => Date.now());
-  const most = ['re', 1, 1, 1, 'air-hockey', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
+  const most = ['re', 1, 1, 1, 'hoop-heads', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
   const ids = [1, 2, 3, 4].map(i => i.toString(16).padStart(16, 'a'));
   const seeded = ids.map((b, i) => ({ t: now - 3600000 + i, w0: now - 3700000,
     e: { v: 3, b, s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '', z: '', ev: Array.from({ length: 200 }, () => most) } }));
@@ -769,7 +763,7 @@ test('a copy of the site elsewhere on this origin, built with another address, n
 test('sg:telemetry from the game frame is checked field by field and numbered by visit and round; other windows and late frames are ignored', async t => {
   const state = await setup(t, { clock: true }), { page } = state;
   await page.goto(origin + '/');
-  const frame = await play(page, 'air-hockey');
+  const frame = await play(page, 'hoop-heads');
   const msg = (ev, extra) => ({ type: 'sg:telemetry', version: 2, e: 0, f: [0, 0, 0, 0], il: [0, 0, 0, 0, 0, 0], ev, ...extra });
   const rt = [1, 2, 0, 0, 0, 1], none = zeros(6);
   await post(page, frame, msg([
@@ -835,38 +829,38 @@ test('sg:telemetry from the game frame is checked field by field and numbered by
   await checkBatches(page, batches(state));
   like(events, [
     ['ss', 0],
-    ['go', int, 1, 'air-hockey', 'catalog', 0, 0],
-    ['ld', int, 1, 'air-hockey', int],
-    ['rs', int, 1, 1, 'air-hockey', 'L1', 3, 0],
-    ['re', int, 1, 1, 'air-hockey', 'w', 'L1', 4000, 120, 3, 5, 1, rt, [4100, 6, 2, 3, 651, 2, 600]],
-    ['rs', int, 1, 2, 'air-hockey', 'L1', 4, 1],
-    ['re', int, 1, 2, 'air-hockey', 'q', 'L1', 108e5, -1, 4, 1e5, 0, [0, 0, 0, 0, 0, 7], null],
-    ['tu', int, 1, 'air-hockey', 's'],
-    ['rs', int, 1, 3, 'air-hockey', 'w1-2', 0, 0],
-    ['re', int, 1, 3, 'air-hockey', 'e', 'w1-2', 10, -1, 0, 0, 0, none, [108e5, 1e5, 1e4, 1e4, 1e9, 1e5, 1000]],
-    ['tu', int, 1, 'air-hockey', 'd'],
-    ['rs', int, 1, 4, 'air-hockey', 'L5', 1, 0],
-    ['re', int, 1, 4, 'air-hockey', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 5, 'air-hockey', 'L5', 1, 1],
-    ['re', int, 1, 5, 'air-hockey', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 6, 'air-hockey', 'L5', 1, 2],
-    ['re', int, 1, 6, 'air-hockey', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 7, 'air-hockey', 'L6', 1, 0],
-    ['re', int, 1, 8, 'air-hockey', 'w', 'L7', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 9, 'air-hockey', 'L2', 1, 0],
+    ['go', int, 1, 'hoop-heads', 'catalog', 0, 0],
+    ['ld', int, 1, 'hoop-heads', int],
+    ['rs', int, 1, 1, 'hoop-heads', 'L1', 3, 0],
+    ['re', int, 1, 1, 'hoop-heads', 'w', 'L1', 4000, 120, 3, 5, 1, rt, [4100, 6, 2, 3, 651, 2, 600]],
+    ['rs', int, 1, 2, 'hoop-heads', 'L1', 4, 1],
+    ['re', int, 1, 2, 'hoop-heads', 'q', 'L1', 108e5, -1, 4, 1e5, 0, [0, 0, 0, 0, 0, 7], null],
+    ['tu', int, 1, 'hoop-heads', 's'],
+    ['rs', int, 1, 3, 'hoop-heads', 'w1-2', 0, 0],
+    ['re', int, 1, 3, 'hoop-heads', 'e', 'w1-2', 10, -1, 0, 0, 0, none, [108e5, 1e5, 1e4, 1e4, 1e9, 1e5, 1000]],
+    ['tu', int, 1, 'hoop-heads', 'd'],
+    ['rs', int, 1, 4, 'hoop-heads', 'L5', 1, 0],
+    ['re', int, 1, 4, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 5, 'hoop-heads', 'L5', 1, 1],
+    ['re', int, 1, 5, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 6, 'hoop-heads', 'L5', 1, 2],
+    ['re', int, 1, 6, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 7, 'hoop-heads', 'L6', 1, 0],
+    ['re', int, 1, 8, 'hoop-heads', 'w', 'L7', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 9, 'hoop-heads', 'L2', 1, 0],
     // The real game also counted its own time and frames: at least what was posted here.
-    ['gx', int, 1, 'air-hockey', v => v >= 5000 + 120000 + 1000, v => hist(6)(v) && v[0] >= 3 && v[1] >= 1 && v[2] >= 1, v => hist(4)(v) && v[0] >= 11]
+    ['gx', int, 1, 'hoop-heads', v => v >= 5000 + 120000 + 1000, v => hist(6)(v) && v[0] >= 3 && v[1] >= 1 && v[2] >= 1, v => hist(4)(v) && v[0] >= 11]
   ]);
 });
 
 test('load failures are reported by kind, never with their text', async t => {
   const state = await setup(t, { clock: true }), { page } = state;
   // Stand-in game pages: one reports a startup error with a message, one never gets ready.
-  await state.context.route('**/games/maze-dash/index.html', route => route.fulfill({ contentType: 'text/html',
+  await state.context.route('**/games/troll-level/index.html', route => route.fulfill({ contentType: 'text/html',
     body: '<!doctype html><script>parent.postMessage({ type: "sg:error", version: 1, message: "secret error text" }, location.origin)</script>' }));
   await state.context.route('**/games/snake-arena/index.html', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>slow</title>' }));
   await page.goto(origin + '/');
-  await page.locator('.catalog-grid .tile[data-slug="maze-dash"]').click();
+  await page.locator('.catalog-grid .tile[data-slug="troll-level"]').click();
   await page.locator('#stageMsg').waitFor({ state: 'visible' });
   await home(page);
   await page.locator('.catalog-grid .tile[data-slug="snake-arena"]').click();
@@ -877,7 +871,7 @@ test('load failures are reported by kind, never with their text', async t => {
   await until(() => allEvents(state).filter(ev => ev[0] === 'gx').length === 2, 'both games closing');
   like(nonPw(allEvents(state)), [
     ['ss', 0],
-    ['go', int, 1, 'maze-dash', v => SOURCES.includes(v), 0, 0], ['er', int, 1, 'maze-dash', 'x', 'other'], ['gx', int, 1, 'maze-dash', 0, zeros(6), zeros(4)],
+    ['go', int, 1, 'troll-level', v => SOURCES.includes(v), 0, 0], ['er', int, 1, 'troll-level', 'x', 'other'], ['gx', int, 1, 'troll-level', 0, zeros(6), zeros(4)],
     ['go', int, 2, 'snake-arena', v => SOURCES.includes(v), 0, 0], ['er', int, 2, 'snake-arena', 't', 'timeout'], ['gx', int, 2, 'snake-arena', 0, zeros(6), zeros(4)]
   ]);
   assert.ok(!state.posts.some(p => p.body.includes('secret')), 'no error text');
@@ -984,7 +978,7 @@ test('w: split batches and retries of one session date the same start; queued ba
   await page.goto(origin + '/');
   // 252 events (+ optional pw): two batches of the one session.
   await openVisit(page);
-  await page.evaluate(() => { for (let i = 1; i <= 250; i++) SGTelemetry.fav('air-hockey', i % 2); });
+  await page.evaluate(() => { for (let i = 1; i <= 250; i++) SGTelemetry.fav('hoop-heads', i % 2); });
   await page.clock.runFor(60000);
   await until(() => state.posts.length === 5, 'the queue and both batches');
   await page.waitForFunction(() => window.fetched === 5);
@@ -1011,7 +1005,7 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
   // Seed polluted data: unknown slug, prototype name, negative/huge counts, and one valid count.
   await page.evaluate(() => {
     localStorage.setItem('sg:site:plays', JSON.stringify({
-      'air-hockey': 2,
+      'hoop-heads': 2,
       'unknown-game': 99,
       constructor: 5,
       'pool-party': -3,
@@ -1020,20 +1014,20 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
   });
   await page.goto(origin + '/');
   // First open in this session sees prior count 2, increments to 3, and prunes unknown/bad keys.
-  await play(page, 'air-hockey');
+  await play(page, 'hoop-heads');
   await home(page);
-  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'air-hockey'), 'first air-hockey close');
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'hoop-heads'), 'first hoop-heads close');
   let map = JSON.parse(await tm(page, 'sg:site:plays'));
-  assert.deepEqual(map, { 'air-hockey': 3, 'drift-king': 1000000 }, 'bounded to known catalog slugs and clamped');
+  assert.deepEqual(map, { 'hoop-heads': 3, 'drift-king': 1000000 }, 'bounded to known catalog slugs and clamped');
 
-  // Across a page reload, opening air-hockey again sends playsBefore = 3 and saves 4.
+  // Across a page reload, opening hoop-heads again sends playsBefore = 3 and saves 4.
   await page.reload();
-  await play(page, 'air-hockey');
+  await play(page, 'hoop-heads');
   await home(page);
-  await until(() => allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'air-hockey').length === 2, 'second air-hockey open');
-  const opens = allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'air-hockey');
+  await until(() => allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'hoop-heads').length === 2, 'second hoop-heads open');
+  const opens = allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'hoop-heads');
   assert.deepEqual(opens.map(ev => ev[5]), [2, 3], 'playsBefore increments across visits and reloads');
-  assert.equal(JSON.parse(await tm(page, 'sg:site:plays'))['air-hockey'], 4);
+  assert.equal(JSON.parse(await tm(page, 'sg:site:plays'))['hoop-heads'], 4);
 
   // New shelves (Bento hero -> featured, New -> catalog, 2P -> quick) keep valid launch sources.
   await page.locator('.bento-grid .tile[data-slug]').first().click();
@@ -1060,15 +1054,15 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
     Storage.prototype.setItem = () => { throw new Error('blocked'); };
   });
   await bp.goto(origin + '/');
-  await play(bp, 'air-hockey');
+  await play(bp, 'hoop-heads');
   await home(bp);
-  await until(() => allEvents(blocked).some(ev => ev[0] === 'go' && ev[3] === 'air-hockey'), 'blocked storage open');
-  assert.equal(allEvents(blocked).find(ev => ev[0] === 'go' && ev[3] === 'air-hockey')[5], 0);
+  await until(() => allEvents(blocked).some(ev => ev[0] === 'go' && ev[3] === 'hoop-heads'), 'blocked storage open');
+  assert.equal(allEvents(blocked).find(ev => ev[0] === 'go' && ev[3] === 'hoop-heads')[5], 0);
 
   // Opt-out (GPC) clears existing sg:site:plays.
   const opted = await setup(t, { gpc: true }), op = opted.page;
   await op.goto(origin + '/seed.html');
-  await op.evaluate(() => localStorage.setItem('sg:site:plays', JSON.stringify({ 'air-hockey': 5 })));
+  await op.evaluate(() => localStorage.setItem('sg:site:plays', JSON.stringify({ 'hoop-heads': 5 })));
   await op.goto(origin + '/');
   assert.equal(await op.evaluate(() => SGTelemetry.active()), false);
   assert.equal(await tm(op, 'sg:site:plays'), null, 'opt-out clears sg:site:plays');
@@ -1112,16 +1106,16 @@ test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart 
   assert.ok(gx[6].reduce((a, b) => a + b, 0) >= gpWithFrames[6].reduce((a, b) => a + b, 0), 'gx preserves cumulative frames');
 
   // A visit with engaged time only (no frames/input latency) keeps the 5-element gp shape.
-  const f2 = await play(page, 'air-hockey');
+  const f2 = await play(page, 'hoop-heads');
   await post(page, f2, { type: 'sg:telemetry', version: 2, e: 1200, f: [0, 0, 0, 0], il: [0, 0, 0, 0, 0, 0], ev: [] });
   const beforeZero = state.posts.length;
   await setHidden(page, true);
-  await until(() => state.posts.slice(beforeZero).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp' && ev[3] === 'air-hockey')), 'zero-hist gp');
-  const gpZero = batches(state).slice(beforeZero).flatMap(b => b.ev).find(ev => ev[0] === 'gp' && ev[3] === 'air-hockey');
+  await until(() => state.posts.slice(beforeZero).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp' && ev[3] === 'hoop-heads')), 'zero-hist gp');
+  const gpZero = batches(state).slice(beforeZero).flatMap(b => b.ev).find(ev => ev[0] === 'gp' && ev[3] === 'hoop-heads');
   assert.equal(gpZero.length, 5, 'all-zero histograms omitted from gp: ' + JSON.stringify(gpZero));
   await setHidden(page, false);
   await home(page);
-  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'air-hockey'), 'air-hockey closing');
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'hoop-heads'), 'hoop-heads closing');
   await checkBatches(page, batches(state));
 });
 
@@ -1354,7 +1348,7 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
   const pageWith = (body, extra = '') => `<!doctype html><script>${kitSrc}<\/script>${extra}<script>${body}<\/script>`;
   await state.context.route('**/games/rail-rush/index.html', r => r.fulfill({ contentType: 'text/html',
     body: pageWith('Kit.webgl.showNoGL({ callFail: true, error: "secret-webgl-token" });', `<script>${webglSrc}<\/script>`) }));
-  await state.context.route('**/games/maze-dash/index.html', r => r.fulfill({ contentType: 'text/html',
+  await state.context.route('**/games/troll-level/index.html', r => r.fulfill({ contentType: 'text/html',
     body: pageWith('throw new Error("secret-script-token");') }));
   await state.context.route('**/games/block-burst/index.html', r => r.fulfill({ contentType: 'text/html',
     body: pageWith('Promise.reject(new Error("secret-reject-token"));') }));
@@ -1362,11 +1356,11 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
     body: pageWith('Kit.fail(new Error("secret-boot-token"));') }));
   await state.context.route('**/games/snake-arena/index.html', r => r.fulfill({ contentType: 'text/html',
     body: '<!doctype html><title>timeout</title>' }));
-  await state.context.route('**/games/air-hockey/index.html', r => r.fulfill({ contentType: 'text/html',
+  await state.context.route('**/games/hoop-heads/index.html', r => r.fulfill({ contentType: 'text/html',
     body: '<!doctype html><script>parent.postMessage({ type: "sg:error", version: 1, sub: "secret-bad-sub", message: "secret-raw-msg" }, location.origin)<\/script>' }));
 
   await page.goto(origin + '/');
-  for (const slug of ['rail-rush', 'maze-dash', 'block-burst', 'merge-2048', 'air-hockey']) {
+  for (const slug of ['rail-rush', 'troll-level', 'block-burst', 'merge-2048', 'hoop-heads']) {
     await page.evaluate(s => { location.hash = '#/play/' + s; }, slug);
     await page.locator('#stageMsg').waitFor({ state: 'visible' });
     await home(page);
@@ -1394,10 +1388,10 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
   const ers = allEvents(state).filter(ev => ev[0] === 'er').map(ev => [ev[3], ev[4], ev[5]]);
   assert.deepEqual(ers, [
     ['rail-rush', 'x', 'webgl'],
-    ['maze-dash', 'x', 'script'],
+    ['troll-level', 'x', 'script'],
     ['block-burst', 'x', 'reject'],
     ['merge-2048', 'x', 'boot'],
-    ['air-hockey', 'x', 'other'],
+    ['hoop-heads', 'x', 'other'],
     ['snake-arena', 't', 'timeout'],
     ['pool-party', 'l', 'load'],
     ['pool-party', 'x', 'other']

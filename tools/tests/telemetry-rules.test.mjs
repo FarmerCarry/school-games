@@ -107,9 +107,9 @@ test('engine, simulation, level and verifier files never call Kit.stats or Kit.t
   const engines = [...gameFiles, ...walk(path.join(repo, 'shared'))].filter(file => file.endsWith('.js') && ENGINE.test(rel(file)));
   // Guard the pattern itself: these known simulation files must stay covered.
   for (const known of ['games/pool-party/physics.js', 'games/candy-rope/sim.js', 'games/block-burst/core.js',
-    'games/maze-dash/endless.js', 'games/fire-and-ice/verify-levels.js', 'games/candy-rope/dev/solve.js', 'shared/board-rules.js',
-    'games/wacky-soccer/balance-sim.js', 'games/snake-arena/world.js', 'games/bubble-bop/rules.js', 'games/math-gates/engine.js',
-    'games/word-garden/words.js', 'games/steady-hand/levels.js', 'games/splat-catapult/engine.js',
+    'games/candy-rope/dev/solve.js', 'shared/board-rules.js',
+    'games/wacky-soccer/balance-sim.js', 'games/snake-arena/world.js', 'games/math-gates/engine.js',
+    'games/word-garden/words.js', 'games/steady-hand/levels.js',
     'games/recess-kitchen/engine.js', 'games/desk-karts/engine.js', 'games/toy-castle/engine.js',
     'games/magic-crayon/engine.js', 'games/juicy-drop/engine.js',     'games/robo-swarm/engine.js',
     'games/robo-swarm/data.js', 'games/balloon-blast/engine.js', 'games/balloon-blast/data.js',
@@ -137,7 +137,7 @@ test('every catalog game reports the start and the end of its rounds', () => {
     if (!/Kit\.stats\.end\(/.test(text)) missing.push(slug + ': no Kit.stats.end');
   }
   assert.deepEqual(missing, []);
-  assert.equal(slugs.length, 65, 'the whole catalog');
+  assert.equal(slugs.length, 55, 'the whole catalog');
 });
 
 test('round ids are ids from the game, never typed text, names or codes', () => {

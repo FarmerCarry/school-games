@@ -14,11 +14,10 @@ import { startTestServer } from './test-server.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = process.env.SG_ROOT ? path.resolve(REPO, process.env.SG_ROOT) : REPO;
-const GAMES = ['tic-tac-toe', 'connect-four'];
-const WIN = { 'tic-tac-toe': [0, 3, 1, 4, 2], 'connect-four': [0, 1, 0, 1, 0, 1, 0] };
+const GAMES = ['tic-tac-toe'];
+const WIN = { 'tic-tac-toe': [0, 3, 1, 4, 2] };
 const DRAW = {
-  'tic-tac-toe': [0, 1, 2, 4, 3, 5, 7, 6, 8],
-  'connect-four': [6, 2, 5, 1, 6, 5, 5, 4, 0, 1, 3, 4, 6, 3, 0, 5, 5, 3, 2, 6, 1, 0, 6, 5, 2, 6, 2, 0, 1, 2, 3, 2, 0, 0, 4, 1, 1, 3, 3, 4, 4, 4]
+  'tic-tac-toe': [0, 1, 2, 4, 3, 5, 7, 6, 8]
 };
 const contexts = new Set();
 const errors = [];
@@ -69,7 +68,7 @@ async function student(label, { reducedMotion = 'reduce', deniedStorage = false 
     // Old tabs may retain a saved online session after this release. That must
     // never cause an automatic connection or interfere with the mode chooser.
     try {
-      for (const game of ['tic-tac-toe', 'connect-four']) {
+      for (const game of GAMES) {
         sessionStorage.setItem('sg:multiplayer:' + game, JSON.stringify({ name: 'Old student', token: 'legacy-session-token' }));
       }
     } catch { /* file:// storage can be restricted */ }
@@ -113,11 +112,11 @@ async function open(player, game, file = false) {
   await player.page.goto(file ? pathToFileURL(path.join(ROOT, 'games', game, 'index.html')).href : site.origin + '/games/' + game + '/', { waitUntil: 'load' });
   await mode(player.page, 'computer');
   assert.ok(new URL(player.page.url()).pathname.includes('/games/' + game + '/'), game + ': correct page URL');
-  assert.match(await player.page.title(), game === 'connect-four' ? /أربعة على التوالي/ : /إكس أو/, game + ': correct page title');
+  assert.match(await player.page.title(), /إكس أو/, game + ': correct page title');
   assert.ok((await player.page.locator('body').innerText()).trim().length > 70, game + ': meaningful content');
   assert.equal(await player.page.locator('#playerName, #joinButton, #playerList, #connectionStatus').count(), 0, game + ': online lobby removed');
   assert.equal(await player.page.evaluate(() => typeof window.SGMultiplayer), 'undefined', game + ': online client absent');
-  assert.equal(await player.page.locator('#gameBoard [data-move]:enabled').count(), game === 'connect-four' ? 7 : 9, game + ': live board accepts moves immediately on boot');
+  assert.equal(await player.page.locator('#gameBoard [data-move]:enabled').count(), 9, game + ': live board accepts moves immediately on boot');
 }
 async function start(scope, value = 'local') {
   await scope.locator(value === 'local' ? '#localButton' : '#pcButton').click();
@@ -142,7 +141,7 @@ async function localRounds(game) {
     assert.equal(await board(page).getAttribute('data-turn'), String(winner), 'rematch alternates the starting player');
     await sequence(page, WIN[game]);
     assert.equal(await board(page).getAttribute('data-winner'), String(winner), game + ': correct player wins');
-    assert.equal(await page.locator('#gameBoard .winning').count(), game === 'connect-four' ? 4 : 3, 'winning line highlighted');
+    assert.equal(await page.locator('#gameBoard .winning').count(), 3, 'winning line highlighted');
     assert.match(await page.locator('#turnLine').innerText(), winner === 1 ? /الأول/ : /الثاني/, 'result identifies winning player');
     assert.equal(await page.locator('#gameBoard [data-move]:enabled').count(), 0, 'finished board locked');
     const count = WIN[game].length;
@@ -336,30 +335,6 @@ async function standaloneAndOffline(game) {
   passed(game + ': same-PC and computer modes work disconnected and from file:// with storage denied');
 }
 
-async function animation() {
-  const player = await student('normal falling motion', { reducedMotion: 'no-preference' });
-  await open(player, 'connect-four');
-  await start(player.page);
-  await move(player.page, 0).focus();
-  await player.page.keyboard.press('Enter');
-  assert.equal(await player.page.locator('#gameBoard .dropping').count(), 1, 'normal motion animates the placed disc');
-  assert.equal(await move(player.page, 1).isEnabled(), false, 'input waits until the disc lands');
-  await waitFor(() => move(player.page, 1).isEnabled(), 'disc lands and next player can move');
-  assert.equal(await player.page.locator('#gameBoard .dropping').count(), 0, 'drop class clears after landing');
-  await player.page.keyboard.press('ArrowRight');
-  assert.equal(await player.page.evaluate(() => document.activeElement.dataset.move), '1', 'normal-motion turn retains keyboard focus');
-  await player.page.keyboard.press('Enter');
-  await moves(player.page, 2);
-  await waitFor(() => move(player.page, 2).isEnabled(), 'second disc lands');
-  await player.page.emulateMedia({ reducedMotion: 'reduce' });
-  await move(player.page, 2).click();
-  await moves(player.page, 3);
-  assert.equal(await player.page.locator('#gameBoard .dropping').count(), 0, 'reduced motion skips falling animation');
-  assert.equal(await move(player.page, 2).isEnabled(), true, 'reduced-motion play is immediately ready');
-  await player.close();
-  passed('Connect 4 preserves falling animation, guards rapid input and respects reduced motion');
-}
-
 async function boardSound() {
   const player = await student('board sound');
   const { page } = player;
@@ -511,7 +486,6 @@ try {
       await computerRounds(game);
       await standaloneAndOffline(game);
     }
-    await animation();
   }
   await boardSound();
   await portalAndMobile();

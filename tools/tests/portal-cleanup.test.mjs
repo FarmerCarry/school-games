@@ -59,7 +59,6 @@ test('featured games lead the catalog in their stay-time rank without duplicatin
   const hidden = await page.evaluate(() => GAMES.filter(g => g.hidden).map(g => g.slug));
   assert.ok(ranked.length >= 6, 'ranked featured games');
   assert.deepEqual(order.slice(0, ranked.length), ranked, 'featured games lead the catalog by rank without duplicating starter at tile #1');
-  assert.notEqual(order[0], 'bubble-bop', 'starter is not duplicated as Tile #1');
   for (const slug of hidden) assert.equal(order.includes(slug), false, 'hidden game excluded from catalog: ' + slug);
 });
 
@@ -140,7 +139,7 @@ test('desktop and narrow grids retain DOM order, visible cards and RTL reading o
 
 test('play keeps controls visible, offers keyboard-operable help and limits recommendations', async t => {
   const page = await newPage(t);
-  await page.goto(url + '#/play/connect-four');
+  await page.goto(url + '#/play/tic-tac-toe');
   await page.waitForFunction(() => {
     const stage = document.querySelector('#stage'), frame = stage?.querySelector('iframe');
     return stage && !stage.classList.contains('loading') && frame?.contentWindow?.Kit && frame.contentDocument.readyState === 'complete' &&
@@ -151,7 +150,7 @@ test('play keeps controls visible, offers keyboard-operable help and limits reco
   assert.equal(await page.locator('.controls .ctl-list').isVisible(), true);
   assert.equal(await page.locator('.controls .exit-hint').isVisible(), true);
   assert.match(await page.locator('.controls .exit-hint').innerText(), /Shift \+ Tab/);
-  const game = await page.evaluate(() => window.GAMES.find(game => game.slug === 'connect-four'));
+  const game = await page.evaluate(() => window.GAMES.find(game => game.slug === 'tic-tac-toe'));
   await help.locator('summary').focus();
   await page.keyboard.press('Enter');
   assert.equal(await help.evaluate(element => element.open), true, 'Enter opens help');
@@ -163,10 +162,10 @@ test('play keeps controls visible, offers keyboard-operable help and limits reco
   assert.equal(await page.locator('.controls .ctl-list').isVisible(), true, 'collapsing help preserves essential controls');
   const rail = await slugs(page, '.side-next-grid .tile');
   assert.equal(rail.length, 3, '3-tile play-next rail is visible beside controls');
-  assert.equal(rail.includes('connect-four'), false);
+  assert.equal(rail.includes('tic-tac-toe'), false);
   const recommended = await slugs(page, '.recommendations .tile');
   assert.equal(recommended.length, 6);
   assert.equal(new Set(recommended).size, recommended.length);
-  assert.equal(recommended.includes('connect-four'), false);
+  assert.equal(recommended.includes('tic-tac-toe'), false);
   assert.equal(await page.locator('.stage-loading svg').evaluate(element => getComputedStyle(element).animationName), 'none', 'loaded games do not keep the hidden spinner running');
 });

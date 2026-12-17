@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const Core = require('../../games/block-burst/core.js');
@@ -73,52 +71,4 @@ test('Block Burst bot runs are repeatable without global randomness and failures
       assert.equal(failure.reason, 'moves');
     }
   } finally { Math.random = originalRandom; }
-});
-
-// Verify rebuilt Air Hockey engine power-ups launch extra pucks toward the opponent and respect MAX_PUCK.
-const hockeyEngineSource = readFileSync(new URL('../../games/air-hockey/engine.js', import.meta.url), 'utf8');
-const ahMod = { exports: {} };
-vm.runInNewContext(hockeyEngineSource, { module: ahMod, exports: ahMod.exports, Math, Object, Array });
-const AHEngine = ahMod.exports;
-
-test('Air Hockey multi-puck power-up launches bonus pucks toward the opponent goal for either side', () => {
-  for (const side of [0, 1]) {
-    const w = AHEngine.create({ target: 7, powerUps: true, seed: 3 });
-    w.phase = 'play';
-    const p = w.pucks[0];
-    p.alive = true; p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.last = side;
-    w.item.alive = true; w.item.kind = 'multi'; w.item.x = 0; w.item.y = 0; w.item.t = 0;
-    AHEngine.step(w, 1 / 60, [{ x: 0, y: 320, spd: 0 }, { x: 0, y: -320, spd: 0 }]);
-    const spawned = w.pucks.filter((q, idx) => idx > 0 && q.alive);
-    assert.equal(spawned.length, 2);
-    const expectedDir = side === 0 ? -1 : 1;
-    for (const q of spawned) assert.equal(Math.sign(q.vy), expectedDir);
-  }
-});
-
-test('Air Hockey puck speed stays capped at MAX_PUCK after extreme mallet strikes', () => {
-  const w = AHEngine.create({ target: 7, powerUps: false, seed: 9 });
-  w.phase = 'play';
-  const p = w.pucks[0];
-  p.alive = true; p.x = 0; p.y = 180; p.vx = 0; p.vy = 1800;
-  w.mallets[0].x = 0; w.mallets[0].y = 260; w.mallets[0].px = 0; w.mallets[0].py = 260;
-  for (let i = 0; i < 6; i++) {
-    AHEngine.step(w, 1 / 60, [{ x: 0, y: 40, spd: 5000 }, { x: 0, y: -320, spd: 0 }]);
-    assert.ok(Math.hypot(p.vx, p.vy) <= AHEngine.T.MAX_PUCK + 1e-6);
-  }
-});
-
-test('Air Hockey engine is deterministic for a fixed seed and freezes on zero dt', () => {
-  const run = () => {
-    const w = AHEngine.create({ target: 5, powerUps: true, seed: 42 });
-    w.phase = 'play';
-    w.pucks[0].alive = true; w.pucks[0].vx = 380; w.pucks[0].vy = -510;
-    for (let i = 0; i < 60; i++) AHEngine.step(w, 1 / 60, [{ x: 40, y: 300, spd: 900 }, { x: -40, y: -300, spd: 900 }]);
-    const frozenT = w.t, frozenX = w.pucks[0].x;
-    AHEngine.step(w, 0, [{ x: 200, y: 200, spd: 900 }, { x: 0, y: -200, spd: 900 }]);
-    assert.equal(w.t, frozenT);
-    assert.equal(w.pucks[0].x, frozenX);
-    return [w.t, w.pucks[0].x, w.pucks[0].y, w.score];
-  };
-  assert.deepEqual(run(), run());
 });

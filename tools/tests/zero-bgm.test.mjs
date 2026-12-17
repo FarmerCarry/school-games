@@ -16,8 +16,7 @@
 // every keydown) and a primary click in the top-left corner, away from every control (some
 // games start their title music on the first click). The test checks that neither starts
 // or leaves play. Special flows, taken from each game's scenario:
-// - connect-four and tic-tac-toe start on their two-choice mode menu (their title).
-// - maze-dash has no Pause button: Esc pauses it, as in runScenario.
+// - tic-tac-toe starts on its two-choice mode menu (its title).
 // - drift-king and candy-rope first run their scenario's beforePause step (a fresh run or
 //   round), so a slow runner cannot reach the results screen instead of the pause screen.
 // - A scenario with noPause has no pause screen at all; only its title is checked.
