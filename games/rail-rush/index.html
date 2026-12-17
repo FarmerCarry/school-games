@@ -8,124 +8,95 @@
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<canvas id="gl" tabindex="0"></canvas>
+<body data-mode="title">
+<canvas id="gl" tabindex="0" aria-label="عدّاء السكة. غيّر المسار بالأسهم، اقفز بالسهم العلوي وانزلق بالسفلي."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="ui">
   <div id="flash"></div>
-  <div id="danger"></div>
-
   <div id="hud" hidden>
-    <div class="hud-score">
-      <div id="score">0</div>
-      <div class="hud-row"><span id="mult" class="pill">x1</span><span id="dist">0 م</span></div>
-    </div>
-    <div id="coinBox"><canvas data-icon="coin" width="64" height="64"></canvas><span id="coins">0</span></div>
-    <div id="powers"></div>
-    <div id="pop" class="pop"></div>
-    <div id="hint" hidden></div>
-    <div id="toasts"></div>
-  </div>
-
-  <section id="title" class="screen">
-    <div class="title-left">
-      <div class="logo"><span class="l1">عدّاء</span><span class="l2">السكة</span></div>
-      <div class="tagline">تفادَ القطارات، اجمع العملات، واركض بلا توقف!</div>
-      <div class="playrow"><button id="playBtn" class="sg-btn play">&#9654; العب</button><span class="orpress">أو اضغط <span class="sg-key">مسافة</span></span></div>
-      <div class="row">
-        <button id="shopBtn" class="sg-btn secondary"><svg viewBox="0 0 24 24"><path fill="#1d2340" d="M3 4h2.2l2.1 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 1.9-1.4L21 8H7"/><path d="M3 4h2.2l2.1 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 1.9-1.4L21 8H7" fill="none" stroke="#1d2340" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="9.5" cy="20" r="1.8" fill="#1d2340"/><circle cx="17" cy="20" r="1.8" fill="#1d2340"/></svg>المتجر</button>
-        <button id="missionsBtn" class="sg-btn secondary"><svg viewBox="0 0 24 24"><path fill="#ffb800" stroke="#1d2340" stroke-width="1.8" stroke-linejoin="round" d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>المهام <span class="badge" id="tMissions"></span></button>
+    <div class="hud-top">
+      <div id="hearts" class="hearts" aria-label="القلوب"></div>
+      <div class="route">
+        <div id="routeName" class="route-name">الحيّ · 1-1</div>
+        <div class="prog"><i id="progFill"></i><b id="progRunner">🏃</b><span class="station">🚉</span></div>
       </div>
       <div class="chips">
-        <div class="chip"><span>أفضل نتيجة</span><b id="tBest">0</b></div>
-        <div class="chip"><canvas data-icon="coin" width="64" height="64"></canvas><b id="tCoins">0</b></div>
-        <div class="chip"><span>المضاعف</span><b id="tMult">x1</b></div>
+        <span class="chip" id="ticketBox" dir="ltr"><span id="tickets"></span></span>
+        <span class="chip coin"><b id="coins" dir="ltr">0</b> 🪙</span>
       </div>
     </div>
-    <div class="howto-box">
-      <span><span dir="ltr"><span class="sg-key">&larr;</span><span class="sg-key">&rarr;</span></span> مسار</span>
-      <span>·</span>
-      <span><span class="sg-key">&uarr;</span> <span class="sg-key">مسافة</span> قفز</span>
-      <span>·</span>
-      <span><span class="sg-key">&darr;</span> تدحرج</span>
-      <span>·</span>
-      <span><span class="sg-key">اسحب</span> بالفأرة</span>
+    <div id="powers" class="powers"></div>
+    <div id="warn" class="warn" hidden>🚆 قطار قادم!</div>
+    <div id="hint" class="hint" hidden></div>
+    <div id="pop" class="pop"></div>
+  </div>
+  <button type="button" id="pauseBtn" class="rr-btn round hudbtn" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+
+  <section id="title" class="screen">
+    <h1 class="logo">عدّاء <span>السكة</span></h1>
+    <p class="tag">اركض إلى المحطة: اقفز، انزلق، وغيّر المسار... واجمع التذاكر الذهبية! 🎫</p>
+    <button type="button" id="playBtn" class="rr-btn play" title="العب (Enter)">▶ <span id="playLabel">الطريق 1-1</span></button>
+    <div class="row">
+      <button type="button" id="mapBtn" class="rr-btn light">🗺 الطرق <b id="titleStars" dir="ltr">0⭐</b></button>
+      <button type="button" id="endlessBtn" class="rr-btn blue">♾ بلا نهاية <b id="titleBest" dir="ltr">0</b></button>
+      <button type="button" id="skinBtn" class="rr-btn light">👕 الملابس <i id="skinNew" class="dot" hidden></i></button>
+    </div>
+    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> المسار · <span class="sg-key">↑</span> قفز · <span class="sg-key">↓</span> انزلاق · أو اسحب بالفأرة</p>
+  </section>
+
+  <section id="map" class="screen dim" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="mapBack" class="rr-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الطرق</h2><span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span></div>
+      <div id="towns" class="towns"></div>
     </div>
   </section>
 
-  <section id="missions" class="screen center" hidden>
-    <div class="panel">
-      <h2>المهام</h2>
-      <div class="mult-big">مضاعف النقاط <span class="pill" id="mMult">x1</span> &larr; <span class="pill hot" id="mNext">x2</span></div>
-      <div id="mList"></div>
-      <div class="tiny">أنجز المهام الثلاث ليرتفع المضاعف للأبد، واربح <b id="mReward">100</b> عملة!</div>
-      <div class="btns"><button id="mBack" class="sg-btn">فهمت!</button></div>
+  <section id="skins" class="screen dim" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="skinsBack" class="rr-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الملابس</h2><span class="chip"><b id="skinStars" dir="ltr">0⭐</b></span></div>
+      <p class="sub">اجمع النجوم في الطرق لتفتح ملابس جديدة!</p>
+      <div id="skinList" class="skinlist"></div>
     </div>
   </section>
 
-  <section id="shop" class="screen" hidden>
-    <div id="shopPanel" class="panel">
-      <div class="shop-head">
-        <button id="sBack" class="sg-btn secondary small">&rarr; رجوع</button>
-        <h2>المتجر</h2>
-        <div class="wallet"><canvas data-icon="coin" width="64" height="64"></canvas><span id="sCoins">0</span></div>
-      </div>
-      <div class="tabs">
-        <button class="tab on" data-tab="outfits">الملابس</button>
-        <button class="tab" data-tab="boards">الألواح الطائرة</button>
-        <button class="tab" data-tab="ups">القوى الخارقة</button>
-      </div>
-      <div id="shopBody"></div>
-      <div class="shop-tip">انقر على أي بطاقة لتجرّبها. اجمع العملات بالركض!</div>
-    </div>
-  </section>
-
-  <section id="pause" class="screen center" hidden>
-    <div class="panel">
+  <section id="pause" class="screen dim" hidden>
+    <div class="card">
       <h2>استراحة</h2>
-      <button id="resumeBtn" class="sg-btn go">&#9654; تابع</button>
-      <button id="restartBtn" class="sg-btn secondary">ابدأ من جديد</button>
-      <button id="pMenuBtn" class="sg-btn secondary">القائمة</button>
-      <div id="pMissions" class="pmiss"></div>
-      <div class="tiny">اضغط <span class="sg-key">P</span> أو <span class="sg-key">Esc</span> للمتابعة</div>
+      <button type="button" id="resumeBtn" class="rr-btn go">تابع ▶</button>
+      <div class="row">
+        <button type="button" id="restartBtn" class="rr-btn">↻ من جديد</button>
+        <button type="button" id="menuBtn" class="rr-btn light">🗺 الطرق</button>
+      </div>
     </div>
   </section>
 
-  <section id="over" class="screen center" hidden>
-    <div id="overPanel" class="panel">
-      <div class="wallet"><canvas data-icon="coin" width="64" height="64"></canvas><span id="oTotal">0</span></div>
-      <div id="overTitle">طاخ!</div>
-      <div class="score-label">النقاط</div>
-      <div id="overScore">0</div>
-      <div id="newBest" hidden>&#9733; رقم قياسي جديد! &#9733;</div>
-      <div id="soClose" hidden></div>
-      <div class="stats">
-        <div class="stat"><b id="oCoins" dir="ltr">0</b><span>عملات</span></div>
-        <div class="stat"><b id="oDist">0 م</b><span>المسافة</span></div>
-        <div class="stat"><b id="oBest">0</b><span>أفضل نتيجة</span></div>
+  <section id="over" class="screen dim" hidden>
+    <div class="card">
+      <h2 id="overTitle">وصلت!</h2>
+      <p id="overSub" class="sub"></p>
+      <div id="overStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
+      <div class="chips">
+        <span class="chip big"><small id="oALabel">عملات</small><b id="oA" dir="ltr">0</b></span>
+        <span class="chip big"><small id="oBLabel">تذاكر</small><b id="oB" dir="ltr">0</b></span>
+        <span class="chip big"><small id="oCLabel">اصطدام</small><b id="oC" dir="ltr">0</b></span>
       </div>
-      <div id="levelUp" hidden></div>
-      <div id="oMissions"></div>
-      <div id="nextGoal" hidden></div>
-      <div class="btns">
-        <button id="againBtn" class="sg-btn go">&#9654; العب مجددًا</button>
-        <button id="oShop" class="sg-btn secondary">المتجر</button>
-        <button id="oMenu" class="sg-btn secondary">القائمة</button>
+      <p id="overNews" class="news" hidden></p>
+      <div class="row">
+        <button type="button" id="overMap" class="rr-btn light" aria-label="الطرق">🗺</button>
+        <button type="button" id="againBtn" class="rr-btn">↻ مرة أخرى</button>
+        <button type="button" id="nextBtn" class="rr-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>
-      <div class="tiny">اضغط <span class="sg-key">مسافة</span> أو <span class="sg-key">R</span> لتركض مجددًا</div>
     </div>
   </section>
-
-  <canvas id="confetti"></canvas>
+  <div id="nogl" class="screen" hidden><div class="card"><h2>عذرًا!</h2><p class="sub">هذا الجهاز لا يدعم الرسوم ثلاثية الأبعاد.</p></div></div>
 </div>
-<button id="pauseBtn" class="sg-mute" type="button" aria-label="إيقاف مؤقت" hidden><svg viewBox="0 0 20 20" width="18" height="18"><rect x="4" y="3" width="4.2" height="14" rx="1.2" fill="#fff"/><rect x="11.8" y="3" width="4.2" height="14" rx="1.2" fill="#fff"/></svg></button>
-<div id="nogl" hidden>لعبة عدّاء السكة تحتاج إلى رسوميات ثلاثية الأبعاد (WebGL)، وهي مُطفأة في هذا المتصفح.</div>
 
 <script src="../../lib/three/three.min.js"></script>
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/webgl.js"></script>
 <script src="../../shared/gfx.js"></script>
-<script src="models.js"></script>
-<script src="audio.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
