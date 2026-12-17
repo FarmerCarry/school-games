@@ -44,17 +44,13 @@ export const SHARED_TESTS = new Set([
   'free-kick-engine.test.mjs',
   'frog-pinball-engine.test.mjs',
   'harness-regression.test.mjs',
-  'hoop-heads-engine.test.mjs',
   'juice.test.mjs',
-  'juicy-drop-engine.test.mjs',
   'keyboard-obby-engine.test.mjs',
   'level-verifiers.test.mjs',
   'lucky-lake-engine.test.mjs',
   'magic-crayon-engine.test.mjs',
   'magnet-mayhem-engine.test.mjs',
-  'math-gates-engine.test.mjs',
   'merge-2048-engine.test.mjs',
-  'moto-balance.test.mjs',
   'offline-controller.test.mjs',
   'offline-download.test.mjs',
   'offline-readiness.test.mjs',
@@ -62,7 +58,6 @@ export const SHARED_TESTS = new Set([
   'paper-glider-engine.test.mjs',
   'penalty-cup-engine.test.mjs',
   'perf-measurement.test.mjs',
-  'pool-position-rules.test.mjs',
   'recess-kitchen-engine.test.mjs',
   'robo-swarm-engine.test.mjs',
   'sandwich-tower-engine.test.mjs',
@@ -76,7 +71,6 @@ export const SHARED_TESTS = new Set([
   'telemetry-unit.test.mjs',
   'three-exports.test.mjs',
   'thumb-encoding.test.mjs',
-  'toy-castle-engine.test.mjs',
   'word-garden-engine.test.mjs',
   'zoom-plus-one-engine.test.mjs'
 ]);
@@ -102,8 +96,6 @@ export const SHARD_WEIGHTS = new Map([
   ['egg-rush.test.mjs', 2],
   ['golf-controls.test.mjs', 2],
   ['golf-feedback.test.mjs', 2],
-  ['hoop-heads.test.mjs', 2],
-  ['juicy-drop.test.mjs', 2],
   ['keyboard-obby.test.mjs', 2],
   ['magic-crayon.test.mjs', 2],
   ['neon-slope.test.mjs', 2],
@@ -111,7 +103,6 @@ export const SHARD_WEIGHTS = new Map([
   ['recess-kitchen.test.mjs', 2],
   ['road-hopper.test.mjs', 2],
   ['splat-strike-regression.test.mjs', 2],
-  ['toy-castle.test.mjs', 2]
 ]);
 
 export function parseShard(spec) {

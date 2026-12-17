@@ -3,8 +3,8 @@
 A light, ad-free games website **in Arabic** for children aged 5–11: a small Poki-style portal
 with original browser games, all written from scratch for this site. The site and all of its
 games are in Arabic, laid out right-to-left. The games scale from a 5-year-old who has never
-held a mouse to an 11-year-old expert (43 of the 55 games—including Road Hopper, Dino 3D,
-Beat Dash, Math Gates, Word Garden, Robo Swarm and Balloon Blast—adapt
+held a mouse to an 11-year-old expert (37 of the 45 games—including Road Hopper, Dino 3D,
+Beat Dash, Word Garden, Robo Swarm and Balloon Blast—adapt
 their difficulty dynamically via `Kit.dda` to how children play on each PC), and none of them
 plays background music.
 
@@ -29,7 +29,7 @@ Only `js/telemetry.js` sends, and only when the fast build is given the server's
 the address, the offline ZIP run from a folder and a browser with Global Privacy Control send
 nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 
-## The games (55)
+## The games (45)
 
 | Game | English name | Players | Type |
 |---|---|---|---|
@@ -47,21 +47,14 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
-| بوابات الحساب | Math Gates (three-lane crowd runner for practising math) | 1 | جري، ألغاز |
 | منحدر النيون | Neon Slope | 1 | جري، أركيد |
 | نفق السرعة | Tunnel Blitz | 1 | جري، أركيد |
 | قفزة الإيقاع | Beat Dash | 1 | جري، أركيد |
-| الخطّاف الطائر | Swing Hook | 1 | أركيد |
-| جنون الدراجات | Moto Madness | 1 | سباقات |
 | ملك الانزلاق | Drift King | 1 | سباقات |
 | سباق المكاتب | Desk Karts (3D Micro Machines-style school-desk toy kart racing) | 1-2 | سباقات، لاعبان، أركيد |
 | هجوم الروبوتات | Robo Swarm | 1-2 | تصويب، تحدي الروبوتات، لاعبان |
 | معركة البالونات | Balloon Blast | 1-2 | تحدي الروبوتات، لاعبان |
 | دبابات الألوان | Paint Tanks | 1-3 | لاعبان، تحدي الروبوتات |
-| مصارعة السومو | Sumo Bonk | 1-2 | لاعبان، رياضة |
-| سلة الرؤوس الكبيرة | Hoop Heads | 1-2 | رياضة، لاعبان |
-| كرة القدم المجنونة | Wacky Soccer | 1-2 | رياضة، لاعبان |
-| حفلة البلياردو | Pool Party | 1-2 | رياضة، لاعبان |
 | ضربة إلى الفضاء | Skybound Golf | 1 | رياضة، أركيد |
 | سوق الحيوانات | Critter Mart | 1 | بناء وإدارة |
 | مطبخ الفسحة | Recess Kitchen (3D isometric co-op school canteen rush) | 1-2 | لاعبان، أركيد، بناء وإدارة |
@@ -69,17 +62,14 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | بحيرة الحظ | Lucky Lake (fishing) | 1-2 | لاعبان، أركيد |
 | عالم المكعبات | Block World | 1 | بناء وإدارة، أركيد |
 | حرّاس الكعكة | Cake Guards (tower defense) | 1 | استراتيجية |
-| قلعة الألعاب | Toy Castle (3D tabletop toy-brick castle tug-of-war + 2-player battle) | 1-2 | استراتيجية، لاعبان، تحدي الروبوتات |
 | انفجار المكعبات | Block Burst | 1 | ألغاز |
 | دمج 2048 | 2048 | 1 | ألغاز |
-| سلّة الفواكه | Juicy Drop (2.5D 3D-fruit merge jar) | 1 | ألغاز، أركيد، تحديات |
 | جزيرة الفوضى | Chaos Island (3D tropical island disaster survival) | 1-2 | لاعبان، أركيد |
 | حبل الحلوى | Munch Rope | 1 | ألغاز |
 | القلم السحري | Magic Crayon (2.5D 3D toy diorama: draw crayon bridges, boost & bounce tracks for a monster truck) | 1 | ألغاز، أركيد |
 | عبور الطريق | Road Hopper | 1 | أركيد |
 | المراحل الماكرة | Sneaky Levels | 1 | أركيد |
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
-| لوّن الأرض | Paint Grab | 1 | تحدي الروبوتات |
 | ساحة الثعابين | Snake Arena | 1 | تحدي الروبوتات، أركيد |
 
 The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. The board game (tic-tac-toe) uses a compact board with local two-player and computer modes.
@@ -135,11 +125,6 @@ The board shows whose turn it is, highlights winning moves, and detects draws.
 Choose **العب مرة أخرى** after a round; the starting player alternates between rounds.
 The fast build bundles each game into one HTML file, with the existing shared fonts,
 and the offline cache updates the games on the next site visit.
-
-**حفلة البلياردو (Pool Party)** includes 12 trick-shot puzzles alongside local two-player and
-computer matches. The final two puzzles ask you to pot a ball and leave the cue-ball centre
-inside a marked circle: practise backspin to draw it back, or topspin to follow through.
-Existing puzzle stars and unlocks carry over, and the galaxy table still unlocks at 30 stars.
 
 **ضربة إلى الفضاء (Skybound Golf)** is a 9-hole 3D floating sky-island arcade golf game in
 three.js ascending across three zones — Meadow Islands, Cloud Islands, and low-gravity Aurora &
@@ -270,14 +255,6 @@ finale, then five expansion worlds adding variable-width corridors, patrolling s
 switch-opened energy barriers (permanent and timed), a laboratory mashup, and a galaxy finale.
 Coins buy spark colours and trails.
 
-**بوابات الحساب (Math Gates)** is a three-lane crowd runner for practising math. A crowd of candy
-runners runs by itself; ← → or A / D (or the mouse) change lane. Rows of three gates (+ − × ÷, later
-two-step gates) change the crowd's number, which is always shown, and exactly one gate is best;
-question rows like «7 + 5 = ?» have three answer gates, and a wrong answer shows the right one. At
-the finish the crowd meets a rival crowd in a number battle, then climbs a bonus staircase for
-coins. Five worlds: + and − to 20, to 100, multiplication, division, and everything mixed; results
-are always whole numbers and the difficulty follows the PC's results like the other games.
-
 **ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
 made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of
 anything violent. Free-for-all or 5 v 5 teams against bots (easy / normal / hard) on three maps,
@@ -303,15 +280,6 @@ uses an elevated overhead chase camera (`↑↓←→` / `WASD` + `Space`/`Shift
 with a smooth framing zoom camera and automatic catch-up warp. Stars and coins unlock 4 kart bodies
 and 6 vibrant paints.
 
-**قلعة الألعاب (Toy Castle)** is a 3D three.js tabletop toy-diorama tug-of-war battle game. Two
-colourful plastic-brick castles face each other across Playroom Carpet, Block Castle, and Space Desk
-arenas while energy refills automatically: summon Foam Knights, Toy Blasters, Wind-Up Dino Tanks and
-towering Mega Mechs with `1–4` (or `Q/W/E/R` or clicks), and aim each castle's top-mounted Cork Cannon
-with the mouse or `A`/`D` + `Space` to bonk rival squads and pop floating parachute energy crates.
-Nine short campaign battles across three worlds feature crowned bosses, 1–3 stars, coins, unlockable
-castle paints & roof toppers and `Kit.dda` scaling, plus symmetric two-player local battles on one
-keyboard (`1–4`/`Q–R`, `A`/`D`, `S`/`Space` vs `7–0`/`U–P`, `←`/`→`, `↓`/`Enter`).
-
 **القلم السحري (Magic Crayon)** is a 2.5D three.js physics puzzle set inside sunny toy dioramas.
 Draw chunky 3D waxy crayon tubes with the mouse — Bridge (`1`), Turbo Boost (`2`), and Spring
 Bounce (`3`) — then press `Space` to launch a smiling 3D toy monster truck over gaps, ramps, crates,
@@ -319,13 +287,6 @@ bumpers and hazards to grab three spinning stars and reach the waving checkered 
 right-click) and instant restart (`R`) support experimenting across 21 handcrafted levels in three
 themed worlds (Notebook Desk, Playroom Blocks and low-gravity Space Poster), with adaptive ink and
 gravity assist (`Kit.dda`) and six unlockable 3D monster truck skins.
-
-**سلّة الفواكه (Juicy Drop)** is a 2.5D Suika-style physics merge puzzle rendered in Three.js inside a
-sunny kitchen scene. Move the cute smiling cloud with the mouse or ← → and click or press Space to
-drop glossy 3D fruits with faces into a glass jar: matching fruits pop together into the next bigger
-fruit all the way to the giant watermelon, while merge combos earn lightning charges (`S`) that pop
-the smallest fruits to free space. Includes next-fruit preview, fruit-wheel guide, unlockable jar
-skins, best-score celebration, and `Kit.dda` pacing.
 
 ## Putting it online (GitHub Pages, free)
 
@@ -596,16 +557,14 @@ node tools/build.mjs --out .work/kill-switch --kill-sw
 cp .work/kill-switch/sw.js sw.js
 ```
 
-Level-specific verifiers live beside their games. Swing Hook exits nonzero for unsolved
-levels or failed solution replays. Block Burst's default check also fails its statistical
-balance thresholds. On every change CI runs the Sneaky Levels,
-Skybound Golf and Cake Guards verifiers, and Swing Hook and Block Burst on one level
-(`tools/tests/level-verifiers.test.mjs`). Block Burst's full balance check (about 4
+Level-specific verifiers live beside their games. Block Burst's verifier exits nonzero for
+unsolved levels, and its default check also fails its statistical balance thresholds. On
+every change CI runs the Sneaky Levels, Skybound Golf and Cake Guards verifiers, and Block
+Burst on one level (`tools/tests/level-verifiers.test.mjs`). Block Burst's full balance check (about 4
 minutes) runs on every push to `main`, and on pull requests that change `games/block-burst/`
 or the workflow:
 
 ```
-node games/swing-hook/verify-levels.js
 node games/block-burst/verify-levels.js
 node games/cake-guards/verify.js
 node games/block-burst/verify-levels.js --report-balance

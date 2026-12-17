@@ -17,18 +17,6 @@ function verifier(game, args = [], inject = '', file = 'verify-levels.js') {
   return result;
 }
 
-test('Swing verification fails when the simulation cannot finish a selected level', () => {
-  const result = verifier('swing-hook', ['1'], `require('./games/swing-hook/sim.js').step = w => { w.st = 'dead'; };`);
-  assert.match(result.stdout, /NOT SOLVED/);
-  assert.equal(result.status, 1);
-});
-
-test('Swing verification succeeds when a selected real level is solved and replayed', () => {
-  const result = verifier('swing-hook', ['1']);
-  assert.match(result.stdout, /ALL LEVELS COMPLETABLE/);
-  assert.equal(result.status, 0);
-});
-
 test('Block verification keeps balance thresholds strict unless report mode is explicitly selected', () => {
   // Keep the strong bot winning while making the weaker model miss its threshold.
   const inject = `const rules = require('./games/block-burst/rules.js');

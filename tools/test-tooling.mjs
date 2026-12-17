@@ -31,7 +31,7 @@ test('downloaded-folder navigation retries only a file URL hang or abort', () =>
   assert.deepEqual(classroomNavigation, { waitUntil: 'domcontentloaded', timeout: 10000 });
   const hung = 'page.goto: Timeout 10000ms exceeded.\nCall log:\n  - navigating to "file:///C:/games/road-hopper/index.html", waiting until "load"';
   assert.equal(isRetryableNavigationError(new Error(hung)), true);
-  assert.equal(isRetryableNavigationError(new Error('page.goto: net::ERR_ABORTED at file:///C:/games/pool-party/index.html')), true);
+  assert.equal(isRetryableNavigationError(new Error('page.goto: net::ERR_ABORTED at file:///C:/games/lucky-lake/index.html')), true);
   assert.equal(isRetryableNavigationError(new Error('locator.waitFor: Timeout 5000ms exceeded.')), false);
   assert.equal(isRetryableNavigationError(new Error('Timeout 10000ms exceeded.')), false);
   assert.equal(isRetryableNavigationError(new Error('road-hopper: primary input must change gameplay')), false);

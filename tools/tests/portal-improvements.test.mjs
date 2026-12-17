@@ -24,7 +24,7 @@ async function pageFor(t) {
   t.after(() => assert.deepEqual(errors, [], 'no uncaught browser errors'));
   return page;
 }
-async function openGame(page, slug = 'hoop-heads') {
+async function openGame(page, slug = 'snake-arena') {
   await page.goto(`${origin}/#/play/${slug}`);
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
   return page.frames().find(frame => frame.url().includes(`/games/${slug}/`));
@@ -65,11 +65,11 @@ test('verified update waits through real game menus, play, pause and search focu
   await frame.evaluate(() => { window.updateProgress = 'same-live-game'; });
   assert.equal(await page.evaluate(() => SGUpdateSafe()), false, 'title/menu still owns the iframe session');
   assert.equal(await page.locator('#offlineUpdate').count(), 0, 'manual update banner is gone');
-  await clickControl(frame, '[data-act="cpu"]');
+  await clickControl(frame, '#btnPlay');
   await frame.waitForFunction(() => __game.state === 'play');
   assert.equal(await page.evaluate(() => window.portalLiveSentinel), 'same-portal-doc');
-  await frame.locator('#pauseBtn').click();
-  await frame.waitForFunction(() => __game.state === 'pause');
+  await frame.locator('#btnPause').click();
+  await frame.waitForFunction(() => __game.state === 'paused');
   assert.equal(await page.evaluate(() => SGUpdateSafe()), false, 'paused match is not a safe refresh');
   assert.equal(await frame.evaluate(() => window.updateProgress), 'same-live-game');
   await Promise.all([
@@ -90,11 +90,11 @@ test('refresh verification cannot discard a game launched while the status reply
   await page.locator('#backGames').click();
   await page.waitForFunction(() => offlineUpdateTest.pending.length > 0);
   assert.equal(await page.evaluate(() => {
-    location.hash = '#/play/hoop-heads';
+    location.hash = '#/play/snake-arena';
     return SGUpdateSafe();
   }), false, 'pending play route is unsafe even before hashchange renders it');
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('aria-busy') === 'false');
-  const frame = page.frames().find(frame => frame.url().includes('/games/hoop-heads/'));
+  const frame = page.frames().find(frame => frame.url().includes('/games/snake-arena/'));
   await frame.evaluate(() => { window.updateProgress = 'preserved-after-await'; });
   await page.evaluate(() => offlineUpdateTest.pending.splice(0).forEach(reply => reply()));
   await page.waitForTimeout(100);
@@ -130,7 +130,7 @@ test('storefront shelves, bento hero, hover hearts, roulette surprise, and quick
   // and hidden catalog entries stay excluded from shelves and Surprise.
   const page = await pageFor(t);
   await page.addInitScript(() => {
-    localStorage.setItem('sg:site:recent', '["pool-party","hidden-dud-fixture"]');
+    localStorage.setItem('sg:site:recent', '["lucky-lake","hidden-dud-fixture"]');
     localStorage.setItem('sg:site:favs', '["drift-king","hidden-dud-fixture"]');
     let storedGames;
     Object.defineProperty(window, 'GAMES', {
@@ -151,7 +151,7 @@ test('storefront shelves, bento hero, hover hearts, roulette surprise, and quick
   });
   await page.goto(origin);
   assert.equal(await page.locator('#app > a.starter').count(), 0, 'starter banner hides once the PC has play history');
-  assert.deepEqual(await page.locator('.recent-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['pool-party'], 'hidden duds stay out of recent shelf');
+  assert.deepEqual(await page.locator('.recent-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['lucky-lake'], 'hidden duds stay out of recent shelf');
   assert.deepEqual(await page.locator('#homeFavsWrap .favorites-grid .tile').evaluateAll(tiles => tiles.map(tile => tile.dataset.slug)), ['drift-king'], 'hidden duds stay out of favorites shelf');
   assert.equal(await page.locator('.catalog-grid .tile[data-slug="critter-mart"]').count(), 1, 'rebuilt critter-mart is visible in the catalog');
   await page.locator('#chips a[href="#/favorites"]').click();
@@ -169,7 +169,7 @@ test('storefront shelves, bento hero, hover hearts, roulette surprise, and quick
       return visible.filter(game => id === 'short' ? game.roundMinutes && game.roundMinutes[1] <= 3 : id === 'simple' ? game.inputStyle === 'one-button' : /[2-9]/.test(game.players)).map(game => game.slug);
     }, id);
     assert.deepEqual(slugs, expected, id);
-    if (id === 'friends') assert.ok(slugs.includes('pool-party'));
+    if (id === 'friends') assert.ok(slugs.includes('lucky-lake'));
   }
 
   // Roulette Surprise modal previews before navigating and excludes hidden/starter/recent.
@@ -178,7 +178,7 @@ test('storefront shelves, bento hero, hover hearts, roulette surprise, and quick
   await page.locator('#surprise').click();
   await page.locator('#surprisePlay:not([disabled])').waitFor();
   const picked = await page.locator('#surprisePlay').getAttribute('data-slug');
-  assert.ok(picked && picked !== 'pool-party', 'surprise excludes recent');
+  assert.ok(picked && picked !== 'lucky-lake', 'surprise excludes recent');
   assert.equal(await page.evaluate(s => !!GAMES.find(g => g.slug === s && !g.hidden), picked), true, 'surprise excludes hidden duds');
   assert.equal(await page.evaluate(() => document.body.className), 'route-home', 'modal preview does not mount iframe prematurely');
   await page.locator('#surprisePlay').click();
@@ -187,8 +187,8 @@ test('storefront shelves, bento hero, hover hearts, roulette surprise, and quick
 
 test('clicking mute or heart during play never blurs or pauses the active game', async t => {
   const page = await pageFor(t);
-  const frame = await openGame(page, 'hoop-heads');
-  await clickControl(frame, '[data-act="cpu"]');
+  const frame = await openGame(page, 'snake-arena');
+  await clickControl(frame, '#btnPlay');
   await frame.waitForFunction(() => __game.state === 'play');
   await page.locator('#muteBtn').click();
   await page.locator('#favBtn').click();
@@ -200,11 +200,11 @@ test('clicking mute or heart during play never blurs or pauses the active game',
 test('return to games restores the clicked section, keyboard focus, and scroll', async t => {
   // A fresh profile gains the «تابع اللعب» row above the list on return, which
   // moves every tile down; a known player's list keeps its layout and exact scroll.
-  for (const recent of [null, '["hoop-heads"]']) {
+  for (const recent of [null, '["snake-arena"]']) {
     const page = await pageFor(t);
     if (recent) await page.addInitScript(value => localStorage.setItem('sg:site:recent', value), recent);
     await page.goto(origin);
-    const tile = page.locator('#app > section').last().locator('.tile[data-slug="hoop-heads"]');
+    const tile = page.locator('#app > section').last().locator('.tile[data-slug="snake-arena"]');
     await tile.scrollIntoViewIfNeeded();
     await tile.focus();
     const before = await tile.evaluate(el => ({ scroll: scrollY, heading: el.closest('section').querySelector('h2').textContent }));
@@ -217,7 +217,7 @@ test('return to games restores the clicked section, keyboard focus, and scroll',
       return { scroll: scrollY, slug: el.dataset.slug, heading: el.closest('section')?.querySelector('h2')?.textContent,
         top: box.top, bottom: box.bottom, header: document.querySelector('.topbar').getBoundingClientRect().bottom };
     });
-    assert.equal(after.slug, 'hoop-heads');
+    assert.equal(after.slug, 'snake-arena');
     assert.equal(after.heading, before.heading);
     assert.ok(after.top >= after.header && after.bottom <= 900, `focused tile on screen (recent ${recent}): ${after.top}-${after.bottom}`);
     if (recent) assert.ok(Math.abs(after.scroll - before.scroll) <= 2, `scroll ${before.scroll} -> ${after.scroll}`);
@@ -229,12 +229,12 @@ test('iframe load and foreign messages cannot fake readiness; timeout offers a w
   const page = await pageFor(t);
   await page.clock.install();
   let requests = 0;
-  await page.route('**/games/hoop-heads/index.html', route => {
+  await page.route('**/games/snake-arena/index.html', route => {
     requests++;
     return route.fulfill({ contentType: 'text/html', body: `<body><script>window.initialized=true;${requests > 1 ? "parent.postMessage({type:'sg:ready',version:1}, location.origin);" : ''}</script></body>` });
   });
-  await page.goto(`${origin}/#/play/hoop-heads`);
-  const frame = page.frames().find(item => item.url().includes('/games/hoop-heads/'));
+  await page.goto(`${origin}/#/play/snake-arena`);
+  const frame = page.frames().find(item => item.url().includes('/games/snake-arena/'));
   await frame.waitForFunction(() => window.initialized);
   assert.equal(await page.locator('#stage').getAttribute('aria-busy'), 'true', 'HTML load is not readiness');
   await page.evaluate(() => window.postMessage({ type: 'sg:ready', version: 1 }, location.origin));
@@ -251,7 +251,7 @@ test('a runtime failure disposes the game and rejects stale messages before retr
   const page = await pageFor(t);
   await page.clock.install();
   let requests = 0;
-  await page.route('**/games/hoop-heads/index.html', route => {
+  await page.route('**/games/snake-arena/index.html', route => {
     requests++;
     return route.fulfill({ contentType: 'text/html', body: '<script>setInterval(function(){parent.runtimeTicks=(parent.runtimeTicks||0)+1},10);parent.postMessage({type:"sg:ready",version:1},location.origin)</script>' });
   });
@@ -282,9 +282,9 @@ test('the portal sound button mutes a game opened from a folder, where it has it
     Storage.prototype.getItem = function (key) { return get.call(this, scoped(key)); };
     Storage.prototype.setItem = function (key, value) { return set.call(this, scoped(key), value); };
   });
-  await page.goto(pathToFileURL(path.join(root, 'index.html')).href + '#/play/hoop-heads');
+  await page.goto(pathToFileURL(path.join(root, 'index.html')).href + '#/play/snake-arena');
   await page.waitForFunction(() => document.querySelector('#stage').getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
-  const frame = page.frames().find(item => item.url().includes('/games/hoop-heads/'));
+  const frame = page.frames().find(item => item.url().includes('/games/snake-arena/'));
   assert.equal(await frame.evaluate(() => Kit.audio.muted), false);
   await page.locator('#muteBtn').click();
   await frame.waitForFunction(() => Kit.audio.muted);
@@ -320,11 +320,11 @@ test('leaving portal fullscreen pauses the still-visible game', async t => {
     const iframe = document.querySelector('#stage iframe');
     return iframe.clientWidth === innerWidth && iframe.clientHeight === innerHeight && iframe.contentWindow.innerWidth === innerWidth && iframe.contentWindow.innerHeight === innerHeight;
   });
-  await clickControl(frame, '[data-act="cpu"]');
+  await clickControl(frame, '#btnPlay');
   await frame.waitForFunction(() => window.__game.state === 'play');
   await page.evaluate(() => document.exitFullscreen());
-  await frame.waitForFunction(() => window.__game.state === 'pause');
-  const snapshot = () => { const m = window.__game.match; return { time: m.time, ball: [m.ball.x, m.ball.y], players: m.players.map(p => [p.x, p.y]) }; };
+  await frame.waitForFunction(() => window.__game.state === 'paused');
+  const snapshot = () => ({ time: window.__game.info().time, player: window.__game.player });
   const frozen = await frame.evaluate(snapshot);
   await page.waitForTimeout(250);
   assert.deepEqual(await frame.evaluate(snapshot), frozen);
@@ -379,7 +379,7 @@ test('minute counts agree with their number in round estimates', async t => {
   await page.goto(origin);
   const tip = slug => page.locator(`#app .tile[data-slug="${slug}"]`).first().getAttribute('title');
   // 3-10 take دقائق, 11 and above دقيقة; a range agrees with its last number.
-  assert.match(await tip('pool-party'), /⁦5–10⁩ دقائق للجولة/);
+  assert.match(await tip('lucky-lake'), /⁦3–10⁩ دقائق للجولة/);
   assert.match(await tip('merge-2048'), /⁦5–15⁩ دقيقة للجولة/);
 });
 
@@ -408,7 +408,7 @@ test('SSG home hydrates in place without replacing bento hero nodes, deep links 
     sameBento: !window.__ssgProbe.hadSsg || window.__ssgProbe.bentoBefore === document.querySelector('.bento-sec'),
     sameHeroImg: !window.__ssgProbe.hadSsg || window.__ssgProbe.heroImgBefore === document.querySelector('.bento-grid .hero-tile img'),
     heroSrc: document.querySelector('.bento-grid .hero-tile img')?.getAttribute('src') || '',
-    tier2Src: document.querySelector('.catalog-grid .tile[data-slug="hoop-heads"] img')?.getAttribute('src') || ''
+    tier2Src: document.querySelector('.catalog-grid .tile[data-slug="snake-arena"] img')?.getAttribute('src') || ''
   }));
   assert.equal(homeState.hasDataSsgAfter, false, 'data-ssg is removed after hydration');
   assert.equal(homeState.hasNonhomeAfter, false, 'sg-nonhome is cleared on home');
@@ -416,13 +416,13 @@ test('SSG home hydrates in place without replacing bento hero nodes, deep links 
   assert.equal(homeState.sameHeroImg, true, 'SSG hydration preserves decoded hero <img> in place');
   if (homeState.hadSsg) {
     assert.ok(homeState.heroSrc.startsWith('data:image/svg+xml,'), 'Tier-1 hero thumbnail is inlined');
-    assert.equal(homeState.tier2Src, 'games/hoop-heads/thumb.svg', 'Tier-2 thumbnail loads from external thumb.svg');
+    assert.equal(homeState.tier2Src, 'games/snake-arena/thumb.svg', 'Tier-2 thumbnail loads from external thumb.svg');
   }
 
   // Verify IntersectionObserver upgrades approaching Tier-2 lazy thumbnails to eager.
-  await page.locator('.catalog-grid .tile[data-slug="hoop-heads"]').scrollIntoViewIfNeeded();
+  await page.locator('.catalog-grid .tile[data-slug="snake-arena"]').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => {
-    const img = document.querySelector('.catalog-grid .tile[data-slug="hoop-heads"] img');
+    const img = document.querySelector('.catalog-grid .tile[data-slug="snake-arena"] img');
     return img && img.getAttribute('loading') === 'eager' && img.complete && img.naturalWidth > 0;
   });
 
@@ -447,11 +447,11 @@ test('SSG home hydrates in place without replacing bento hero nodes, deep links 
     });
     if (orig) window.SGTelemetry = orig;
   });
-  await errPage.route('**/games/hoop-heads/index.html', route => route.fulfill({
+  await errPage.route('**/games/snake-arena/index.html', route => route.fulfill({
     contentType: 'text/html',
     body: '<script>parent.postMessage({type:"sg:ready",version:1},location.origin)</script>'
   }));
-  const frame = await openGame(errPage, 'hoop-heads');
+  const frame = await openGame(errPage, 'snake-arena');
   await frame.evaluate(() => parent.postMessage({ type: 'sg:error', version: 1, sub: 'webgl' }, location.origin));
   await errPage.locator('#stageMsg').waitFor({ state: 'visible' });
   assert.deepEqual(await errPage.evaluate(() => window.__tmFails), [['x', 'webgl']]);
@@ -459,7 +459,7 @@ test('SSG home hydrates in place without replacing bento hero nodes, deep links 
 
 test('home DOM diet omits dead .fb nodes and inline image handlers, lazily creates .fb on error, and hydrates Surprise blurb', async t => {
   const page = await pageFor(t);
-  await page.route('**/games/hoop-heads/thumb.svg', route => route.abort());
+  await page.route('**/games/snake-arena/thumb.svg', route => route.abort());
   await page.goto(origin);
   await page.waitForFunction(() => document.querySelectorAll('.catalog-grid .tile').length > 20);
   await page.waitForFunction(() => document.querySelector('.bento-grid .hero-tile')?.classList.contains('loaded'));
@@ -467,10 +467,10 @@ test('home DOM diet omits dead .fb nodes and inline image handlers, lazily creat
   assert.equal(await page.locator('.bento-grid .tile .fb').count(), 0, 'loaded bento tiles mount zero dead .fb nodes');
 
   // Scroll broken Tier-2 thumbnail into view -> capture-phase error listener adds .noimg and creates .fb lazily.
-  const brokenTile = page.locator('.catalog-grid .tile[data-slug="hoop-heads"]');
+  const brokenTile = page.locator('.catalog-grid .tile[data-slug="snake-arena"]');
   await brokenTile.scrollIntoViewIfNeeded();
   await page.waitForFunction(() => {
-    const tile = document.querySelector('.catalog-grid .tile[data-slug="hoop-heads"]');
+    const tile = document.querySelector('.catalog-grid .tile[data-slug="snake-arena"]');
     return tile && tile.classList.contains('noimg') && !tile.querySelector('img') && !!tile.querySelector('.fb .fb-title');
   });
   const fbInfo = await brokenTile.evaluate(tile => ({
@@ -479,7 +479,7 @@ test('home DOM diet omits dead .fb nodes and inline image handlers, lazily creat
     fbs: tile.style.getPropertyValue('--fbs')
   }));
   assert.ok(fbInfo.emoji.length > 0, 'lazy fallback includes category emoji');
-  assert.equal(fbInfo.title, 'سلة الرؤوس الكبيرة', 'lazy fallback includes game title');
+  assert.equal(fbInfo.title, 'ساحة الثعابين', 'lazy fallback includes game title');
   assert.match(fbInfo.fbs, /cqw$/, 'lazy fallback computes --fbs sizing on error only');
 
   // Opening Surprise modal lazily populates .roulette-blurb from catalog-details.js in built mode.
@@ -494,18 +494,18 @@ test('Bento Hero re-ranking, Play-Next v2 (2P boost + zero session ping-pong), a
   await page.goto(origin);
   const bentoSlugs = await page.locator('.bento-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
   assert.deepEqual(bentoSlugs, [
-    'tunnel-blitz', 'wacky-soccer', 'penalty-cup', 'seek-zoom',
-    'splat-strike', 'road-hopper', 'word-garden', 'drift-king', 'pool-party'
+    'tunnel-blitz', 'penalty-cup', 'seek-zoom', 'splat-strike',
+    'road-hopper', 'word-garden', 'drift-king', 'free-kick', 'magic-crayon'
   ], 'top-9 Bento Hero reflects data-verified high-retention stars');
-  for (const demoted of ['moto-madness', 'skybound-golf']) {
+  for (const demoted of ['skybound-golf']) {
     assert.equal(bentoSlugs.includes(demoted), false, `${demoted} demoted out of Bento Hero`);
   }
 
   // Play-Next v2: 2P continuity + strict exclusion of session-played games (zero A -> B -> A ping-pong).
-  await openGame(page, 'wacky-soccer');
+  await openGame(page, 'penalty-cup');
   const railA = await page.locator('.side-next-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
   assert.equal(railA.length, 3);
-  assert.equal(railA.includes('wacky-soccer'), false);
+  assert.equal(railA.includes('penalty-cup'), false);
   const railA2p = await page.evaluate(slugs => slugs.filter(s => /[2-9]/.test(GAMES.find(g => g.slug === s).players)).length, railA);
   assert.ok(railA2p >= 2, '2P sports game boosts 2P games in Play-Next rail: ' + JSON.stringify(railA));
 
@@ -517,17 +517,17 @@ test('Bento Hero re-ranking, Play-Next v2 (2P boost + zero session ping-pong), a
     return location.hash === '#/play/' + s && f && f.src.includes('/games/' + s + '/') && document.querySelector('#stage')?.getAttribute('aria-busy') === 'false';
   }, nextSlug);
   const railB = await page.locator('.side-next-grid .tile').evaluateAll(els => els.map(e => e.dataset.slug));
-  assert.equal(railB.includes('wacky-soccer'), false, 'sessionPlayed strictly prevents A -> B -> A ping-pong');
+  assert.equal(railB.includes('penalty-cup'), false, 'sessionPlayed strictly prevents A -> B -> A ping-pong');
   assert.equal(railB.includes(nextSlug), false);
 
   // 0-Round Stage Rescue Card: appears after 15s idle with 0 rounds, never steals focus, hides when a round starts.
   const rescue = await pageFor(t);
   await rescue.clock.install();
-  await rescue.route('**/games/hoop-heads/index.html', route => route.fulfill({
+  await rescue.route('**/games/snake-arena/index.html', route => route.fulfill({
     contentType: 'text/html',
     body: '<script>parent.postMessage({type:"sg:ready",version:1},location.origin)</script>'
   }));
-  const frame = await openGame(rescue, 'hoop-heads');
+  const frame = await openGame(rescue, 'snake-arena');
   await rescue.clock.fastForward(14000);
   assert.equal(await rescue.locator('#nextCard').isVisible(), false, 'rescue card waits full 15s');
   await rescue.clock.fastForward(1500);
@@ -542,9 +542,9 @@ test('Bento Hero re-ranking, Play-Next v2 (2P boost + zero session ping-pong), a
 test('Surprise Modal v2 (70% Hidden Gems + 3 filter pills), New Student chip, 25-min period reset, and .tile-fav opacity', async t => {
   const page = await pageFor(t);
   await page.addInitScript(() => {
-    localStorage.setItem('sg:site:recent', '["pool-party"]');
+    localStorage.setItem('sg:site:recent', '["lucky-lake"]');
     localStorage.setItem('sg:site:favs', '["drift-king"]');
-    localStorage.setItem('sg:hoop-heads:stars', '12');
+    localStorage.setItem('sg:snake-arena:stars', '12');
   });
   await page.goto(origin);
 
@@ -562,7 +562,7 @@ test('Surprise Modal v2 (70% Hidden Gems + 3 filter pills), New Student chip, 25
   assert.ok(Math.abs(opacities.fav - 0.8) < 0.02, 'favorited .tile-fav resting opacity is 0.8: ' + opacities.fav);
 
   // Returning PC within the same period keeps its recent shelf; no starter game means no starter strip.
-  await page.locator('.recent-grid .tile[data-slug="pool-party"]').waitFor();
+  await page.locator('.recent-grid .tile[data-slug="lucky-lake"]').waitFor();
   assert.equal(await page.locator('#app a.starter').count(), 0, 'no starter banner or strip without a starter game');
 
   // Surprise Modal v2: 70% Hidden Gems excludes hot 1..6 and filter pills tailor picks.
@@ -596,7 +596,7 @@ test('Surprise Modal v2 (70% Hidden Gems + 3 filter pills), New Student chip, 25
   const afterNs = await page.evaluate(() => ({
     recent: JSON.parse(localStorage.getItem('sg:site:recent') || '[]'),
     favs: JSON.parse(localStorage.getItem('sg:site:favs') || '[]'),
-    stars: localStorage.getItem('sg:hoop-heads:stars'),
+    stars: localStorage.getItem('sg:snake-arena:stars'),
     periodStart: Number(localStorage.getItem('sg:site:periodStart') || '0')
   }));
   assert.deepEqual(afterNs.recent, [], 'New Student clears recent shelf');
@@ -607,7 +607,7 @@ test('Surprise Modal v2 (70% Hidden Gems + 3 filter pills), New Student chip, 25
   // 25-minute Kuwait school period gap automatically triggers fresh period boundary on next load.
   const p2 = await pageFor(t);
   await p2.addInitScript(() => {
-    localStorage.setItem('sg:site:recent', '["pool-party","drift-king"]');
+    localStorage.setItem('sg:site:recent', '["lucky-lake","drift-king"]');
     localStorage.setItem('sg:site:lastActive', String(Date.now() - 26 * 60 * 1000));
   });
   await p2.goto(origin);

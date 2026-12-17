@@ -72,7 +72,7 @@ test('every game thumbnail is UTF-8 and free of Latin-1 mojibake', () => {
   assert.match(egg, /direction="rtl"/);
   assert.match(egg, /Fredoka/);
 
-  for (const slug of ['tunnel-blitz', 'neon-slope', 'pool-party', 'dino-3d']) {
+  for (const slug of ['tunnel-blitz', 'neon-slope', 'lucky-lake', 'dino-3d']) {
     const svg = fs.readFileSync(path.join(repo, 'games', slug, 'thumb.svg'), 'utf8');
     assert.doesNotMatch(svg, /<filter\b|<feGaussianBlur\b|<feDropShadow\b/i, slug + '/thumb.svg must not use slow SVG filters');
   }

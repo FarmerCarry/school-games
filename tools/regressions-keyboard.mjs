@@ -107,9 +107,9 @@ export async function testPortalKeyboard({ browser, origin }) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(`${origin}/#/play/pool-party`);
+    await page.goto(`${origin}/#/play/snake-arena`);
     await page.waitForSelector('#stage iframe');
-    const frame = page.frames().find(f => f.url().includes('/games/pool-party/'));
+    const frame = page.frames().find(f => f.url().includes('/games/snake-arena/'));
     await frame.waitForSelector('#btnPlay');
     await frame.locator('#btnPlay').focus();
     await page.keyboard.press('Tab');

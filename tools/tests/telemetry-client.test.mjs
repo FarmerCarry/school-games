@@ -201,8 +201,8 @@ const setHidden = (page, hidden) => page.evaluate(h => {
   document.dispatchEvent(new Event('visibilitychange'));
 }, hidden);
 // One event for the session, without a game frame: the heart of a visit opened by hand.
-const heart = (page, on) => page.evaluate(on => SGTelemetry.fav('hoop-heads', on), on);
-const openVisit = page => page.evaluate(() => SGTelemetry.open('hoop-heads', false));
+const heart = (page, on) => page.evaluate(on => SGTelemetry.fav('snake-arena', on), on);
+const openVisit = page => page.evaluate(() => SGTelemetry.open('snake-arena', false));
 
 // Expected values may be predicates.
 const int = v => Number.isInteger(v) && v >= 0;
@@ -287,7 +287,7 @@ test('the server\'s validator agrees with this test on the contract', { skip: !s
   assert.deepEqual(schema.WIRES, [2, 3]);
   assert.equal(schema.MAX_W, 691200);
   const batch = { v: 3, b: '0123456789abcdef', s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '8c21d0e94a6f', z: ZONE,
-    ev: [['ss', 0], ['pw', 1, 850, 48, 12, 320, 1], ['go', 1, 1, 'hoop-heads', 'catalog', 0, 1], ['er', 2, 1, 'hoop-heads', 'x', 'webgl'], ['se', 3, 0, 'u']], w: 4 };
+    ev: [['ss', 0], ['pw', 1, 850, 48, 12, 320, 1], ['go', 1, 1, 'snake-arena', 'catalog', 0, 1], ['er', 2, 1, 'snake-arena', 'x', 'webgl'], ['se', 3, 0, 'u']], w: 4 };
   const kept = schema.validateBatch(batch);
   assert.ok(kept, 'a batch without a, u or profile fields is accepted');
   assert.deepEqual([kept.dropped, kept.events], [0, batch.ev]);
@@ -541,7 +541,7 @@ test('the queue survives a reload, sends oldest first, and keeps at most 128 KB 
   const envelope = (b, ev) => ({ v: 3, b, s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '', z: '', ev });
   // Five batches of about 26 KB (200 of the largest events the server takes), the oldest
   // first, then entries the sender must drop.
-  const most = ['re', 1, 1, 1, 'hoop-heads', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
+  const most = ['re', 1, 1, 1, 'snake-arena', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
   const big = i => ({ t: now - 3600000 + i, w0: now - 3700000, e: envelope(i.toString(16).padStart(16, 'a'), Array.from({ length: 200 }, () => most)) });
   const seeded = [
     { t: now - 8 * 86400000, w0: now - 8 * 86400000, e: envelope('b'.repeat(16), [['ss', 0]]) },        // more than 7 days old
@@ -608,7 +608,7 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
   await setHidden(page, false);
 
   // A game, then the page unloads: the open game closes and the session ends at once.
-  await play(page, 'hoop-heads');
+  await play(page, 'snake-arena');
   const before = state.posts.length;
   await page.goto(origin + '/seed.html');
   await until(() => state.posts.slice(before).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'se')), 'the unloading page\'s send');
@@ -618,8 +618,8 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
     JSON.stringify(unload.map(p => [p.type, p.method, p.url, p.headers['content-type']])));
   const last = unload.map(p => JSON.parse(p.body)).find(b => b.ev.some(ev => ev[0] === 'se'));
   assert.equal(last.s, first.s, 'the same session');
-  like(last.ev.slice(-2), [['gx', int, 1, 'hoop-heads', int, hist(6), hist(4)], ['se', int, int, 'u']]);
-  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'hoop-heads'));
+  like(last.ev.slice(-2), [['gx', int, 1, 'snake-arena', int, hist(6), hist(4)], ['se', int, int, 'u']]);
+  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'snake-arena'));
   // The unloaded page never saw the answer, so its batches wait for the next page.
   const left = (await queue(page)).map(x => x.e.b);
   assert.ok(left.includes(last.b), 'an unloading page keeps what it handed to fetch');
@@ -698,7 +698,7 @@ test('a hidden page hands fetch only what fits in 60 KB of keepalive bodies in f
   await page.clock.pauseAt(new Date(Date.now() + 60000));
   await page.goto(origin + '/seed.html');
   const now = await page.evaluate(() => Date.now());
-  const most = ['re', 1, 1, 1, 'hoop-heads', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
+  const most = ['re', 1, 1, 1, 'snake-arena', 'w', 'Level_abcdefghijklmnopq', 108e5, 1e9, 9, 1e5, 1e5, [1e5, 1e5, 1e5, 1e5, 1e5, 1e5], null];
   const ids = [1, 2, 3, 4].map(i => i.toString(16).padStart(16, 'a'));
   const seeded = ids.map((b, i) => ({ t: now - 3600000 + i, w0: now - 3700000,
     e: { v: 3, b, s: '0123456789ab', k: 'src', m: 'web', d: [4, 4, 1920], p: '', z: '', ev: Array.from({ length: 200 }, () => most) } }));
@@ -763,7 +763,7 @@ test('a copy of the site elsewhere on this origin, built with another address, n
 test('sg:telemetry from the game frame is checked field by field and numbered by visit and round; other windows and late frames are ignored', async t => {
   const state = await setup(t, { clock: true }), { page } = state;
   await page.goto(origin + '/');
-  const frame = await play(page, 'hoop-heads');
+  const frame = await play(page, 'snake-arena');
   const msg = (ev, extra) => ({ type: 'sg:telemetry', version: 2, e: 0, f: [0, 0, 0, 0], il: [0, 0, 0, 0, 0, 0], ev, ...extra });
   const rt = [1, 2, 0, 0, 0, 1], none = zeros(6);
   await post(page, frame, msg([
@@ -829,27 +829,27 @@ test('sg:telemetry from the game frame is checked field by field and numbered by
   await checkBatches(page, batches(state));
   like(events, [
     ['ss', 0],
-    ['go', int, 1, 'hoop-heads', 'catalog', 0, 0],
-    ['ld', int, 1, 'hoop-heads', int],
-    ['rs', int, 1, 1, 'hoop-heads', 'L1', 3, 0],
-    ['re', int, 1, 1, 'hoop-heads', 'w', 'L1', 4000, 120, 3, 5, 1, rt, [4100, 6, 2, 3, 651, 2, 600]],
-    ['rs', int, 1, 2, 'hoop-heads', 'L1', 4, 1],
-    ['re', int, 1, 2, 'hoop-heads', 'q', 'L1', 108e5, -1, 4, 1e5, 0, [0, 0, 0, 0, 0, 7], null],
-    ['tu', int, 1, 'hoop-heads', 's'],
-    ['rs', int, 1, 3, 'hoop-heads', 'w1-2', 0, 0],
-    ['re', int, 1, 3, 'hoop-heads', 'e', 'w1-2', 10, -1, 0, 0, 0, none, [108e5, 1e5, 1e4, 1e4, 1e9, 1e5, 1000]],
-    ['tu', int, 1, 'hoop-heads', 'd'],
-    ['rs', int, 1, 4, 'hoop-heads', 'L5', 1, 0],
-    ['re', int, 1, 4, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 5, 'hoop-heads', 'L5', 1, 1],
-    ['re', int, 1, 5, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 6, 'hoop-heads', 'L5', 1, 2],
-    ['re', int, 1, 6, 'hoop-heads', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 7, 'hoop-heads', 'L6', 1, 0],
-    ['re', int, 1, 8, 'hoop-heads', 'w', 'L7', 1, 1, 1, 0, 0, none, null],
-    ['rs', int, 1, 9, 'hoop-heads', 'L2', 1, 0],
+    ['go', int, 1, 'snake-arena', 'catalog', 0, 0],
+    ['ld', int, 1, 'snake-arena', int],
+    ['rs', int, 1, 1, 'snake-arena', 'L1', 3, 0],
+    ['re', int, 1, 1, 'snake-arena', 'w', 'L1', 4000, 120, 3, 5, 1, rt, [4100, 6, 2, 3, 651, 2, 600]],
+    ['rs', int, 1, 2, 'snake-arena', 'L1', 4, 1],
+    ['re', int, 1, 2, 'snake-arena', 'q', 'L1', 108e5, -1, 4, 1e5, 0, [0, 0, 0, 0, 0, 7], null],
+    ['tu', int, 1, 'snake-arena', 's'],
+    ['rs', int, 1, 3, 'snake-arena', 'w1-2', 0, 0],
+    ['re', int, 1, 3, 'snake-arena', 'e', 'w1-2', 10, -1, 0, 0, 0, none, [108e5, 1e5, 1e4, 1e4, 1e9, 1e5, 1000]],
+    ['tu', int, 1, 'snake-arena', 'd'],
+    ['rs', int, 1, 4, 'snake-arena', 'L5', 1, 0],
+    ['re', int, 1, 4, 'snake-arena', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 5, 'snake-arena', 'L5', 1, 1],
+    ['re', int, 1, 5, 'snake-arena', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 6, 'snake-arena', 'L5', 1, 2],
+    ['re', int, 1, 6, 'snake-arena', 'l', 'L5', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 7, 'snake-arena', 'L6', 1, 0],
+    ['re', int, 1, 8, 'snake-arena', 'w', 'L7', 1, 1, 1, 0, 0, none, null],
+    ['rs', int, 1, 9, 'snake-arena', 'L2', 1, 0],
     // The real game also counted its own time and frames: at least what was posted here.
-    ['gx', int, 1, 'hoop-heads', v => v >= 5000 + 120000 + 1000, v => hist(6)(v) && v[0] >= 3 && v[1] >= 1 && v[2] >= 1, v => hist(4)(v) && v[0] >= 11]
+    ['gx', int, 1, 'snake-arena', v => v >= 5000 + 120000 + 1000, v => hist(6)(v) && v[0] >= 3 && v[1] >= 1 && v[2] >= 1, v => hist(4)(v) && v[0] >= 11]
   ]);
 });
 
@@ -914,14 +914,14 @@ test('launch sources: catalog, featured, recent, favourites, category, quick fil
   await opened(next, 'related');
   // A new page load straight onto a game, then a reload of it, then back to it.
   await page.goto(origin + '/seed.html');
-  await page.goto(origin + '/#/play/sumo-bonk');
+  await page.goto(origin + '/#/play/ball-storm');
   await ready(page);
   await page.reload();
-  await opened('sumo-bonk', 'reload');
-  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'sumo-bonk' && ev[4] === 'direct'));
+  await opened('ball-storm', 'reload');
+  assert.ok(allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'ball-storm' && ev[4] === 'direct'));
   await page.goBack();
-  await page.waitForFunction(() => location.hash === '#/play/sumo-bonk');
-  await opened('sumo-bonk', 'history');
+  await page.waitForFunction(() => location.hash === '#/play/ball-storm');
+  await opened('ball-storm', 'history');
   await checkBatches(page, batches(state));
 });
 
@@ -978,7 +978,7 @@ test('w: split batches and retries of one session date the same start; queued ba
   await page.goto(origin + '/');
   // 252 events (+ optional pw): two batches of the one session.
   await openVisit(page);
-  await page.evaluate(() => { for (let i = 1; i <= 250; i++) SGTelemetry.fav('hoop-heads', i % 2); });
+  await page.evaluate(() => { for (let i = 1; i <= 250; i++) SGTelemetry.fav('snake-arena', i % 2); });
   await page.clock.runFor(60000);
   await until(() => state.posts.length === 5, 'the queue and both batches');
   await page.waitForFunction(() => window.fetched === 5);
@@ -1005,29 +1005,29 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
   // Seed polluted data: unknown slug, prototype name, negative/huge counts, and one valid count.
   await page.evaluate(() => {
     localStorage.setItem('sg:site:plays', JSON.stringify({
-      'hoop-heads': 2,
+      'snake-arena': 2,
       'unknown-game': 99,
       constructor: 5,
-      'pool-party': -3,
+      'lucky-lake': -3,
       'drift-king': 9e9
     }));
   });
   await page.goto(origin + '/');
   // First open in this session sees prior count 2, increments to 3, and prunes unknown/bad keys.
-  await play(page, 'hoop-heads');
+  await play(page, 'snake-arena');
   await home(page);
-  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'hoop-heads'), 'first hoop-heads close');
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'snake-arena'), 'first snake-arena close');
   let map = JSON.parse(await tm(page, 'sg:site:plays'));
-  assert.deepEqual(map, { 'hoop-heads': 3, 'drift-king': 1000000 }, 'bounded to known catalog slugs and clamped');
+  assert.deepEqual(map, { 'snake-arena': 3, 'drift-king': 1000000 }, 'bounded to known catalog slugs and clamped');
 
-  // Across a page reload, opening hoop-heads again sends playsBefore = 3 and saves 4.
+  // Across a page reload, opening snake-arena again sends playsBefore = 3 and saves 4.
   await page.reload();
-  await play(page, 'hoop-heads');
+  await play(page, 'snake-arena');
   await home(page);
-  await until(() => allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'hoop-heads').length === 2, 'second hoop-heads open');
-  const opens = allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'hoop-heads');
+  await until(() => allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'snake-arena').length === 2, 'second snake-arena open');
+  const opens = allEvents(state).filter(ev => ev[0] === 'go' && ev[3] === 'snake-arena');
   assert.deepEqual(opens.map(ev => ev[5]), [2, 3], 'playsBefore increments across visits and reloads');
-  assert.equal(JSON.parse(await tm(page, 'sg:site:plays'))['hoop-heads'], 4);
+  assert.equal(JSON.parse(await tm(page, 'sg:site:plays'))['snake-arena'], 4);
 
   // New shelves (Bento hero -> featured, New -> catalog, 2P -> quick) keep valid launch sources.
   await page.locator('.bento-grid .tile[data-slug]').first().click();
@@ -1054,15 +1054,15 @@ test('sg:site:plays counts prior opens per PC across reloads, bounds to known sl
     Storage.prototype.setItem = () => { throw new Error('blocked'); };
   });
   await bp.goto(origin + '/');
-  await play(bp, 'hoop-heads');
+  await play(bp, 'snake-arena');
   await home(bp);
-  await until(() => allEvents(blocked).some(ev => ev[0] === 'go' && ev[3] === 'hoop-heads'), 'blocked storage open');
-  assert.equal(allEvents(blocked).find(ev => ev[0] === 'go' && ev[3] === 'hoop-heads')[5], 0);
+  await until(() => allEvents(blocked).some(ev => ev[0] === 'go' && ev[3] === 'snake-arena'), 'blocked storage open');
+  assert.equal(allEvents(blocked).find(ev => ev[0] === 'go' && ev[3] === 'snake-arena')[5], 0);
 
   // Opt-out (GPC) clears existing sg:site:plays.
   const opted = await setup(t, { gpc: true }), op = opted.page;
   await op.goto(origin + '/seed.html');
-  await op.evaluate(() => localStorage.setItem('sg:site:plays', JSON.stringify({ 'hoop-heads': 5 })));
+  await op.evaluate(() => localStorage.setItem('sg:site:plays', JSON.stringify({ 'snake-arena': 5 })));
   await op.goto(origin + '/');
   assert.equal(await op.evaluate(() => SGTelemetry.active()), false);
   assert.equal(await tm(op, 'sg:site:plays'), null, 'opt-out clears sg:site:plays');
@@ -1106,16 +1106,16 @@ test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart 
   assert.ok(gx[6].reduce((a, b) => a + b, 0) >= gpWithFrames[6].reduce((a, b) => a + b, 0), 'gx preserves cumulative frames');
 
   // A visit with engaged time only (no frames/input latency) keeps the 5-element gp shape.
-  const f2 = await play(page, 'hoop-heads');
+  const f2 = await play(page, 'snake-arena');
   await post(page, f2, { type: 'sg:telemetry', version: 2, e: 1200, f: [0, 0, 0, 0], il: [0, 0, 0, 0, 0, 0], ev: [] });
   const beforeZero = state.posts.length;
   await setHidden(page, true);
-  await until(() => state.posts.slice(beforeZero).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp' && ev[3] === 'hoop-heads')), 'zero-hist gp');
-  const gpZero = batches(state).slice(beforeZero).flatMap(b => b.ev).find(ev => ev[0] === 'gp' && ev[3] === 'hoop-heads');
+  await until(() => state.posts.slice(beforeZero).some(p => JSON.parse(p.body).ev.some(ev => ev[0] === 'gp' && ev[3] === 'snake-arena')), 'zero-hist gp');
+  const gpZero = batches(state).slice(beforeZero).flatMap(b => b.ev).find(ev => ev[0] === 'gp' && ev[3] === 'snake-arena');
   assert.equal(gpZero.length, 5, 'all-zero histograms omitted from gp: ' + JSON.stringify(gpZero));
   await setHidden(page, false);
   await home(page);
-  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'hoop-heads'), 'hoop-heads closing');
+  await until(() => allEvents(state).some(ev => ev[0] === 'gx' && ev[3] === 'snake-arena'), 'snake-arena closing');
   await checkBatches(page, batches(state));
 });
 
@@ -1356,11 +1356,11 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
     body: pageWith('Kit.fail(new Error("secret-boot-token"));') }));
   await state.context.route('**/games/snake-arena/index.html', r => r.fulfill({ contentType: 'text/html',
     body: '<!doctype html><title>timeout</title>' }));
-  await state.context.route('**/games/hoop-heads/index.html', r => r.fulfill({ contentType: 'text/html',
+  await state.context.route('**/games/neon-slope/index.html', r => r.fulfill({ contentType: 'text/html',
     body: '<!doctype html><script>parent.postMessage({ type: "sg:error", version: 1, sub: "secret-bad-sub", message: "secret-raw-msg" }, location.origin)<\/script>' }));
 
   await page.goto(origin + '/');
-  for (const slug of ['rail-rush', 'troll-level', 'block-burst', 'merge-2048', 'hoop-heads']) {
+  for (const slug of ['rail-rush', 'troll-level', 'block-burst', 'merge-2048', 'neon-slope']) {
     await page.evaluate(s => { location.hash = '#/play/' + s; }, slug);
     await page.locator('#stageMsg').waitFor({ state: 'visible' });
     await home(page);
@@ -1373,7 +1373,7 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
 
   // Direct load error + prototype-key sub rejection on SGTelemetry.fail.
   await page.evaluate(() => {
-    SGTelemetry.open('pool-party', false);
+    SGTelemetry.open('lucky-lake', false);
     SGTelemetry.mount(window);
     SGTelemetry.fail('l');
     SGTelemetry.fail('x', 'constructor');
@@ -1391,10 +1391,10 @@ test('er emits normalized subcategories (webgl, script, reject, boot, timeout, l
     ['troll-level', 'x', 'script'],
     ['block-burst', 'x', 'reject'],
     ['merge-2048', 'x', 'boot'],
-    ['hoop-heads', 'x', 'other'],
+    ['neon-slope', 'x', 'other'],
     ['snake-arena', 't', 'timeout'],
-    ['pool-party', 'l', 'load'],
-    ['pool-party', 'x', 'other']
+    ['lucky-lake', 'l', 'load'],
+    ['lucky-lake', 'x', 'other']
   ]);
   const wireText = state.posts.map(p => p.body).join('\n');
   for (const secret of ['secret-webgl-token', 'secret-script-token', 'secret-reject-token', 'secret-boot-token', 'secret-bad-sub', 'secret-raw-msg', 'constructor']) {
@@ -1421,11 +1421,11 @@ test('middle-click and Ctrl-click preserve tile launch source in newly opened ta
   await page.waitForFunction(() => document.body.className === 'route-cat' && document.querySelectorAll('#app .tile').length > 0);
   const [tab2] = await Promise.all([
     state.context.waitForEvent('page'),
-    page.locator('#app .tile[data-slug="pool-party"]').click({ modifiers: ['Control'] })
+    page.locator('#app .tile[data-slug="penalty-cup"]').click({ modifiers: ['Control'] })
   ]);
   await ready(tab2);
   await setHidden(tab2, true);
-  await until(() => allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'pool-party' && ev[4] === 'category'), 'Ctrl-click category tab reports category');
+  await until(() => allEvents(state).some(ev => ev[0] === 'go' && ev[3] === 'penalty-cup' && ev[4] === 'category'), 'Ctrl-click category tab reports category');
   await tab2.close();
   assert.equal(await tm(page, 'sg:site:tm:nav'), null, 'NAV_TAG is consumed and cleaned up after tabs open');
   await checkBatches(page, batches(state));

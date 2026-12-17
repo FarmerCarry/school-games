@@ -43,8 +43,8 @@ async function openGame(page, slug) {
 test('favorites remain consistent during failed saves and persist after recovery', async t => {
   const page = await newPage(t);
   await page.goto(`${origin}${base}`);
-  await page.evaluate(() => localStorage.setItem('sg:site:favs', JSON.stringify(['pool-party'])));
-  await openGame(page, 'hoop-heads');
+  await page.evaluate(() => localStorage.setItem('sg:site:favs', JSON.stringify(['lucky-lake'])));
+  await openGame(page, 'snake-arena');
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -57,23 +57,23 @@ test('favorites remain consistent during failed saves and persist after recovery
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
   assert.match(await page.locator('#toast').textContent(), /تعذّر الحفظ/, 'failed saves explain that the change is temporary');
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['pool-party'], 'a failed write leaves previous favorites intact');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['lucky-lake'], 'a failed write leaves previous favorites intact');
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'false', 'a second click removes the temporary favorite');
   await favorite.click();
   await page.locator('#logo').click();
   await page.locator('#chips a[href="#/favorites"]').click();
   const favorites = page.locator('.favorites-grid');
-  await favorites.locator('.tile[data-slug="hoop-heads"]').waitFor();
+  await favorites.locator('.tile[data-slug="snake-arena"]').waitFor();
   assert.equal(await favorites.locator('.tile').count(), 2, 'favorites filter includes both saved and temporary favorites');
-  await favorites.locator('.tile[data-slug="hoop-heads"]').click();
+  await favorites.locator('.tile[data-slug="snake-arena"]').click();
   await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.Kit);
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true', 'temporary state survives portal navigation');
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'false');
   await page.evaluate(() => window.restoreFavoriteStorage());
   await favorite.click();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['hoop-heads', 'pool-party'], 'a later successful write persists the current state');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sg:site:favs'))), ['snake-arena', 'lucky-lake'], 'a later successful write persists the current state');
   assert.doesNotMatch(await page.locator('#toast').textContent(), /تعذّر الحفظ/);
   await page.reload();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true', 'successfully saved favorites survive reload');

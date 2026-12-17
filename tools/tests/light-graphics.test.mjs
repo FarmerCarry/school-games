@@ -23,9 +23,7 @@ after(async () => {
 const GAMES = {
   'rail-rush': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.restart(); } },
   'neon-slope': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.start(); } },
-  'road-hopper': { canvas: 'gl', webgl: true, start: g => { g.god(); g.start(); } },
-  'moto-madness': { canvas: 'game', webgl: false, start: g => { g.start(0); } },
-  'hoop-heads': { canvas: 'game', webgl: true, start: g => { g.start({ mode: 'cpu', stage: 0 }); } }
+  'road-hopper': { canvas: 'gl', webgl: true, start: g => { g.god(); g.start(); } }
 };
 
 async function open(context, slug) {

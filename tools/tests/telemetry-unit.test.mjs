@@ -46,7 +46,7 @@ function createHarness({ stored = {}, startHidden = false } = {}) {
   };
   const window = {
     SG_TELEMETRY: { url: INGEST, allowLocal: true },
-    GAMES: [{ slug: 'hoop-heads' }, { slug: 'steady-hand' }],
+    GAMES: [{ slug: 'snake-arena' }, { slug: 'steady-hand' }],
     SG_OFFLINE_VERSION: '0123456789abcdef',
     document: doc,
     localStorage,
@@ -232,7 +232,7 @@ test('close() settles synchronously without +1s delay when Kit._flush succeeds, 
       }
     }
   };
-  h.TM.open('hoop-heads', false);
+  h.TM.open('snake-arena', false);
   h.TM.mount(syncFrame);
   h.TM.close();
   await h.advance(0);
@@ -322,9 +322,9 @@ test('SGTelemetry.open() drains buffered LCP and disconnects LCP observer while 
   // Seed a fresh NAV_TAG entry (using the harness virtual wall clock 1760000000000) + an expired entry.
   h.storageMap.set('sg:site:tm:nav', JSON.stringify([
     { g: 'steady-hand', t: 1760000000000 - 9000, s: 'catalog' },
-    { g: 'hoop-heads', t: 1760000000000 - 200, s: 'featured' }
+    { g: 'snake-arena', t: 1760000000000 - 200, s: 'featured' }
   ]));
-  h.TM.open('hoop-heads', true);
+  h.TM.open('snake-arena', true);
   assert.equal(h.disconnected, 1, 'open() disconnects only the LCP observer');
   assert.equal(h.storageMap.has('sg:site:tm:nav'), false, 'open() consumes matched entry and prunes expired NAV_TAG');
 
@@ -335,7 +335,7 @@ test('SGTelemetry.open() drains buffered LCP and disconnects LCP observer while 
   await h.advance(0);
 
   const evs = h.allEvents();
-  const go = evs.find(e => e[0] === 'go' && e[3] === 'hoop-heads');
+  const go = evs.find(e => e[0] === 'go' && e[3] === 'snake-arena');
   assert.ok(go, 'go event recorded');
   assert.equal(go[4], 'featured', 'firstRender open inherits bridged featured source instead of direct');
   const pw = evs.find(e => e[0] === 'pw');

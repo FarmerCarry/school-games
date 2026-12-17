@@ -45,10 +45,10 @@ test('category chips replace the search box, and old search links open the home 
   assert.equal(await page.locator('#quickFilters').count(), 0, 'single-row nav replaces second quick-filters bar');
   await page.locator('#chips a.chip[href="#/c/speed"]').click();
   await page.waitForFunction(() => document.body.className === 'route-cat');
-  assert.ok((await slugs(page)).includes('pool-party'), 'grouped speed chip lists sports/speed games');
+  assert.ok((await slugs(page)).includes('penalty-cup'), 'grouped speed chip lists sports/speed games');
   await page.goto(url + '#/c/sports');
   await page.waitForFunction(() => document.body.className === 'route-cat');
-  assert.ok((await slugs(page)).includes('pool-party'), 'direct catalog category links remain supported');
+  assert.ok((await slugs(page)).includes('penalty-cup'), 'direct catalog category links remain supported');
 });
 
 test('featured games lead the catalog in their stay-time rank without duplicating starter or showing hidden duds', async t => {

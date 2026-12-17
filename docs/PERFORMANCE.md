@@ -62,9 +62,9 @@ $env:PLAYWRIGHT_CHANNEL='msedge'
 node tools/build.mjs --out .work/performance/final-site
 node tools/asset-budgets.mjs --root .work/performance/final-site --report .work/performance/final-assets.json
 $env:SG_ROOT='.work/performance/baseline-site'
-node tools/perf.mjs --samples 5 --seconds 8 --json .work/performance/final-baseline.json portal hoop-heads splat-strike
+node tools/perf.mjs --samples 5 --seconds 8 --json .work/performance/final-baseline.json portal steady-hand splat-strike
 $env:SG_ROOT='.work/performance/final-site'
-node tools/perf.mjs --samples 5 --seconds 8 --json .work/performance/final-candidate.json portal hoop-heads splat-strike
+node tools/perf.mjs --samples 5 --seconds 8 --json .work/performance/final-candidate.json portal steady-hand splat-strike
 node tools/perf-compare.mjs .work/performance/final-baseline.json .work/performance/final-candidate.json --json .work/performance/final-comparison.json
 ```
 

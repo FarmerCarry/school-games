@@ -59,9 +59,9 @@ const games = [
   { slug: 'blob-battle', start: () => document.querySelector('#btnPlay').click(), resume: '#btnResume',
     snapshot: () => { const s = __game.info(); return { state: s.state, T: s.T, player: s.player, mass: s.mass }; },
     paused: state => state.state === 'pause' },
-  { slug: 'hoop-heads', start: () => __game.start({mode: 'duo'}), resume: '#pResume',
-    snapshot: () => ({ state: __game.state, time: __game.match.time, ball: { x: __game.match.ball.x, y: __game.match.ball.y }, players: __game.match.players.map(p => ({x: p.x, y: p.y, score: p.score})) }),
-    paused: state => state.state === 'pause' }
+  { slug: 'snake-arena', start: () => { document.querySelector('#btnPlay').click(); __game.god(9999); }, resume: '#btnResume',
+    snapshot: () => ({ state: __game.state, time: __game.info().time, player: __game.player }),
+    paused: state => state.state === 'paused' }
 ];
 
 for (const game of games) {
@@ -125,7 +125,7 @@ test('shared preferences follow system motion, persist overrides and expose mute
 test('optional font download failures preserve playable games in the real portal', async t => {
   const cases = [
     { slug: 'critter-mart', start: '#playBtn', playing: () => __game.mode === 'play' },
-    { slug: 'swing-hook', start: '#btnPlay', playing: () => __game.mode === 'play' },
+    { slug: 'snake-arena', start: '#btnPlay', playing: () => __game.state === 'play' },
     { slug: 'blob-battle', start: '#btnPlay', playing: () => __game.info().state === 'play' },
     { slug: 'troll-level', start: '#btn-play', playing: () => __game.mode === 'play' },
     { slug: 'block-burst', start: null, playing: () => __game.state === 'play' }
