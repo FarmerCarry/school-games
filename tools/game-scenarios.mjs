@@ -254,7 +254,7 @@ for (const slug of ['tic-tac-toe']) scenarios[slug] = {
   start: [click('#localButton')], active: `document.getElementById('boardApp').dataset.mode === 'local' && document.getElementById('gameBoard').dataset.winner === '0' && document.getElementById('gameBoard').dataset.draw !== 'true'`,
   snapshot: `document.getElementById('gameBoard').dataset.moves`, input: click('[data-move="0"]'),
   pause: '#pauseButton', paused: `!document.getElementById('pauseLayer').hidden`,
-  restart: sequence(click('#leaveMatch'),click('#localButton')), reset: `document.getElementById('gameBoard').dataset.moves === '0'`
+  restart: sequence(click('#pauseMap'),click('#localButton')), reset: `document.getElementById('gameBoard').dataset.moves === '0'`
 };
 
 // Compare the part controlled by this input separately from the broader snapshot

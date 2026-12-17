@@ -249,15 +249,18 @@ on the full scene, later ones tiny things in crowds, moving animals, and toy box
 open inside the lens; the space station has timed rounds. The wheel never scrolls or zooms the page;
 + / − and arrow keys work too, a lightbulb button gives instant hints, and stickers go into a sticker book.
 
-**سلك الشرارة (Steady Hand)** trains careful mouse control: press on a glowing spark and drag it
-along neon wire tracks to light a lamp. Touching the edge gives a funny "bzzt" and sends it back to
-the last lantern (never game over); letting go, leaving the window or pausing just drops it safely,
-and a fast flick cannot jump through a wall. Ten worlds of six levels (60 tracks): gentle curves,
-zigzags (and levels where the spark follows the mouse without pressing), sliding gates and turning
-bars, doors that open with a click or Space and stretches where the button must be held, a tower
-finale, then five expansion worlds adding variable-width corridors, patrolling shock orbs,
-switch-opened energy barriers (permanent and timed), a laboratory mashup, and a galaxy finale.
-Coins buy spark colours and trails.
+**سلك الشرارة (Steady Hand)** trains careful mouse control without holding a button: touch the
+glowing spark with the pointer and it follows the mouse (or the arrow keys) along a neon wire to
+wake a sleepy lamp at the end. Touching a wall, a gate or a shock orb gives a funny "bzzt" and the
+spark flies back to the last lantern (lanterns sit every few hundred pixels and just before every
+moving part); there is no game over. A pointer that rushes far ahead or leaves the picture simply
+lets go, and the spark waits, safe, to be picked up again, so a flick can never jump a wall.
+Thirty short levels (about 5 to 30 seconds) in five worlds that each teach one idea: wide gentle
+curves, zigzags with round corners, sliding gates, bouncing shock orbs, and breathing walls that
+always leave a safe middle lane, then mixes for the finale. Stars count touches (none for three),
+fireflies on the way are a bonus, and stars unlock six spark colours. `Kit.dda` sets the track
+width, the speed of the moving parts and the lantern spacing; a bot test plays every level. A new
+class period at a shared PC starts again from 1-1 without erasing the stars.
 
 **ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
 made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of
