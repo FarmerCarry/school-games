@@ -1,2078 +1,652 @@
-/* Free Kick Stars 3D (ركلة البطولة) — UI, RTL Arabic HUD, Tactile Drag/Keyboard/2P Controls, Procedural SFX & Kit Integration.
- * Pure simulation lives in engine.js; Three.js stadium renderer lives in renderer.js. Zero BGM! */
+/* ركلة البطولة — screens, aiming, the power meter, steering, the camera, sound, saves and
+ * statistics around the pure rules (engine.js) and the drawing (art.js). Kit.dda sets the
+ * green zone, the keeper and the wind at every stage start. */
 (function () {
   'use strict';
-
-  var E = window.FreeKickEngine;
-  var R = window.FreeKickRenderer;
-  var Kit = window.Kit;
-  var J = Kit && Kit.juice;
-
-  function $(id) { return document.getElementById(id); }
-  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  var Kit = window.Kit, FK = window.FK, A = FK.art, J = Kit.juice;
+  var W = A.W, H = A.H, PER = FK.PER;
+  var $ = function (id) { return document.getElementById(id); };
+  function LTR(v) { return '\u2066' + v + '\u2069'; }
 
   var canvas = $('game');
-  var body = document.body;
+  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5 });
+  var ctx = view.ctx;
+  var fx = Kit.particles(), shake = Kit.shake({ decay: 5 });
+  Kit.muteButton();
 
-  /* --------------------------------------------------------------- Persistence & Save Status */
+  /* ------------------------------------------------------------ saves */
   var store = Kit.store('free-kick');
-  var siteStore = Kit.store('site');
-  var pendingGfxWrite = null;
-
-  function defaultSave() {
-    var stars = [];
-    for (var i = 0; i < 15; i++) stars.push(0);
-    return {
-      unlocked: 0,
-      stars: stars,
-      coins: 0,
-      bestScore: 0,
-      bestStreak: 0,
-      ownedBalls: { classic: true },
-      equippedBall: 'classic',
-      tutDone: false
-    };
-  }
-
-  function sanitizeSave(raw) {
-    var base = defaultSave();
-    if (!raw || typeof raw !== 'object') return base;
-    var maxLvl = (E && E.LEVELS ? E.LEVELS.length : 15) - 1;
-    base.unlocked = clamp(raw.unlocked | 0, 0, maxLvl);
-    if (Array.isArray(raw.stars)) {
-      for (var i = 0; i <= maxLvl; i++) {
-        base.stars[i] = clamp(raw.stars[i] | 0, 0, 3);
-        if (base.stars[i] > 0 && i + 1 <= maxLvl && base.unlocked < i + 1) {
-          base.unlocked = i + 1;
-        }
-      }
-    }
-    base.coins = Math.max(0, raw.coins | 0);
-    base.bestScore = Math.max(0, raw.bestScore | 0);
-    base.bestStreak = Math.max(0, raw.bestStreak | 0);
-    if (raw.ownedBalls && typeof raw.ownedBalls === 'object') {
-      var skins = (E && E.BALL_SKINS) || [];
-      for (var s = 0; s < skins.length; s++) {
-        var id = skins[s].id;
-        if (raw.ownedBalls[id]) base.ownedBalls[id] = true;
-      }
-    }
-    base.ownedBalls.classic = true;
-    var eq = typeof raw.equippedBall === 'string' ? raw.equippedBall : 'classic';
-    base.equippedBall = base.ownedBalls[eq] ? eq : 'classic';
-    base.tutDone = !!raw.tutDone;
-    return base;
-  }
-
-  var save = sanitizeSave(store.get('save_v1', null));
-  var saveDirty = false;
-  var saveStatus = Kit.saveStatus({ retry: saveAll });
-
-  function saveAll() {
-    var ok = true;
-    if (saveDirty) {
-      if (store.set('save_v1', save) === false) ok = false;
-      else saveDirty = false;
-    }
-    if (pendingGfxWrite !== null) {
-      if (store.set('gfx', pendingGfxWrite) === false) ok = false;
-      else {
-        siteStore.set('gfx-light', pendingGfxWrite === 'light' ? 1 : 0);
-        pendingGfxWrite = null;
-      }
-    }
-    if (!ok) {
-      saveStatus.failed();
-      return false;
-    }
+  var saveStatus = Kit.saveStatus({ retry: persist });
+  var raw = store.get('save', null), old = raw ? null : store.get('save_v1', null);
+  // stars from the old game carry over, so nobody has to unlock the stadiums again
+  var save = FK.loadSave(raw || (old && typeof old === 'object' ? { stars: old.stars, coach: !!old.tutDone } : null));
+  var fresh = Kit.period.isFresh(store.get('lastTs', 0));
+  function persist() {
+    if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    store.set('lastTs', Math.max(Date.now(), Kit.period.start || 0));
     saveStatus.saved();
     return true;
   }
+  var dda = Kit.dda('free-kick', { id: 'main', start: 0.3, target: 0.7 });
 
-  function markSaveAndPersist() {
-    saveDirty = true;
-    return saveAll();
-  }
-
-  function totalStars() {
-    var sum = 0;
-    for (var i = 0; i < save.stars.length; i++) sum += save.stars[i] | 0;
-    return sum;
-  }
-
-  /* --------------------------------------------------------------- Light Graphics Controller */
-  var gfxBtn = $('btnGfx');
-  var gfxCtrl = (function () {
-    if (typeof Kit.gfx === 'function') {
-      return Kit.gfx('free-kick', {
-        apply: function (isLight) {
-          syncGfxUI(isLight);
-          if (view && view.setLightMode) view.setLightMode(isLight);
-          dirty = true;
-        }
-      });
-    }
-    var q = '';
-    try { q = window.location.search || ''; } catch (e) { /* ignore */ }
-    var forced = /[?&]lq\b/.test(q) ? 'light' : /[?&]hq\b/.test(q) ? 'full' : null;
-    var savedGfx = store.get('gfx', null);
-    if (savedGfx !== 'light' && savedGfx !== 'full') savedGfx = null;
-    var sv = siteStore.get('gfx-light', false);
-    var siteLight = sv === true || sv === 1 || sv === '1';
-    var soft = !!(Kit.webgl && Kit.webgl.isSoftware && Kit.webgl.isSoftware());
-    var currentLight = forced ? forced === 'light' : savedGfx ? savedGfx === 'light' : (siteLight || soft);
-    return {
-      get light() { return currentLight; },
-      set: function (nextLight) {
-        currentLight = !!nextLight;
-        pendingGfxWrite = currentLight ? 'light' : 'full';
-        saveAll();
-        syncGfxUI(currentLight);
-        if (view && view.setLightMode) view.setLightMode(currentLight);
-        dirty = true;
-      }
-    };
-  })();
-
-  function syncGfxUI(isLight) {
-    if (!gfxBtn) return;
-    gfxBtn.setAttribute('aria-pressed', isLight ? 'true' : 'false');
-    gfxBtn.title = isLight ? 'الرسوم الخفيفة مفعّلة (انقر للرسوم الكاملة)' : 'تبديل الرسوم الخفيفة';
-  }
-
-  /* --------------------------------------------------------------- DDA */
-  var dda = Kit.dda('free-kick', { id: 'main', target: 0.72, tiers: 5 });
-
-  /* --------------------------------------------------------------- Runtime State */
-  var screen = 'title'; // 'title' | 'shop' | 'play' | 'pause' | 'result' | 'error'
-  var currentMode = 'cup'; // 'cup' | 'endless' | 'duo'
-  var selectedStage = save.unlocked;
-  var currentRoundId = 'w1-1';
-
-  var sim = null;
-  var attractSim = null;
-  var view = null;
-  var contextLost = false;
-  var dirty = true;
-  var aimActiveUntil = 0;
-  function touchAimActivity(ms) {
-    aimActiveUntil = Math.max(aimActiveUntil, performance.now() + (ms || 260));
-  }
-  var roundOpen = false;
-  var playerActions = 0;
-  var resultGuard = 0;
-
-  var tutorialShownThisSession = false;
-
-  // Power & Sweet-Spot Tuning (triangle wave, zero auto-misfire, forgiving quick-tap)
-  var POWER_MIN = 0.42;
-  var POWER_MAX = 1.0;
-  var POWER_CYCLE_S = 1.15;
-  var SWEET_LO = 0.72;
-  var SWEET_HI = 0.90;
-  var QUICK_TAP_S = 0.18;
-  var QUICK_TAP_POWER = 0.68;
-
-  function oscillatePower(elapsedSec) {
-    var t = elapsedSec > 0 ? elapsedSec : 0;
-    var phase = (t % POWER_CYCLE_S) / POWER_CYCLE_S;
-    var tri = phase <= 0.5 ? (phase * 2) : (2 - phase * 2);
-    return POWER_MIN + (POWER_MAX - POWER_MIN) * tri;
-  }
-
-  function isSweetSpotPower(pwr) {
-    return pwr >= SWEET_LO && pwr <= SWEET_HI;
-  }
-
-  // Aim & Shot Charge State
-  var aimCtrl = {
-    yaw: 0,
-    loft: 1.25,
-    spin: 0,
-    power: QUICK_TAP_POWER,
-    charging: false,
-    usedKeyboardInDuo: false
+  /* ------------------------------------------------------------ stage notes */
+  var NOTES = {
+    0: 'صوّب ثم اضغط مطوّلًا واترك عند الأخضر',
+    1: 'حائط! ارفع الكرة فوقه أو لفّها حوله 🍌',
+    3: 'حلقة في الوسط فوق الحارس 🎯',
+    5: 'حلقات منخفضة: صوّب أسفل المرمى لكرة أرضية',
+    6: 'الريح تدفع الكرة 💨 صوّب عكسها قليلًا',
+    9: 'الحائط يقفز! سدّد كرة أرضية من تحته',
+    12: 'الحلقات تتحرك! انتظر اللحظة المناسبة'
   };
+  var TEAM = '#1dd1a1', DUO_SHIRTS = ['#ff5d5d', '#3da9ff'];
 
-  var kbCharge = {
-    active: false,
-    key: '',
-    startedMs: 0,
-    elapsed: 0
-  };
+  /* ------------------------------------------------------------ state */
+  var screen = 'title', mode = 'cup', idx = 0, game = null, demo = null, roundOpen = false, settled = null, cardT = 0, resultIn = 0;
+  var actions = 0, clock = 0, coach = 0, coachKicks = 0, popups = [], tip = null, banner = null, duo = null;
+  var pointer = { x: W / 2, y: 300, down: false, kickX: null }, keySteer = false;
 
-  // Pre-allocated drag sample buffer (zero GC churn!)
-  var DRAG_MAX_SAMPLES = 32;
-  var dragSamples = [];
-  for (var dsi = 0; dsi < DRAG_MAX_SAMPLES; dsi++) dragSamples.push({ x: 0, y: 0 });
-  var drag = {
-    active: false,
-    pointerId: -1,
-    startX: 0,
-    startY: 0,
-    curX: 0,
-    curY: 0,
-    startLoft: 1.2,
-    baseSpin: 0,
-    startedMs: 0,
-    holdTime: 0,
-    sampleCount: 0,
-    maxDist: 0,
-    hasTarget: false,
-    targetX: 0,
-    targetY: 1.25
-  };
-
-  // Kick state for current kick
-  var currentKickShooter = 0;
-
-  // Cached DOM refs (zero per-frame lookup/allocation)
-  var scrTitleEl = $('scrTitle');
-  var hudEl = $('hud');
-  var swipeSvgEl = $('swipeSvg');
-  var swipePathEl = $('swipePath');
-  var swipeTipEl = $('swipeTip');
-  var calloutBannerEl = $('calloutBanner');
-  var calloutMetaEl = $('calloutMeta');
-  var calloutSweetEl = $('calloutSweet');
-  var calloutSpeedEl = $('calloutSpeed');
-  var hudStarFillEl = $('hudStarFill');
-  var gaugeFillEl = $('gaugeFill');
-  var gaugePinEl = $('gaugePin');
-  var spinFillEl = $('spinFill');
-  var spinPinEl = $('spinPin');
-
-  var lastWindKey = '';
-  var lastStreakKey = '';
-  var lastStarBarKey = '';
-
-  // Timer-free banner & world-space callout pools (zero setTimeout leaks!)
-  var bannerTimer = 0;
-  var worldPopEls = Array.prototype.slice.call(document.querySelectorAll('#calloutLayer .world-pop'));
-  var worldPops = [];
-  for (var wpi = 0; wpi < worldPopEls.length; wpi++) {
-    worldPops.push({ el: worldPopEls[wpi], active: false, x: 0, y: 0, z: 0, t: 0, life: 1.0, offsetY: 0, lastX: 0, lastY: 0 });
+  function shortId(i) { return (Math.floor(i / PER) + 1) + '-' + (i % PER + 1); }
+  function stadiumName(i) { return FK.STADIUMS[Math.floor(i / PER)].name; }
+  function nextLevel() {
+    if (fresh) return 0;
+    var open = FK.unlocked(save);
+    for (var i = 0; i <= open; i++) if (!save.stars[i]) return i;
+    return open;
   }
 
-  // Pre-built fixed DOM pools (zero DOM growth across restarts!)
-  var cupDotEls = [];
-  var duoDotEls = [[], []];
-  var shopItemEls = [];
-  var rewardPillEls = [];
-
-  function initFixedDomPools() {
-    var cupWrap = $('hudKickDots');
-    cupWrap.innerHTML = '';
-    for (var i = 0; i < 5; i++) {
-      var d = document.createElement('span');
-      d.className = 'k-dot';
-      cupWrap.appendChild(d);
-      cupDotEls.push(d);
-    }
-
-    var d1Wrap = $('duoP1Dots');
-    var d2Wrap = $('duoP2Dots');
-    d1Wrap.innerHTML = '';
-    d2Wrap.innerHTML = '';
-    for (var j = 0; j < 5; j++) {
-      var s1 = document.createElement('span');
-      s1.className = 'duo-dot';
-      s1.textContent = '⚪';
-      d1Wrap.appendChild(s1);
-      duoDotEls[0].push(s1);
-
-      var s2 = document.createElement('span');
-      s2.className = 'duo-dot';
-      s2.textContent = '⚪';
-      d2Wrap.appendChild(s2);
-      duoDotEls[1].push(s2);
-    }
-
-    var rewWrap = $('resRewards');
-    rewWrap.innerHTML = '';
-    for (var r = 0; r < 3; r++) {
-      var rp = document.createElement('span');
-      rp.className = 'pill';
-      rp.hidden = true;
-      rewWrap.appendChild(rp);
-      rewardPillEls.push(rp);
-    }
-
-    var grid = $('ballGrid');
-    grid.innerHTML = '';
-    var skins = (E && E.BALL_SKINS) || [];
-    for (var b = 0; b < skins.length; b++) {
-      var skin = skins[b];
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ball-item';
-      btn.dataset.skin = skin.id;
-
-      var orb = document.createElement('span');
-      orb.className = 'ball-orb';
-      var c0 = (skin.colors && skin.colors[0]) || '#ffffff';
-      var c1 = (skin.colors && skin.colors[1]) || '#1e272e';
-      var c2 = (skin.colors && skin.colors[2]) || '#38bdf8';
-      orb.style.background = 'radial-gradient(circle at 34% 30%, ' + c0 + ' 0%, ' + c0 + ' 44%, ' + c1 + ' 46%, ' + c1 + ' 72%, ' + c2 + ' 100%)';
-
-      var nm = document.createElement('span');
-      nm.className = 'ball-name';
-      nm.textContent = skin.name;
-
-      var tag = document.createElement('span');
-      tag.className = 'ball-tag';
-      tag.setAttribute('dir', 'ltr');
-
-      btn.appendChild(orb);
-      btn.appendChild(nm);
-      btn.appendChild(tag);
-      btn.addEventListener('click', makeShopHandler(skin.id));
-      grid.appendChild(btn);
-      shopItemEls.push({ btn: btn, tag: tag, skin: skin });
-    }
+  /* ------------------------------------------------------------ a world: rules + camera + looks */
+  function makeWorld(def, dial, seed, si) {
+    var st = FK.create(def, dial, seed);
+    var w = { st: st, si: si, cam: null, base: null, trail: [], rot: 0, bulge: { x: 0, y: 1, k: 0 }, cheer: 0, swing: 0, windup: 0, post: 0, hitMan: -1, hitT: 0, flash: 0 };
+    cut(w);
+    return w;
   }
-
-  function makeShopHandler(skinId) {
-    return function () {
-      onSelectBallSkin(skinId);
-    };
+  function cut(w) {
+    w.base = A.camFor(w.st.spot);
+    w.cam = { x: w.base.x, y: w.base.y, z: w.base.z, f: w.base.f, hx: w.base.hx, hy: w.base.hy };
+    w.trail.length = 0; w.swing = 0; w.windup = 0; w.hitMan = -1; w.bulge.k = 0;
   }
-
-  /* --------------------------------------------------------------- Action-Gated Flight SFX */
-  var activeFlightNodes = null;
-  var whooshBuf = null;
-
-  function stopFlightAudio() {
-    if (!activeFlightNodes) return;
-    try {
-      var c = Kit.audio.ctx;
-      if (c && activeFlightNodes.gain) {
-        activeFlightNodes.gain.gain.cancelScheduledValues(c.currentTime);
-        activeFlightNodes.gain.gain.setValueAtTime(0, c.currentTime);
-      }
-    } catch (e) { /* ignore */ }
-    try { activeFlightNodes.src.stop(0); } catch (e) { /* ignore */ }
-    try { activeFlightNodes.src.disconnect(); } catch (e) { /* ignore */ }
-    try { activeFlightNodes.filter.disconnect(); } catch (e) { /* ignore */ }
-    try { activeFlightNodes.gain.disconnect(); } catch (e) { /* ignore */ }
-    activeFlightNodes = null;
-  }
-
-  function startFlightWhoosh(spinMag, isFire) {
-    stopFlightAudio();
-    if (screen !== 'play' || !Kit.audio.ctx || Kit.audio.muted) return;
-    if (spinMag < 0.22 && !isFire) return;
-    try {
-      var c = Kit.audio.ctx;
-      if (c.state !== 'running') return;
-      if (!whooshBuf || whooshBuf.sampleRate !== c.sampleRate) {
-        whooshBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
-        var ch = whooshBuf.getChannelData(0);
-        for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-      }
-      var src = c.createBufferSource();
-      src.buffer = whooshBuf;
-      var filter = c.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.value = isFire ? 1.8 : 2.6;
-      var t0 = c.currentTime;
-      var dur = 0.85;
-      var baseFreq = isFire ? 420 : (540 + spinMag * 520);
-      filter.frequency.setValueAtTime(baseFreq, t0);
-      filter.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, t0 + dur);
-
-      var gain = c.createGain();
-      var peak = Math.min(0.18, 0.06 + spinMag * 0.09 + (isFire ? 0.05 : 0));
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(peak, t0 + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(Kit.audio.master);
-      src.start(t0);
-      src.stop(t0 + dur + 0.02);
-      var ref = { src: src, filter: filter, gain: gain };
-      activeFlightNodes = ref;
-      src.onended = function () {
-        if (activeFlightNodes === ref) activeFlightNodes = null;
-      };
-    } catch (e) {
-      activeFlightNodes = null;
-    }
-  }
-
-  function sfxKick(power, spin, fireBall, sweetSpot) {
-    if (screen !== 'play') return;
-    var p = clamp(power || 0.6, 0.3, 1);
-    if (J) J.impact(p);
-    Kit.audio.tone({ freq: 145 + p * 35, to: 46, type: 'sine', dur: 0.13, vol: 0.28 });
-    if (sweetSpot) {
-      if (J) J.chime(2);
-      Kit.audio.tone({ freq: 920, to: 1380, type: 'triangle', dur: 0.14, vol: 0.16 });
-    }
-    var sm = Math.abs(spin || 0);
-    if (fireBall && J) J.whoosh(0.92);
-    else if (sm > 0.35 && J) J.whoosh(clamp(sm, 0.35, 0.95));
-    startFlightWhoosh(sm, !!fireBall);
-  }
-
-  function sfxPostHit() {
-    stopFlightAudio();
-    if (screen !== 'play') return;
-    if (J) J.impact(0.65);
-    Kit.audio.tone({ freq: 920, to: 880, type: 'triangle', dur: 0.28, vol: 0.24 });
-    Kit.audio.tone({ freq: 1385, to: 1320, type: 'sine', dur: 0.2, vol: 0.15, delay: 0.01 });
-  }
-
-  function sfxWallHit(smashed) {
-    if (!smashed) stopFlightAudio();
-    if (screen !== 'play') return;
-    if (smashed) {
-      if (J) { J.impact(0.9); J.pop(0.85); }
-    } else {
-      if (J) J.pop(0.45);
-      Kit.audio.tone({ freq: 240, to: 125, type: 'triangle', dur: 0.11, vol: 0.22 });
-    }
-  }
-
-  function sfxSave() {
-    stopFlightAudio();
-    if (screen !== 'play') return;
-    if (J) J.land(0.75);
-    Kit.audio.noise({ dur: 0.11, vol: 0.26, filter: 980, to: 220 });
-  }
-
-  function sfxTarget(bullseye, mult) {
-    if (screen !== 'play') return;
-    if (J) {
-      J.chime(bullseye ? 3 : 2);
-      J.coin(clamp(mult || 2, 1, 5));
-    }
-  }
-
-  function sfxGoal(topBin, curveGoal) {
-    stopFlightAudio();
-    if (screen !== 'play') return;
-    // Net swish + referee whistle + short stadium cheer (< 0.85s one-shot)
-    Kit.audio.noise({ dur: 0.22, vol: 0.25, filter: 2800, to: 620 });
-    Kit.audio.noise({ dur: 0.62, vol: 0.18, filter: 1050, to: 380, delay: 0.05 });
-    Kit.audio.tone({ freq: 2680, to: 2790, type: 'sine', dur: 0.11, vol: 0.1, delay: 0.04 });
-    if (J) J.star(topBin ? 3 : curveGoal ? 2 : 1);
-  }
-
-  /* --------------------------------------------------------------- Callouts & Banners */
-  function hideSwipeRibbon() {
-    if (swipeSvgEl && !swipeSvgEl.hasAttribute('hidden')) {
-      swipeSvgEl.setAttribute('hidden', '');
-      swipeSvgEl.classList.remove('hot');
-    }
-  }
-
-  function updateSwipeRibbon() {
-    if (!swipeSvgEl || !swipePathEl || !swipeTipEl) return;
-    if (!drag.active || screen !== 'play') {
-      hideSwipeRibbon();
-      return;
-    }
-    var x0 = drag.startX, y0 = drag.startY;
-    var x1 = drag.curX, y1 = drag.curY;
-    var dx = x1 - x0, dy = y1 - y0;
-    var chord = Math.hypot(dx, dy);
-    if (chord < 10) {
-      hideSwipeRibbon();
-      return;
-    }
-    var midX = (x0 + x1) * 0.5;
-    var midY = (y0 + y1) * 0.5;
-    var ctrlX = midX;
-    var ctrlY = midY;
-    if (drag.sampleCount >= 3) {
-      var ux = dx / chord, uy = dy / chord;
-      var peakBow = 0;
-      var bowIdx = -1;
-      for (var i = 1; i < drag.sampleCount - 1; i++) {
-        var sx = dragSamples[i].x - x0;
-        var sy = dragSamples[i].y - y0;
-        var lat = sx * (-uy) + sy * ux;
-        if (Math.abs(lat) > Math.abs(peakBow)) {
-          peakBow = lat;
-          bowIdx = i;
+  // Steps the rules and the looks; returns the rule events for the caller.
+  function stepWorld(w, dt) {
+    var st = w.st, b = st.ball, cam = w.cam;
+    FK.step(st, dt);
+    var evs = st.ev.slice();
+    st.ev.length = 0;
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'next') cut(w);
+      else if (e.type === 'outcome') {
+        if (e.kind === 'goal') { w.bulge.x = e.x; w.bulge.y = e.y; w.bulge.k = 1; w.cheer = 2.4; }
+        if (e.kind === 'post') w.post = 1;
+        if (e.kind === 'wall') {
+          var men = FK.wallMen(st), best = -1, bd = 9;
+          for (var m = 0; m < men.length; m++) if (Math.abs(men[m] - e.x) < bd) { bd = Math.abs(men[m] - e.x); best = m; }
+          w.hitMan = best; w.hitT = 0.6;
         }
       }
-      if (bowIdx !== -1 && Math.abs(peakBow) >= 6) {
-        ctrlX = midX + (dragSamples[bowIdx].x - midX) * 1.75;
-        ctrlY = midY + (dragSamples[bowIdx].y - midY) * 1.75;
+    }
+    // the camera follows the ball in flight
+    var tz = w.base.z, tx = w.base.x;
+    if (st.phase === 'fly' || st.phase === 'done') {
+      var dist = -st.spot.z;
+      tz = Math.min(b.z - 5.5, w.base.z + dist * 0.5);
+      tx = w.base.x + (b.x - w.base.x) * 0.45;
+    }
+    var k = Math.min(1, dt * 2.6);
+    cam.z += (tz - cam.z) * k; cam.x += (tx - cam.x) * k;
+    // looks
+    if (st.phase === 'charge') w.windup = Math.min(1, w.windup + dt * 4);
+    if (st.phase === 'fly' || st.phase === 'done') { w.swing = Math.min(1, w.swing + dt * 7); w.windup = Math.max(0, w.windup - dt * 8); }
+    if (b.live) {
+      w.rot += Math.hypot(b.vx, b.vz) * dt * 0.6 + b.spin * dt * 8;
+      var p = A.P(cam, b.x, b.y, b.z);
+      if (p && st.phase === 'fly') { w.trail.push({ x: b.x, y: b.y, z: b.z }); if (w.trail.length > 12) w.trail.shift(); }
+      else if (w.trail.length) w.trail.shift();
+    }
+    w.bulge.k = Math.max(0, w.bulge.k - dt * 1.2);
+    w.cheer = Math.max(0, w.cheer - dt);
+    w.post = Math.max(0, w.post - dt * 2.5);
+    w.hitT = Math.max(0, w.hitT - dt);
+    return evs;
+  }
+
+  /* ------------------------------------------------------------ screens */
+  var SCREENS = { title: 'scrTitle', map: 'scrMap', balls: 'scrBalls', pause: 'scrPause', result: 'scrResult' };
+  function setScreen(s) {
+    screen = s;
+    for (var k in SCREENS) $(SCREENS[k]).hidden = k !== s;
+    $('btnPause').hidden = s !== 'play';
+    document.body.dataset.screen = s;
+    if (s === 'title') paintTitle();
+    if (s === 'map') paintMap();
+    if (s === 'balls') paintBalls();
+    if (s === 'play') { if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+  }
+  function paintTitle() {
+    var n = nextLevel();
+    $('playLabel').textContent = 'المرحلة ' + LTR(shortId(n)) + ' · ' + stadiumName(n);
+    $('titleStars').textContent = FK.totalStars(save) + '⭐';
+    var seen = store.get('ballsSeen', 0), tot = FK.totalStars(save);
+    $('ballsNew').hidden = !FK.BALLS.some(function (b) { return b.need > seen && b.need <= tot; });
+  }
+  function paintMap() {
+    var open = FK.unlocked(save), html = '';
+    $('mapStars').textContent = FK.totalStars(save) + '⭐';
+    for (var s = 0; s < FK.STADIUMS.length; s++) {
+      var S = FK.STADIUMS[s];
+      html += '<div class="world"><h3><i style="background:' + S.shirt + '"></i>' + S.name + '</h3><div class="lv">';
+      for (var j = 0; j < PER; j++) {
+        var i = s * PER + j, n = save.stars[i];
+        html += '<button type="button" class="lvl' + (i === idx && mode === 'cup' ? ' cur' : '') + '" data-level="' + i + '"' + (i > open ? ' disabled' : '') + '>' +
+          '<span dir="ltr">' + (i > open ? '🔒' : shortId(i)) + '</span><small dir="ltr">' + (i > open ? '' : '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n)) + '</small></button>';
       }
+      html += '</div></div>';
     }
-    swipePathEl.setAttribute('d', 'M ' + Math.round(x0) + ' ' + Math.round(y0) +
-      ' Q ' + Math.round(ctrlX) + ' ' + Math.round(ctrlY) +
-      ' ' + Math.round(x1) + ' ' + Math.round(y1));
-    swipeTipEl.setAttribute('cx', String(Math.round(x1)));
-    swipeTipEl.setAttribute('cy', String(Math.round(y1)));
-    var isHot = Math.abs(aimCtrl.spin) >= 0.45 || isSweetSpotPower(aimCtrl.power);
-    swipeSvgEl.classList.toggle('hot', isHot);
-    swipeTipEl.setAttribute('r', isHot ? '11' : '8');
-    if (swipeSvgEl.hasAttribute('hidden')) swipeSvgEl.removeAttribute('hidden');
+    $('worlds').innerHTML = html;
+  }
+  var BALL_NAMES = { classic: 'الكلاسيكية', sun: 'الشمس', galaxy: 'المجرّة', fire: 'النار', rainbow: 'قوس قزح' };
+  function paintBalls() {
+    var tot = FK.totalStars(save), html = '';
+    store.set('ballsSeen', tot);
+    $('ballsStars').textContent = tot + '⭐';
+    FK.BALLS.forEach(function (b) {
+      var open = tot >= b.need, look = A.ballLook(b.id);
+      var bg = b.id === 'rainbow' ? 'conic-gradient(#ff5d5d,#ffd23f,#5fd35a,#3da9ff,#a66cf0,#ff5d5d)' : 'radial-gradient(circle at 35% 35%, ' + look[0] + ' 0 45%, ' + look[1] + ' 46% 60%, ' + look[0] + ' 61%)';
+      html += '<button type="button" class="ball' + (save.ball === b.id ? ' on' : '') + '" data-ball="' + b.id + '"' + (open ? '' : ' disabled') + '>' +
+        '<i style="background:' + bg + '"></i><span>' + BALL_NAMES[b.id] + '</span><small>' + (open ? (save.ball === b.id ? '✓' : 'اختر') : '🔒 ' + LTR(b.need + '⭐')) + '</small></button>';
+    });
+    $('balls').innerHTML = html;
   }
 
-  function hideGoalMeta() {
-    if (calloutMetaEl) calloutMetaEl.hidden = true;
-    if (calloutSweetEl) calloutSweetEl.hidden = true;
-    if (calloutSpeedEl) calloutSpeedEl.hidden = true;
-  }
-
-  function showGoalMeta(speedKmh, sweetSpot) {
-    if (!calloutMetaEl) return;
-    var hasSweet = !!sweetSpot;
-    var hasSpeed = typeof speedKmh === 'number' && speedKmh > 0;
-    if (calloutSweetEl) {
-      calloutSweetEl.textContent = 'تسديدة مثالية! ⚡';
-      calloutSweetEl.hidden = !hasSweet;
-    }
-    if (calloutSpeedEl) {
-      calloutSpeedEl.textContent = hasSpeed ? ('\u2066⚡ ' + Math.round(speedKmh) + ' كم/س\u2069') : '';
-      calloutSpeedEl.hidden = !hasSpeed;
-    }
-    calloutMetaEl.hidden = !(hasSweet || hasSpeed);
-  }
-
-  function clearPopups() {
-    bannerTimer = 0;
-    if (calloutBannerEl) calloutBannerEl.hidden = true;
-    hideGoalMeta();
-    for (var i = 0; i < worldPops.length; i++) {
-      worldPops[i].active = false;
-      worldPops[i].el.hidden = true;
-    }
-  }
-
-  function showBanner(msg, variant, dur) {
-    if (!calloutBannerEl) return;
-    calloutBannerEl.textContent = msg;
-    calloutBannerEl.className = 'callout-banner' + (variant ? ' ' + variant : '');
-    calloutBannerEl.hidden = false;
-    hideGoalMeta();
-    bannerTimer = dur || 1.25;
-  }
-
-  function projectWorldPopScreen(x, y, z) {
-    var sx = window.innerWidth * 0.5;
-    var sy = window.innerHeight * 0.36;
-    if (view && view.projectToScreen) {
-      var proj = view.projectToScreen(x, y, z);
-      if (proj && proj.visible) {
-        sx = proj.x;
-        sy = proj.y;
-      }
-    }
-    return { x: sx, y: sy };
-  }
-
-  function spawnWorldPop(msg, x, y, z, variant, dur) {
-    var slot = worldPops[0];
-    for (var i = 0; i < worldPops.length; i++) {
-      if (!worldPops[i].active) { slot = worldPops[i]; break; }
-      if (worldPops[i].t > slot.t) slot = worldPops[i];
-    }
-    var basePt = projectWorldPopScreen(x || 0, y != null ? y : 1.8, z || 0);
-    var offsetY = 0;
-    for (var j = 0; j < worldPops.length; j++) {
-      var other = worldPops[j];
-      if (!other.active || other === slot) continue;
-      if (Math.abs(other.lastX - basePt.x) < 165 && Math.abs(other.lastY - (basePt.y + offsetY)) < 46) {
-        offsetY += (basePt.y + offsetY > 180) ? -48 : 48;
-      }
-    }
-    slot.active = true;
-    slot.x = x || 0;
-    slot.y = y != null ? y : 1.8;
-    slot.z = z || 0;
-    slot.t = 0;
-    slot.life = dur || 1.15;
-    slot.offsetY = offsetY;
-    slot.el.textContent = msg;
-    slot.el.className = 'world-pop' + (variant ? ' ' + variant : '');
-    positionWorldPop(slot);
-    slot.el.hidden = false;
-  }
-
-  function positionWorldPop(p) {
-    var pt = projectWorldPopScreen(p.x, p.y, p.z);
-    var rise = Kit.motion.reduced() ? 0 : (p.t / Math.max(0.1, p.life)) * 28;
-    var cx = clamp(Math.round(pt.x), 110, Math.max(110, window.innerWidth - 110));
-    var cy = clamp(Math.round(pt.y + p.offsetY - rise), 96, Math.max(96, window.innerHeight - 80));
-    p.lastX = cx;
-    p.lastY = cy;
-    p.el.style.transform = 'translate3d(' + cx + 'px, ' + cy + 'px, 0) translate(-50%, -50%)';
-  }
-
-  function stepPopups(dt) {
-    if (bannerTimer > 0) {
-      bannerTimer -= dt;
-      if (bannerTimer <= 0) {
-        if (calloutBannerEl) calloutBannerEl.hidden = true;
-        hideGoalMeta();
-      }
-    }
-    for (var i = 0; i < worldPops.length; i++) {
-      var p = worldPops[i];
-      if (!p.active) continue;
-      p.t += dt;
-      if (p.t >= p.life) {
-        p.active = false;
-        p.el.hidden = true;
-      } else {
-        positionWorldPop(p);
-      }
-    }
-  }
-
-  /* --------------------------------------------------------------- Screen Management */
-  var OVERLAY_IDS = {
-    title: 'scrTitle',
-    shop: 'scrShop',
-    pause: 'scrPause',
-    result: 'scrResult',
-    error: 'scrError'
-  };
-  var MODAL_SCREENS = {
-    shop: true,
-    pause: true,
-    result: true,
-    error: true
-  };
-  var modalOpener = null;
-
-  function say(msg) {
-    var el = $('live');
-    if (el) el.textContent = msg;
-  }
-
-  function focusCanvas() {
-    try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-  }
-
-  function canFocusEl(el) {
-    return !!(el && el.isConnected && !el.disabled && !el.hidden &&
-      (!el.closest || (!el.closest('[hidden]') && !el.closest('[inert]'))) &&
-      typeof el.focus === 'function');
-  }
-
-  function focusElSafe(el) {
-    if (!canFocusEl(el)) return false;
-    try { el.focus({ preventScroll: true }); return true; } catch (e) { return false; }
-  }
-
-  function primaryModalControl(modalScreen) {
-    if (modalScreen === 'shop') return $('btnShopBack');
-    if (modalScreen === 'pause') return $('btnResume');
-    if (modalScreen === 'result') return ($('btnNext') && !$('btnNext').hidden) ? $('btnNext') : $('btnAgain');
-    if (modalScreen === 'error') return $('errorTitle');
-    return null;
-  }
-
-  function setScreen(next) {
-    var prev = screen;
-    var prevIsModal = !!MODAL_SCREENS[prev];
-    var nextIsModal = !!MODAL_SCREENS[next];
-
-    if (nextIsModal && !prevIsModal) {
-      var ae = document.activeElement;
-      modalOpener = (ae && ae !== document.body && ae !== document.documentElement) ? ae : null;
-    }
-
-    screen = next;
-    body.dataset.screen = next;
-    for (var k in OVERLAY_IDS) {
-      var el = $(OVERLAY_IDS[k]);
-      if (el) el.hidden = k !== next;
-    }
-    if (hudEl) hudEl.hidden = !(next === 'play' || next === 'pause');
-
-    // Toggle inert on inactive background layers whenever a modal dialog is open
-    if (scrTitleEl) scrTitleEl.inert = nextIsModal;
-    if (hudEl) hudEl.inert = nextIsModal;
-
-    if (next !== 'play') {
-      $('shotGauge').hidden = true;
-      $('ghostCoach').hidden = true;
-      hideSwipeRibbon();
-      stopFlightAudio();
-    }
-    dirty = true;
-
-    if (nextIsModal) {
-      focusElSafe(primaryModalControl(next));
-    } else if (prevIsModal) {
-      var opener = modalOpener;
-      modalOpener = null;
-      if (next === 'play') {
-        focusCanvas();
-      } else if (!focusElSafe(opener)) {
-        if (next === 'title') focusElSafe($('btnPlay'));
-        else focusCanvas();
-      }
-    } else if (next === 'play') {
-      focusCanvas();
-    }
-  }
-
-  /* --------------------------------------------------------------- Title & Shop UI */
-  function levelWorldName(lvl) {
-    if (!lvl || !E || !E.WORLDS) return 'ملعب المدرسة';
-    var w = E.WORLDS[lvl.world] || E.WORLDS[0];
-    return w ? w.name : (lvl.title || 'ملعب المدرسة');
-  }
-
-  function refreshTitleUI() {
-    var levels = (E && E.LEVELS) || [];
-    var maxLvl = Math.max(0, levels.length - 1);
-    selectedStage = clamp(selectedStage, 0, Math.min(maxLvl, save.unlocked));
-
-    $('titleStars').querySelector('b').textContent = totalStars() + '/' + (levels.length * 3);
-    $('titleCoins').querySelector('b').textContent = Kit.fmt(save.coins);
-    $('titleBest').querySelector('b').textContent = Kit.fmt(save.bestStreak);
-
-    var lvl = levels[selectedStage];
-    var label = (selectedStage + 1) + '/' + levels.length + ' · ' + levelWorldName(lvl);
-    if (lvl && lvl.title) label = (selectedStage + 1) + '/' + levels.length + ' · ' + levelWorldName(lvl) + ' — ' + lvl.title;
-    $('stageText').textContent = label;
-
-    var stEarned = save.stars[selectedStage] | 0;
-    var starTxt = '';
-    for (var i = 1; i <= 3; i++) starTxt += i <= stEarned ? '★' : '☆';
-    $('stageStars').textContent = starTxt;
-
-    $('stagePrev').disabled = selectedStage <= 0;
-    $('stageNext').disabled = selectedStage >= Math.min(maxLvl, save.unlocked);
-  }
-
-  function refreshShopUI() {
-    $('shopCoins').querySelector('b').textContent = Kit.fmt(save.coins);
-    for (var i = 0; i < shopItemEls.length; i++) {
-      var item = shopItemEls[i];
-      var id = item.skin.id;
-      var owned = !!save.ownedBalls[id];
-      var equipped = save.equippedBall === id;
-      item.btn.className = 'ball-item' + (owned ? ' owned' : '') + (equipped ? ' equipped' : '');
-      if (equipped) {
-        item.tag.textContent = 'مُجهّزة ✓';
-      } else if (owned) {
-        item.tag.textContent = 'اختيار';
-      } else {
-        item.tag.textContent = '🪙 ' + item.skin.cost;
-      }
-    }
-  }
-
-  function onSelectBallSkin(skinId) {
-    var skins = (E && E.BALL_SKINS) || [];
-    var skin = null;
-    for (var i = 0; i < skins.length; i++) {
-      if (skins[i].id === skinId) { skin = skins[i]; break; }
-    }
-    if (!skin) return;
-
-    if (save.ownedBalls[skinId]) {
-      save.equippedBall = skinId;
-      if (J) J.select();
-      markSaveAndPersist();
-      if (view && view.setBallSkin) view.setBallSkin(skinId);
-      refreshShopUI();
-      dirty = true;
-      return;
-    }
-
-    if (save.coins >= skin.cost) {
-      save.coins -= skin.cost;
-      save.ownedBalls[skinId] = true;
-      save.equippedBall = skinId;
-      if (J) { J.chime(2); J.coin(3); }
-      markSaveAndPersist();
-      if (view && view.setBallSkin) view.setBallSkin(skinId);
-      refreshShopUI();
-      refreshTitleUI();
-      dirty = true;
-    } else {
-      if (J) J.error();
-    }
-  }
-
-  /* --------------------------------------------------------------- Attract Stadium Setup */
-  function initAttract() {
-    if (!E) return;
-    if (!attractSim) attractSim = E.create();
-    attractSim.startCup(selectedStage, { assist: 0.4, keeperScale: 0.9, windScale: 0.8 });
-    attractSim.drainEvents();
-    var st = attractSim.getState();
-    if (view) {
-      if (view.reset) view.reset();
-      if (view.setTheme && st.theme) view.setTheme(st.theme);
-      if (view.setBallSkin) view.setBallSkin(save.equippedBall);
-    }
-    dirty = true;
-  }
-
-  /* --------------------------------------------------------------- Round Lifecycle */
-  function resetHeldInputs() {
-    drag.active = false;
-    drag.pointerId = -1;
-    drag.holdTime = 0;
-    drag.startedMs = 0;
-    drag.sampleCount = 0;
-    drag.hasTarget = false;
-    kbCharge.active = false;
-    kbCharge.key = '';
-    kbCharge.elapsed = 0;
-    aimCtrl.charging = false;
-    aimCtrl.power = QUICK_TAP_POWER;
-    aimActiveUntil = 0;
-    hideSwipeRibbon();
-    stopFlightAudio();
-  }
-
-  function resetAimForSpot(st) {
-    var defaultYaw = 0;
-    if (st && st.mode !== 'duo') {
-      var sx = (st.spot && st.spot.x) || 0;
-      defaultYaw = Math.abs(sx) > 0.6 ? clamp(-sx * 0.45, -1.9, 1.9) : (((st.kickIndex | 0) % 2 === 0) ? 1.55 : -1.55);
-    }
-    aimCtrl.yaw = defaultYaw;
-    aimCtrl.loft = 1.28;
-    aimCtrl.spin = 0;
-    aimCtrl.power = QUICK_TAP_POWER;
-    aimCtrl.charging = false;
-    aimCtrl.usedKeyboardInDuo = false;
-    resetHeldInputs();
-    if (sim) {
-      sim.setAim({
-        yaw: aimCtrl.yaw,
-        loft: aimCtrl.loft,
-        spin: aimCtrl.spin,
-        power: aimCtrl.power,
-        charging: false
-      });
-    }
-    currentKickShooter = (st && st.duo) ? (st.duo.shooter | 0) : 0;
-  }
-
-  function closeOpenRoundAsQuit() {
-    if (roundOpen) {
-      Kit.stats.end('quit');
-      roundOpen = false;
-    }
-  }
-
-  function startRound(mode, stageIdx) {
-    if (!E) return;
-    closeOpenRoundAsQuit();
-    stopFlightAudio();
-    clearPopups();
-    Kit.keys.reset();
-    Kit.hitstop.reset();
-
-    currentMode = (mode === 'endless' || mode === 'duo') ? mode : 'cup';
-    var levels = E.LEVELS || [];
-    if (stageIdx != null) {
-      selectedStage = clamp(stageIdx | 0, 0, Math.max(0, levels.length - 1));
-    }
-
-    if (!sim) sim = E.create();
-
-    var roundId = 'endless';
-    if (currentMode === 'cup') {
-      var ddaCup = {
-        assist: dda.value(0.65, 0.08),
-        keeperScale: dda.value(0.68, 1.18),
-        windScale: dda.value(0.5, 1.15)
-      };
-      sim.startCup(selectedStage, ddaCup);
-      roundId = (levels[selectedStage] && levels[selectedStage].id) || ('w1-' + ((selectedStage % 3) + 1));
-    } else if (currentMode === 'endless') {
-      var ddaEnd = {
-        assist: dda.value(0.65, 0.08),
-        keeperScale: dda.value(0.68, 1.18),
-        windScale: dda.value(0.5, 1.15)
-      };
-      sim.startEndless(ddaEnd);
-      roundId = 'endless';
-    } else {
-      sim.startDuo();
-      roundId = 'duo';
-    }
-
-    sim.drainEvents();
-    currentRoundId = roundId;
-    playerActions = 0;
-
-    var st = sim.getState();
-    resetAimForSpot(st);
-
-    if (view) {
-      if (view.reset) view.reset();
-      if (view.setTheme && st.theme) view.setTheme(st.theme);
-      if (view.setBallSkin) view.setBallSkin(save.equippedBall);
-    }
-
-    Kit.stats.round(roundId);
+  /* ------------------------------------------------------------ a stage */
+  function start(i, m) {
+    closeRound();
+    mode = m || 'cup';
+    if (mode === 'cup') idx = Kit.clamp(i, 0, FK.COUNT - 1);
+    var def = mode === 'duo' ? FK.DUO : FK.STAGES[idx];
+    game = makeWorld(def, mode === 'duo' ? 0.35 : dda.level, 1 + Math.floor(Math.random() * 1e9), mode === 'duo' ? 2 : Math.floor(idx / PER));
+    duo = mode === 'duo' ? { goals: [0, 0], marks: [[], []] } : null;
+    actions = 0; settled = null; popups = []; tip = null; fx.clear();
+    pointer.down = false; pointer.kickX = null; keySteer = false;
+    coach = mode === 'cup' && !save.coach && idx === 0 ? 1 : 0; coachKicks = 0;
+    if (coach) Kit.stats.tutorial('start');
     roundOpen = true;
-    Kit.track.cue();
-
-    setScreen('play');
-
-    // First-time visual ghost coach in 1P
-    if (currentMode !== 'duo' && !save.tutDone) {
-      $('ghostCoach').hidden = false;
-      if (!tutorialShownThisSession) {
-        tutorialShownThisSession = true;
-        Kit.stats.tutorial('start');
-      }
-    } else {
-      $('ghostCoach').hidden = true;
-    }
-
-    if (currentMode === 'duo') {
-      showBanner('اللاعب 1 يسدّد ⚽ · اللاعب 2 يحرس 🧤', '', 1.3);
-    } else if (currentMode === 'endless') {
-      showBanner('تحدّي السلسلة 🔥 لا تضيّع 3 كرات!', 'fire', 1.2);
-    } else {
-      var lvl = levels[selectedStage];
-      showBanner((lvl ? lvl.title : 'انطلق!') + ' ⚽', '', 1.1);
-    }
-
-    updateHUD(st);
-    say('بدأت الجولة');
-  }
-
-  function pauseGame() {
-    if (screen !== 'play') return;
-    resetHeldInputs();
-    setScreen('pause');
-    say('إيقاف مؤقت');
-  }
-
-  function resumeGame() {
-    if (screen !== 'pause') return;
-    resetHeldInputs();
+    Kit.stats.round(mode === 'duo' ? 'duo' : 'w' + (Math.floor(idx / PER) + 1) + '-' + (idx % PER + 1));
+    if (mode === 'cup') Kit.track.tier(dda.tier);
     Kit.keys.reset();
     setScreen('play');
-    say('متابعة اللعب');
+    if (mode === 'duo') turnBanner();
+    else banner = { text: 'المرحلة ' + LTR(shortId(idx)) + ' · سجّل ' + LTR(game.st.def.need) + ' من ' + LTR(FK.KICKS) + ' ⚽', sub: NOTES[idx] || '', t: 2.6 };
+    say(banner.text);
+    if (J) J.select();
+  }
+  function turnBanner() {
+    var p = game.st.kick % 2;
+    banner = { text: 'دور اللاعب ' + LTR(p + 1) + ' ⚽', sub: 'أعطِ الفأرة لصديقك', t: 1.6, color: DUO_SHIRTS[p] };
+  }
+  function closeRound() { if (roundOpen) { roundOpen = false; Kit.stats.end('quit'); } }
+  function settle(e) {
+    if (!roundOpen) return;
+    roundOpen = false;
+    var st = game.st;
+    if (mode === 'duo') {
+      var a = duo.goals[0], b = duo.goals[1];
+      Kit.stats.end(a === b ? 'draw' : 'end');
+      if (a !== b) save.duoWins[a > b ? 0 : 1]++;
+      settled = { duo: true, a: a, b: b };
+      persist();
+      return;
+    }
+    Kit.stats.end(e.won ? 'win' : 'lose', st.points);
+    dda.result(e.won ? (e.stars === 3 ? 1 : e.stars === 2 ? 0.8 : 0.6) : st.goals >= st.def.need - 1 ? 0.35 : 0.1);
+    settled = { won: e.won, stars: e.stars, goals: st.goals, rings: st.targets, points: st.points, news: e.won ? FK.record(save, idx, e.stars) : null };
+    if (e.won) fresh = false;
+    if (coach) endCoach();
+    persist();
+  }
+  function endCoach() { if (!coach) return; coach = 0; save.coach = true; Kit.stats.tutorial('done'); persist(); }
+  function showResult() {
+    var r = settled, i, stars = $('resStars').children;
+    $('resNext').hidden = true;
+    if (r.duo) {
+      $('resTitle').textContent = r.a === r.b ? 'تعادل! 🤝' : 'فاز اللاعب ' + LTR(r.a > r.b ? 1 : 2) + '! 🏆';
+      $('resSub').textContent = 'مواجهة لاعبَين';
+      $('resStars').hidden = true;
+      $('resGoalsLabel').textContent = 'اللاعب 1'; $('resGoals').textContent = String(r.a);
+      $('resRingsLabel').textContent = 'اللاعب 2'; $('resRings').textContent = String(r.b);
+      $('resPointsChip').hidden = true;
+      $('resNews').hidden = true;
+      $('resAgain').textContent = '↻ مواجهة جديدة';
+    } else {
+      $('resTitle').textContent = !r.won ? 'قريب! حاول مرة أخرى 💪' : r.stars === 3 ? 'نجم البطولة! 🏆' : r.stars === 2 ? 'رائع! ⚽' : 'فزت! 🎉';
+      $('resSub').textContent = stadiumName(idx) + ' · ' + LTR(shortId(idx));
+      $('resStars').hidden = false;
+      for (i = 0; i < 3; i++) stars[i].className = i < r.stars ? 'on' : '';
+      $('resGoalsLabel').textContent = 'أهداف'; $('resGoals').textContent = r.goals + '/' + FK.KICKS;
+      $('resRingsLabel').textContent = 'حلقات'; $('resRings').textContent = String(r.rings);
+      $('resPointsChip').hidden = false; $('resPoints').textContent = String(r.points);
+      var news = '';
+      if (!r.won) news = 'تحتاج ' + LTR(game.st.def.need) + ' أهداف للفوز';
+      else if (r.news.ball) news = 'كرة جديدة: ' + BALL_NAMES[r.news.ball] + '! ⚽';
+      else if (r.news.opened >= 0 && r.news.opened % PER === 0) news = 'ملعب جديد: ' + stadiumName(r.news.opened) + '!';
+      else if (r.stars < 3) { var th = FK.thresholds(game.st.def)[r.stars]; news = 'النجمة التالية: ' + LTR(th) + ' نقاط (الحلقة = نقطة إضافية)'; }
+      $('resNews').hidden = !news;
+      $('resNews').textContent = news;
+      $('resNext').hidden = !r.won || idx >= FK.COUNT - 1;
+      $('resAgain').textContent = r.won ? '↻ مرة أخرى' : '↻ حاول مجددًا';
+    }
+    cardT = 0;
+    setScreen('result');
+    if (J && !r.duo) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
 
-  function goHome() {
-    resetHeldInputs();
-    clearPopups();
-    closeOpenRoundAsQuit();
-    initAttract();
-    refreshTitleUI();
-    setScreen('title');
+  /* ------------------------------------------------------------ pause */
+  function cancelCharge() {
+    if (game && game.st.phase === 'charge') { game.st.phase = 'aim'; game.st.charging = false; game.st.power = 0; }
+    pointer.down = false;
   }
+  function pause() { if (screen === 'play') { Kit.keys.reset(); cancelCharge(); setScreen('pause'); } }
+  function resume() { if (screen === 'pause') setScreen('play'); }
+  Kit.lifecycle({ pause: pause, reset: function () { Kit.keys.reset(); cancelCharge(); } });
 
-  /* --------------------------------------------------------------- Shooting & Controls */
-  function completeTutorialIfNeeded() {
-    if (!save.tutDone) {
-      save.tutDone = true;
-      $('ghostCoach').hidden = true;
-      Kit.stats.tutorial('done');
-      markSaveAndPersist();
-    } else if (!$('ghostCoach').hidden) {
-      $('ghostCoach').hidden = true;
-    }
+  /* ------------------------------------------------------------ input */
+  function canAim() { return screen === 'play' && game && (game.st.phase === 'aim' || game.st.phase === 'charge'); }
+  function aimAt(x, y) {
+    var g = A.onGoal(game.cam, x, y);
+    FK.setAim(game.st, g.x, g.y);
   }
-
-  function firePlayerShot(powerOverride, sweetSpotFlag) {
-    if (!sim || screen !== 'play') return false;
-    var st = sim.getState();
-    if (st.phase !== 'aim') {
-      resetHeldInputs();
-      return false;
-    }
-    var pwr = clamp(powerOverride != null ? powerOverride : aimCtrl.power, 0.35, 1.0);
-    var isSweet = !!sweetSpotFlag && isSweetSpotPower(pwr);
-    aimCtrl.power = pwr;
-    aimCtrl.charging = false;
-
-    currentKickShooter = st.duo ? (st.duo.shooter | 0) : 0;
-
-    sim.setAim({
-      yaw: aimCtrl.yaw,
-      loft: aimCtrl.loft,
-      spin: aimCtrl.spin,
-      power: pwr,
-      charging: false
-    });
-    var res = sim.shoot({
-      yaw: aimCtrl.yaw,
-      loft: aimCtrl.loft,
-      spin: aimCtrl.spin,
-      power: pwr,
-      sweetSpot: isSweet
-    });
-    resetHeldInputs();
-    if (res && res.ok) {
-      completeTutorialIfNeeded();
-      return true;
-    }
+  function press() {
+    if (!canAim() || game.st.phase !== 'aim') return false;
+    if (FK.charge(game.st, true)) { actions++; return true; }
     return false;
   }
-
-  function computeDragSpin() {
-    if (drag.sampleCount < 3 || drag.maxDist < 26) return drag.baseSpin;
-    var x0 = drag.startX, y0 = drag.startY;
-    var x1 = drag.curX, y1 = drag.curY;
-    var dx = x1 - x0, dy = y1 - y0;
-    var chord = Math.hypot(dx, dy);
-    if (chord < 22) return drag.baseSpin;
-
-    // Unit vector from start -> current; in screen coords y grows downward, dragging toward goal has dy < 0.
-    var ux = dx / chord, uy = dy / chord;
-    var peakBow = 0;
-    for (var i = 1; i < drag.sampleCount - 1; i++) {
-      var sx = dragSamples[i].x - x0;
-      var sy = dragSamples[i].y - y0;
-      // Signed rightward bulge relative to upward chord:
-      // For upward drag (ux=0, uy=-1): perpRight = (-uy, ux) = (1, 0) -> positive when path bulges right!
-      var lat = sx * (-uy) + sy * ux;
-      if (Math.abs(lat) > Math.abs(peakBow)) peakBow = lat;
-    }
-    if (Math.abs(peakBow) < 8) return drag.baseSpin;
-    // Bulging right on screen `)` means ball starts right and curves LEFT (spin < 0) into the goal!
-    var bowSpin = clamp(-peakBow / 62, -1, 1);
-    return clamp(bowSpin, -1, 1);
+  function release(x) {
+    if (screen !== 'play' || !game || game.st.phase !== 'charge') return;
+    FK.charge(game.st, false);
+    pointer.kickX = x == null ? null : x;
+    handle(stepWorld(game, 0));
   }
-
-  function spinWindCompensationX(spinVal) {
-    if (!sim) return 0;
-    var st = sim.getState();
-    var spotZ = (st.spot && st.spot.z) || 19;
-    var pwr = clamp(aimCtrl.power || 0.65, 0.2, 1.0);
-    var fwd = 16.2 + (32.8 - 16.2) * ((pwr - 0.2) / 0.8);
-    var tApprox = spotZ / Math.max(12, fwd);
-    // Match engine Magnus lateral drift so the 3D goal reticle stays right under the pointer!
-    return 0.46 * 0.36 * spotZ * tApprox * spinVal;
-  }
-
-  function applyAimTarget(targetX, targetY, spin, power) {
-    var tx = clamp(targetX, -4.6, 4.6);
-    var ty = clamp(targetY, 0.25, 3.15);
-    if (sim && typeof sim.aimForTarget === 'function') {
-      var solved = sim.aimForTarget(tx, ty, spin, power);
-      if (solved && typeof solved.yaw === 'number' && typeof solved.loft === 'number') {
-        aimCtrl.yaw = clamp(solved.yaw, -4.6, 4.6);
-        aimCtrl.loft = clamp(solved.loft, 0.25, 3.15);
-        return;
-      }
-    }
-    var comp = spinWindCompensationX(spin);
-    aimCtrl.yaw = clamp(tx - comp, -4.6, 4.6);
-    aimCtrl.loft = clamp(ty, 0.25, 3.15);
-  }
-
-  function updateAimFromPointer(clientX, clientY, isDragging) {
-    if (!view || !view.screenRayToGoal || !sim) return;
-    var ray = view.screenRayToGoal(clientX, clientY);
-    if (!ray) return;
-    touchAimActivity(260);
-
-    if (!isDragging) {
-      var hoverLoft = clamp(ray.loft, 0.35, 3.0);
-      applyAimTarget(ray.yaw, hoverLoft, aimCtrl.spin, aimCtrl.power);
+  function isShoot(c) { return c === 'Space' || c === 'Enter' || c === 'NumpadEnter'; }
+  document.addEventListener('keydown', function (e) {
+    if (!Kit.isGameKeyEvent(e)) return;
+    var c = e.code;
+    if (c === 'Escape' || c === 'KeyP') {
+      if (screen === 'play') pause();
+      else if (screen === 'pause') resume();
+      else if (c === 'Escape' && (screen === 'map' || screen === 'balls')) setScreen('title');
+      else if (c === 'Escape' && screen === 'result') setScreen(mode === 'duo' ? 'title' : 'map');
       return;
     }
-
-    var nextSpin = computeDragSpin();
-    aimCtrl.spin = nextSpin;
-
-    var vh = Math.max(240, window.innerHeight);
-    var upPx = drag.startY - clientY;
-    var dist = Math.hypot(clientX - drag.startX, clientY - drag.startY);
-    var targetX, targetLoft;
-
-    if (dist < 18) {
-      // Quick click / hold on a spot on the goal!
-      targetX = clamp(ray.yaw, -4.5, 4.5);
-      targetLoft = clamp(Math.max(0.55, ray.loft), 0.4, 2.95);
-    } else if (drag.startLoft <= 0.45 && upPx > 20 && ray.loft <= 0.45) {
-      // Dragging upward from low on the turf/ball!
-      var vw = Math.max(320, window.innerWidth);
-      targetX = clamp(((clientX - drag.startX) / (vw * 0.28)) * 3.6, -4.5, 4.5);
-      targetLoft = clamp(0.45 + (upPx / (vh * 0.36)) * 2.2, 0.4, 2.95);
-    } else {
-      targetX = clamp(ray.yaw, -4.6, 4.6);
-      var liftLoft = upPx > 24 ? clamp(0.45 + (upPx / (vh * 0.38)) * 2.1, 0.35, 2.95) : ray.loft;
-      targetLoft = clamp(Math.max(ray.loft, liftLoft * 0.65), 0.3, 3.05);
+    if (screen === 'play') {
+      // (no preventDefault here: Kit.keys ignores a prevented key, and Kit stops the scrolling)
+      if (e.repeat) return;
+      if (isShoot(c)) { if (press()) pointer.kickX = null; }
+      else if (c === 'KeyR') start(idx, mode);
+      return;
     }
-
-    drag.targetX = targetX;
-    drag.targetY = targetLoft;
-    drag.hasTarget = true;
-    applyAimTarget(targetX, targetLoft, nextSpin, aimCtrl.power);
-    updateSwipeRibbon();
-  }
-
-  function updateKeyboardControls(st, dt) {
-    var K = Kit.keys;
-    var phase = st.phase;
-
-    if (st.mode === 'duo') {
-      var shooter = st.duo ? (st.duo.shooter | 0) : 0;
-      var shooterLeft = shooter === 0 ? K.down('KeyA') : K.down('ArrowLeft');
-      var shooterRight = shooter === 0 ? K.down('KeyD') : K.down('ArrowRight');
-      var shooterUp = shooter === 0 ? K.down('KeyW') : K.down('ArrowUp');
-      var shooterDown = shooter === 0 ? K.down('KeyS') : K.down('ArrowDown');
-      var shooterSpinL = shooter === 0 ? K.down('KeyQ') : K.down('Comma');
-      var shooterSpinR = shooter === 0 ? K.down('KeyE') : K.down('Period');
-
-      var keeperLeft = shooter === 0 ? K.down('ArrowLeft') : K.down('KeyA');
-      var keeperRight = shooter === 0 ? K.down('ArrowRight') : K.down('KeyD');
-      var keeperUp = shooter === 0 ? K.down('ArrowUp') : K.down('KeyW');
-      var keeperAct = shooter === 0
-        ? (K.pressed('Enter') || K.pressed('NumpadEnter') || K.pressed('Slash'))
-        : K.pressed('Space');
-
-      var kDir = (keeperRight ? 1 : 0) - (keeperLeft ? 1 : 0);
-      var diveZone = null;
-      if (keeperAct || (keeperUp && kDir !== 0)) {
-        diveZone = { side: kDir, high: !!keeperUp || kDir === 0 };
-      }
-      if (kDir || diveZone) touchAimActivity(260);
-      sim.setKeeperInput(kDir, diveZone);
-
-      if (phase === 'aim' && !drag.active) {
-        var sDx = (shooterRight ? 1 : 0) - (shooterLeft ? 1 : 0);
-        var sDy = (shooterUp ? 1 : 0) - (shooterDown ? 1 : 0);
-        var sSp = (shooterSpinR ? 1 : 0) - (shooterSpinL ? 1 : 0);
-        if (sDx || sDy || sSp || kbCharge.active) {
-          aimCtrl.usedKeyboardInDuo = true;
-          touchAimActivity(260);
-        }
-
-        if (kbCharge.active && sDx) {
-          aimCtrl.spin = clamp(aimCtrl.spin + sDx * 1.45 * dt, -1, 1);
-          aimCtrl.yaw = clamp(aimCtrl.yaw + sDx * 1.8 * dt, -4.5, 4.5);
-        } else {
-          aimCtrl.yaw = clamp(aimCtrl.yaw + sDx * 3.8 * dt, -4.5, 4.5);
-        }
-        aimCtrl.loft = clamp(aimCtrl.loft + sDy * 2.2 * dt, 0.25, 3.05);
-        if (sSp) aimCtrl.spin = clamp(aimCtrl.spin + sSp * 1.8 * dt, -1, 1);
-      } else if (phase === 'flight') {
-        var aftDuo = (shooterRight ? 1 : 0) - (shooterLeft ? 1 : 0);
-        if (aftDuo) sim.nudgeFlightSpin(aftDuo * 1.35, dt);
-      }
-    } else {
-      // 1P ('cup' | 'endless')
-      var left = K.down('ArrowLeft') || K.down('KeyA');
-      var right = K.down('ArrowRight') || K.down('KeyD');
-      var up = K.down('ArrowUp') || K.down('KeyW');
-      var down = K.down('ArrowDown') || K.down('KeyS');
-      var spinL = K.down('KeyQ');
-      var spinR = K.down('KeyE');
-
-      var dx = (right ? 1 : 0) - (left ? 1 : 0);
-      var dy = (up ? 1 : 0) - (down ? 1 : 0);
-      var dSpin = (spinR ? 1 : 0) - (spinL ? 1 : 0);
-
-      if (phase === 'aim' && !drag.active) {
-        if (dx || dy || dSpin) touchAimActivity(260);
-        if (kbCharge.active && dx) {
-          aimCtrl.spin = clamp(aimCtrl.spin + dx * 1.55 * dt, -1, 1);
-          aimCtrl.yaw = clamp(aimCtrl.yaw + dx * 1.9 * dt, -4.5, 4.5);
-        } else if (dx) {
-          aimCtrl.yaw = clamp(aimCtrl.yaw + dx * 3.9 * dt, -4.5, 4.5);
-        }
-        if (dy) aimCtrl.loft = clamp(aimCtrl.loft + dy * 2.25 * dt, 0.25, 3.05);
-        if (dSpin) aimCtrl.spin = clamp(aimCtrl.spin + dSpin * 1.85 * dt, -1, 1);
-      } else if (phase === 'flight') {
-        var afterDir = dx || dSpin;
-        if (afterDir) sim.nudgeFlightSpin(afterDir * 1.4, dt);
-      }
+    if (e.repeat) return;
+    if (screen === 'title' && isShoot(c)) { e.preventDefault(); start(nextLevel(), 'cup'); }
+    else if (screen === 'pause' && isShoot(c)) { e.preventDefault(); resume(); }
+    else if (screen === 'result' && cardT > 0.6) {
+      if (c === 'KeyR') start(idx, mode);
+      else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1, 'cup'); }
     }
-
-    // Step oscillating Sweet-Spot charge gauges (triangle wave, never auto-misfires!)
-    if (phase === 'aim') {
-      if (drag.active) {
-        drag.holdTime += dt;
-        aimCtrl.power = oscillatePower(drag.holdTime);
-        aimCtrl.charging = true;
-        if (drag.hasTarget) {
-          applyAimTarget(drag.targetX, drag.targetY, aimCtrl.spin, aimCtrl.power);
-        }
-        updateSwipeRibbon();
-      } else if (kbCharge.active) {
-        kbCharge.elapsed += dt;
-        aimCtrl.power = oscillatePower(kbCharge.elapsed);
-        aimCtrl.charging = true;
-      } else {
-        aimCtrl.charging = false;
-      }
-
-      sim.setAim({
-        yaw: aimCtrl.yaw,
-        loft: aimCtrl.loft,
-        spin: aimCtrl.spin,
-        power: aimCtrl.power,
-        charging: aimCtrl.charging
-      });
+  });
+  document.addEventListener('keyup', function (e) {
+    if (isShoot(e.code) && screen === 'play') release(null);
+  });
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || screen !== 'play' || !game) return;
+    var p = view.toLogical(e.clientX, e.clientY);
+    pointer.x = p.x; pointer.y = p.y;
+    if (game.st.phase === 'aim') {
+      aimAt(p.x, p.y);
+      if (press()) { pointer.down = true; try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } }
     }
-  }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = view.toLogical(e.clientX, e.clientY);
+    pointer.x = p.x; pointer.y = p.y;
+    if (canAim()) aimAt(p.x, p.y);
+  });
+  window.addEventListener('pointerup', function (e) {
+    if (!pointer.down) return;
+    pointer.down = false;
+    var p = view.toLogical(e.clientX, e.clientY);
+    release(p.x);
+  });
 
-  /* --------------------------------------------------------------- Simulation Events & Result */
-  function processSimEvents(events) {
-    if (!events || !events.length) return;
-    for (var i = 0; i < events.length; i++) {
-      var ev = events[i];
-      if (view && view.triggerEvent) view.triggerEvent(ev);
+  $('btnPlay').addEventListener('click', function () { start(nextLevel(), 'cup'); });
+  $('btnMap').addEventListener('click', function () { if (J) J.tap(); setScreen('map'); });
+  $('btnDuo').addEventListener('click', function () { start(0, 'duo'); });
+  $('btnBalls').addEventListener('click', function () { if (J) J.tap(); setScreen('balls'); });
+  $('mapBack').addEventListener('click', function () { setScreen('title'); });
+  $('ballsBack').addEventListener('click', function () { setScreen('title'); });
+  $('btnPause').addEventListener('click', pause);
+  $('btnResume').addEventListener('click', resume);
+  $('btnRestart').addEventListener('click', function () { start(idx, mode); });
+  $('btnHome').addEventListener('click', function () { closeRound(); setScreen(mode === 'duo' ? 'title' : 'map'); });
+  $('resAgain').addEventListener('click', function () { start(idx, mode); });
+  $('resNext').addEventListener('click', function () { start(idx + 1, 'cup'); });
+  $('resMap').addEventListener('click', function () { setScreen(mode === 'duo' ? 'title' : 'map'); });
+  $('worlds').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-level]');
+    if (b && !b.disabled) start(Number(b.dataset.level), 'cup');
+  });
+  $('balls').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ball]');
+    if (!b || b.disabled) return;
+    save.ball = b.dataset.ball; persist();
+    if (J) J.pop(0.6);
+    paintBalls();
+  });
 
-      if (ev.type === 'kick') {
-        sfxKick(ev.power, ev.spin, ev.fireBall, ev.sweetSpot);
-      } else if (ev.type === 'coin') {
-        if (screen === 'play' && J) J.coin(2);
-        spawnWorldPop('\u2066+5 🪙\u2069', ev.x, (ev.y != null ? ev.y : 1.5) + 0.38, ev.z != null ? ev.z : 8, 'gold', 1.05);
-      } else if (ev.type === 'target') {
-        Kit.track.hit();
-        sfxTarget(ev.bullseye, ev.mult);
-        spawnWorldPop(ev.bullseye ? ('🎯 هدف ذهبي \u2066×' + (ev.mult || 3) + '\u2069!') : ('✨ طوق \u2066×' + (ev.mult || 2) + '\u2069!'), ev.x, ev.y + 0.25, ev.z, 'gold', 1.1);
-      } else if (ev.type === 'wallHit') {
-        sfxWallHit(ev.smashed);
-        if (ev.smashed) {
-          spawnWorldPop('🔥 اختراق ناري!', ev.x, ev.y + 0.6, ev.z, 'gold', 1.0);
-        } else {
-          spawnWorldPop('💥 في الحائط!', ev.x, ev.y + 0.5, ev.z, 'warn', 0.95);
-        }
-      } else if (ev.type === 'postHit') {
-        sfxPostHit();
-        var postMsg = ev.part === 'crossbar' ? 'عارضة! 💥' : 'في القائم! 💥';
-        spawnWorldPop(postMsg, ev.x, ev.y + 0.3, ev.z, 'warn', 1.05);
-      } else if (ev.type === 'save') {
-        Kit.track.miss();
-        sfxSave();
-        showBanner(ev.superSave ? 'تصدٍّ أسطوري! 🧤' : 'تصدّى لها الحارس! 🧤', 'save', 1.15);
-        spawnWorldPop('🧤 تصدٍّ!', ev.x, ev.y + 0.4, ev.z, 'warn', 1.0);
-      } else if (ev.type === 'miss') {
-        stopFlightAudio();
-        Kit.track.miss();
-        var missTxt = ev.reason === 'over' ? 'فوق العارضة! 💨' : ev.reason === 'post' ? 'عارضة! 💥' : ev.reason === 'wall' ? 'صدّها الحائط! 🛡️' : 'خارج المرمى! 💨';
-        showBanner(missTxt, 'save', 1.05);
-      } else if (ev.type === 'goal') {
-        Kit.track.hit();
-        sfxGoal(ev.topBin, ev.curveGoal);
-        if (!Kit.motion.reduced()) Kit.hitstop(ev.topBin ? 0.055 : 0.03);
-
-        var stNow = sim.getState();
-        if (stNow.streak > save.bestStreak && stNow.mode !== 'duo') {
-          save.bestStreak = stNow.streak;
-          saveDirty = true;
-        }
-
-        if (ev.topBin && ev.curveGoal) {
-          showBanner('ركلة موز في المقصّ! 🍌🎯', 'fire', 1.35);
-        } else if (ev.topBin) {
-          showBanner('هدف في المقصّ! 🎯', '', 1.25);
-        } else if (ev.curveGoal) {
-          showBanner('ركلة موز! 🍌', '', 1.25);
-        } else if (ev.postKiss || ev.offPost) {
-          showBanner('هدف من القائم! ⚡⚽', '', 1.2);
-        } else {
-          showBanner('هدف رائع! ⚽', '', 1.15);
-        }
-        showGoalMeta(ev.speedKmh, ev.sweetSpot);
-        var pts = ev.points || 100;
-        if (stNow.mode !== 'duo') {
-          spawnWorldPop('\u2066+' + pts + '\u2069', ev.x, (ev.y || 1.4) + 0.9, 0, 'good', 1.15);
-        }
-      } else if (ev.type === 'fireballOn') {
-        if (J) { J.streak(4); J.whoosh(0.95); }
-        spawnWorldPop('🔥 كرة اللهب!', 0, 2.2, 4, 'gold', 1.2);
-      } else if (ev.type === 'nextKick') {
-        var nextSt = sim.getState();
-        resetAimForSpot(nextSt);
-        Kit.track.cue();
-        if (nextSt.mode === 'duo' && nextSt.duo) {
-          var sNum = (nextSt.duo.shooter | 0) + 1;
-          var kNum = 3 - sNum;
-          showBanner('اللاعب ' + sNum + ' يسدّد ⚽ · اللاعب ' + kNum + ' يحرس 🧤', '', 1.15);
-        }
-      } else if (ev.type === 'roundEnd') {
-        onRoundEnd(ev);
-      }
-    }
-  }
-
-  function onRoundEnd(ev) {
-    stopFlightAudio();
-    resetHeldInputs();
-    var st = sim.getState();
-    var mode = st.mode;
-    var score = ev.score != null ? (ev.score | 0) : (st.score | 0);
-    var stars = ev.stars != null ? (ev.stars | 0) : 0;
-    var coinsEarned = ev.coinsEarned != null ? (ev.coinsEarned | 0) : 0;
-    var isNewBest = false;
-    var unlockedNext = false;
-
-    if (mode !== 'duo') {
-      if (score > save.bestScore) {
-        save.bestScore = score;
-        isNewBest = true;
-      }
-      if ((st.streak | 0) > save.bestStreak) {
-        save.bestStreak = st.streak | 0;
-      }
-      if (coinsEarned > 0) {
-        save.coins += coinsEarned;
-      }
-      if (mode === 'cup') {
-        var lvlIdx = ev.levelIndex != null ? ev.levelIndex : selectedStage;
-        if (stars > (save.stars[lvlIdx] | 0)) {
-          save.stars[lvlIdx] = stars;
-        }
-        var maxLvl = ((E && E.LEVELS) ? E.LEVELS.length : 15) - 1;
-        if (stars >= 1 && lvlIdx < maxLvl && save.unlocked < lvlIdx + 1) {
-          save.unlocked = lvlIdx + 1;
-          unlockedNext = true;
-        }
-      }
-      markSaveAndPersist();
-    } else if (saveDirty) {
-      saveAll();
-    }
-
-    if (roundOpen) {
-      if (mode === 'duo') {
-        var p1g = ev.p1Goals != null ? ev.p1Goals : (st.duo ? st.duo.p1Goals : 0);
-        var p2g = ev.p2Goals != null ? ev.p2Goals : (st.duo ? st.duo.p2Goals : 0);
-        Kit.stats.end(p1g === p2g ? 'draw' : 'end');
-      } else if (mode === 'endless') {
-        Kit.stats.end('end', score);
-        dda.result(clamp((st.goals || 0) / 8, 0.1, 1.0));
-      } else {
-        var won = stars >= 1 || ev.outcome === 'win';
-        Kit.stats.end(won ? 'win' : 'lose', score);
-        var ddaPerf = stars >= 3 ? 1.0 : stars === 2 ? 0.82 : stars === 1 ? 0.62 : clamp(((st.goals || 0) / Math.max(1, st.totalKicks || 5)) * 0.45, 0.05, 0.4);
-        dda.result(ddaPerf);
-      }
-      roundOpen = false;
-    }
-
-    // Populate Result Screen
-    var bannerEl = $('resBanner');
-    var starsEl = $('resStars');
-    var scoreEl = $('resScore');
-    var bestEl = $('resBestBadge');
-    var nextBtn = $('btnNext');
-
-    if (mode === 'duo') {
-      var g1 = ev.p1Goals != null ? ev.p1Goals : (st.duo ? st.duo.p1Goals : 0);
-      var g2 = ev.p2Goals != null ? ev.p2Goals : (st.duo ? st.duo.p2Goals : 0);
-      if (g1 > g2) {
-        bannerEl.textContent = '👑 فوز اللاعب 1!';
-        bannerEl.className = 'res-banner';
-      } else if (g2 > g1) {
-        bannerEl.textContent = '👑 فوز اللاعب 2!';
-        bannerEl.className = 'res-banner';
-      } else {
-        bannerEl.textContent = '🤝 تعادل مثير!';
-        bannerEl.className = 'res-banner end';
-      }
-      starsEl.hidden = true;
-      scoreEl.textContent = g1 + ' - ' + g2;
-      bestEl.hidden = true;
-      nextBtn.hidden = true;
-      setRewardPill(0, '⚽ اللاعب 1: ' + g1);
-      setRewardPill(1, '⚽ اللاعب 2: ' + g2);
-      setRewardPill(2, '');
-      if (J) J.levelUp();
-    } else if (mode === 'endless') {
-      bannerEl.textContent = '🔥 نهاية تحدّي السلسلة!';
-      bannerEl.className = 'res-banner end';
-      starsEl.hidden = true;
-      scoreEl.textContent = Kit.fmt(score);
-      bestEl.hidden = !isNewBest;
-      nextBtn.hidden = true;
-      setRewardPill(0, '⚽ أهداف: ' + (st.goals | 0));
-      setRewardPill(1, '🪙 \u2066+' + coinsEarned + '\u2069');
-      setRewardPill(2, '🏆 أفضل سلسلة: ' + save.bestStreak);
-      if (J) { if ((st.goals | 0) >= 3) J.levelUp(); else J.fail(); }
-    } else {
-      var cupWon = stars >= 1 || ev.outcome === 'win';
-      bannerEl.textContent = stars >= 3 ? '🏆 أداء أسطوري!' : cupWon ? '🎉 مرحلة ناجحة!' : 'حاول مجدّداً! 💪';
-      bannerEl.className = cupWon ? 'res-banner' : 'res-banner lose';
-      starsEl.hidden = false;
-      var starNodes = starsEl.querySelectorAll('.st');
-      for (var s = 0; s < starNodes.length; s++) {
-        starNodes[s].className = 'st' + (s < stars ? ' on' : '');
-      }
-      scoreEl.textContent = Kit.fmt(score);
-      bestEl.hidden = !isNewBest;
-      var maxStage = ((E && E.LEVELS) ? E.LEVELS.length : 15) - 1;
-      nextBtn.hidden = !(cupWon && selectedStage < maxStage);
-
-      setRewardPill(0, '⚽ \u2066' + (st.goals | 0) + '/' + (st.totalKicks || 5) + '\u2069 أهداف');
-      setRewardPill(1, '🪙 \u2066+' + coinsEarned + '\u2069');
-      setRewardPill(2, unlockedNext ? '🔓 فُتحت المرحلة التالية!' : '');
-      if (J) { if (cupWon) J.levelUp(); else J.fail(); }
-    }
-
-    resultGuard = 0.45;
-    setScreen('result');
-    say(bannerEl.textContent);
-  }
-
-  function setRewardPill(idx, txt) {
-    var el = rewardPillEls[idx];
-    if (!el) return;
-    if (!txt) {
-      el.hidden = true;
-    } else {
-      el.textContent = txt;
-      el.hidden = false;
-    }
-  }
-
-  /* --------------------------------------------------------------- HUD Updates */
-  function updateHUD(st) {
-    if (!st) return;
-    var mode = st.mode;
-
-    $('hudCup').hidden = mode !== 'cup';
-    $('hudEndless').hidden = mode !== 'endless';
-    $('hudDuo').hidden = mode !== 'duo';
-
-    // Wind indicator (skip redundant innerHTML writes)
-    var w = Number(st.wind) || 0;
-    var absW = Math.abs(w);
-    var windKey = absW < 0.08 ? 'calm' : ((w > 0 ? 'R' : 'L') + (Math.round(absW * 10) / 10).toFixed(1));
-    if (windKey !== lastWindKey) {
-      lastWindKey = windKey;
-      var windEl = $('hudWind');
-      if (absW < 0.08) {
-        windEl.innerHTML = '💨 رياح <span dir="ltr">0</span>';
-        windEl.className = 'wind-badge calm';
-      } else {
-        var arrow = w > 0 ? '→' : '←';
-        var mag = (Math.round(absW * 10) / 10).toFixed(1);
-        windEl.innerHTML = '💨 رياح <span dir="ltr">' + arrow + ' ' + mag + '</span>';
-        windEl.className = absW >= 2.2 ? 'wind-badge gust' : 'wind-badge';
-      }
-    }
-
-    if (mode === 'cup') {
-      var levels = (E && E.LEVELS) || [];
-      var lvl = levels[st.levelIndex | 0] || levels[selectedStage];
-      $('hudStageTitle').textContent = ((st.levelIndex | 0) + 1) + '/' + levels.length + ' · ' + levelWorldName(lvl);
-      $('hudCupScore').textContent = Kit.fmt(st.score | 0);
-
-      var thresh = (lvl && lvl.starThresholds) || [120, 260, 420];
-      var s3 = Math.max(1, thresh[2] || 420);
-      var starScale = clamp((st.score | 0) / s3, 0, 1);
-      if (hudStarFillEl) hudStarFillEl.style.transform = 'scaleX(' + starScale.toFixed(3) + ')';
-      var starBarKey = (st.levelIndex | 0) + ':' + thresh[0] + ':' + thresh[1] + ':' + s3;
-      if (starBarKey !== lastStarBarKey) {
-        lastStarBarKey = starBarKey;
-        $('hudStar1').style.left = clamp(Math.round(((thresh[0] || 100) / s3) * 100), 12, 85) + '%';
-        $('hudStar2').style.left = clamp(Math.round(((thresh[1] || 250) / s3) * 100), 25, 92) + '%';
-        $('hudStar3').style.left = '97%';
-      }
-      $('hudStar1').className = 'bar-star' + ((st.score | 0) >= thresh[0] ? ' on' : '');
-      $('hudStar2').className = 'bar-star' + ((st.score | 0) >= thresh[1] ? ' on' : '');
-      $('hudStar3').className = 'bar-star' + ((st.score | 0) >= thresh[2] ? ' on' : '');
-
-      var curKick = st.kickIndex | 0;
-      var kh = st.kickHistory || [];
-      for (var i = 0; i < 5; i++) {
-        var dot = cupDotEls[i];
-        var h = kh[i];
-        if (h === 'goal') {
-          dot.className = 'k-dot goal';
-          dot.textContent = '⚽';
-        } else if (h === 'miss') {
-          dot.className = 'k-dot miss';
-          dot.textContent = '✕';
-        } else if (i === curKick && st.phase === 'aim') {
-          dot.className = 'k-dot current';
-          dot.textContent = '';
-        } else {
-          dot.className = 'k-dot';
-          dot.textContent = '';
-        }
-      }
-    } else if (mode === 'endless') {
-      var lives = clamp(st.lives | 0, 0, st.maxLives || 3);
-      var maxL = st.maxLives || 3;
-      var hearts = '';
-      for (var l = 0; l < maxL; l++) hearts += l < lives ? '❤️' : '🖤';
-      $('hudHearts').textContent = hearts;
-      $('hudEndScore').textContent = Kit.fmt(st.score | 0);
-      var streakKey = (st.fireBall ? 'F' : 'N') + ':' + (st.streak | 0);
-      if (streakKey !== lastStreakKey) {
-        lastStreakKey = streakKey;
-        var sb = $('hudStreakBadge');
-        if (st.fireBall) {
-          sb.className = 'streak-pill fire';
-          sb.innerHTML = '🔥 كرة اللهب <span dir="ltr">×<b>' + (st.streak | 0) + '</b></span>';
-        } else {
-          sb.className = 'streak-pill';
-          sb.innerHTML = '⚡ سلسلة <b dir="ltr">' + (st.streak | 0) + '</b>';
-        }
-      }
-    } else if (mode === 'duo' && st.duo) {
-      var shooter = st.duo.shooter | 0;
-      $('duoP1Score').textContent = String(st.duo.p1Goals | 0);
-      $('duoP2Score').textContent = String(st.duo.p2Goals | 0);
-      $('duoBox1').className = 'duo-team p1-team' + (shooter === 0 ? ' active-role' : '');
-      $('duoBox2').className = 'duo-team p2-team' + (shooter === 1 ? ' active-role' : '');
-
-      var dh = st.duo.history || [[], []];
-      var h1 = dh[0] || [], h2 = dh[1] || [];
-      var base1 = h1.length > 5 ? Math.floor((h1.length - 1) / 5) * 5 : 0;
-      var base2 = h2.length > 5 ? Math.floor((h2.length - 1) / 5) * 5 : 0;
-      for (var d = 0; d < 5; d++) {
-        var r1 = h1[base1 + d];
-        var r2 = h2[base2 + d];
-        duoDotEls[0][d].textContent = r1 === 'goal' ? '🟢' : r1 === 'miss' ? '🔴' : '⚪';
-        duoDotEls[1][d].textContent = r2 === 'goal' ? '🟢' : r2 === 'miss' ? '🔴' : '⚪';
-      }
-      var sPlayer = shooter + 1;
-      var kPlayer = 2 - shooter;
-      var sd = st.duo.suddenDeath ? ' ⚡ حاسمة!' : '';
-      $('duoBanner').textContent = 'اللاعب ' + sPlayer + ' يسدّد ⚽ · اللاعب ' + kPlayer + ' يحرس 🧤' + sd;
-    }
-
-    // Power & Curve Shot Gauge (100% GPU-composited transforms!)
-    var gaugeEl = $('shotGauge');
-    if (screen === 'play' && st.phase === 'aim') {
-      gaugeEl.hidden = false;
-      var pwrNorm = clamp((aimCtrl.power - 0.2) / 0.8, 0, 1);
-      if (gaugeFillEl) gaugeFillEl.style.transform = 'scaleY(' + pwrNorm.toFixed(3) + ')';
-      if (gaugePinEl) gaugePinEl.style.transform = 'translate3d(0, ' + (-pwrNorm * 95.5).toFixed(2) + '%, 0)';
-      var isSweet = aimCtrl.charging && isSweetSpotPower(aimCtrl.power);
-      gaugeEl.className = 'shot-gauge' + (aimCtrl.charging ? ' charging' : '') + (isSweet ? ' sweet' : '');
-      $('gaugeLabel').textContent = isSweet ? '✨ مثالية!' : (aimCtrl.charging ? '⚡ اشحن!' : '⚡ القوة');
-
-      var sp = clamp(aimCtrl.spin, -1, 1);
-      var spPct = Math.round(Math.abs(sp) * 100);
-      $('spinVal').textContent = (sp > 0.04 ? '+' : sp < -0.04 ? '-' : '') + spPct + '%';
-      if (spinPinEl) spinPinEl.style.transform = 'translate3d(' + (sp * 46).toFixed(2) + '%, 0, 0)';
-      if (spinFillEl) spinFillEl.style.transform = 'scaleX(' + sp.toFixed(3) + ')';
-    } else {
-      gaugeEl.hidden = true;
-    }
-  }
-
-  /* --------------------------------------------------------------- Main Update & Render Loop */
-  var uiRenderState = {
-    attract: true,
-    playing: false,
-    forceDraw: true,
-    paused: false,
-    reducedMotion: false,
-    showArc: false,
-    arcPoints: null,
-    charging: false,
-    power: 0.38,
-    spin: 0,
-    yaw: 0,
-    loft: 1.25,
-    sweetSpot: false
+  /* ------------------------------------------------------------ rule events → juice */
+  var SAY = {
+    goal: 'هدف! ⚽', save: 'صدّها الحارس! 🧤', wall: 'ارتدّت من الحائط! 🧱', post: 'القائم! 😱',
+    over: 'فوق العارضة!', wide: 'خارج المرمى!', short: 'ضعيفة! 🐢'
   };
+  function tipFor(e, st) {
+    var p = st.lastPower, lo = p < FK.SWEET - st.zone, hi = p > FK.SWEET + st.zone;
+    if (e.kind === 'save') return 'صوّب بعيدًا عن الحارس، أو لفّ الكرة وهي في الهواء 🍌';
+    if (e.kind === 'wall') return lo ? 'قوة قليلة! اترك عند الأخضر' : st.def.jump ? 'الحائط يقفز: صوّب أسفل المرمى لكرة أرضية' : 'صوّب أعلى فوق الحائط، أو لفّ الكرة حوله 🍌';
+    if (e.kind === 'over') return hi ? 'قوة كبيرة! اترك عند الأخضر' : 'صوّب أخفض قليلًا';
+    if (e.kind === 'short') return 'قوة أكثر! اترك عند الأخضر';
+    if (e.kind === 'wide') return 'صوّب داخل المرمى، أو لفّ الكرة نحو الداخل';
+    if (e.kind === 'post') return 'قريبة جدًا! صوّب أبعد قليلًا عن القائم';
+    return '';
+  }
+  function popup(x, y, text, color, size) {
+    popups.push({ x: x, y: y, text: text, color: color || '#fff', size: size || 34, life: 1.3 });
+    if (popups.length > 5) popups.shift();
+  }
+  function say(text) { $('live').textContent = text; }
+  function handle(evs) {
+    var st = game.st;
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'kick') {
+        tip = null;
+        if (J) J.whoosh();
+        if (coach) coachKicks++;
+      } else if (e.type === 'outcome') {
+        var goal = e.kind === 'goal', p = A.P(game.cam, e.x, e.y, e.z || 0) || { x: W / 2, y: 260 };
+        if (goal) {
+          Kit.track.hit();
+          var big = e.target >= 0 ? 'هدف + حلقة!' : e.streak >= 3 ? LTR(e.streak) + ' أهداف متتالية! 🔥' : e.streak === 2 ? 'هدفان متتاليان! 🔥' : 'هدف!';
+          popup(W / 2, 200, big, '#fff27a', 64);
+          fx.burst(p.x, p.y, { count: 70, colors: ['#ffd23f', '#ff5d9e', '#5fd35a', '#3da9ff', '#ffffff'], speed: 520, gravity: 380, life: 1.4, size: 8 });
+          if (e.target >= 0) { popup(p.x, p.y - 40, LTR('+1'), '#ffd23f', 44); fx.burst(p.x, p.y, { count: 30, colors: ['#ffd23f', '#fff27a'], speed: 300, gravity: 0, life: 0.7 }); if (J) J.coin(st.targets); }
+          shake.add(6);
+          if (J) J.chime(Math.min(5, e.streak));
+          if (coach && coachKicks >= 1) endCoach();
+        } else {
+          Kit.track.miss();
+          popup(W / 2, 200, SAY[e.kind], e.kind === 'save' ? '#c6f432' : '#ffffff', 52);
+          tip = { text: tipFor(e, st), t: 4 };
+          if (e.kind === 'wall' || e.kind === 'post' || e.kind === 'save') { shake.add(e.kind === 'post' ? 7 : 4); if (J) J.impact(); }
+          else if (J) J.error();
+          if (e.kind === 'wall') fx.burst(p.x, p.y, { count: 14, colors: ['#ffffff', '#d6d9e6'], speed: 180, gravity: 300, life: 0.5 });
+          if (coach && coachKicks >= 2) endCoach();
+        }
+        if (duo) { var who = st.kick % 2; duo.marks[who].push(goal); if (goal) duo.goals[who]++; }
+        say(goal ? 'هدف' : SAY[e.kind]);
+      } else if (e.type === 'next') {
+        if (duo) turnBanner();
+        pointer.kickX = null;
+      } else if (e.type === 'over') {
+        if (e.won || duo) { if (J) J.levelUp(); } else if (J) J.fail();
+        settle(e);
+        resultIn = 0.5;
+      }
+    }
+  }
 
+  /* ------------------------------------------------------------ loop */
   function update(dt) {
-    if (resultGuard > 0) resultGuard = Math.max(0, resultGuard - dt);
-
-    if (screen === 'title' || screen === 'shop') {
-      if (attractSim) {
-        attractSim.step(dt);
-        attractSim.drainEvents();
-      }
-      Kit.keys.endFrame();
-      return;
-    }
-
-    if (screen !== 'play' || !sim) {
-      Kit.keys.endFrame();
-      return;
-    }
-
-    stepPopups(dt);
-
-    if (Kit.hitstop.tick(dt)) {
-      dirty = true;
-      Kit.keys.endFrame();
-      return;
-    }
-
-    var stBefore = sim.getState();
-    updateKeyboardControls(stBefore, dt);
-
-    sim.step(dt);
-    var evs = sim.drainEvents();
-    if (evs && evs.length) processSimEvents(evs);
-
-    if (screen === 'play' && sim) {
-      var stAfter = sim.getState();
-      if (stAfter.phase !== 'aim') {
-        Kit.stats.busy();
-      }
-      if (stAfter.phase === 'over' && roundOpen) {
-        onRoundEnd({
-          type: 'roundEnd',
-          outcome: stAfter.mode === 'cup' ? ((stAfter.score | 0) >= (((E.LEVELS[stAfter.levelIndex | 0] || {}).starThresholds || [100])[0]) ? 'win' : 'lose') : 'end',
-          score: stAfter.score | 0,
-          stars: 0,
-          coinsEarned: 0
-        });
-      } else {
-        updateHUD(stAfter);
-      }
-    }
-
+    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
+    clock += dt;
+    if (screen === 'title' || screen === 'map' || screen === 'balls') { stepDemo(dt); return; }
+    if (screen !== 'play' || !game) return;
+    var st = game.st;
+    if (settled) { Kit.stats.busy(); resultIn -= dt; if (resultIn <= 0) { showResult(); return; } }
+    // keyboard aim and steering
+    var lr = (Kit.keys.anyDown(['ArrowRight', 'KeyD']) ? 1 : 0) - (Kit.keys.anyDown(['ArrowLeft', 'KeyA']) ? 1 : 0);
+    var ud = (Kit.keys.anyDown(['ArrowUp', 'KeyW']) ? 1 : 0) - (Kit.keys.anyDown(['ArrowDown', 'KeyS']) ? 1 : 0);
+    if (st.phase === 'aim' || st.phase === 'charge') {
+      if (lr || ud) FK.setAim(st, st.aim.x + lr * 3.2 * dt, st.aim.y + ud * 1.8 * dt);
+    } else if (st.phase === 'fly') {
+      Kit.stats.busy();
+      var spin = 0;
+      if (lr) { spin = lr; keySteer = true; }
+      else if (pointer.kickX != null) spin = Kit.clamp((pointer.x - pointer.kickX) / 150, -1, 1);
+      FK.setSpin(st, spin);
+    } else if (st.phase === 'done') Kit.stats.busy();
+    handle(stepWorld(game, dt));
+    if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+    if (tip && st.phase !== 'done') { tip.t -= dt; if (tip.t <= 0) tip = null; }
+    for (var i = popups.length - 1; i >= 0; i--) { popups[i].life -= dt; popups[i].y -= 24 * dt; if (popups[i].life <= 0) popups.splice(i, 1); }
+    fx.update(dt);
+    shake.update(dt);
     Kit.keys.endFrame();
   }
 
+  // The title shows a few free kicks by themselves.
+  function stepDemo(dt) {
+    if (!demo) { demo = makeWorld(FK.STAGES[4], 0.1, 1 + Math.floor(Math.random() * 1e6), 1); demo.wait = 1; demo.aim = null; }
+    var d = demo, st = d.st;
+    if (st.over) { demo = null; return; }
+    if (st.phase === 'aim') {
+      d.wait -= dt;
+      if (!d.aim) { var side = Math.random() < 0.5 ? -1 : 1; d.aim = Math.random() < 0.5 ? { x: side * 4.4, y: 1.7, spin: -side } : { x: side * 2.9, y: 2.15, spin: 0 }; }
+      FK.setAim(st, st.aim.x + (d.aim.x - st.aim.x) * Math.min(1, dt * 3), st.aim.y + (d.aim.y - st.aim.y) * Math.min(1, dt * 3));
+      if (d.wait <= 0) { FK.charge(st, true); d.wait = 0.55; }
+    } else if (st.phase === 'charge') {
+      d.wait -= dt;
+      if (d.wait <= 0 || Math.abs(st.power - FK.SWEET) < 0.02) FK.kick(st, FK.SWEET);
+    } else if (st.phase === 'fly') FK.setSpin(st, st.ball.t > 0.25 ? d.aim.spin : 0);
+    var evs = stepWorld(d, dt);
+    for (var i = 0; i < evs.length; i++) if (evs[i].type === 'next') { d.wait = 1.1; d.aim = null; }
+    fx.update(dt);
+  }
+
+  /* ------------------------------------------------------------ drawing */
+  function ballId() { return save.ball; }
+  function drawWorld(c, w, opts) {
+    var st = w.st, cam = w.cam, b = st.ball, t = clock;
+    A.scene(c, cam, w.si, t, w.cheer > 0 ? Math.min(1, w.cheer) : 0, st.wind);
+    A.netBack(c, cam, w.bulge);
+    var items = [];
+    // the ball and its shadow
+    items.push({ z: b.z, draw: function () {
+      var g = A.P(cam, b.x, 0, b.z), p = A.P(cam, b.x, b.y, b.z);
+      if (!p) return;
+      var r = Math.max(4, FK.R * 1.4 * p.s);
+      if (g) { c.fillStyle = '#00000033'; c.beginPath(); c.ellipse(g.x, g.y, r * 1.1, r * 0.35, 0, 0, Math.PI * 2); c.fill(); }
+      for (var i = 0; i < w.trail.length; i++) {
+        var q = A.P(cam, w.trail[i].x, w.trail[i].y, w.trail[i].z);
+        if (!q) continue;
+        c.globalAlpha = (i + 1) / w.trail.length * 0.35;
+        c.fillStyle = st.streak >= 2 ? '#ff9f1c' : A.trailColor(opts.ball);
+        c.beginPath(); c.arc(q.x, q.y, Math.max(2, FK.R * 1.4 * q.s * (0.4 + 0.6 * i / w.trail.length)), 0, Math.PI * 2); c.fill();
+      }
+      c.globalAlpha = 1;
+      A.ball(c, p.x, p.y, r, w.rot, opts.ball, t);
+    } });
+    items.push({ z: 0, draw: function () {
+      for (var i = 0; i < st.tx.length; i++) if (!st.tx[i].hit) A.ring(c, cam, st.tx[i], t, false);
+      A.frame(c, cam, w.post ? Math.sin(t * 60) * 0.04 * w.post : 0);
+    } });
+    items.push({ z: FK.KEEPER_Z, draw: function () { A.keeper(c, cam, st.keeperX, st.phase === 'aim' || st.phase === 'charge' ? 0 : st.keeperDive, t, st.phase !== 'fly'); } });
+    if (st.wall.n) items.push({ z: st.wall.z, draw: function () {
+      var men = FK.wallMen(st), crouch = st.phase === 'charge' && st.def.jump ? 1 : 0;
+      for (var i = 0; i < men.length; i++) A.defender(c, cam, men[i], st.wall.z, st.wallJump, crouch, FK.STADIUMS[w.si].shirt, i, t, i === w.hitMan && w.hitT > 0);
+    } });
+    items.push({ z: st.spot.z - 0.75 + w.swing * 0.5, draw: function () { A.kicker(c, cam, st.spot.x, st.spot.z, opts.shirt, w.windup, w.swing, opts.num); } });
+    items.sort(function (a, b2) { return b2.z - a.z; });
+    for (var i = 0; i < items.length; i++) items[i].draw();
+    if (opts.aim && (st.phase === 'aim' || st.phase === 'charge')) {
+      A.guide(c, cam, FK.guide(st, st.phase === 'charge' ? st.power : FK.SWEET, 12, 0.55), st.phase === 'charge' && !FK.inZone(st, st.power) ? '#ff8a8a' : '#ffffff');
+      A.reticle(c, cam, st.aim.x, st.aim.y, t, FK.ground(st) ? '#7dffb2' : '#ffffff');
+    }
+  }
   function render() {
-    if (!view || contextLost) return;
-    if (screen === 'pause' && !dirty) return;
-    if (screen === 'result' && !dirty) return;
-
-    var activeSim = (screen === 'title' || screen === 'shop') ? attractSim : (sim || attractSim);
-    if (!activeSim) return;
-
-    var st = activeSim.getState();
-    var isAttract = screen === 'title' || screen === 'shop';
-    var hideDuoArc = st.mode === 'duo' && !drag.active;
-    var showArc = !isAttract && screen === 'play' && st.phase === 'aim' && !hideDuoArc;
-    var aimBusy = aimCtrl.charging || drag.active || kbCharge.active || aimActiveUntil > performance.now();
-
-    uiRenderState.attract = isAttract;
-    uiRenderState.playing = !isAttract && screen === 'play' && (st.phase !== 'aim' || aimBusy);
-    uiRenderState.forceDraw = dirty;
-    uiRenderState.paused = screen === 'pause';
-    uiRenderState.reducedMotion = Kit.motion.reduced();
-    uiRenderState.showArc = showArc;
-    uiRenderState.arcPoints = showArc ? activeSim.previewArc(26) : null;
-    uiRenderState.charging = aimCtrl.charging;
-    uiRenderState.power = aimCtrl.power;
-    uiRenderState.spin = aimCtrl.spin;
-    uiRenderState.yaw = aimCtrl.yaw;
-    uiRenderState.loft = aimCtrl.loft;
-    uiRenderState.sweetSpot = aimCtrl.charging && isSweetSpotPower(aimCtrl.power);
-
-    view.render(st, uiRenderState, 1 / 60);
-    dirty = false;
+    var c = ctx;
+    if (screen === 'title' || screen === 'map' || screen === 'balls' || !game) {
+      if (!demo) stepDemo(0);
+      drawWorld(c, demo, { ball: ballId(), shirt: TEAM, num: '10', aim: true });
+      fx.draw(c);
+      return;
+    }
+    var st = game.st;
+    c.save();
+    c.translate(shake.x, shake.y);
+    drawWorld(c, game, { ball: ballId(), shirt: duo ? DUO_SHIRTS[st.kick % 2] : TEAM, num: duo ? String(st.kick % 2 + 1) : '10', aim: true });
+    c.restore();
+    fx.draw(c);
+    c.globalAlpha = 1;
+    drawHud(c, st);
+    drawPopups(c);
   }
-
-  /* --------------------------------------------------------------- Input & DOM Listeners */
-  var GAMEPLAY_KEYS = {
-    Space: 1, Enter: 1, NumpadEnter: 1, Slash: 1,
-    ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1,
-    KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1,
-    Comma: 1, Period: 1
-  };
-
-  window.addEventListener('keydown', function (e) {
-    var code = e.code;
-    var isGameKey = Kit.isGameKeyEvent(e);
-
-    // Allow P / R shortcuts on modal dialogs even when focus is on a modal button
-    if (!isGameKey) {
-      var tag = e.target && e.target.tagName;
-      var isFormInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
-      if (!isFormInput && !e.repeat) {
-        if (screen === 'pause' && code === 'KeyP') {
-          e.preventDefault();
-          if (J) J.select();
-          resumeGame();
-          return;
-        }
-        if ((screen === 'pause' || (screen === 'result' && resultGuard <= 0)) && code === 'KeyR') {
-          e.preventDefault();
-          if (J) J.select();
-          startRound(currentMode, selectedStage);
-          return;
-        }
-      }
-      return;
-    }
-
-    if (screen === 'title') {
-      if (!e.repeat && (code === 'Enter' || code === 'Space')) {
-        e.preventDefault();
-        if (J) J.select();
-        startRound('cup', selectedStage);
-      } else if (!e.repeat && code === 'ArrowLeft') {
-        // In RTL stage strip, left arrow advances to next stage
-        if (!$('stageNext').disabled) $('stageNext').click();
-      } else if (!e.repeat && code === 'ArrowRight') {
-        if (!$('stagePrev').disabled) $('stagePrev').click();
-      }
-      return;
-    }
-
-    if (screen === 'shop') {
-      if (!e.repeat && code === 'Escape') {
-        e.preventDefault();
-        if (J) J.back();
-        setScreen('title');
-      }
-      return;
-    }
-
-    if (screen === 'pause') {
-      if (!e.repeat && (code === 'Escape' || code === 'KeyP')) {
-        e.preventDefault();
-        if (J) J.select();
-        resumeGame();
-      } else if (!e.repeat && code === 'KeyR') {
-        e.preventDefault();
-        if (J) J.select();
-        startRound(currentMode, selectedStage);
-      }
-      return;
-    }
-
-    if (screen === 'result') {
-      if (!e.repeat && resultGuard <= 0 && (code === 'Enter' || code === 'Space' || code === 'KeyR')) {
-        e.preventDefault();
-        if (J) J.select();
-        startRound(currentMode, selectedStage);
-      }
-      return;
-    }
-
-    if (screen === 'play') {
-      if (!e.repeat && (code === 'Escape' || code === 'KeyP')) {
-        e.preventDefault();
-        if (J) J.tap();
-        pauseGame();
-        return;
-      }
-      if (!e.repeat && code === 'KeyR') {
-        e.preventDefault();
-        if (J) J.select();
-        startRound(currentMode, selectedStage);
-        return;
-      }
-
-      if (!e.repeat && GAMEPLAY_KEYS[code]) {
-        playerActions++;
-      }
-
-      if (!e.repeat && sim) {
-        var st = sim.getState();
-        if (st.phase === 'aim' && !drag.active && !kbCharge.active) {
-          var isDuo = st.mode === 'duo';
-          var shooter = (isDuo && st.duo) ? (st.duo.shooter | 0) : 0;
-          var isShootKey = false;
-          if (!isDuo) {
-            isShootKey = code === 'Space' || code === 'Enter' || code === 'NumpadEnter';
-          } else if (shooter === 0) {
-            isShootKey = code === 'Space';
-          } else {
-            isShootKey = code === 'Enter' || code === 'NumpadEnter' || code === 'Slash';
-          }
-          if (isShootKey) {
-            e.preventDefault();
-            kbCharge.active = true;
-            kbCharge.key = code;
-            kbCharge.startedMs = performance.now();
-            kbCharge.elapsed = 0;
-            aimCtrl.power = POWER_MIN;
-            aimCtrl.charging = true;
-            if (isDuo) aimCtrl.usedKeyboardInDuo = true;
-          }
-        }
+  function pill(c, x, y, text, bg, fg, size, align) {
+    c.font = '700 ' + (size || 22) + 'px Fredoka, sans-serif';
+    var w = c.measureText(text).width + 30, h = (size || 22) + 18, x0 = align === 'right' ? x - w : align === 'left' ? x : x - w / 2;
+    c.fillStyle = bg; c.beginPath(); c.roundRect(x0, y - h / 2, w, h, h / 2); c.fill();
+    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x0 + w / 2, y + 1);
+    return w;
+  }
+  function drawHud(c, st) {
+    c.save();
+    // where and which kick
+    var title = duo ? 'مواجهة لاعبَين' : stadiumName(idx) + ' · ' + LTR(shortId(idx));
+    pill(c, W - 96, 34, title, '#1c1a3acc', '#ffffff', 22, 'right');
+    var kicks = FK.kicks(st.def), rows = duo ? 2 : 1;
+    c.fillStyle = '#1c1a3acc'; c.beginPath(); c.roundRect(duo ? W - 470 : W - 300, 62, duo ? 390 : 212, rows * 40, 20); c.fill();
+    for (var r = 0; r < rows; r++) {
+      var per = duo ? kicks / 2 : kicks, y = 82 + r * 40;
+      if (duo) { c.fillStyle = DUO_SHIRTS[r]; c.font = '700 20px Fredoka, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText('اللاعب ' + LTR(r + 1) + ' · ' + LTR(duo.goals[r]), W - 96, y); }
+      for (var k = 0; k < per; k++) {
+        var x = (duo ? W - 260 : W - 112) - k * 38, done = duo ? duo.marks[r][k] : st.log[k], now = duo ? (st.kick % 2 === r && Math.floor(st.kick / 2) === k) : k === st.kick && !st.over;
+        c.fillStyle = done === undefined ? '#ffffff55' : (done === true || done === 'goal') ? '#5fd35a' : '#ff5d5d';
+        c.strokeStyle = now ? '#ffd23f' : '#1c1a3a'; c.lineWidth = now ? 4 : 3;
+        c.beginPath(); c.arc(x, y, 14, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#fff'; c.font = '700 16px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        if (done !== undefined) c.fillText(done === true || done === 'goal' ? '⚽' : '✖', x, y + 1);
       }
     }
-  });
-
-  window.addEventListener('keyup', function (e) {
-    if (screen !== 'play' || !kbCharge.active) return;
-    if (e.code === kbCharge.key) {
-      var heldSec = Math.max(kbCharge.elapsed, (performance.now() - kbCharge.startedMs) / 1000);
-      if (heldSec < QUICK_TAP_S) {
-        firePlayerShot(QUICK_TAP_POWER, false);
+    // points and the stars they give
+    if (!duo) {
+      var th = FK.thresholds(st.def), top = Math.max(th[2], st.points), bx = W / 2 - 150, bw = 300, by = 26;
+      c.fillStyle = '#1c1a3acc'; c.beginPath(); c.roundRect(bx - 12, by - 8, bw + 24, 54, 18); c.fill();
+      c.fillStyle = '#ffffff33'; c.beginPath(); c.roundRect(bx, by + 18, bw, 14, 7); c.fill();
+      var f = Math.min(1, st.points / top);
+      if (f > 0) { c.fillStyle = st.goals >= st.def.need ? '#ffd23f' : '#5fd35a'; c.beginPath(); c.roundRect(bx + bw - bw * f, by + 18, bw * f, 14, 7); c.fill(); }
+      for (var s = 0; s < 3; s++) {
+        var sx = bx + bw - bw * th[s] / top, got = st.points >= th[s] && st.goals >= st.def.need;
+        c.font = '700 24px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = '#1c1a3a'; c.fillText('★', sx + 1, by + 26); c.fillStyle = got ? '#ffd23f' : '#cfd3e6'; c.fillText('★', sx, by + 24);
+      }
+      c.fillStyle = '#ffffff'; c.font = '700 17px Fredoka, sans-serif'; c.textAlign = 'center';
+      c.fillText('أهداف ' + LTR(st.goals) + (st.goals >= st.def.need ? ' ✓' : ' (تحتاج ' + LTR(st.def.need) + ')') + '   ·   نقاط ' + LTR(st.points), W / 2, by + 3);
+    }
+    // the wind
+    if (st.wind) {
+      var wx = 150, wy = 40, dir = st.wind > 0 ? 1 : -1, len = 18 + Math.abs(st.wind) * 9;
+      c.fillStyle = '#1c1a3acc'; c.beginPath(); c.roundRect(84, 14, 140, 52, 18); c.fill();
+      c.strokeStyle = '#9fe3ff'; c.fillStyle = '#9fe3ff'; c.lineWidth = 6; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(wx - dir * len / 2 - 22, wy); c.lineTo(wx + dir * len / 2 - 22, wy); c.stroke();
+      c.beginPath(); c.moveTo(wx + dir * (len / 2 + 8) - 22, wy); c.lineTo(wx + dir * (len / 2 - 6) - 22, wy - 10); c.lineTo(wx + dir * (len / 2 - 6) - 22, wy + 10); c.closePath(); c.fill();
+      c.fillStyle = '#fff'; c.font = '700 20px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('💨' + LTR(Math.abs(st.wind).toFixed(1)), 192, wy + 1);
+    }
+    // the power meter
+    var mx = W - 92, my = 380, mh = 250, mw = 42, charging = st.phase === 'charge', canKick = st.phase === 'aim' || charging;
+    if (canKick) {
+      c.globalAlpha = charging ? 1 : 0.8;
+      c.fillStyle = '#1c1a3acc'; c.beginPath(); c.roundRect(mx - 16, my - 44, mw + 32, mh + 86, 22); c.fill();
+      var g = c.createLinearGradient(0, my, 0, my + mh);
+      g.addColorStop(0, '#ff5d5d'); g.addColorStop(0.5, '#ffd23f'); g.addColorStop(1, '#9fb4ff');
+      c.fillStyle = g; c.beginPath(); c.roundRect(mx, my, mw, mh, 12); c.fill();
+      var z0 = my + mh * (1 - (FK.SWEET + st.zone)), z1 = my + mh * (1 - (FK.SWEET - st.zone));
+      c.fillStyle = '#3fe27a'; c.fillRect(mx, z0, mw, z1 - z0);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.strokeRect(mx + 1.5, z0, mw - 3, z1 - z0);
+      c.strokeStyle = '#1c1a3a'; c.lineWidth = 4; c.beginPath(); c.roundRect(mx, my, mw, mh, 12); c.stroke();
+      c.fillStyle = '#fff'; c.font = '700 17px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('قوة', mx + mw / 2, my - 22);
+      if (charging) {
+        var py = my + mh * (1 - st.power), good = FK.inZone(st, st.power);
+        c.fillStyle = good ? '#ffffff' : '#1c1a3a'; c.strokeStyle = '#1c1a3a'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(mx - 14, py - 11); c.lineTo(mx + 2, py); c.lineTo(mx - 14, py + 11); c.closePath(); c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(mx + mw + 14, py - 11); c.lineTo(mx + mw - 2, py); c.lineTo(mx + mw + 14, py + 11); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#1c1a3a'; c.fillRect(mx, py - 2, mw, 4);
+        c.fillStyle = good ? '#3fe27a' : '#ffffff'; c.font = '700 18px Fredoka, sans-serif';
+        c.fillText(good ? 'اترك!' : 'استمر…', mx + mw / 2, my + mh + 24);
       } else {
-        var pwr = kbCharge.elapsed > 0 ? aimCtrl.power : oscillatePower(heldSec);
-        firePlayerShot(pwr, isSweetSpotPower(pwr));
+        c.fillStyle = '#fff'; c.font = '700 15px Fredoka, sans-serif';
+        c.fillText('اضغط مطوّلًا', mx + mw / 2, my + mh + 24);
       }
+      c.globalAlpha = 1;
     }
-  });
-
-  // Mouse / Touch-Pointer Controls on Canvas
-  canvas.addEventListener('pointermove', function (e) {
-    if (screen !== 'play' || !sim) return;
-    var st = sim.getState();
-    if (st.phase !== 'aim') return;
-
-    if (drag.active && e.pointerId === drag.pointerId) {
-      drag.curX = e.clientX;
-      drag.curY = e.clientY;
-      var d = Math.hypot(drag.curX - drag.startX, drag.curY - drag.startY);
-      if (d > drag.maxDist) drag.maxDist = d;
-      if (drag.sampleCount < DRAG_MAX_SAMPLES) {
-        var prev = dragSamples[drag.sampleCount - 1];
-        if (!prev || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) >= 10) {
-          dragSamples[drag.sampleCount].x = e.clientX;
-          dragSamples[drag.sampleCount].y = e.clientY;
-          drag.sampleCount++;
-        }
-      }
-      updateAimFromPointer(e.clientX, e.clientY, true);
-    } else if (!drag.active && !kbCharge.active && st.mode !== 'duo') {
-      updateAimFromPointer(e.clientX, e.clientY, false);
+    // the steering in flight
+    if (st.phase === 'fly') {
+      var sp = st.ball.spin, cx = W / 2, cy = H - 52;
+      c.fillStyle = '#1c1a3acc'; c.beginPath(); c.roundRect(cx - 190, cy - 30, 380, 60, 30); c.fill();
+      c.fillStyle = '#ffffff33'; c.beginPath(); c.roundRect(cx - 120, cy - 7, 240, 14, 7); c.fill();
+      c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(cx + sp * 120, cy, 13, 0, Math.PI * 2); c.fill();
+      c.font = '700 26px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = sp < -0.1 ? '#ffd23f' : '#ffffff'; c.fillText('⟵', cx - 155, cy);
+      c.fillStyle = sp > 0.1 ? '#ffd23f' : '#ffffff'; c.fillText('⟶', cx + 155, cy);
+      c.fillText('🍌', cx, cy - 46);
     }
-  });
-
-  canvas.addEventListener('pointerdown', function (e) {
-    if (screen !== 'play' || !sim || e.button === 2) return;
-    playerActions++;
-    focusCanvas();
-
-    var st = sim.getState();
-    if (st.phase !== 'aim' || kbCharge.active) return;
-
-    drag.active = true;
-    drag.pointerId = e.pointerId;
-    drag.startX = e.clientX;
-    drag.startY = e.clientY;
-    drag.curX = e.clientX;
-    drag.curY = e.clientY;
-    drag.startedMs = performance.now();
-    drag.holdTime = 0;
-    drag.maxDist = 0;
-    drag.hasTarget = false;
-    drag.baseSpin = aimCtrl.spin;
-    dragSamples[0].x = e.clientX;
-    dragSamples[0].y = e.clientY;
-    drag.sampleCount = 1;
-
-    var ray0 = (view && view.screenRayToGoal) ? view.screenRayToGoal(e.clientX, e.clientY) : null;
-    drag.startLoft = ray0 ? ray0.loft : 1.0;
-
-    aimCtrl.power = POWER_MIN;
-    aimCtrl.charging = true;
-    updateAimFromPointer(e.clientX, e.clientY, true);
-    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  });
-
-  window.addEventListener('pointerup', function (e) {
-    if (!drag.active || e.pointerId !== drag.pointerId) return;
-    try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    drag.curX = e.clientX;
-    drag.curY = e.clientY;
-    updateAimFromPointer(e.clientX, e.clientY, true);
-    var heldSec = Math.max(drag.holdTime, (performance.now() - drag.startedMs) / 1000);
-    if (heldSec < QUICK_TAP_S) {
-      firePlayerShot(QUICK_TAP_POWER, false);
-    } else {
-      var pwr = drag.holdTime > 0 ? aimCtrl.power : oscillatePower(heldSec);
-      firePlayerShot(pwr, isSweetSpotPower(pwr));
+    // a tip after a miss, the coach, or the stage banner
+    var line = null;
+    if (coach && st.phase === 'fly') line = 'حرّك الفأرة يمينًا ويسارًا (أو ← →) لتلفّ الكرة! 🍌';
+    else if (coach && (st.phase === 'aim' || st.phase === 'charge')) line = st.phase === 'charge' ? 'اترك عندما يصل السهم إلى الأخضر ✅' : 'حرّك الفأرة لتصوّب 🎯 ثم اضغط مطوّلًا على الزر';
+    else if (tip && tip.text && (st.phase === 'aim' || st.phase === 'done')) line = '💡 ' + tip.text;
+    if (line && !banner) pill(c, W / 2, st.phase === 'fly' ? H - 122 : 150, line, '#ffffffee', '#1c1a3a', 24);
+    if (banner) {
+      c.globalAlpha = Math.min(1, banner.t * 2);
+      pill(c, W / 2, 150, banner.text, banner.color || '#ffd23f', '#1c1a3a', 34);
+      if (banner.sub) pill(c, W / 2, 206, banner.sub, '#1c1a3acc', '#ffffff', 22);
+      c.globalAlpha = 1;
     }
-  });
-
-  window.addEventListener('pointercancel', function () {
-    resetHeldInputs();
-  });
-
-  canvas.addEventListener('wheel', function (e) {
-    if (screen !== 'play' || !sim) return;
-    var st = sim.getState();
-    if (st.phase !== 'aim') return;
-    playerActions++;
-    touchAimActivity(260);
-    var dir = e.deltaY > 0 ? -1 : 1;
-    aimCtrl.spin = clamp(aimCtrl.spin + dir * 0.14, -1, 1);
-  }, { passive: true });
-
-  // UI Buttons
-  $('btnPlay').addEventListener('click', function () {
-    if (J) J.select();
-    startRound('cup', selectedStage);
-  });
-  $('btnEndless').addEventListener('click', function () {
-    if (J) J.select();
-    startRound('endless');
-  });
-  $('btnDuo').addEventListener('click', function () {
-    if (J) J.select();
-    startRound('duo');
-  });
-  $('btnShop').addEventListener('click', function () {
-    if (J) J.select();
-    refreshShopUI();
-    setScreen('shop');
-  });
-  $('btnShopBack').addEventListener('click', function () {
-    if (J) J.back();
-    setScreen('title');
-  });
-
-  $('stagePrev').addEventListener('click', function () {
-    if (selectedStage > 0) {
-      selectedStage--;
-      if (J) J.tap();
-      refreshTitleUI();
-      initAttract();
-    }
-  });
-  $('stageNext').addEventListener('click', function () {
-    var maxLvl = ((E && E.LEVELS) ? E.LEVELS.length : 15) - 1;
-    if (selectedStage < Math.min(maxLvl, save.unlocked)) {
-      selectedStage++;
-      if (J) J.tap();
-      refreshTitleUI();
-      initAttract();
-    }
-  });
-
-  $('btnPause').addEventListener('click', function () {
-    if (J) J.tap();
-    pauseGame();
-  });
-  $('btnGfx').addEventListener('click', function () {
-    if (J) J.toggle(!gfxCtrl.light);
-    gfxCtrl.set(!gfxCtrl.light);
-    if (screen === 'pause') render();
-  });
-
-  $('btnResume').addEventListener('click', function () {
-    if (J) J.select();
-    resumeGame();
-  });
-  $('btnRestart').addEventListener('click', function () {
-    if (J) J.select();
-    startRound(currentMode, selectedStage);
-  });
-  $('btnHome').addEventListener('click', function () {
-    if (J) J.back();
-    goHome();
-  });
-
-  $('btnNext').addEventListener('click', function () {
-    var maxLvl = ((E && E.LEVELS) ? E.LEVELS.length : 15) - 1;
-    selectedStage = Math.min(maxLvl, selectedStage + 1);
-    if (J) J.select();
-    startRound('cup', selectedStage);
-  });
-  $('btnAgain').addEventListener('click', function () {
-    if (J) J.select();
-    startRound(currentMode, selectedStage);
-  });
-  $('btnResultHome').addEventListener('click', function () {
-    if (J) J.back();
-    goHome();
-  });
-
-  /* --------------------------------------------------------------- Resize, Lifecycle & Pagehide */
-  function onResize() {
-    if (view && view.resize) view.resize();
-    dirty = true;
-    if (screen === 'pause' || screen === 'result') render();
+    c.restore();
   }
-  window.addEventListener('resize', onResize);
-
-  Kit.motion.onChange(function () {
-    dirty = true;
-    if (screen === 'pause' || screen === 'result') render();
-  });
-
-  Kit.muteButton();
-  Kit.lifecycle({
-    pause: pauseGame,
-    reset: resetHeldInputs
-  });
-
-  window.addEventListener('pagehide', function () {
-    stopFlightAudio();
-    if (view && view.dispose) view.dispose();
-  });
-
-  /* --------------------------------------------------------------- Test & Scenario Handle */
-  function readTestState() {
-    var st = (sim && (screen === 'play' || screen === 'pause' || screen === 'result'))
-      ? sim.getState()
-      : (attractSim ? attractSim.getState() : null);
-    return {
-      screen: screen,
-      mode: st ? st.mode : currentMode,
-      id: currentRoundId,
-      time: st ? Math.round((st.time || 0) * 1000) / 1000 : 0,
-      aimX: Math.round(aimCtrl.yaw * 1000) / 1000,
-      aimY: Math.round(aimCtrl.loft * 1000) / 1000,
-      spin: Math.round(aimCtrl.spin * 1000) / 1000,
-      charging: !!aimCtrl.charging,
-      shots: st ? (st.shots | 0) : 0,
-      goals: st ? (st.goals | 0) : 0,
-      score: st ? (st.score | 0) : 0,
-      actions: playerActions | 0,
-      streak: st ? (st.streak | 0) : 0
-    };
+  function drawPopups(c) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (var i = 0; i < popups.length; i++) {
+      var p = popups[i], pop = Math.min(1, (1.3 - p.life) * 6);
+      c.globalAlpha = Math.min(1, p.life * 2);
+      c.font = '700 ' + Math.round(p.size * (0.7 + 0.3 * pop)) + 'px Fredoka, sans-serif';
+      c.lineWidth = 8; c.strokeStyle = '#1c1a3a'; c.strokeText(p.text, p.x, p.y);
+      c.fillStyle = p.color; c.fillText(p.text, p.x, p.y);
+    }
+    c.restore();
   }
 
+  /* ------------------------------------------------------------ test and debug hook */
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
   window.__game = {
-    get state() { return readTestState(); },
-    perfInfo: function () {
+    get state() {
+      var st = game ? game.st : null, b = st ? st.ball : null;
       return {
-        playing: !!uiRenderState.playing,
-        light: !!gfxCtrl.light,
-        maxDpr: view ? view.maxDpr : 0,
-        pixelRatio: view && view.renderer ? view.renderer.getPixelRatio() : 0,
-        pacerActive: view && view.pacerActive ? view.pacerActive() : false,
-        draws: view && view.drawCount ? view.drawCount() : 0
+        screen: screen, mode: mode, level: idx, id: mode === 'duo' ? 'duo' : 'w' + shortId(idx),
+        time: st ? Math.round(st.t * 1000) / 1000 : 0, actions: actions, phase: st ? st.phase : '',
+        aimX: st ? r2(st.aim.x) : 0, aimY: st ? r2(st.aim.y) : 0, power: st ? r2(st.power) : 0, zone: st ? r2(st.zone) : 0,
+        charging: !!(st && st.charging), shots: st ? st.shots : 0, kick: st ? st.kick : 0, goals: st ? st.goals : 0,
+        score: st ? st.points : 0, rings: st ? st.targets : 0, need: st ? st.def.need : 0, wind: st ? st.wind : 0,
+        ball: b ? { x: r2(b.x), y: r2(b.y), z: r2(b.z), spin: r2(b.spin) } : null, keeper: st ? r2(st.keeperX) : 0,
+        outcome: st && st.outcome ? st.outcome.kind : '', over: !!(st && st.over), stars: settled && !settled.duo ? settled.stars : 0,
+        duo: duo ? duo.goals.slice() : null, coach: coach, tier: dda.tier, ballSkin: save.ball
       };
     },
-    setLight: function (v) { gfxCtrl.set(!!v); },
-    startCup: function (idx) { startRound('cup', idx != null ? idx : selectedStage); },
-    startEndless: function () { startRound('endless'); },
-    startDuo: function () { startRound('duo'); },
-    pause: pauseGame,
-    resume: resumeGame
+    get save() { return JSON.parse(JSON.stringify(save)); },
+    world: function () { return game; },
+    // the screen point of a spot on the goal (for tests that aim with the mouse)
+    goalPoint: function (x, y) { var p = A.P(game.cam, x, y, 0); return p ? { x: p.x, y: p.y } : null; }
   };
 
-  /* --------------------------------------------------------------- Boot */
-  initFixedDomPools();
-  syncGfxUI(gfxCtrl.light);
-  refreshTitleUI();
-
-  function failWebGL(err) {
-    setScreen('error');
-    Kit.fail(err || 'webgl', 'webgl');
-  }
-
-  Kit.webgl.boot(function () {
-    if (!E || !R || !window.THREE) {
-      failWebGL('Missing 3D engine scripts');
-      return;
-    }
-    view = R.create(canvas, {
-      gfx: gfxCtrl,
-      light: gfxCtrl.light,
-      notice: 'ctxNotice',
-      onLost: function () {
-        contextLost = true;
-        var toast = $('ctxNotice');
-        if (toast) toast.hidden = false;
-      },
-      onRestored: function () {
-        contextLost = false;
-        var toast = $('ctxNotice');
-        if (toast) toast.hidden = true;
-        dirty = true;
-        if (screen === 'pause' || screen === 'result') render();
-      }
-    });
-    if (!view) {
-      failWebGL('WebGL context unavailable');
-      return;
-    }
-    if (view.setLightMode) view.setLightMode(gfxCtrl.light);
-    if (view.setBallSkin) view.setBallSkin(save.equippedBall);
-    initAttract();
-    onResize();
-    render();
-    Kit.loop(update, render, {
-      paused: function () { return screen !== 'play'; }
-    });
-    Kit.ready();
-  }, { fallbackMs: 60, onError: failWebGL });
+  setScreen('title');
+  Kit.loop(update, render, { paused: function () { return screen !== 'play'; } });
+  Kit.ready();
 })();

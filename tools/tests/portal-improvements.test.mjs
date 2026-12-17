@@ -365,10 +365,11 @@ test('portal metadata preserves board controls at classroom laptop height and nu
     assert.ok(next.bottom <= next.height, `resized play bar ends at ${next.bottom}`);
   }
   const range = await page.locator('.pb-meta .players').filter({ hasText: 'حوالي' }).evaluate(label => {
-    const node = label.firstChild, index = node.textContent.indexOf('1–2');
+    const node = label.firstChild, match = /\d+–\d+/.exec(node.textContent);
+    const index = match.index, end = index + match[0].length;
     const first = document.createRange(), last = document.createRange();
     first.setStart(node, index); first.setEnd(node, index + 1);
-    last.setStart(node, index + 2); last.setEnd(node, index + 3);
+    last.setStart(node, end - 1); last.setEnd(node, end);
     return { first: first.getBoundingClientRect().x, last: last.getBoundingClientRect().x };
   });
   assert.ok(range.first < range.last, `duration range is visually reversed: ${JSON.stringify(range)}`);

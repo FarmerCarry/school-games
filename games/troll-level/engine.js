@@ -1,664 +1,677 @@
 /*
- * Sneaky Levels — deterministic platformer engine (no DOM, no randomness).
- * Runs at a fixed 60 Hz step so recorded solutions replay exactly, both in
- * the browser and in Node (see verify.js).
+ * المراحل الماكرة — the rules: a fixed-step platformer (60 Hz, no randomness, no DOM) whose
+ * tricks are written as data, so a recorded solution replays exactly in the browser and in
+ * Node (verify.js).
  *
- * Map legend (32 x 18 tiles, 40 px each):
- *   #  solid            a-z  movable group tiles       =  fake block (looks solid)
- *   !  invisible block (solid, appears when touched)
- *   ^ v < >  spikes     1-9  hidden spike group (pops out of the neighbouring block)
- *   P  player start     D  exit door     E  fake door    J  spring    G  gravity flipper
- * Other characters belong to plug-ins (Engine.mod, Engine.tile): each new world
- * file registers its mechanic there, so this file stays the same for all worlds.
+ * A level is 32 x 18 tiles of 40 px. Map legend:
+ *   #  ground           =  fake ground (looks solid, is not)     -  one-way platform
+ *   ^ v < >  spikes     a-z  a group (its kind and moves in level.groups, its tricks in level.tricks)
+ *   P  start            D  door (the tile it stands on; it is two tiles tall)   E  a fake door
+ *   F  checkpoint flag  C  the star coin    J  spring    B  button    G  gravity flip
+ *
+ * Group kinds: ground (default), oneway, spike (dir ^ v < >), saw, spring. Group options: hidden
+ * (not there until a trick shows it), ghost (there but invisible until touched), loop
+ * [dx, dy, seconds] (glides there and back; phase 0..1 starts it part way), land (a falling
+ * group stops on the ground).
+ *
+ * A trick fires once per life when its condition holds, waits `wait` seconds, then acts.
+ *   conditions: zone [x0, x1] (+ rows [y0, y1]), near (tiles from the door), time (seconds
+ *     alive), on 'a' (standing on group a), coin, button (any) or btn (the n-th, from 0), fake
+ *     (a fake door), flipped (a gravity pad was used), after (a trick's index: once it has
+ *     acted and the door or groups it moved have arrived)
+ *   actions: fall 'ab' (+ shake seconds), show 'a', hide 'a', move ['a', dx, dy, speed] (or a
+ *     list of them; place is the same from where the group began), stop 'a', door [x, y]
+ *     (+ speed), coinTo [x, y], flip, say 'text'
+ * A death sends the player back to the last flag with everything reset, except that the star
+ * coin stays collected and the tricks already seen are remembered (the drawing marks them).
  */
 (function (root) {
   'use strict';
 
-  var T = 40, COLS = 32, ROWS = 18, WW = COLS * T, WH = ROWS * T, DT = 1 / 60;
-  var PH = {
-    w: 26, h: 34, run: 300, accG: 3400, turnG: 6200, decG: 4200, accA: 2500, decA: 1500,
-    g: 2300, jump: 690, cut: 220, maxFall: 1000, coyote: 0.1, buffer: 0.13, spring: 1260
+  var T = 40, COLS = 32, ROWS = 18, W = COLS * T, H = ROWS * T, DT = 1 / 60;
+  var PW = 24, PH = 32;
+  var PHYS = {
+    run: 285, accG: 2600, turnG: 4600, decG: 3400, accA: 2000, decA: 700,
+    g: 2250, jump: 690, cut: 260, maxFall: 950, spring: 1150, buffer: 0.14
   };
-  var DEAD_T = 0.28;
-  var MODS = [], CELLS = {}, TILES = {}, kinds = 1;
+  var FALL_G = 2700, DEAD_T = 0.6, SHAKE = 0.3;
+  var SL = {
+    T: T, COLS: COLS, ROWS: ROWS, W: W, H: H, DT: DT, PW: PW, PH: PH, PHYS: PHYS,
+    PER: 6, WORLDS: [], LEVELS: []
+  };
 
-  function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-  }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function approach(v, t, d) { return v < t ? Math.min(t, v + d) : Math.max(t, v - d); }
+  function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+  function has(list, id) { return list && list.indexOf(id) >= 0; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
 
-  /* ------------------------------------------------------------ Group */
-  function Group(world, id) {
-    this.w = world; this.id = id; this.tiles = [];
-    this.ox = 0; this.oy = 0; this.active = true; this.fake = false;
-    this.invis = false; this.revealed = false; this.m = null; this.shakeT = 0;
-    this.crumbleDelay = -1; this.alpha = 1;
+  /* ------------------------------------------------------------ parsing a level (once) */
+  var SPIKE = { '^': 1, 'v': 1, '<': 1, '>': 1 };
+  function parse(def) {
+    if (def._p) return def._p;
+    var p = { tiles: [], start: null, door: null, fakes: [], flags: [], coin: null, springs: [], buttons: [], pads: [], groups: {}, order: [] };
+    if (def.map.length !== ROWS) throw new Error(def.name + ': ' + def.map.length + ' rows');
+    for (var y = 0; y < ROWS; y++) {
+      var row = def.map[y];
+      if (row.length !== COLS) throw new Error(def.name + ': row ' + y + ' has ' + row.length + ' columns');
+      for (var x = 0; x < COLS; x++) {
+        var ch = row.charAt(x), t = 0;
+        if (ch === '#') t = 1;
+        else if (ch === '=') t = 2;
+        else if (ch === '-') t = 3;
+        else if (SPIKE[ch]) t = ch;
+        else if (ch === 'P') p.start = { x: x * T + (T - PW) / 2, y: (y + 1) * T - PH };
+        else if (ch === 'D') p.door = { x: x * T, y: (y - 1) * T };
+        else if (ch === 'E') p.fakes.push({ x: x * T, y: (y - 1) * T });
+        else if (ch === 'F') p.flags.push({ x: x * T, y: y * T, cx: x });
+        else if (ch === 'C') p.coin = { x: x * T + T / 2, y: y * T + T / 2 };
+        else if (ch === 'J') p.springs.push({ x: x * T + 4, y: y * T + T - 14, w: T - 8, h: 14 });
+        else if (ch === 'B') p.buttons.push({ x: x * T + 6, y: y * T + T - 10, w: T - 12, h: 10 });
+        else if (ch === 'G') p.pads.push({ x: x * T + 8, y: y * T + 8, w: T - 16, h: T - 16 });
+        else if (ch >= 'a' && ch <= 'z') {
+          if (!p.groups[ch]) { p.groups[ch] = []; p.order.push(ch); }
+          p.groups[ch].push([x, y]);
+        }
+        p.tiles.push(t);
+      }
+    }
+    if (!p.start) throw new Error(def.name + ': no start');
+    if (!p.door) throw new Error(def.name + ': no door');
+    def._p = p;
+    return p;
   }
-  Group.prototype.drop = function (delay, land) {
-    if (this.m && this.m.type === 'drop') return this;
-    this.m = { type: 'drop', delay: delay || 0, vy: 0, land: !!land };
-    this.shakeT = delay || 0;
-    this.w.emit('drop', { g: this, delay: delay || 0 });
-    return this;
+  SL.parse = parse;
+
+  /* ------------------------------------------------------------ a run */
+  function makeGroup(id, tiles, opt) {
+    opt = opt || {};
+    var x0 = 99, y0 = 99, x1 = -1, y1 = -1;
+    tiles.forEach(function (t) { x0 = Math.min(x0, t[0]); y0 = Math.min(y0, t[1]); x1 = Math.max(x1, t[0]); y1 = Math.max(y1, t[1]); });
+    return {
+      id: id, kind: opt.kind || 'ground', dir: opt.dir || '^', tiles: tiles, opt: opt,
+      bx: x0 * T, by: y0 * T, bw: (x1 - x0 + 1) * T, bh: (y1 - y0 + 1) * T,
+      ox: 0, oy: 0, dx: 0, dy: 0, hidden: !!opt.hidden, ghost: !!opt.ghost, revealed: false,
+      shakeT: 0, fall: -1, fallV: 0, gone: false, moves: [], loop: opt.loop ? opt.loop.slice() : null,
+      loopT: opt.loop ? (opt.phase || 0) * opt.loop[2] : 0
+    };
+  }
+  SL.create = function (def, dial, opts) {
+    var p = parse(def);
+    var st = {
+      def: def, p: p, dial: clamp(dial == null ? 0.5 : dial, 0, 1), opts: opts || {},
+      t: 0, life: 0, deaths: 0, dead: 0, won: false, coin: false, ev: [], seen: {},
+      flagsOn: p.flags.map(function () { return false; }), cp: null, src: {}, deathsBy: {}
+    };
+    reset(st);
+    return st;
   };
-  // Move by (dx, dy) tiles at `speed` tiles/s after `delay` s, then call `then`.
-  Group.prototype.move = function (dx, dy, speed, delay, then) {
-    this.m = { type: 'move', delay: delay || 0, tx: this.ox + dx * T, ty: this.oy + dy * T, speed: speed * T, then: then || null, started: false };
-    if (delay) this.shakeT = Math.min(delay, 0.35);
-    return this;
-  };
-  Group.prototype.moveTo = function (ox, oy, speed, delay, then) {
-    return this.move(ox - this.ox / T, oy - this.oy / T, speed, delay, then);
-  };
-  Group.prototype.hide = function () { if (this.active) { this.active = false; this.w.emit('poof', { g: this }); } return this; };
-  Group.prototype.show = function () { this.active = true; this.w.pushOut(this); return this; };
-  Group.prototype.setFake = function (f) { this.fake = f !== false; return this; };
-  Group.prototype.shake = function (s) { this.shakeT = s; return this; };
-  Group.prototype.crumble = function (delay) {
-    var w = this.w, self = this;
-    this.tiles.forEach(function (tl, i) {
-      var sg = w.newGroup(self.id + '~' + i);
-      sg.tiles.push(tl); sg.crumbleDelay = delay == null ? 0.12 : delay;
-      w.owner[tl.y * COLS + tl.x] = sg;
-      w.reattach(self, sg, tl);
+  // Back to the start of a life (the last flag), with every trick armed again.
+  function reset(st) {
+    var p = st.p, def = st.def;
+    st.groups = p.order.map(function (id) {
+      var g = makeGroup(id, p.groups[id], (def.groups || {})[id]);
+      if (g.loop) { var k = 0.5 - 0.5 * Math.cos(g.loopT / g.loop[2] * Math.PI * 2); g.ox = g.loop[0] * T * k; g.oy = g.loop[1] * T * k; }
+      return g;
     });
-    this.tiles = []; this.active = false;
-    return this;
-  };
-  Group.prototype.rects = function (fn) {
-    for (var i = 0; i < this.tiles.length; i++) {
-      var tl = this.tiles[i];
-      fn(tl.x * T + this.ox, tl.y * T + this.oy);
-    }
-  };
-
-  /* ------------------------------------------------------------ World */
-  function World(def, opts) {
-    opts = opts || {};
-    this.def = def;
-    this.emit = opts.emit || function () {};
-    this.attempt = 0;
-    this.rects = [];
-    this.P = {};
-    this.reset();
+    st.gmap = {};
+    st.groups.forEach(function (g) { st.gmap[g.id] = g; });
+    st.door = { x: p.door.x, y: p.door.y, tx: p.door.x, ty: p.door.y, speed: 0, run: false };
+    st.fakes = p.fakes.map(function (f) { return { x: f.x, y: f.y, gone: false }; });
+    st.coinAt = p.coin ? { x: p.coin.x, y: p.coin.y, tx: p.coin.x, ty: p.coin.y } : null;
+    st.fired = (def.tricks || []).map(function () { return false; });
+    st.pending = [];
+    st.pressed = p.buttons.map(function () { return false; });
+    st.grav = def.flipped ? -1 : 1;
+    st.pad = false;
+    st.events = {};
+    var at = st.cp || p.start;
+    st.x = at.x; st.y = at.y;
+    st.vx = 0; st.vy = 0; st.face = 1; st.ground = false; st.ride = null; st.lastRide = null; st.rideT = 0;
+    st.coyote = 0; st.buffer = 0; st.jumping = false; st.jHeld = true; st.life = 0;
+    st.fellFake = 0;
   }
-  var W = World.prototype;
 
-  W.newGroup = function (id) {
-    var g = new Group(this, id);
-    this.groups.push(g); this.gmap[id] = g;
-    return g;
-  };
-
-  W.solidTile = function (x, y) {
-    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
-    if (this.grid[y * COLS + x]) return true;
-    return !!this.owner[y * COLS + x];
-  };
-
-  W.reset = function () {
-    var map = this.def.map, x, y, c, g;
-    this.t = 0; this.state = 'play'; this.stateT = 0;
-    this.grid = new Uint8Array(COLS * ROWS);
-    this.owner = {};
-    this.groups = []; this.gmap = {};
-    this.spikes = []; this.doors = []; this.springs = []; this.saws = []; this.gz = [];
-    this.triggers = []; this.timers = []; this.ticks = []; this.flipWarn = 0;
-    this.gs = 1; this.gk = 1; this.revT = 0; this.winDoor = null;
-    var start = { x: 2, y: 12 };
-    for (y = 0; y < ROWS; y++) {
-      var row = map[y] || '';
-      for (x = 0; x < COLS; x++) {
-        c = row[x] || ' ';
-        if (c === '#') this.grid[y * COLS + x] = 1;
-        else if (TILES[c]) this.grid[y * COLS + x] = TILES[c].k;
-        else if ((c >= 'a' && c <= 'z' && c !== 'v') || c === '=') {
-          g = this.gmap[c] || this.newGroup(c);
-          if (c === '=') g.fake = true;
-          g.tiles.push({ x: x, y: y });
-          this.owner[y * COLS + x] = g;
-        } else if (c === '!') {
-          g = this.newGroup('!' + x + '_' + y);
-          g.invis = true; g.tiles.push({ x: x, y: y });
-          this.owner[y * COLS + x] = g;
-        } else if (c === 'P') start = { x: x, y: y };
-        else if (CELLS[c]) CELLS[c].cell(this, c, x, y);
-      }
-    }
-    for (y = 0; y < ROWS; y++) {
-      for (x = 0; x < COLS; x++) {
-        c = (map[y] || '')[x] || ' ';
-        var dir = null, hid = 0;
-        if (c === '^') dir = 'u'; else if (c === 'v') dir = 'd'; else if (c === '<') dir = 'l'; else if (c === '>') dir = 'r';
-        else if (c >= '1' && c <= '9') {
-          hid = +c;
-          if (this.solidTile(x, y + 1)) dir = 'u';
-          else if (this.solidTile(x, y - 1)) dir = 'd';
-          else if (this.solidTile(x - 1, y)) dir = 'r';
-          else dir = 'l';
-        }
-        if (dir) {
-          var bx = dir === 'r' ? x - 1 : dir === 'l' ? x + 1 : x;
-          var by = dir === 'u' ? y + 1 : dir === 'd' ? y - 1 : y;
-          this.spikes.push({ x: x * T, y: y * T, dir: dir, g: this.owner[by * COLS + bx] || null, hid: hid, out: hid ? 0 : 1, target: hid ? 0 : 1, speed: 16, bx: bx, by: by });
-          continue;
-        }
-        if (c === 'D' || c === 'E') {
-          var hang = !this.solidTile(x, y + 1) && this.solidTile(x, y - 1);
-          var base = hang ? (y - 1) * COLS + x : (y + 1) * COLS + x;
-          this.doors.push({ x: x * T, y: hang ? y * T : y * T + T - 60, w: 40, h: 60, fake: c === 'E', hang: hang, g: this.owner[base] || null, m: null, onTouch: null, bx: x, by: hang ? y - 1 : y + 1, anim: 0 });
-        } else if (c === 'J') {
-          var jh = !this.solidTile(x, y + 1) && this.solidTile(x, y - 1);
-          this.springs.push({ x: x * T, y: y * T, hang: jh, g: this.owner[(jh ? y - 1 : y + 1) * COLS + x] || null, anim: 0, bx: x, by: jh ? y - 1 : y + 1 });
-        } else if (c === 'G') {
-          this.gz.push({ x: x * T, y: y * T });
-        }
-      }
-    }
-    this.p = {
-      x: start.x * T + (T - PH.w) / 2, y: start.y * T + T - PH.h, vx: 0, vy: 0,
-      onGround: true, ground: null, coy: 0, buf: 0, jumping: false, face: 1, inG: false,
-      sx: 1, sy: 1, runT: 0, airT: 0
-    };
-    this.door = null; this.fakes = [];
-    for (var i = 0; i < this.doors.length; i++) {
-      if (this.doors[i].fake) this.fakes.push(this.doors[i]); else if (!this.door) this.door = this.doors[i];
-    }
-    for (i = 0; i < MODS.length; i++) if (MODS[i].init) MODS[i].init(this);
-    if (this.def.script) this.def.script(this.api());
-  };
-
-  // When a group crumbles into sub-groups, move attachments along.
-  W.reattach = function (from, to, tl) {
-    var lists = [this.spikes, this.doors, this.springs];
-    for (var l = 0; l < lists.length; l++) {
-      for (var i = 0; i < lists[l].length; i++) {
-        var s = lists[l][i];
-        if (s.g === from && s.bx === tl.x && s.by === tl.y) s.g = to;
-      }
-    }
-  };
-
-  W.spikeCtl = function (n) {
-    var w = this, list = this.spikes.filter(function (s) { return s.hid === n; });
-    var ctl = {
-      list: list,
-      pop: function (delay) {
-        if (delay) { w.timers.push({ t: delay, f: function () { ctl.pop(0); } }); return ctl; }
-        var any = false;
-        list.forEach(function (s) { if (s.target < 1) any = true; s.target = 1; s.speed = 16; });
-        if (any && list.length) w.emit('pop', { x: list[0].x + T / 2, y: list[0].y + T / 2 });
-        return ctl;
-      },
-      hide: function (delay) {
-        if (delay) { w.timers.push({ t: delay, f: function () { ctl.hide(0); } }); return ctl; }
-        list.forEach(function (s) { s.target = 0; s.speed = 5; });
-        return ctl;
-      },
-      isOut: function () { return list.length && list[0].out > 0.5; }
-    };
-    return ctl;
-  };
-
-  W.api = function () {
-    var w = this;
-    var api = {
-      T: T, COLS: COLS, ROWS: ROWS, world: w, attempt: w.attempt,
-      px: function () { return (w.p.x + PH.w / 2) / T; },
-      py: function () { return (w.p.y + PH.h / 2) / T; },
-      grounded: function () { return w.p.onGround; },
-      air: function () { return !w.p.onGround; },
-      on: function (ch) { return w.p.onGround && w.p.ground === w.gmap[ch]; },
-      t: function () { return w.t; },
-      when: function (cond, act) { w.triggers.push({ c: cond, a: act, done: false }); },
-      onX: function (tx, act) { api.when(function () { return api.px() >= tx; }, act); },
-      onXl: function (tx, act) { api.when(function () { return api.px() <= tx; }, act); },
-      zone: function (x0, y0, x1, y1) {
-        return function () { var x = api.px(), y = api.py(); return x >= x0 && x < x1 && y >= y0 && y < y1; };
-      },
-      after: function (s, fn) { w.timers.push({ t: s, f: fn }); },
-      every: function (s, fn, first) {
-        var loop = function () { fn(); w.timers.push({ t: s, f: loop }); };
-        w.timers.push({ t: first == null ? s : first, f: loop });
-      },
-      g: function (ch) { return w.gmap[ch]; },
-      sp: function (n) { return w.spikeCtl(n); },
-      door: w.door, fakes: w.fakes, doors: w.doors,
-      doorTo: function (d, tx, ty, speed, delay, then) {
-        d.m = { tx: tx * T, ty: ty * T + (d.hang ? 0 : T - 60), speed: speed * T, delay: delay || 0, then: then || null };
-        if (d.g) { d.x += d.g.ox; d.y += d.g.oy; d.g = null; }
-        w.emit('doormove', { d: d });
-      },
-      saw: function (o) {
-        var s = {
-          x: o.x * T, y: o.y * T, r: o.r || 30, mode: o.mode || 'chase', speed: (o.speed || 4) * T,
-          vx: 0, vy: 0, active: o.active !== false, path: (o.path || []).map(function (q) { return [q[0] * T, q[1] * T]; }),
-          pi: 0, rot: 0, loop: !!o.loop, dirp: 1
-        };
-        w.saws.push(s);
-        return s;
-      },
-      wake: function (s) { if (!s.active) { s.active = true; w.emit('saw', { s: s }); } },
-      flip: function () { w.flip(); },
-      // Scale gravity (moon levels): jumps go higher and fall slower.
-      gravity: function (k) { w.gk = k; },
-      reverse: function (s) { w.revT = s; w.emit('reverse', { t: s }); },
-      msg: function (text) { w.emit('msg', { text: text }); },
-      shake: function (a) { w.emit('shake', { a: a }); },
-      sfx: function (name) { w.emit('sfx', { name: name }); }
-    };
-    for (var i = 0; i < MODS.length; i++) if (MODS[i].api) MODS[i].api(api, w);
-    return api;
-  };
-
-  W.flip = function () {
-    this.gs = -this.gs; this.p.jumping = false; this.p.onGround = false; this.p.coy = 0;
-    this.emit('flip', { gs: this.gs });
-  };
-
-  /* ---- solid queries (rects reused to avoid garbage) ---- */
-  W.collect = function (x, y, w, h, skip) {
-    var out = this.rects; out.length = 0;
-    var x0 = Math.floor(x / T), x1 = Math.floor((x + w - 0.001) / T);
-    var y0 = Math.floor(y / T), y1 = Math.floor((y + h - 0.001) / T);
-    for (var ty = y0; ty <= y1; ty++) {
-      for (var tx = x0; tx <= x1; tx++) {
-        if (tx < 0 || tx >= COLS) { if (ty < ROWS + 2 && ty > -3) out.push({ x: tx * T, y: ty * T, w: T, h: T, g: null }); continue; }
-        if (ty < 0 || ty >= ROWS) continue;
-        if (this.grid[ty * COLS + tx]) out.push({ x: tx * T, y: ty * T, w: T, h: T, g: null, k: this.grid[ty * COLS + tx] });
-      }
-    }
-    for (var i = 0; i < this.groups.length; i++) {
-      var g = this.groups[i];
-      if (!g.active || g.fake || g === skip) continue;
-      for (var k = 0; k < g.tiles.length; k++) {
-        var rx = g.tiles[k].x * T + g.ox, ry = g.tiles[k].y * T + g.oy;
-        if (overlap(x, y, w, h, rx, ry, T, T)) out.push({ x: rx, y: ry, w: T, h: T, g: g });
-      }
-    }
-    var n = out.length, k;
-    for (i = 0; i < MODS.length; i++) if (MODS[i].rects) MODS[i].rects(this, x, y, w, h, out, skip);
-    // a plug-in rect that misses the query would shove the player across the room
-    for (i = k = n; i < out.length; i++) if (overlap(x, y, w, h, out[i].x, out[i].y, out[i].w, out[i].h)) out[k++] = out[i];
-    out.length = k;
+  /* ------------------------------------------------------------ geometry */
+  function prect(st) { return { x: st.x, y: st.y, w: PW, h: PH }; }
+  function tileAt(st, cx, cy) { return cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS ? 0 : st.p.tiles[cy * COLS + cx]; }
+  SL.tileAt = tileAt;
+  function groupSolid(g) { return !g.gone && !g.hidden && (g.kind === 'ground' || g.kind === 'oneway'); }
+  function groupRects(g) {
+    var out = [];
+    for (var i = 0; i < g.tiles.length; i++) out.push({ x: g.tiles[i][0] * T + g.ox, y: g.tiles[i][1] * T + g.oy, w: T, h: T, g: g });
     return out;
-  };
+  }
+  // Solid rectangles near r: ground tiles and solid groups (one-way ones flagged).
+  function solids(st, r, out) {
+    out.length = 0;
+    var x0 = Math.floor(r.x / T) - 1, x1 = Math.floor((r.x + r.w) / T) + 1, y0 = Math.floor(r.y / T) - 1, y1 = Math.floor((r.y + r.h) / T) + 1;
+    for (var cy = y0; cy <= y1; cy++) for (var cx = x0; cx <= x1; cx++) {
+      var t = cx < 0 || cx >= COLS ? 1 : cy < 0 || cy >= ROWS ? 0 : st.p.tiles[cy * COLS + cx];
+      if (t === 1) out.push({ x: cx * T, y: cy * T, w: T, h: T, g: null });
+      else if (t === 3) out.push({ x: cx * T, y: cy * T, w: T, h: 12, g: null, one: true });
+    }
+    for (var i = 0; i < st.groups.length; i++) {
+      var g = st.groups[i];
+      if (!groupSolid(g)) continue;
+      if (g.bx + g.ox > r.x + r.w + T || g.bx + g.ox + g.bw < r.x - T || g.by + g.oy > r.y + r.h + T || g.by + g.oy + g.bh < r.y - T) continue;
+      for (var k = 0; k < g.tiles.length; k++) {
+        var tx = g.tiles[k][0] * T + g.ox, ty = g.tiles[k][1] * T + g.oy;
+        if (g.kind === 'oneway') out.push({ x: tx, y: ty, w: T, h: 12, g: g, one: true });
+        else out.push({ x: tx, y: ty, w: T, h: T, g: g });
+      }
+    }
+    return out;
+  }
+  var tmp = [];
 
-  W.moveX = function (dx, skip) {
-    var p = this.p;
+  /* ------------------------------------------------------------ the player */
+  function moveX(st, dx) {
     if (!dx) return;
-    p.x += dx;
-    var rs = this.collect(p.x, p.y, PH.w, PH.h, skip);
-    if (!rs.length) return;
-    var nx = p.x;
-    for (var i = 0; i < rs.length; i++) {
-      var r = rs[i];
-      if (r.g && r.g.invis) this.reveal(r.g);
-      if (dx > 0) nx = Math.min(nx, r.x - PH.w); else nx = Math.max(nx, r.x + r.w);
+    st.x += dx;
+    var r = prect(st), list = solids(st, r, tmp);
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (s.one || !overlap(r, s)) continue;
+      if (dx > 0) st.x = s.x - PW; else st.x = s.x + s.w;
+      st.vx = 0; r.x = st.x;
+      touch(st, s.g);
     }
-    p.x = nx; p.vx = 0;
-  };
-
-  W.moveY = function (dy) {
-    var p = this.p;
-    if (!dy) return;
-    p.y += dy;
-    var rs = this.collect(p.x, p.y, PH.w, PH.h);
-    if (!rs.length) return;
-    var ny = p.y, gref = null;
-    for (var i = 0; i < rs.length; i++) {
-      var r = rs[i];
-      if (r.g && r.g.invis) this.reveal(r.g);
-      if (dy > 0) { if (r.y - PH.h <= ny) { ny = r.y - PH.h; gref = r; } }
-      else if (r.y + r.h >= ny) { ny = r.y + r.h; gref = r; }
-    }
-    p.y = ny;
-    var down = dy * this.gs > 0;
-    if (down) { p.onGround = true; p.ground = gref ? gref.g : null; p.gr = gref; }
-    else {
-      if (Math.abs(p.vy) > 250) this.emit('bonk', { x: p.x + PH.w / 2, y: dy < 0 ? p.y : p.y + PH.h });
-      // a head (or, upside down, feet-first) hit against the rect: boxes, switches...
-      if (gref && gref.g && gref.g.onHead) gref.g.onHead(gref);
-      for (var m = 0; gref && m < MODS.length; m++) if (MODS[m].head) MODS[m].head(this, gref);
-    }
-    p.vy = 0;
-  };
-
-  W.reveal = function (g) {
-    if (!g.revealed) { g.revealed = true; this.emit('reveal', { g: g }); }
-  };
-
-  W.anySolid = function () {
-    var p = this.p;
-    return this.collect(p.x + 1, p.y + 1, PH.w - 2, PH.h - 2).length > 0;
-  };
-
-  // A group appeared on top of the player: push the player out (or squash).
-  W.pushOut = function (g) {
-    var p = this.p, hit = false, top = 1e9;
-    g.rects(function (rx, ry) { if (overlap(p.x, p.y, PH.w, PH.h, rx, ry, T, T)) { hit = true; top = Math.min(top, ry); } });
-    if (hit) { p.y = top - PH.h; if (this.anySolid()) this.die('crush'); }
-  };
-
-  W.shiftGroup = function (g, dx, dy) {
-    var p = this.p;
-    var riding = this.state === 'play' && p.onGround && p.ground === g && dy * this.gs <= 0.0001;
-    g.ox += dx; g.oy += dy;
-    if (this.state !== 'play' || g.fake) return; // a fake group passes through the player
-    if (riding) {
-      this.moveX(dx, g);
-      p.y += dy;
-    }
-    var hit = false, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-    g.rects(function (rx, ry) {
-      if (overlap(p.x, p.y, PH.w, PH.h, rx, ry, T, T)) {
-        hit = true; minX = Math.min(minX, rx); maxX = Math.max(maxX, rx + T); minY = Math.min(minY, ry); maxY = Math.max(maxY, ry + T);
+  }
+  // Moves along y; returns the rectangle it landed on (in the direction of gravity), if any.
+  function moveY(st, dy) {
+    if (!dy) return null;
+    var prevTop = st.y, prevBot = st.y + PH;
+    st.y += dy;
+    var r = prect(st), list = solids(st, r, tmp), landed = null;
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!overlap(r, s)) continue;
+      if (s.one) {
+        // a one-way platform only holds from the side gravity pulls towards
+        if (st.grav > 0 ? !(dy > 0 && prevBot <= s.y + 0.5) : !(dy < 0 && prevTop >= s.y + s.h - 0.5)) continue;
       }
+      if (dy > 0) { st.y = s.y - PH; if (st.grav > 0) landed = s; else bump(st, s); }
+      else { st.y = s.y + s.h; if (st.grav < 0) landed = s; else bump(st, s); }
+      st.vy = 0; r.y = st.y;
+      touch(st, s.g);
+    }
+    return landed;
+  }
+  function bump(st, s) { st.ev.push({ type: 'bump', g: s.g ? s.g.id : '' }); st.jumping = false; }
+  function touch(st, g) {
+    if (g && g.ghost && !g.revealed) { g.revealed = true; st.seen[g.id] = true; st.ev.push({ type: 'reveal', g: g.id }); }
+  }
+
+  /* ------------------------------------------------------------ groups */
+  function stepGroups(st) {
+    for (var i = 0; i < st.groups.length; i++) {
+      var g = st.groups[i], ox = g.ox, oy = g.oy;
+      if (g.gone) { g.dx = g.dy = 0; continue; }
+      if (g.shakeT > 0) g.shakeT = Math.max(0, g.shakeT - DT);
+      if (g.fall >= 0) {
+        if (g.fall > 0) g.fall = Math.max(0, g.fall - DT);
+        else {
+          g.fallV = Math.min(g.fallV + FALL_G * DT, 1400);
+          g.oy += g.fallV * DT;
+          if (g.opt.land && landed(st, g)) {
+            g.oy = Math.floor((g.by + g.oy + 0.5) / T) * T - g.by;
+            g.fall = -1; g.fallV = 0;
+            st.ev.push({ type: 'thud', g: g.id });
+          }
+          if (g.by + g.oy > H + 40) { g.gone = true; g.fall = -1; }
+        }
+      } else if (g.moves.length) {
+        var m = g.moves[0];
+        if (m.wait > 0) m.wait -= DT;
+        else {
+          var ddx = m.tx - g.ox, ddy = m.ty - g.oy, d = Math.sqrt(ddx * ddx + ddy * ddy), step = m.speed * DT;
+          if (d <= step) { g.ox = m.tx; g.oy = m.ty; g.moves.shift(); st.ev.push({ type: 'moved', g: g.id }); }
+          else { g.ox += ddx / d * step; g.oy += ddy / d * step; }
+        }
+      } else if (g.loop) {
+        g.loopT += DT;
+        var k = 0.5 - 0.5 * Math.cos(g.loopT / g.loop[2] * Math.PI * 2);
+        g.ox = g.loop[0] * T * k; g.oy = g.loop[1] * T * k;
+      }
+      g.dx = g.ox - ox; g.dy = g.oy - oy;
+    }
+  }
+  // Has a falling group hit the ground (or another solid that is not itself)?
+  function landed(st, g) {
+    var rs = groupRects(g);
+    for (var i = 0; i < rs.length; i++) {
+      var r = rs[i], cx = Math.floor((r.x + T / 2) / T), cy = Math.floor((r.y + T - 1) / T);
+      if (tileAt(st, cx, cy) === 1) return true;
+      for (var k = 0; k < st.groups.length; k++) {
+        var h = st.groups[k];
+        if (h === g || !groupSolid(h)) continue;
+        for (var q = 0; q < h.tiles.length; q++) {
+          var hx = h.tiles[q][0] * T + h.ox, hy = h.tiles[q][1] * T + h.oy;
+          if (Math.abs(hx - r.x) < T * 0.6 && r.y + T > hy && r.y + T < hy + T) return true;
+        }
+      }
+    }
+    return false;
+  }
+  // Carry the player on what it stands on, then push it out of anything that moved into it.
+  function carry(st) {
+    var g = st.ride;
+    if (g && !g.gone && !g.hidden && (g.dx || g.dy)) {
+      // a group falling away faster than gravity leaves the player behind
+      if (!(g.fall === 0 && g.dy * st.grav > 0)) { moveX(st, g.dx); moveY(st, g.dy); }
+    }
+    var r = prect(st);
+    for (var i = 0; i < st.groups.length; i++) {
+      var h = st.groups[i];
+      if (!groupSolid(h) || h.kind === 'oneway' || (!h.dx && !h.dy)) continue;
+      var rs = groupRects(h);
+      for (var k = 0; k < rs.length; k++) {
+        var s = rs[k];
+        if (!overlap(r, s)) continue;
+        // out along the way it moved
+        if (Math.abs(h.dy) >= Math.abs(h.dx)) st.y = h.dy > 0 ? s.y + s.h : s.y - PH;
+        else st.x = h.dx > 0 ? s.x + s.w : s.x - PW;
+        r = prect(st);
+        if (stuck(st, r, h)) { die(st, 'crush', h.id); return; }
+      }
+    }
+  }
+  function stuck(st, r, except) {
+    var list = solids(st, r, []);
+    for (var i = 0; i < list.length; i++) if (!list[i].one && list[i].g !== except && overlap(r, list[i])) return true;
+    return false;
+  }
+
+  /* ------------------------------------------------------------ hazards and things */
+  function spikeBox(x, y, dir, inset) {
+    if (dir === '^') return { x: x + inset, y: y + T * 0.5, w: T - 2 * inset, h: T * 0.5 };
+    if (dir === 'v') return { x: x + inset, y: y, w: T - 2 * inset, h: T * 0.5 };
+    if (dir === '<') return { x: x, y: y + inset, w: T * 0.5, h: T - 2 * inset };
+    return { x: x + T * 0.5, y: y + inset, w: T * 0.5, h: T - 2 * inset };
+  }
+  SL.spikeBox = spikeBox;
+  function hazards(st) {
+    var r = prect(st), inset = lerp(11, 7, st.dial);
+    var x0 = Math.floor(r.x / T), x1 = Math.floor((r.x + PW) / T), y0 = Math.floor(r.y / T), y1 = Math.floor((r.y + PH) / T);
+    for (var cy = y0; cy <= y1; cy++) for (var cx = x0; cx <= x1; cx++) {
+      var t = tileAt(st, cx, cy);
+      // spikes reached because the ground gave way count for the trick that did it
+      if (SPIKE[t] && overlap(r, spikeBox(cx * T, cy * T, t, inset))) return die(st, 'spike', st.rideT > 0 && st.lastRide ? st.lastRide.id : st.fellFake ? 'fake' : 'spike');
+    }
+    for (var i = 0; i < st.groups.length; i++) {
+      var g = st.groups[i];
+      if (g.gone || g.hidden || (g.kind !== 'spike' && g.kind !== 'saw')) continue;
+      for (var k = 0; k < g.tiles.length; k++) {
+        var tx = g.tiles[k][0] * T + g.ox, ty = g.tiles[k][1] * T + g.oy;
+        if (g.kind === 'spike' ? overlap(r, spikeBox(tx, ty, g.dir, inset)) : circleHit(r, tx + T / 2, ty + T / 2, 17 - (1 - st.dial) * 3)) return die(st, g.kind, g.id);
+      }
+    }
+    return false;
+  }
+  function circleHit(r, cx, cy, rad) {
+    var nx = clamp(cx, r.x, r.x + r.w), ny = clamp(cy, r.y, r.y + r.h);
+    return (nx - cx) * (nx - cx) + (ny - cy) * (ny - cy) < rad * rad;
+  }
+  function things(st) {
+    var p = st.p, r = prect(st), i;
+    for (i = 0; i < p.springs.length; i++) if (st.vy * st.grav >= 0 && overlap(r, p.springs[i])) boing(st, i, '');
+    // springs in a group can move, hide and show
+    for (i = 0; i < st.groups.length; i++) {
+      var sg = st.groups[i];
+      if (sg.kind !== 'spring' || sg.gone || sg.hidden || st.vy * st.grav < 0) continue;
+      for (var k = 0; k < sg.tiles.length; k++) {
+        if (overlap(r, { x: sg.tiles[k][0] * T + sg.ox + 4, y: sg.tiles[k][1] * T + sg.oy + T - 14, w: T - 8, h: 14 })) { boing(st, k, sg.id); break; }
+      }
+    }
+    for (i = 0; i < p.flags.length; i++) {
+      var f = p.flags[i];
+      if (!st.flagsOn[i] && overlap(r, { x: f.x + 8, y: f.y - T, w: T - 16, h: 2 * T })) {
+        st.flagsOn[i] = true;
+        st.cp = { x: f.x + (T - PW) / 2, y: st.grav > 0 ? f.y + T - PH : f.y };
+        st.cpGrav = st.grav;
+        st.ev.push({ type: 'flag', i: i });
+      }
+    }
+    if (st.coinAt && !st.coin && circleHit(r, st.coinAt.x, st.coinAt.y, 18)) {
+      st.coin = true; st.events.coin = true;
+      st.ev.push({ type: 'coin' });
+    }
+    for (i = 0; i < p.buttons.length; i++) {
+      if (!st.pressed[i] && st.ground && overlap(r, p.buttons[i])) {
+        st.pressed[i] = true; st.events.button = true; st.events['b' + i] = true;
+        st.ev.push({ type: 'button', i: i });
+      }
+    }
+    var onPad = false;
+    for (i = 0; i < p.pads.length; i++) if (overlap(r, p.pads[i])) onPad = true;
+    if (onPad && !st.pad) flip(st, 'pad');
+    st.pad = onPad;
+    for (i = 0; i < st.fakes.length; i++) {
+      var e = st.fakes[i];
+      if (!e.gone && overlap(r, { x: e.x + 10, y: e.y + 16, w: T - 20, h: 2 * T - 16 })) {
+        e.gone = true; st.events.fake = true; st.seen['E' + i] = true;
+        st.ev.push({ type: 'fakedoor', i: i, x: e.x + T / 2, y: e.y + T });
+      }
+    }
+    var d = st.door;
+    if (overlap(r, { x: d.x + 8, y: d.y + 18, w: T - 16, h: 2 * T - 18 })) win(st);
+  }
+  function boing(st, i, g) {
+    st.vy = -PHYS.spring * st.grav; st.jumping = false; st.ground = false; st.coyote = 0;
+    st.ev.push({ type: 'spring', i: i, g: g });
+  }
+  function flip(st, why) {
+    st.grav = -st.grav; st.vy *= 0.25; st.jumping = false; st.coyote = 0;
+    if (why === 'pad') st.events.flip = true;
+    st.ev.push({ type: 'flip', why: why, grav: st.grav });
+  }
+  function win(st) {
+    if (st.won) return;
+    st.won = true; st.vx = 0;
+    st.ev.push({ type: 'win', deaths: st.deaths, coin: st.coin, stars: SL.stars(st) });
+  }
+  function die(st, cause, src) {
+    if (st.dead > 0 || st.won) return true;
+    if (st.opts.god) return false;
+    st.dead = DEAD_T; st.deaths++;
+    st.seen[src] = true;
+    st.deathsBy[src] = (st.deathsBy[src] || 0) + 1;
+    st.ev.push({ type: 'die', cause: cause, src: src, x: st.x + PW / 2, y: st.y + PH / 2, n: st.deathsBy[src] });
+    return true;
+  }
+  SL.stars = function (st) { return 1 + (st.coin ? 1 : 0) + (st.deaths <= 3 ? 1 : 0); };
+
+  /* ------------------------------------------------------------ tricks */
+  function letters(v) { return typeof v === 'string' ? v.split('') : []; }
+  function fireTricks(st) {
+    var tricks = st.def.tricks || [], cx = (st.x + PW / 2) / T, cy = (st.y + PH / 2) / T;
+    for (var i = 0; i < tricks.length; i++) {
+      if (st.fired[i]) continue;
+      var tr = tricks[i], ok = true;
+      if (tr.zone) ok = cx >= tr.zone[0] && cx < tr.zone[1] + 1 && (!tr.rows || (cy >= tr.rows[0] && cy < tr.rows[1] + 1));
+      if (ok && tr.near != null) {
+        ok = !st.door.run;
+        var dx = (st.door.x + T / 2) / T - cx, dy = (st.door.y + T) / T - cy;
+        ok = ok && dx * dx + dy * dy < tr.near * tr.near;
+      }
+      if (ok && tr.time != null) ok = st.life >= tr.time;
+      if (ok && tr.on) ok = !!(st.ride && st.ride.id === tr.on);
+      if (ok && tr.coin) ok = !!st.events.coin;
+      if (ok && tr.button) ok = !!st.events.button;
+      if (ok && tr.btn != null) ok = !!st.events['b' + tr.btn];
+      if (ok && tr.fake) ok = !!st.events.fake;
+      if (ok && tr.flipped) ok = !!st.events.flip;
+      if (ok && tr.after != null) ok = finished(st, tr.after);
+      if (!ok) continue;
+      st.fired[i] = true;
+      if (tr.wait) st.pending.push({ i: i, t: tr.wait });
+      else act(st, i);
+    }
+    st.events = {};
+  }
+  // A trick is finished once it has acted and what it moved (the door, groups) has arrived.
+  function finished(st, i) {
+    if (!st.fired[i] || st.pending.some(function (q) { return q.i === i; })) return false;
+    var tr = st.def.tricks[i];
+    if (tr.door && st.door.run) return false;
+    var moved = [].concat(tr.move ? (typeof tr.move[0] === 'string' ? [tr.move] : tr.move) : [], tr.place ? (typeof tr.place[0] === 'string' ? [tr.place] : tr.place) : []);
+    return moved.every(function (m) { var g = st.gmap[m[0]]; return !g || !g.moves.length; });
+  }
+  function act(st, i) {
+    var tr = st.def.tricks[i];
+    st.ev.push({ type: 'trick', i: i });
+    letters(tr.fall).forEach(function (id) {
+      var g = st.gmap[id];
+      if (g && g.fall < 0 && !g.gone) { g.fall = tr.shake != null ? tr.shake : SHAKE; g.shakeT = g.fall; g.loop = null; g.moves.length = 0; st.ev.push({ type: 'fall', g: id, shake: g.fall }); }
     });
-    if (hit) {
-      if (Math.abs(dy) >= Math.abs(dx)) {
-        if (dy > 0) { p.y = maxY; if (this.gs < 0) { p.onGround = true; p.ground = g; p.vy = Math.max(p.vy, 0); } else p.vy = Math.max(p.vy, dy / DT); }
-        else { p.y = minY - PH.h; if (this.gs > 0) { p.onGround = true; p.ground = g; p.vy = Math.min(p.vy, 0); } else p.vy = Math.min(p.vy, dy / DT); }
-      } else {
-        if (dx > 0) p.x = maxX; else p.x = minX - PH.w;
-      }
+    letters(tr.show).forEach(function (id) {
+      var g = st.gmap[id];
+      if (g && g.hidden) { g.hidden = false; g.revealed = true; st.ev.push({ type: g.kind === 'spike' ? 'pop' : 'show', g: id }); }
+    });
+    letters(tr.hide).forEach(function (id) {
+      var g = st.gmap[id];
+      if (g && !g.hidden) { g.hidden = true; st.ev.push({ type: 'poof', g: id }); }
+    });
+    letters(tr.stop).forEach(function (id) { var g = st.gmap[id]; if (g) g.loop = null; });
+    // move: by (dx, dy) tiles from where it is headed; place: to (dx, dy) tiles from where it began
+    [['move', false], ['place', true]].forEach(function (kind) {
+      var spec = tr[kind[0]];
+      if (!spec) return;
+      var list = typeof spec[0] === 'string' ? [spec] : spec;
+      list.forEach(function (m) {
+        var g = st.gmap[m[0]];
+        if (!g) return;
+        var last = g.moves.length ? g.moves[g.moves.length - 1] : { tx: g.ox, ty: g.oy };
+        g.loop = null;
+        g.moves.push({ tx: (kind[1] ? 0 : last.tx) + m[1] * T, ty: (kind[1] ? 0 : last.ty) + m[2] * T, speed: (m[3] || 6) * T, wait: m[4] || 0 });
+        g.shakeT = Math.max(g.shakeT, 0.15);
+        st.ev.push({ type: 'move', g: m[0] });
+      });
+    });
+    if (tr.door) {
+      var d = st.door;
+      d.tx = tr.door[0] * T; d.ty = (tr.door[1] - 1) * T; d.speed = (tr.door[2] || 9) * T; d.run = true;
+      st.ev.push({ type: 'run', x: d.x + T / 2, y: d.y + T });
     }
-    if ((hit || riding) && this.anySolid()) this.die('crush');
-  };
+    if (tr.coinTo && st.coinAt && !st.coin) {
+      st.coinAt.tx = tr.coinTo[0] * T + T / 2; st.coinAt.ty = tr.coinTo[1] * T + T / 2;
+      st.ev.push({ type: 'coinrun' });
+    }
+    if (tr.flip) flip(st, 'trick');
+    if (tr.say) st.ev.push({ type: 'say', text: tr.say, who: tr.who || 'door' });
+    if (tr.fall || tr.show || tr.move || tr.place || tr.door || tr.flip) st.seen['t' + i] = true;
+  }
+  function stepPending(st) {
+    for (var k = st.pending.length - 1; k >= 0; k--) {
+      var q = st.pending[k];
+      q.t -= DT;
+      if (q.t <= 0) { st.pending.splice(k, 1); act(st, q.i); }
+    }
+  }
+  function stepRunners(st) {
+    var d = st.door;
+    if (d.run) {
+      var dx = d.tx - d.x, dy = d.ty - d.y, len = Math.sqrt(dx * dx + dy * dy), s = d.speed * DT;
+      if (len <= s) { d.x = d.tx; d.y = d.ty; d.run = false; st.ev.push({ type: 'stop' }); }
+      else { d.x += dx / len * s; d.y += dy / len * s; }
+    }
+    var c = st.coinAt;
+    if (c && (c.x !== c.tx || c.y !== c.ty)) {
+      var cx = c.tx - c.x, cy = c.ty - c.y, cl = Math.sqrt(cx * cx + cy * cy), cs = 7 * T * DT;
+      if (cl <= cs) { c.x = c.tx; c.y = c.ty; } else { c.x += cx / cl * cs; c.y += cy / cl * cs; }
+    }
+  }
 
-  W.die = function (cause) {
-    if (this.state !== 'play') return;
-    this.state = 'dead'; this.stateT = 0; this.cause = cause;
-    var p = this.p;
-    this.emit('die', { cause: cause, x: p.x + PH.w / 2, y: p.y + PH.h / 2 });
-  };
-
-  /* ------------------------------------------------------------ step */
-  W.step = function (inp) {
-    var i, p = this.p;
-    this.t += DT;
-    if (this.state === 'dead') {
-      this.stateT += DT;
-      if (this.stateT >= DEAD_T) { this.attempt++; this.reset(); this.emit('respawn', {}); }
+  /* ------------------------------------------------------------ one step (1/60 s) */
+  // inp: { l, r, j } (held this frame). Events for the drawing and sounds go to st.ev.
+  SL.step = function (st, inp) {
+    if (st.won) return;
+    if (st.dead > 0) {
+      st.dead -= DT;
+      if (st.dead <= 0) { st.dead = 0; respawn(st); }
       return;
     }
-    if (this.state === 'win') { this.stateT += DT; return; }
+    st.t += DT; st.life += DT;
+    var jp = !!inp.j && !st.jHeld;
+    st.jHeld = !!inp.j;
+    stepPending(st);
+    stepGroups(st);
+    stepRunners(st);
+    carry(st);
+    if (st.dead > 0) return;
 
-    // timers & triggers (scripted traps)
-    for (i = 0; i < this.timers.length; i++) {
-      var tm = this.timers[i];
-      tm.t -= DT;
-      if (tm.t <= 0) { this.timers.splice(i, 1); i--; tm.f(); if (this.state !== 'play') return; }
+    // running
+    var dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0), g = st.grav;
+    if (dir) {
+      st.face = dir;
+      var acc = st.ground ? (st.vx * dir < 0 ? PHYS.turnG : PHYS.accG) : PHYS.accA;
+      st.vx = approach(st.vx, dir * PHYS.run, acc * DT);
+    } else st.vx = approach(st.vx, 0, (st.ground ? PHYS.decG : PHYS.decA) * DT);
+    // jumping: a short grace after leaving an edge, and a jump pressed just before landing counts
+    if (jp) st.buffer = PHYS.buffer; else st.buffer = Math.max(0, st.buffer - DT);
+    if (st.ground) st.coyote = lerp(0.14, 0.1, st.dial); else st.coyote = Math.max(0, st.coyote - DT);
+    if (st.buffer > 0 && st.coyote > 0) {
+      st.vy = -PHYS.jump * g; st.buffer = 0; st.coyote = 0; st.jumping = true; st.ground = false;
+      st.ev.push({ type: 'jump' });
     }
-    var fired = false;
-    for (i = 0; i < this.triggers.length; i++) {
-      var tr = this.triggers[i];
-      if (!tr.done && tr.c()) { tr.done = true; fired = true; tr.a(); }
-    }
-    // drop spent triggers so re-arming traps (pistons, elevator) never pile up
-    if (fired) this.triggers = this.triggers.filter(function (q) { return !q.done; });
-    for (i = 0; i < this.ticks.length; i++) this.ticks[i]();
+    if (st.jumping && !inp.j && st.vy * g < -PHYS.cut) st.vy = -PHYS.cut * g;
+    if (st.vy * g >= 0) st.jumping = false;
+    st.vy += PHYS.g * g * DT;
+    if (st.vy * g > PHYS.maxFall) st.vy = PHYS.maxFall * g;
 
-    for (i = 0; i < MODS.length; i++) if (MODS[i].step) MODS[i].step(this);
-    if (this.state !== 'play') return;
-    this.updateGroups();
-    if (this.state !== 'play') return;
-    this.updateDoors();
-    this.updateSpikes();
-    this.updateSaws();
-    this.updatePlayer(inp);
-    if (this.state !== 'play') return;
-    for (i = 0; i < MODS.length; i++) if (MODS[i].after) { MODS[i].after(this); if (this.state !== 'play') return; }
-    this.checkHazards();
+    var wasGround = st.ground, fallV = st.vy;
+    moveX(st, st.vx * DT);
+    var land = moveY(st, st.vy * DT);
+    st.ground = !!land;
+    st.ride = land && land.g ? land.g : null;
+    if (st.ride) { st.lastRide = st.ride; st.rideT = 0.8; } else if (st.rideT > 0) st.rideT -= DT;
+    if (st.ground && !wasGround) st.ev.push({ type: 'land', v: Math.abs(fallV) });
+    if (st.x < 0) { st.x = 0; st.vx = 0; }
+    if (st.x > W - PW) { st.x = W - PW; st.vx = 0; }
+    // fell through fake ground?
+    var fx = Math.floor((st.x + PW / 2) / T), fy = Math.floor((g > 0 ? st.y + PH + 2 : st.y - 2) / T);
+    if (tileAt(st, fx, fy) === 2 || tileAt(st, fx, Math.floor((st.y + PH / 2) / T)) === 2) {
+      if (!st.seen.fake) st.ev.push({ type: 'fake' });
+      st.seen.fake = true; st.fellFake = 1;
+    }
+    if (hazards(st)) return;
+    if (st.y > H + 30 || st.y + PH < -30) {
+      die(st, 'fall', st.rideT > 0 && st.lastRide ? st.lastRide.id : st.fellFake ? 'fake' : 'pit');
+      return;
+    }
+    things(st);
+    if (st.won) return;
+    fireTricks(st);
+  };
+  function respawn(st) {
+    reset(st);
+    if (st.cp && st.cpGrav) st.grav = st.cpGrav;
+    st.ev.push({ type: 'respawn' });
+  }
+  SL.respawn = respawn;
+  // Start the level over from the start (keeps the deaths and what was seen).
+  SL.restart = function (st) { st.cp = null; st.flagsOn = st.flagsOn.map(function () { return false; }); st.dead = 0; reset(st); };
+
+  /* ------------------------------------------------------------ copies (for the solver) */
+  SL.clone = function (st) {
+    var c = {}, k;
+    for (k in st) c[k] = st[k];
+    c.groups = st.groups.map(function (g) {
+      var h = {}, q;
+      for (q in g) h[q] = g[q];
+      h.moves = g.moves.map(function (m) { return { tx: m.tx, ty: m.ty, speed: m.speed, wait: m.wait }; });
+      h.loop = g.loop ? g.loop.slice() : null;
+      return h;
+    });
+    c.gmap = {};
+    c.groups.forEach(function (g) { c.gmap[g.id] = g; });
+    c.ride = st.ride ? c.gmap[st.ride.id] : null;
+    c.lastRide = st.lastRide ? c.gmap[st.lastRide.id] : null;
+    c.door = Object.assign({}, st.door);
+    c.fakes = st.fakes.map(function (f) { return Object.assign({}, f); });
+    c.coinAt = st.coinAt ? Object.assign({}, st.coinAt) : null;
+    c.fired = st.fired.slice(); c.pending = st.pending.map(function (q) { return { i: q.i, t: q.t }; });
+    c.pressed = st.pressed.slice(); c.flagsOn = st.flagsOn.slice();
+    c.seen = Object.assign({}, st.seen); c.deathsBy = Object.assign({}, st.deathsBy);
+    c.events = {}; c.ev = [];
+    c.cp = st.cp ? Object.assign({}, st.cp) : null;
+    return c;
   };
 
-  W.updateGroups = function () {
-    for (var i = 0; i < this.groups.length; i++) {
-      var g = this.groups[i];
-      if (!g.active) continue;
-      if (g.shakeT > 0) g.shakeT -= DT;
-      if (g.crumbleDelay >= 0 && !g.m && this.p.onGround && this.p.ground === g && this.state === 'play') {
-        g.drop(g.crumbleDelay);
-        this.emit('crumble', { g: g });
-      }
-      var m = g.m;
-      if (!m) continue;
-      if (m.delay > 0) { m.delay -= DT; continue; }
-      var dx = 0, dy = 0, done = false;
-      if (m.type === 'drop') {
-        m.vy = Math.min(m.vy + 2600 * DT, 1300);
-        dy = m.vy * DT;
-        if (m.land) {
-          // stop on anything solid below
-          var oy0 = g.oy, self = this, pen = 0;
-          g.oy += dy;
-          g.rects(function (rx, ry) {
-            var rs = self.collect(rx, ry, T, T, g);
-            for (var k = 0; k < rs.length; k++) pen = Math.max(pen, ry + T - rs[k].y);
-          });
-          g.oy = oy0;
-          if (pen > 0) { dy -= pen; done = true; }
-        }
-      } else if (m.type === 'move') {
-        if (!m.started) { m.started = true; this.emit('gmove', { g: g }); }
-        var rx = m.tx - g.ox, ry = m.ty - g.oy, d = Math.sqrt(rx * rx + ry * ry), st = m.speed * DT;
-        if (d <= st) { dx = rx; dy = ry; done = true; } else { dx = rx / d * st; dy = ry / d * st; }
-      }
-      this.shiftGroup(g, dx, dy);
-      if (m.type === 'drop' && !done && g.oy > WH + 60) { g.active = false; g.m = null; }
-      if (done) {
-        g.m = null;
-        if (m.type === 'drop') this.emit('thud', { g: g });
-        if (m.then) m.then();
-      }
-      if (this.state !== 'play') return;
-    }
-  };
-
-  W.updateDoors = function () {
-    for (var i = 0; i < this.doors.length; i++) {
-      var d = this.doors[i], m = d.m;
-      d.anim += DT;
-      if (!m) continue;
-      if (m.delay > 0) { m.delay -= DT; continue; }
-      var rx = m.tx - d.x, ry = m.ty - d.y, dist = Math.sqrt(rx * rx + ry * ry), st = m.speed * DT;
-      if (dist <= st) { d.x = m.tx; d.y = m.ty; d.m = null; if (m.then) m.then(); }
-      else { d.x += rx / dist * st; d.y += ry / dist * st; }
-    }
-  };
-
-  W.updateSpikes = function () {
-    for (var i = 0; i < this.spikes.length; i++) {
-      var s = this.spikes[i];
-      if (s.out !== s.target) s.out = approach(s.out, s.target, s.speed * DT);
-    }
-  };
-
-  W.updateSaws = function () {
-    var p = this.p, cx = p.x + PH.w / 2, cy = p.y + PH.h / 2;
-    for (var i = 0; i < this.saws.length; i++) {
-      var s = this.saws[i];
-      if (!s.active) continue;
-      s.rot += DT * 14;
-      if (s.mode === 'chase') {
-        var dx = cx - s.x, dy = cy - s.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-        var k = Math.min(1, 3.2 * DT);
-        s.vx += (dx / d * s.speed - s.vx) * k;
-        s.vy += (dy / d * s.speed - s.vy) * k;
-        s.x += s.vx * DT; s.y += s.vy * DT;
-      } else if (s.path.length > 1) {
-        var tgt = s.path[s.pi], ex = tgt[0] - s.x, ey = tgt[1] - s.y, dd = Math.sqrt(ex * ex + ey * ey), st = s.speed * DT;
-        if (dd <= st) {
-          s.x = tgt[0]; s.y = tgt[1];
-          if (s.loop) s.pi = (s.pi + 1) % s.path.length;
-          else {
-            if (s.pi + s.dirp >= s.path.length || s.pi + s.dirp < 0) s.dirp = -s.dirp;
-            s.pi += s.dirp;
-          }
-        } else { s.x += ex / dd * st; s.y += ey / dd * st; }
-      }
-    }
-  };
-
-  W.updatePlayer = function (inp) {
-    var p = this.p, gs = this.gs, i;
-    var l = !!inp.l, r = !!inp.r;
-    if (this.revT > 0) { this.revT -= DT; var tmp = l; l = r; r = tmp; }
-    var dir = (r ? 1 : 0) - (l ? 1 : 0);
-    if (dir) p.face = dir;
-    var ground = p.onGround, P = this.P;
-    // this frame's physics; a plug-in may change them (ice, wind...)
-    P.accG = PH.accG; P.turnG = PH.turnG; P.decG = PH.decG; P.accA = PH.accA; P.decA = PH.decA; P.run = PH.run; P.jump = PH.jump;
-    for (i = 0; i < MODS.length; i++) if (MODS[i].phys) MODS[i].phys(this, p, P, dir);
-    var acc;
-    if (dir) acc = ground ? (p.vx * dir < 0 ? P.turnG : P.accG) : P.accA;
-    else acc = ground ? P.decG : P.decA;
-    p.vx = approach(p.vx, dir * P.run, acc * DT);
-
-    if (inp.jp) p.buf = PH.buffer; else p.buf -= DT;
-    if (ground) p.coy = PH.coyote; else p.coy -= DT;
-    if (p.buf > 0 && p.coy > 0) {
-      p.vy = -P.jump * gs; p.buf = 0; p.coy = 0; p.jumping = true;
-      p.onGround = false; p.ground = null;
-      this.emit('jump', { x: p.x + PH.w / 2, y: gs > 0 ? p.y + PH.h : p.y });
-      for (i = 0; i < MODS.length; i++) if (MODS[i].jump) MODS[i].jump(this);
-    }
-    if (p.jumping && !inp.jh && p.vy * gs < -PH.cut) p.vy = -PH.cut * gs;
-    if (p.vy * gs >= 0) p.jumping = false;
-    p.vy += PH.g * gs * this.gk * DT;
-    if (p.vy * gs > PH.maxFall) p.vy = PH.maxFall * gs;
-
-    this.moveX(p.vx * DT);
-    var wasGround = ground, vyBefore = p.vy;
-    p.onGround = false; p.ground = null;
-    this.moveY(p.vy * DT);
-    if (p.onGround && !wasGround) this.emit('land', { v: Math.abs(vyBefore), x: p.x + PH.w / 2, y: gs > 0 ? p.y + PH.h : p.y });
-    if (p.onGround && Math.abs(p.vx) > 40) {
-      p.runT += DT;
-      if (p.runT > 0.16) { p.runT = 0; this.emit('step', { x: p.x + PH.w / 2, y: gs > 0 ? p.y + PH.h : p.y }); }
-    }
-    p.airT = p.onGround ? 0 : p.airT + DT;
-
-    // springs
-    for (i = 0; i < this.springs.length; i++) {
-      var s = this.springs[i];
-      if (s.g && !s.g.active) continue;
-      var sx = s.x + (s.g ? s.g.ox : 0), sy = s.y + (s.g ? s.g.oy : 0);
-      var ry = s.hang ? sy : sy + T - 16;
-      var sgs = s.hang ? -1 : 1;
-      if (sgs === gs && overlap(p.x, p.y, PH.w, PH.h, sx + 4, ry, 32, 16) && p.vy * gs >= 0) {
-        p.vy = -PH.spring * gs; p.jumping = false; p.onGround = false; p.coy = 0; p.buf = 0;
-        s.anim = 1;
-        this.emit('spring', { x: sx + T / 2, y: ry });
-      }
-    }
-    // gravity flippers
-    var cx = p.x + PH.w / 2, cy = p.y + PH.h / 2, inG = false;
-    for (i = 0; i < this.gz.length; i++) {
-      var z = this.gz[i];
-      if (cx >= z.x && cx < z.x + T && cy >= z.y && cy < z.y + T) { inG = true; break; }
-    }
-    if (inG && !p.inG) this.flip();
-    p.inG = inG;
-  };
-
-  W.spikeBox = function (s) {
-    var ox = s.g ? s.g.ox : 0, oy = s.g ? s.g.oy : 0, sh = (1 - s.out) * T;
-    var x = s.x + ox, y = s.y + oy;
-    switch (s.dir) {
-      case 'u': return [x + 8, y + 18 + sh, 24, 22];
-      case 'd': return [x + 8, y - sh, 24, 22];
-      case 'l': return [x + sh, y + 8, 22, 24];
-      default: return [x + 18 - sh, y + 8, 22, 24];
-    }
-  };
-
-  W.checkHazards = function () {
-    var p = this.p, i;
-    for (i = 0; i < this.spikes.length; i++) {
-      var s = this.spikes[i];
-      if (s.out < 0.5 || (s.g && !s.g.active)) continue;
-      var b = this.spikeBox(s);
-      if (overlap(p.x, p.y, PH.w, PH.h, b[0], b[1], b[2], b[3])) { this.die('spike'); return; }
-    }
-    var cx = p.x + PH.w / 2, cy = p.y + PH.h / 2;
-    for (i = 0; i < this.saws.length; i++) {
-      var sw = this.saws[i];
-      if (!sw.active) continue;
-      var qx = Math.max(p.x, Math.min(sw.x, p.x + PH.w)), qy = Math.max(p.y, Math.min(sw.y, p.y + PH.h));
-      var ddx = sw.x - qx, ddy = sw.y - qy, rr = sw.r * 0.78;
-      if (ddx * ddx + ddy * ddy < rr * rr) { this.die('saw'); return; }
-    }
-    if (p.y > WH + 30 || p.y + PH.h < -30) { this.die('fall'); return; }
-    for (i = 0; i < this.doors.length; i++) {
-      var d = this.doors[i];
-      var dx = d.x + (d.g ? d.g.ox : 0), dy = d.y + (d.g ? d.g.oy : 0);
-      if (d.g && !d.g.active) continue;
-      if (overlap(p.x, p.y, PH.w, PH.h, dx + 10, dy + 12, 20, 44)) {
-        if (d.fake) {
-          if (d.onTouch) d.onTouch(); else { d.bit = true; this.emit('fakedoor', { d: d }); this.die('door'); }
-          return;
-        }
-        this.state = 'win'; this.stateT = 0; this.winDoor = d;
-        this.emit('win', { d: d });
-        return;
-      }
-    }
-  };
-
-  var Engine = { World: World, Group: Group, T: T, COLS: COLS, ROWS: ROWS, W: WW, H: WH, DT: DT, PH: PH, DEAD_T: DEAD_T, overlap: overlap, approach: approach };
-
-  // Plug-ins. Engine.mod({ chars, cell, init, api, step, after, rects, head, phys, jump }):
-  //   chars + cell(w, ch, x, y): map characters it owns, read while the map is parsed
-  //     (before spikes, so a plug-in tile can hold a spike); init(w): after parsing;
-  //   api(L, w): add script functions; step(w): each frame before groups move;
-  //   after(w): after the player moved, before hazards (may call w.die);
-  //   rects(w, x, y, wd, h, out, skip): push extra solid rects { x, y, w, h, g };
-  //   head(w, rect): the player's head hit rect; phys(w, p, P, dir): change this
-  //   frame's physics in P (accG turnG decG accA decA run jump); jump(w): a jump began.
-  // Every hook runs in every level, so it must return at once when its level has
-  // none of its things. No randomness: recorded solutions must replay exactly.
-  Engine.mod = function (m) {
-    MODS.push(m);
-    for (var i = 0; m.chars && i < m.chars.length; i++) CELLS[m.chars[i]] = m;
-    return m;
-  };
-  // A solid map tile with properties (e.g. Engine.tile('~', { ice: 1 })): a collision
-  // rect carries its kind as rect.k, and Engine.TILE[k] holds the properties.
-  Engine.tile = function (ch, props) {
-    props.k = ++kinds; props.ch = ch; TILES[ch] = props; Engine.TILE[props.k] = props;
-    return props;
-  };
-  Engine.TILE = [null, { k: 1, ch: '#' }];
-
-  // Parse a compact input script: "R40 RJ8 _20 L10" = hold keys for N frames.
-  Engine.parseInputs = function (str) {
+  /* ------------------------------------------------------------ replays */
+  // "R30 RJ12 N20 LJ8": hold the keys (L, R, J; N = none) for that many frames.
+  SL.parseInput = function (s) {
     var out = [];
-    str.trim().split(/\s+/).forEach(function (tok) {
-      var m = /^([LRJ_]+)(\d+)$/.exec(tok);
-      if (!m) throw new Error('bad input token ' + tok);
-      for (var i = 0; i < +m[2]; i++) out.push(m[1]);
+    String(s || '').trim().split(/\s+/).forEach(function (tok) {
+      var m = /^([LRJN]+)(\d+)$/.exec(tok);
+      if (!m) return;
+      var inp = { l: m[1].indexOf('L') >= 0, r: m[1].indexOf('R') >= 0, j: m[1].indexOf('J') >= 0 };
+      for (var i = 0; i < +m[2]; i++) out.push(inp);
     });
     return out;
   };
-  // Run a solution; returns { result: 'win'|'die'|'timeout', frame, cause, x, y }
-  Engine.simulate = function (def, str, opts) {
+  SL.simulate = function (def, input, opts) {
     opts = opts || {};
-    var w = new World(def, { emit: opts.emit });
-    if (opts.attempt) { w.attempt = opts.attempt; w.reset(); }
-    var inputs = Engine.parseInputs(str), prevJ = false, f;
-    var extra = opts.extra == null ? 120 : opts.extra;
-    for (f = 0; f < inputs.length + extra; f++) {
-      var k = inputs[f] || '_';
-      var j = k.indexOf('J') >= 0;
-      w.step({ l: k.indexOf('L') >= 0, r: k.indexOf('R') >= 0, jh: j, jp: j && !prevJ });
-      prevJ = j;
-      if (opts.trace && f % opts.trace === 0) opts.log(f + ' x=' + ((w.p.x + PH.w / 2) / T).toFixed(2) + ' y=' + ((w.p.y + PH.h) / T).toFixed(2) + ' g=' + w.p.onGround + ' st=' + w.state);
-      if (w.state === 'dead') return { result: 'die', frame: f, cause: w.cause, x: (w.p.x + PH.w / 2) / T, y: (w.p.y + PH.h / 2) / T };
-      if (w.state === 'win') return { result: 'win', frame: f, seconds: +(f / 60).toFixed(2) };
+    var st = SL.create(def, opts.dial == null ? 1 : opts.dial), frames = SL.parseInput(input), none = { l: false, r: false, j: false };
+    var total = frames.length + (opts.extra == null ? 30 : opts.extra);
+    for (var f = 0; f < total; f++) {
+      SL.step(st, frames[f] || none);
+      for (var e = 0; e < st.ev.length; e++) {
+        var ev = st.ev[e];
+        if (ev.type === 'die') return { result: 'die', cause: ev.cause, src: ev.src, x: ev.x / T, y: ev.y / T, seconds: +st.t.toFixed(2), coin: st.coin };
+        if (ev.type === 'win') return { result: 'win', seconds: +st.t.toFixed(2), coin: st.coin };
+      }
+      st.ev.length = 0;
     }
-    return { result: 'timeout', frame: f, x: (w.p.x + PH.w / 2) / T, y: (w.p.y + PH.h / 2) / T };
+    return { result: 'timeout', x: (st.x + PW / 2) / T, y: (st.y + PH / 2) / T, seconds: +st.t.toFixed(2), coin: st.coin };
   };
 
-  root.TrollEngine = Engine;
-})(typeof window !== 'undefined' ? window : globalThis);
+  /* ------------------------------------------------------------ worlds, saves */
+  SL.addWorld = function (world, levels) {
+    SL.WORLDS.push(world);
+    levels.forEach(function (lv, i) { lv.world = SL.WORLDS.length - 1; lv.n = i; lv.id = SL.WORLDS.length + '-' + (i + 1); SL.LEVELS.push(lv); });
+  };
+  SL.SKINS = [
+    { id: 'blob', name: 'بلوب', need: 0 }, { id: 'party', name: 'المحتفل', need: 6 },
+    { id: 'shades', name: 'الرائع', need: 14 }, { id: 'cat', name: 'القطّ', need: 24 },
+    { id: 'ninja', name: 'النينجا', need: 34 }, { id: 'crown', name: 'الملك', need: 46 },
+    { id: 'alien', name: 'الفضائي', need: 58 }, { id: 'astro', name: 'رائد الفضاء', need: 72 },
+    { id: 'gold', name: 'الذهبي', need: 90 }
+  ];
+  function count() { return SL.LEVELS.length; }
+  SL.loadSave = function (raw) {
+    var s = { v: 2, stars: [], coins: [], best: [], skipped: [], skin: 'blob', coach: false, deaths: 0, done: false, kept: [] };
+    var n = count(), i;
+    if (raw && typeof raw === 'object') {
+      for (i = 0; i < n; i++) {
+        s.stars[i] = clamp(Math.floor(+((raw.stars || [])[i]) || 0), 0, 3);
+        s.coins[i] = !!(raw.coins || [])[i];
+        var b = (raw.best || [])[i];
+        s.best[i] = typeof b === 'number' && b >= 0 ? Math.floor(b) : null;
+        s.skipped[i] = !!(raw.skipped || [])[i] && !s.stars[i];
+      }
+      if (typeof raw.skin === 'string' && SL.SKINS.some(function (k) { return k.id === raw.skin; })) s.skin = raw.skin;
+      s.coach = !!raw.coach;
+      // characters opened in the old game stay open
+      if (Array.isArray(raw.kept)) s.kept = raw.kept.filter(function (id) { return SL.SKINS.some(function (k) { return k.id === id; }); });
+      s.deaths = Math.max(0, Math.floor(+raw.deaths || 0));
+      s.done = !!raw.done;
+    } else for (i = 0; i < n; i++) { s.stars[i] = 0; s.coins[i] = false; s.best[i] = null; s.skipped[i] = false; }
+    if (!SL.skinOpen(s, s.skin)) s.skin = 'blob';
+    return s;
+  };
+  SL.totalStars = function (s) { return s.stars.reduce(function (a, b) { return a + (b || 0); }, 0); };
+  SL.skinOpen = function (s, id) {
+    var k = SL.SKINS.filter(function (q) { return q.id === id; })[0];
+    return !!k && (SL.totalStars(s) >= k.need || (s.kept || []).indexOf(id) >= 0);
+  };
+  // The highest level index that is open: one past the last won (or skipped) level.
+  SL.unlocked = function (s) {
+    var top = 0;
+    for (var i = 0; i < count(); i++) if (s.stars[i] || s.skipped[i]) top = Math.min(count() - 1, i + 1);
+    return top;
+  };
+  // Records a win; returns the news for the result card.
+  SL.record = function (s, i, r) {
+    var before = SL.totalStars(s), wasOpen = SL.unlocked(s), news = { first: !s.stars[i], better: r.stars > (s.stars[i] || 0), skin: null, world: -1 };
+    s.stars[i] = Math.max(s.stars[i] || 0, r.stars);
+    if (r.coin) s.coins[i] = true;
+    s.best[i] = s.best[i] == null ? r.deaths : Math.min(s.best[i], r.deaths);
+    s.skipped[i] = false;
+    s.deaths += r.deaths;
+    var after = SL.totalStars(s);
+    SL.SKINS.forEach(function (k) { if (k.need > before && k.need <= after && (s.kept || []).indexOf(k.id) < 0) news.skin = k.id; });
+    var open = SL.unlocked(s);
+    if (open > wasOpen && open % SL.PER === 0) news.world = open / SL.PER;
+    return news;
+  };
+  SL.skip = function (s, i, deaths) {
+    if (s.stars[i]) return;
+    s.skipped[i] = true;
+    s.deaths += deaths || 0;
+  };
+
+  if (typeof module === 'object' && module.exports) module.exports = SL;
+  root.SL = SL;
+})(typeof window !== 'undefined' ? window : this);

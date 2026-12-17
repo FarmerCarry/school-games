@@ -1,6 +1,8 @@
-// Sandwich Tower's pure engine in Node: drops, perfect snaps, slices, the floor width, growing
-// back after perfects, misses and hearts, the bun and the big chomp, stars, saves and eater
-// unlocks, every level's difficulty for scripted players, «إلى القمر» and the two-player duel.
+// Sandwich Tower's pure engine in Node: the crane and drops, perfect snaps and crooked
+// landings, tumbles and topples that cost hearts (never on levels 1 and 2), straightening and
+// hearts back after perfect streaks, the bun and the chomp, stars, saves and eater unlocks,
+// wind and the landing shadow, «إلى القمر», the two-player race, and every level's difficulty
+// for scripted players.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,13 +12,12 @@ import { test } from 'node:test';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = readFileSync(path.join(repo, 'games/sandwich-tower/engine.js'), 'utf8');
-const context = { window: {} };
+const context = {};
 vm.createContext(context);
 vm.runInContext(source, context, { filename: 'engine.js' });
-const ST = context.window.ST;
+const ST = context.ST;
 const DT = 1 / 60;
 
-// Steps the world until pred is true (or the time runs out) and collects the events.
 function stepUntil(w, pred = () => false, seconds = 30) {
   const events = [];
   for (let i = 0; i < seconds * 60; i++) {
@@ -26,510 +27,242 @@ function stepUntil(w, pred = () => false, seconds = 30) {
   }
   return events;
 }
-// Waits for the next sliding piece, puts it off from the tower top by off px and drops it.
+const ready = (w, i = 0) => { const t = w.towers[i]; return w.phase === 'play' && !!t.hanging && t.rest <= 0 && !t.falling && t.rebuildT <= 0; };
+// Waits for the next piece, moves the crane so it lands off px from the tower top, drops it.
 function dropAt(w, off, i = 0) {
+  stepUntil(w, () => ready(w, i) || w.phase !== 'play');
+  assert.ok(ready(w, i), 'a piece hangs from the crane');
   const t = w.towers[i];
-  stepUntil(w, () => t.phase === 'slide' || w.phase !== 'play');
-  assert.equal(t.phase, 'slide');
-  t.cur.x = t.tx + off;
+  t.crane.x += ST.top(t).x + off - ST.landingX(w, i);
   assert.equal(ST.drop(w, i), true);
-  return stepUntil(w, () => t.phase !== 'fall');
+  return stepUntil(w, () => !t.falling);
 }
-// Plays a whole round with a player that decides each frame whether to drop.
-function play(opts, player, maxSeconds = 240) {
-  const w = ST.create(Object.assign({ mode: 'levels', level: 1, seed: 1 }, opts));
-  let rs = (opts.seed || 1) * 99991 + 7;
-  const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
-  const st = {};
-  for (let i = 0; i < maxSeconds * 60; i++) {
-    const t = w.towers[0];
-    if (w.phase === 'play' && t.phase === 'slide' && player(w, t, rnd, st)) ST.drop(w, 0);
+// A scripted player: aims each piece at a normal-distributed offset of sigma px.
+function play(opts, sigma, seed = 1) {
+  const w = ST.create(Object.assign({ mode: 'level', level: 1, seed }, opts));
+  const r = ST.rng(seed * 7 + 3);
+  const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += r(); return (u - 3) / Math.sqrt(0.5); };
+  let aim = null;
+  for (let i = 0; i < 400 * 60 && w.phase !== 'done'; i++) {
+    if (ready(w)) {
+      if (aim === null) aim = gauss() * sigma;
+      if (Math.abs(ST.landingX(w, 0) - ST.top(w.towers[0]).x - aim) < 8) { ST.drop(w, 0); aim = null; }
+    }
     ST.step(w, DT); w.ev.length = 0;
-    if (w.phase === 'done') break;
   }
-  const t = w.towers[0];
-  return { w, won: w.won, done: w.phase === 'done', seconds: w.t, perfects: t.perfects, height: t.height,
-    stars: w.won && w.mode === 'levels' ? ST.stars(w.spec.goal, t.perfects) : 0 };
+  return w.result;
 }
-const good = (w, t) => Math.abs(t.cur.x - t.tx) <= ST.tolerance(w, t.cur) * 0.5;
-const masher = () => true;
-const random = (w, t, r) => r() < 0.03;
-// The DDA range game.js passes in: easiest and hardest.
-const EASY = { speedMul: 0.85, tol: 18 };
-const HARD = { speedMul: 1.2, tol: 6 };
+const rate = (opts, sigma, n = 60) => {
+  let won = 0;
+  for (let s = 1; s <= n; s++) if (play(opts, sigma, s)?.won) won++;
+  return won / n;
+};
 
 test('the engine is pure: no DOM, no Kit, no timers, no Math.random', () => {
   const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
   assert.doesNotMatch(code, /Math\.random|document\.|Kit\.|setTimeout|setInterval|localStorage|requestAnimationFrame|Date\.now|window\./);
 });
 
-test('twelve levels in three worlds that get longer and stricter; levels 1 and 2 cannot be lost', () => {
-  assert.equal(ST.COUNT, 12);
-  assert.equal(ST.WORLDS.length, 3);
-  assert.deepEqual([1, 4, 5, 8, 9, 12].map(ST.worldOf), [0, 0, 1, 1, 2, 2]);
-  for (let i = 1; i < ST.COUNT; i++) {
-    const a = ST.LEVELS[i - 1], b = ST.LEVELS[i];
-    assert.ok(b.goal >= a.goal, 'goal ' + (i + 1));
-    // Each world starts a little kinder; within a world the floor and perfect window shrink.
-    if (ST.worldOf(i) === ST.worldOf(i + 1)) {
-      assert.ok(b.floor <= a.floor, 'floor ' + (i + 1));
-      assert.ok(b.tolBonus <= a.tolBonus, 'perfect window ' + (i + 1));
-    }
+test('twelve levels in three worlds that get taller and faster; levels 1 and 2 are free', () => {
+  assert.equal(ST.LEVELS.length, 12);
+  assert.deepEqual([...new Set(Array.from(ST.LEVELS, l => l.world))], [0, 1, 2]);
+  for (let i = 1; i < 12; i++) {
+    assert.ok(ST.LEVELS[i].target >= ST.LEVELS[i - 1].target, 'targets never shrink');
+    assert.ok(ST.LEVELS[i].speed > ST.LEVELS[i - 1].speed, 'each level is faster');
   }
-  assert.deepEqual([...ST.LEVELS.map(s => s.move)], ['slide', 'slide', 'slide', 'slide', 'alt', 'alt', 'alt', 'alt', 'swing', 'swing', 'swing', 'swing']);
-  for (const L of [0, 1]) {
-    const s = ST.LEVELS[L];
-    assert.equal(s.hearts, 0, 'misses are free in level ' + (L + 1));
-    // The floor is wider than the reach, so even a drop at the very edge overlaps the tower.
-    assert.ok(s.floor > s.amp, 'level ' + (L + 1) + ' cannot miss');
-  }
-  for (let L = 2; L < ST.COUNT; L++) assert.equal(ST.LEVELS[L].hearts, 3);
-  for (const k of ST.SILLY.concat(ST.REAL, ['bread', 'bun'])) assert.ok(ST.KINDS[k].h > 0, k);
-  for (const s of ST.LEVELS) assert.ok(ST.SILLY.includes(s.feature), s.feature);
+  assert.deepEqual(Array.from(ST.LEVELS, l => !!l.free), [true, true, false, false, false, false, false, false, false, false, false, false]);
+  assert.ok(ST.LEVELS.slice(0, 5).every(l => !l.wind), 'no wind in the first five levels');
+  assert.ok(ST.LEVELS.slice(8).every(l => l.moon), 'world 3 has moon gravity');
 });
 
-test('nothing drops without input; a drop only happens while a piece slides', () => {
-  const w = ST.create({ level: 3, seed: 5 });
-  stepUntil(w, () => false, 10);
-  const t = w.towers[0];
-  assert.equal(t.drops, 0);
-  assert.equal(t.height, 0);
-  assert.equal(t.phase, 'slide');
-  const x0 = t.cur.x;
-  stepUntil(w, () => false, 0.2);
-  assert.notEqual(t.cur.x, x0, 'the piece keeps sliding');
+test('nothing drops without input; one drop at a time; the first piece is bread; a seed repeats', () => {
+  const w = ST.create({ mode: 'level', level: 3, seed: 5 });
+  assert.equal(w.towers[0].hanging, 'bread');
+  stepUntil(w, () => false, 5);
+  assert.equal(w.towers[0].drops, 0);
+  assert.equal(ST.stacked(w.towers[0]), 0);
   assert.equal(ST.drop(w, 0), true);
-  assert.equal(t.drops, 1, 'the drop counts on the press, before it lands');
-  assert.equal(ST.drop(w, 0), false, 'a falling piece cannot be dropped again');
-  assert.equal(t.drops, 1);
-  assert.equal(w.ev.filter(e => e.type === 'drop').length, 1);
-  stepUntil(w, () => t.phase !== 'fall');
-  assert.equal(t.height, 1);
-  assert.equal(ST.drop(w, 0), false, 'nothing to drop while the next piece is on its way');
-  assert.equal(ST.drop(w, 5), false, 'an unknown tower is ignored');
+  assert.equal(ST.drop(w, 0), false, 'no second drop while one falls');
+  const a = ST.create({ mode: 'level', level: 4, seed: 9 }), b = ST.create({ mode: 'level', level: 4, seed: 9 });
+  assert.deepEqual([a.towers[0].hanging, ...a.towers[0].queue], [b.towers[0].hanging, ...b.towers[0].queue]);
 });
 
-test('the first piece is bread and each level shows its silly item third; the same seed gives the same sandwich', () => {
-  for (let L = 1; L <= ST.COUNT; L++) {
-    const w = ST.create({ level: L, seed: 9 });
-    const kinds = [w.towers[0].cur.kind];
-    for (let k = 0; k < 2; k++) {
-      dropAt(w, 0);
-      stepUntil(w, () => w.towers[0].phase === 'slide');
-      kinds.push(w.towers[0].cur.kind);
-    }
-    assert.equal(kinds[0], 'bread');
-    assert.equal(kinds[2], ST.LEVELS[L - 1].feature, 'level ' + L);
-  }
-  const seq = seed => { const w = ST.create({ level: 6, seed }); const out = []; for (let k = 0; k < 10; k++) { out.push(w.towers[0].cur.kind); dropAt(w, 0); stepUntil(w, () => w.towers[0].phase === 'slide'); } return out.join(); };
-  assert.equal(seq(4), seq(4));
-  assert.notEqual(seq(4), seq(5));
-});
-
-test('a perfect drop snaps onto the tower and scores 3; an off drop is sliced to the overlap', () => {
-  const w = ST.create({ level: 3, seed: 2 });
+test('a drop near the middle snaps perfect; a sloppy one stays crooked; a wild one tumbles', () => {
+  const w = ST.create({ mode: 'level', level: 5, seed: 2, dda: 0.5 });
   const t = w.towers[0];
-  const tx = t.tx, w0 = t.tw;
-  let ev = dropAt(w, 4);
-  let land = ev.find(e => e.type === 'land');
-  assert.equal(land.perfect, true);
-  assert.equal(t.pieces[0].x, tx, 'snapped to the middle');
-  assert.equal(t.tw, w0);
-  assert.equal(t.score, 3);
-  assert.equal(t.perfects, 1);
+  let ev = dropAt(w, w.perfectR - 2);
+  const p = ev.find(e => e.type === 'perfect');
+  assert.ok(p, 'perfect');
+  assert.equal(ST.top(t).x, t.pieces[0].x, 'snapped to the middle');
   assert.equal(t.combo, 1);
-  assert.ok(!ev.some(e => e.type === 'slice'));
-
-  ev = dropAt(w, 100);
-  land = ev.find(e => e.type === 'land');
-  const slice = ev.find(e => e.type === 'slice');
-  assert.equal(land.perfect, false);
-  assert.equal(t.tw, w0 - 100, 'only the overlap stays');
-  assert.equal(t.tx, tx + 50, 'the kept part sits where it overlapped');
-  assert.equal(slice.w, 100);
-  assert.equal(slice.side, 1);
-  assert.equal(t.score, 4);
-  assert.equal(t.combo, 0);
-  assert.equal(t.height, 2);
-  assert.equal(t.top, ST.KINDS[t.pieces[0].kind].h + ST.KINDS[t.pieces[1].kind].h);
-
-  ev = dropAt(w, -60);
-  assert.equal(ev.find(e => e.type === 'slice').side, -1);
-  assert.equal(t.tw, w0 - 160);
+  ev = dropAt(w, 60);
+  assert.ok(ev.find(e => e.type === 'land'), 'landed crooked');
+  assert.ok(Math.abs(ST.top(t).off - 60) < 2, 'stays where it fell');
+  assert.equal(t.combo, 0, 'the streak breaks');
+  assert.equal(t.hearts, 3);
+  ev = dropAt(w, 230);
+  assert.ok(ev.find(e => e.type === 'miss' && e.why === 'tumble'));
+  assert.equal(t.hearts, 2, 'a tumble costs a heart');
+  assert.equal(ST.stacked(t), 2, 'the tower below stays');
+  const easy = ST.create({ mode: 'level', level: 1, seed: 2, dda: 0.5 });
+  dropAt(easy, 80);
+  assert.ok(Math.abs(ST.top(easy.towers[0]).off - 40) < 2, 'level 1 pulls a crooked piece halfway back');
 });
 
-test('the perfect window: base tolerance, the level bonus and a little of the piece speed', () => {
-  const w = ST.create({ level: 4, seed: 3, tol: 10 });
+test('a tower that leans too far topples from the weak point and costs a heart', () => {
+  const w = ST.create({ mode: 'level', level: 5, seed: 3, dda: 0.5 });
   const t = w.towers[0];
-  const tol = ST.tolerance(w, t.cur);
-  assert.ok(Math.abs(tol - (10 + ST.LEVELS[3].tolBonus + t.cur.v * ST.TOL_TIME)) < 1e-9);
-  const strict = ST.create({ level: 4, seed: 3, tol: 0 });
-  assert.ok(ST.tolerance(strict, strict.towers[0].cur) < tol);
-  assert.ok(dropAt(w, tol - 0.5).find(e => e.type === 'land').perfect);
-  stepUntil(w, () => t.phase === 'slide');
-  const tol2 = ST.tolerance(w, t.cur);
-  assert.ok(!dropAt(w, tol2 + 1).find(e => e.type === 'land').perfect);
+  dropAt(w, 0); dropAt(w, 0);
+  let ev = [];
+  for (let i = 0; i < 4 && !ev.some(e => e.type === 'topple'); i++) ev = dropAt(w, 100);
+  const top = ev.find(e => e.type === 'topple');
+  assert.ok(top, 'the leaning part falls');
+  assert.ok(top.count >= 1);
+  assert.equal(t.hearts, 2);
+  assert.ok(ST.stacked(t) >= 1 && t.pieces[1].id === 'bread', 'the straight bottom stays');
+  assert.ok(t.debris.length > 0, 'the fallen pieces fly off');
 });
 
-test('a thin slice is puffed back up to the level floor width', () => {
-  const w = ST.create({ level: 3, seed: 2 });
-  const t = w.towers[0], spec = ST.LEVELS[2];
-  const tx = t.tx, w0 = t.tw;
-  const ev = dropAt(w, w0 - 30); // only 30 px overlap
-  assert.equal(t.tw, spec.floor);
-  assert.equal(t.pieces[0].puff, 1);
-  assert.ok(t.tx + spec.floor / 2 <= tx + w0 / 2 + 1e-9, 'still on top of the piece below');
-  assert.ok(ev.find(e => e.type === 'slice').w > 0);
-});
-
-test('three perfects in a row grow the piece back, never past the start width', () => {
-  const w = ST.create({ level: 12, seed: 7 });
-  const t = w.towers[0], w0 = t.tw;
-  dropAt(w, 90);
-  assert.equal(t.tw, w0 - 90);
-  let grows = 0;
-  for (let k = 1; k <= 6; k++) {
-    const ev = dropAt(w, 0);
-    const land = ev.find(e => e.type === 'land');
-    assert.equal(land.perfect, true);
-    if (land.grow) grows++;
-    assert.equal(land.grow, k % 3 === 0, 'perfect ' + k);
-  }
-  assert.equal(grows, 2);
-  assert.equal(t.tw, w0 - 90 + 2 * ST.GROW);
-  for (let k = 0; k < 6; k++) dropAt(w, 0);
-  assert.equal(t.tw, w0, 'grows back to the start width and no further');
-  assert.equal(t.bestCombo, 12);
-});
-
-test('misses are free in levels 1 and 2; from level 3 each miss costs a heart and three lose', () => {
-  const easy = ST.create({ level: 1, seed: 1 });
-  dropAt(easy, 0);
-  for (let k = 0; k < 4; k++) {
-    const ev = dropAt(easy, 900);
-    const miss = ev.find(e => e.type === 'miss');
-    assert.ok(miss, 'it fell off');
-    assert.equal(miss.heart, false);
-  }
-  assert.equal(easy.phase, 'play');
-  assert.equal(easy.towers[0].misses, 4);
-  assert.equal(easy.towers[0].height, 1);
-
-  const w = ST.create({ level: 3, seed: 1 });
+test('levels 1 and 2 never cost a heart, but misses still cost stars', () => {
+  const w = ST.create({ mode: 'level', level: 1, seed: 4, dda: 0.5 });
   const t = w.towers[0];
-  dropAt(w, 0);
-  for (let k = 1; k <= 3; k++) {
-    const ev = dropAt(w, -800);
-    const miss = ev.find(e => e.type === 'miss');
-    assert.equal(miss.heart, true);
-    assert.equal(miss.hearts, 3 - k);
-    assert.equal(t.hearts, 3 - k);
-    if (k === 3) assert.ok(ev.some(e => e.type === 'lose'));
+  for (let i = 0; i < 5; i++) {
+    const ev = dropAt(w, -240);
+    assert.ok(ev.find(e => e.type === 'miss' && e.free));
   }
-  assert.equal(w.phase, 'lost');
-  assert.equal(w.won, false);
-  assert.equal(ST.drop(w, 0), false);
-  const ev = stepUntil(w, w => w.phase === 'done', 5);
-  assert.deepEqual(ev.filter(e => e.type === 'done').map(e => e.won), [false]);
-  assert.ok(w.t > 0 && t.height === 1);
-});
-
-test('reaching the goal drops the bun, then the eater chomps everything in a few bites', () => {
-  const w = ST.create({ level: 1, seed: 3 });
-  const t = w.towers[0], goal = ST.LEVELS[0].goal;
-  const ev = [];
-  for (let k = 0; k < goal; k++) ev.push(...dropAt(w, 0));
-  assert.equal(w.won, true);
-  assert.equal(t.height, goal);
-  assert.equal(w.phase, 'bun');
-  assert.equal(ST.drop(w, 0), false, 'no drops once the goal is reached');
-  ev.push(...stepUntil(w, w => w.phase === 'done', 20));
-  const types = ev.map(e => e.type).filter(x => x !== 'spawn' && x !== 'drop' && x !== 'land');
-  assert.deepEqual(types.slice(0, 3), ['goal', 'bun', 'eat']);
-  assert.deepEqual(types.slice(-2), ['burp', 'done']);
-  const bites = ev.filter(e => e.type === 'bite');
-  assert.ok(bites.length >= 2 && bites.length <= ST.BITES, bites.length + ' bites');
-  assert.equal(bites.reduce((n, b) => n + b.count, 0), goal + 1, 'every piece and the bun are eaten');
-  assert.equal(bites.at(-1).left, 0);
-  assert.equal(t.eaten, t.pieces.length);
-  assert.equal(t.pieces.at(-1).kind, 'bun');
-  assert.equal(ST.leftTop(t), 0);
-  assert.equal(ev.find(e => e.type === 'done').won, true);
-
-  // Tapping during the chomp (game.js sets eatFast) makes it quicker.
-  const time = fast => {
-    const v = ST.create({ level: 1, seed: 3 });
-    for (let k = 0; k < goal; k++) dropAt(v, 0);
-    stepUntil(v, v => v.phase === 'eat');
-    v.eatFast = fast;
-    const t0 = v.t;
-    stepUntil(v, v => v.phase === 'done', 20);
-    return v.t - t0;
-  };
-  assert.ok(time(3) < time(1) * 0.6);
-});
-
-test('stars: one for finishing, two and three for perfects; the record keeps the best', () => {
-  assert.deepEqual([...ST.starNeed(10)], [3, 6]);
-  assert.equal(ST.stars(10, 0), 1);
-  assert.equal(ST.stars(10, 3), 2);
-  assert.equal(ST.stars(10, 6), 3);
-  const save = ST.newSave();
-  const win = (level, perfects) => {
-    const w = ST.create({ level, seed: 1 });
-    const goal = w.spec.goal;
-    for (let k = 0; k < goal; k++) dropAt(w, k < perfects ? 0 : (k % 2 ? 70 : -70) * (w.towers[0].tw > 150 ? 1 : 0.2));
-    stepUntil(w, w => w.phase === 'done', 20);
-    return w;
-  };
-  let w = win(1, 0);
-  let r = ST.record(save, w);
-  assert.equal(r.stars, 1);
-  assert.equal(r.newStars, 1);
-  assert.equal(save.stars[0], 1);
-  assert.equal(save.best[0], w.towers[0].score);
-  assert.equal(r.newBest, true);
-  w = win(1, 6);
-  r = ST.record(save, w);
-  assert.equal(r.stars, 3);
-  assert.equal(r.newStars, 2);
-  assert.equal(save.stars[0], 3);
-  w = win(1, 0);
-  r = ST.record(save, w);
-  assert.equal(save.stars[0], 3, 'a worse replay keeps the stars');
-  assert.equal(r.newStars, 0);
-  assert.equal(r.newBest, false);
-
-  const lost = ST.create({ level: 3, seed: 1 });
-  for (let k = 0; k < 3; k++) dropAt(lost, 900);
-  stepUntil(lost, w => w.phase === 'done', 5);
-  r = ST.record(save, lost);
-  assert.equal(r.stars, 0);
-  assert.equal(save.stars[2], 0);
-  assert.equal(save.best[2], 0);
-});
-
-test('levels open in order; nextLevel finds the first unbeaten one', () => {
-  const save = ST.newSave();
-  assert.equal(ST.levelOpen(save, 1), true);
-  assert.equal(ST.levelOpen(save, 2), false);
-  assert.equal(ST.nextLevel(save), 1);
-  save.stars[0] = 1;
-  assert.equal(ST.levelOpen(save, 2), true);
-  assert.equal(ST.levelOpen(save, 3), false);
-  assert.equal(ST.nextLevel(save), 2);
-  save.stars.fill(2);
-  assert.equal(ST.nextLevel(save), 0, 'everything beaten');
-  assert.equal(ST.levelOpen(save, 12), true);
-  assert.equal(ST.levelOpen(save, 13), false);
-  assert.equal(ST.levelOpen(save, 0), false);
-});
-
-test('eaters unlock by total stars (never spent), endless medals count too', () => {
-  const needs = ST.EATERS.map(e => e.need);
-  assert.equal(needs[0], 0);
-  for (let i = 1; i < needs.length; i++) assert.ok(needs[i] > needs[i - 1]);
-  assert.ok(needs.at(-1) <= ST.COUNT * 3 + ST.MEDALS.length, 'every eater can be unlocked');
-  assert.equal(new Set(ST.EATERS.map(e => e.id)).size, ST.EATERS.length);
-  const save = ST.newSave();
-  assert.equal(ST.eatersOpen(save), 1);
-  save.stars[0] = 3;
-  assert.equal(ST.totalStars(save), 3);
-  save.endless = 25;
-  assert.equal(ST.totalStars(save), 4);
-  assert.equal(ST.eaterOpen(save, 1), true);
-  assert.equal(ST.eaterOpen(save, 2), false);
-  save.endless = 100;
-  assert.equal(ST.totalStars(save), 6);
-
-  // A round that crosses a need reports the newly opened eater.
-  const s2 = ST.newSave();
-  s2.stars[0] = 3;
-  const w = ST.create({ level: 2, seed: 4 });
-  for (let k = 0; k < w.spec.goal; k++) dropAt(w, 0);
-  stepUntil(w, w => w.phase === 'done', 20);
-  const r = ST.record(s2, w);
-  assert.equal(r.stars, 3);
-  assert.deepEqual([...r.eaters], [1], 'six stars open the second eater');
-  assert.deepEqual([...ST.record(s2, w).eaters], [], 'reported once');
-});
-
-test('loadSave repairs anything odd and keeps good saves', () => {
-  const fresh = ST.newSave();
-  for (const bad of [null, undefined, 7, 'x', [], { stars: 'lots' }]) assert.deepEqual(JSON.parse(JSON.stringify(ST.loadSave(bad))), JSON.parse(JSON.stringify(fresh)));
-  const good = { v: 1, stars: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], best: [20, 30, 31, 0, 0, 0, 0, 0, 0, 0, 0, 0], endless: 44, eater: 1, seen: 2, coach: true, duo: [3, 4] };
-  assert.deepEqual(JSON.parse(JSON.stringify(ST.loadSave(good))), good);
-  const s = ST.loadSave({ stars: [2, 9, -1, 3, 'x', 1.5], best: [NaN, -5, 1e9], endless: -3, eater: 6, seen: 99, coach: 'yes', duo: [-1, 2] });
-  assert.deepEqual([...s.stars], [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'stars after an unbeaten level are dropped');
-  assert.deepEqual([...s.best.slice(0, 3)], [0, 0, 0]);
-  assert.equal(s.endless, 0);
-  assert.equal(s.eater, 0, 'a locked eater falls back to the first');
-  assert.equal(s.seen, 1, 'seen cannot pass the open eaters');
-  assert.equal(s.coach, false);
-  assert.deepEqual([...s.duo], [0, 2]);
-});
-
-test('every level is won by a careful player at both ends of the difficulty range', () => {
-  for (const dda of [EASY, HARD]) {
-    for (let L = 1; L <= ST.COUNT; L++) {
-      for (const seed of [1, 2, 3]) {
-        const r = play({ level: L, seed, ...dda }, good);
-        assert.ok(r.won, `level ${L} seed ${seed} at ${JSON.stringify(dda)}`);
-        assert.equal(r.stars, 3);
-        assert.ok(r.seconds < 25 + L * 4, `level ${L} took ${r.seconds.toFixed(1)}s`);
-      }
-    }
-  }
-});
-
-test('levels 1 and 2 are won by mashing or random tapping, quickly', () => {
-  for (const L of [1, 2]) {
-    for (const [name, player] of [['masher', masher], ['random', random]]) {
-      let won = 0, slow = 0;
-      const n = 50;
-      for (let seed = 1; seed <= n; seed++) {
-        const r = play({ level: L, seed, ...EASY }, player, 90);
-        if (r.won) won++;
-        if (r.seconds > 40) slow++;
-      }
-      assert.ok(won / n >= 0.98, `level ${L} ${name} won ${won}/${n}`);
-      assert.ok(slow <= 2, `level ${L} ${name}: ${slow} slow rounds`);
-    }
-  }
-});
-
-test('stars take skill: mashing never earns three stars after the first world', () => {
-  for (let L = 5; L <= ST.COUNT; L++) {
-    let three = 0;
-    for (let seed = 1; seed <= 12; seed++) if (play({ level: L, seed, ...HARD }, masher, 120).stars === 3) three++;
-    assert.equal(three, 0, 'level ' + L);
-  }
-});
-
-test('«إلى القمر»: no goal, moves change with the height, it speeds up, and milestones every 25', () => {
-  const w = ST.create({ mode: 'endless', seed: 11 });
-  const t = w.towers[0];
-  assert.equal(w.spec.goal, 0);
-  const seen = {};
-  const speed = {};
-  const ev = [];
-  for (let k = 0; k < 80; k++) {
-    stepUntil(w, () => t.phase === 'slide');
-    const band = t.height < 20 ? 'a' : t.height < 40 ? 'b' : t.height < 60 ? 'c' : 'd';
-    (seen[band] = seen[band] || new Set()).add(t.cur.move);
-    if (t.cur.move !== 'swing') (speed[band] = speed[band] || []).push(t.cur.speed);
-    ev.push(...dropAt(w, 0));
-  }
-  assert.deepEqual([...seen.a], ['slide']);
-  assert.deepEqual([...seen.b], ['alt']);
-  assert.deepEqual([...seen.c], ['swing']);
-  assert.ok(seen.d.size >= 2, 'mixed above 60');
-  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-  assert.ok(avg(speed.b) > avg(speed.a) * 1.1);
-  assert.ok(avg(speed.d) > avg(speed.b));
-  assert.deepEqual(ev.filter(e => e.type === 'milestone').map(e => e.height), [25, 50, 75]);
+  assert.equal(t.hearts, 3);
   assert.equal(w.phase, 'play');
-  assert.equal(t.height, 80);
+  while (w.phase === 'play') dropAt(w, 0);
+  stepUntil(w, () => w.phase === 'done', 10);
+  assert.equal(w.result.won, true);
+  assert.equal(w.result.stars, 1);
 });
 
-test('«إلى القمر» ends when the hearts run out: the tower is still eaten and the height is kept', () => {
-  const w = ST.create({ mode: 'endless', seed: 2 });
+test('three perfects straighten the tower; five give a heart back', () => {
+  const w = ST.create({ mode: 'level', level: 6, seed: 6, dda: 0.5 });
   const t = w.towers[0];
-  for (let k = 0; k < 5; k++) dropAt(w, 0);
+  dropAt(w, 60);
+  dropAt(w, 230);
+  assert.equal(t.hearts, 2);
+  const before = Math.abs(t.pieces[1].off);
   const ev = [];
-  for (let k = 0; k < 3; k++) ev.push(...dropAt(w, 900));
-  assert.equal(ev.find(e => e.type === 'goal').won, false);
-  ev.push(...stepUntil(w, w => w.phase === 'done', 20));
-  assert.ok(ev.some(e => e.type === 'eat'));
-  assert.equal(w.won, false);
-  const save = ST.newSave();
-  const r = ST.record(save, w);
-  assert.equal(r.newBest, true);
-  assert.equal(save.endless, 5);
-  assert.equal(r.height, 5);
-  assert.equal(t.height, 5);
-  // With nothing built there is nothing to eat: straight to the result.
-  const empty = ST.create({ mode: 'endless', seed: 2 });
-  for (let k = 0; k < 3; k++) dropAt(empty, 900);
-  assert.equal(empty.phase, 'lost');
+  for (let i = 0; i < 5; i++) ev.push(...dropAt(w, 0));
+  assert.ok(ev.some(e => e.type === 'straighten'));
+  assert.ok(Math.abs(t.pieces[1].off) < before, 'the crooked piece slid back');
+  assert.ok(ev.some(e => e.type === 'heart'));
+  assert.equal(t.hearts, 3);
 });
 
-test('endless towers keep only the newest pieces', () => {
-  const w = ST.create({ mode: 'endless', seed: 3, spec: Object.assign({}, ST.ENDLESS, { move: 'slide' }) });
+test('reaching the goal drops the bun, the eater chomps, and stars count misses', () => {
+  const w = ST.create({ mode: 'level', level: 3, seed: 8, dda: 0.5 });
   const t = w.towers[0];
-  for (let k = 0; k < ST.MAX_PIECES + 20; k++) {
-    stepUntil(w, () => t.phase === 'slide');
-    t.cur.x = t.tx; ST.drop(w, 0);
-    stepUntil(w, () => t.phase !== 'fall');
-  }
-  assert.equal(t.height, ST.MAX_PIECES + 20);
-  assert.equal(t.pieces.length, ST.MAX_PIECES);
+  const ev = [];
+  dropAt(w, 230);
+  while (w.phase === 'play') ev.push(...dropAt(w, 0));
+  assert.equal(ST.stacked(t), ST.LEVELS[2].target);
+  assert.equal(t.bun, true);
+  assert.equal(ST.top(t).id, 'bun');
+  ev.push(...stepUntil(w, () => w.phase === 'done', 10));
+  const order = ev.map(e => e.type).filter(x => ['bun', 'chomp', 'done'].includes(x));
+  assert.deepEqual(order, ['bun', 'chomp', 'done']);
+  assert.equal(w.result.won, true);
+  assert.equal(w.result.stars, 2, 'one miss: two stars');
+  assert.equal(w.result.height, ST.LEVELS[2].target);
+  assert.ok(w.result.score > 0);
 });
 
-test('world 3 swings on a rope: higher at the ends of the swing, fastest in the middle', () => {
-  const w = ST.create({ level: 9, seed: 1 });
-  const t = w.towers[0];
-  let lowY = Infinity, highY = -Infinity, vMid = 0, vEnd = Infinity, minX = Infinity, maxX = -Infinity;
-  for (let i = 0; i < 4 * 60; i++) {
-    ST.step(w, DT); w.ev.length = 0;
-    const c = t.cur, dx = Math.abs(c.x - t.tx);
-    minX = Math.min(minX, c.x); maxX = Math.max(maxX, c.x);
-    if (dx < 20) { lowY = Math.min(lowY, c.y); vMid = Math.max(vMid, c.v); }
-    if (dx > 200) { highY = Math.max(highY, c.y); vEnd = Math.min(vEnd, c.v); }
-  }
-  assert.ok(highY > lowY + 50, 'the rope lifts the piece at the ends');
-  assert.ok(vMid > vEnd * 3);
-  assert.ok(maxX - t.tx > 200 && t.tx - minX > 200, 'it swings both ways');
-  const before = t.cur.y;
+test('three lost hearts end the level; «إلى القمر» feeds the eater whatever was built', () => {
+  const w = ST.create({ mode: 'level', level: 4, seed: 1 });
+  for (let i = 0; i < 3; i++) dropAt(w, 240);
+  assert.equal(w.phase, 'lost');
+  stepUntil(w, () => w.phase === 'done', 5);
+  assert.equal(w.result.won, false);
+  assert.equal(w.result.stars, 0);
+  const e = ST.create({ mode: 'endless', seed: 1 });
+  for (let i = 0; i < 4; i++) dropAt(e, 0);
+  for (let i = 0; i < 3; i++) dropAt(e, 240);
+  assert.equal(e.phase, 'bun', 'the eater still comes');
+  stepUntil(e, () => e.phase === 'done', 5);
+  assert.equal(e.result.height, 4);
+  assert.ok(e.result.score > 0);
+});
+
+test('wind pushes falling pieces and the shadow shows where they will land', () => {
+  const w = ST.create({ mode: 'level', level: 8, seed: 3, dda: 0.5 });
+  stepUntil(w, () => w.wind !== 0 && w.windT > 1 && ready(w));
+  const t = w.towers[0], craneX = t.crane.x, guess = ST.landingX(w, 0);
+  assert.ok(Math.abs(guess - craneX) > 10, 'the wind moves the landing spot');
+  assert.equal(Math.sign(guess - craneX), Math.sign(w.wind));
   ST.drop(w, 0);
-  const ev = stepUntil(w, () => t.phase !== 'fall');
-  assert.ok(ev.some(e => e.type === 'land' || e.type === 'miss'));
-  assert.ok(before > t.top);
+  let landed = null;
+  stepUntil(w, (_, ev) => { const e = ev.find(x => x.type === 'land' || x.type === 'perfect' || x.type === 'miss'); if (e) landed = e; return !!e; });
+  assert.ok(landed);
+  if (landed.type === 'land') assert.ok(Math.abs(landed.x - guess) < 4, 'landed where the shadow said');
 });
 
-test('the duel: two towers, first to 15 wins, the winner is counted', () => {
-  const w = ST.create({ mode: 'duo', seed: 6 });
+test('saves: stars keep the best, levels open in order, eaters open with total stars', () => {
+  const s = ST.loadSave(null);
+  assert.equal(ST.unlocked(s), 1);
+  assert.equal(s.eater, 'monster');
+  let news = ST.record(s, { mode: 'level', level: 1, won: true, stars: 2, height: 6 });
+  assert.equal(news.newStars, 2);
+  assert.equal(news.opened, 2);
+  news = ST.record(s, { mode: 'level', level: 1, won: true, stars: 1, height: 6 });
+  assert.equal(s.stars[0], 2, 'a worse run never lowers stars');
+  assert.equal(news.opened, 0);
+  ST.record(s, { mode: 'level', level: 2, won: true, stars: 3 });
+  ST.record(s, { mode: 'level', level: 3, won: true, stars: 1 });
+  assert.equal(ST.totalStars(s), 6);
+  assert.equal(ST.eaterOpen(s, 'dog'), true);
+  assert.equal(ST.eaterOpen(s, 'dino'), false);
+  news = ST.record(s, { mode: 'endless', won: false, stars: 0, height: 12 });
+  assert.equal(news.newBest, true);
+  assert.equal(s.best, 12);
+  assert.equal(ST.record(s, { mode: 'endless', won: false, stars: 0, height: 9 }).newBest, false);
+});
+
+test('loadSave repairs anything odd and keeps the stars of the older save', () => {
+  const junk = ST.loadSave({ stars: [9, -1, 'x', 2.7, 3], best: -5, eater: 'robot', coach: 'yes' });
+  assert.deepEqual([...junk.stars.slice(0, 5)], [0, 0, 0, 2, 3]);
+  assert.equal(junk.best, 0);
+  assert.equal(junk.eater, 'monster', 'a locked eater is not worn');
+  assert.equal(junk.coach, false);
+  const old = ST.loadSave({ v: 1, stars: [3, 2, 1], best: [0, 0], endless: 17, eater: 0, seen: 1, coach: true });
+  assert.deepEqual([...old.stars.slice(0, 4)], [3, 2, 1, 0]);
+  assert.equal(old.best, 17);
+  assert.equal(old.coach, true);
+  assert.equal(ST.loadSave('nonsense').stars.length, 12);
+});
+
+test('two players: two towers that never cross the middle; first to the goal wins; hearts out rebuilds', () => {
+  const w = ST.create({ mode: 'duo', seed: 4 });
   assert.equal(w.towers.length, 2);
-  assert.deepEqual(w.towers.map(t => t.cx).join(), '320,960');
-  assert.equal(w.spec.goal, ST.DUO_GOAL);
-  for (let k = 0; k < 10; k++) { dropAt(w, 0, 0); dropAt(w, 40, 1); }
-  assert.equal(w.towers[0].height, 10);
-  assert.equal(w.towers[1].height, 10);
-  for (let k = 0; k < 4; k++) dropAt(w, 0, 1);
-  for (let k = 0; k < 5; k++) dropAt(w, 0, 0);
-  assert.equal(w.winner, 0);
-  assert.equal(w.won, true);
-  assert.equal(w.eat.tower, 0);
-  assert.equal(ST.drop(w, 1), false, 'the loser stops');
-  stepUntil(w, w => w.phase === 'done', 20);
-  const save = ST.newSave();
-  ST.record(save, w);
-  assert.deepEqual([...save.duo], [1, 0]);
-});
-
-test('the duel: running out of hearts hands the win to the other player', () => {
-  const w = ST.create({ mode: 'duo', seed: 6 });
-  dropAt(w, 0, 0);
-  for (let k = 0; k < 3; k++) dropAt(w, 700, 0);
-  assert.equal(w.towers[0].out, true);
-  assert.equal(w.winner, 1);
-  assert.equal(w.eat.tower, 1);
-  assert.equal(w.phase, 'bun');
-  const ev = stepUntil(w, w => w.phase === 'done', 20);
-  assert.equal(ev.find(e => e.type === 'done').winner, 1);
-});
-
-test('the duel clamps tower tx and sliding pieces away from the 640px center divider', () => {
-  const w = ST.create({ mode: 'duo', seed: 12 });
-  // Push P1 hard toward the right (divider at 640) and P2 hard toward the left (divider at 640)
-  for (let k = 0; k < 12; k++) {
-    const t0 = w.towers[0], t1 = w.towers[1];
-    dropAt(w, Math.min(t0.tw * 0.45, 90), 0);
-    dropAt(w, -Math.min(t1.tw * 0.45, 90), 1);
-    stepUntil(w, () => t0.phase === 'slide' && t1.phase === 'slide');
-    assert.ok(t0.tx + t0.tw / 2 < 630, `P1 tower edge stays left of 640 divider: tx=${t0.tx}, tw=${t0.tw}`);
-    assert.ok(t1.tx - t1.tw / 2 > 650, `P2 tower edge stays right of 640 divider: tx=${t1.tx}, tw=${t1.tw}`);
-    assert.ok(t0.cur.cx + t0.cur.amp + t0.cur.w / 2 < 635, `P1 sliding piece stays left of 640 divider`);
-    assert.ok(t1.cur.cx - t1.cur.amp - t1.cur.w / 2 > 645, `P2 sliding piece stays right of 640 divider`);
+  const [a, b] = w.towers;
+  for (let i = 0; i < 400; i++) {
+    ST.step(w, DT); w.ev.length = 0;
+    assert.ok(a.crane.x + ST.FOOD.lettuce.w / 2 < ST.W / 2 + 0.5 && b.crane.x - ST.FOOD.lettuce.w / 2 > ST.W / 2 - 0.5, 'pieces stay on their side');
   }
+  for (let i = 0; i < 3; i++) dropAt(w, 240, 1);
+  assert.equal(w.phase, 'play');
+  assert.ok(b.rebuildT > 0, 'the right tower crumbles and starts again');
+  stepUntil(w, () => b.rebuildT <= 0);
+  assert.equal(b.hearts, 3);
+  while (w.phase === 'play') dropAt(w, 0, 0);
+  assert.equal(w.winner, 0);
+  stepUntil(w, () => w.phase === 'done', 10);
+  assert.equal(w.result.winner, 0);
+  assert.equal(ST.stacked(a), ST.DUO_TARGET);
+});
+
+test('difficulty: careful players win every level; average players win most; beginners finish world 1', () => {
+  for (let level = 1; level <= 12; level++) {
+    for (const dda of [0, 1]) assert.ok(rate({ level, dda }, 20, 12) >= 0.9, `careful player, level ${level}, dda ${dda}`);
+  }
+  assert.ok(rate({ level: 1, dda: 0.35 }, 70, 30) >= 0.95, 'level 1 is always finished');
+  assert.ok(rate({ level: 2, dda: 0.35 }, 70, 30) >= 0.95, 'level 2 is always finished');
+  const mid = [3, 6, 9, 12].map(level => rate({ level, dda: 0.35 }, 45, 40));
+  assert.ok(mid[0] >= 0.85 && mid[3] >= 0.5, 'average player: ' + mid);
+  assert.ok(mid[0] >= mid[3], 'later levels are harder');
+  const easy = ST.create({ mode: 'level', level: 8, dda: 0 }), hard = ST.create({ mode: 'level', level: 8, dda: 1 });
+  assert.ok(easy.speedMul < hard.speedMul && easy.perfectR > hard.perfectR, 'the difficulty dial slows the crane and widens the perfect zone');
 });

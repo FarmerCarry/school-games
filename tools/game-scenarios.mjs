@@ -61,8 +61,8 @@ export const scenarios = {
   // Nov 2026, most often on the first 3D page of a fresh browser, but also on
   // a warm one (PR #90). Same bound as Road Hopper's title.
   'dino-3d': defaults([], `window.Dino3DGame.mode === 'playing'`, `[window.Dino3DGame.state.score,window.Dino3DGame.state.distance,window.Dino3DGame.state.player]`, hold('Space', 180), '#pause-button', `window.Dino3DGame.mode === 'paused'`, '#restart', `window.Dino3DGame.state.score < 10`),
-  // Keyboard Obby: a first visit starts world 1, level 1, with the hero on the space bar.
-  // Only the real key the next glowing key shows hops the hero (a wrong key only wobbles it).
+  // Keyboard Obby: a first visit starts world 1, level 1, whose first glowing key is F.
+  // Only the real key that glows hops the hero (a wrong key only wobbles it).
   'keyboard-obby': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === 'w1l1'`, `[${g}.state.time,${g}.state.hops,${g}.state.hero,${g}.state.jelly]`, async page => {
     const before = await page.evaluate(() => window.__game.state.hops);
     for (let i = 0; i < 40 && await page.evaluate(hops => window.__game.state.hops <= hops, before); i++) {
@@ -198,11 +198,11 @@ export const scenarios = {
   }, `window.sgBlobRestart?.state === 'play' && window.sgBlobRestart.alive && window.sgBlobRestart.playerCells === 1 && window.sgBlobRestart.mass === 40`),
   'snake-arena': defaults(['#btnPlay'], `${g}.state === 'play'`, select(`${g}.player`, ['x','y','len','alive']), move, '#btnPause', `${g}.state === 'paused'`, '#btnRestart', `${g}.player.alive`),
   'splat-strike': defaults(['#playBtn'], `${g}.state.ui === 'play' && !${g}.state.paused`, `[${g}.state.player,${g}.state.matchT]`, hold('KeyW'), '#pauseBtn', `${g}.state.paused`, '#restartBtn', `${g}.state.player.kills === 0 && ${g}.state.player.deaths === 0`, { ready: `${g}.state.countdown === 0`, init: () => { HTMLCanvasElement.prototype.requestPointerLock = undefined; } }),
-  // Word Garden in English (Playwright types non-US letters without key events): the first
-  // level's word waits with its first letter missing. The input is the real key of that
-  // letter (the hook only reads it); the hint timer runs by itself, so the input check
-  // watches the right letters typed alone. Restart begins the level again with no letter typed.
-  'word-garden': defaults(['[data-lang="en"]', '.lvl-btn.next'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.item,${g}.state.pos,${g}.state.lit]`, async page => {
+  // Word Garden in English (Playwright types non-US letters without key events): English
+  // starts the next level at once, a word waiting with a letter missing and its bubbles.
+  // The input is the real key of the missing letter (the hook only reads it); the bubbles
+  // bob by themselves, so the input check watches the picks. Restart begins the level again.
+  'word-garden': defaults(['[data-lang="en"]'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.item,${g}.state.pos,${g}.state.lit]`, async page => {
     await page.waitForFunction(() => !!window.__game.state.need, null, { timeout: 15000, polling: 40 });
     await page.keyboard.press(await page.evaluate(() => window.__game.state.need));
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.keys === 0 && ${g}.state.done === 0 && ${g}.state.item === 0`),
@@ -254,7 +254,7 @@ for (const slug of ['tic-tac-toe']) scenarios[slug] = {
   start: [click('#localButton')], active: `document.getElementById('boardApp').dataset.mode === 'local' && document.getElementById('gameBoard').dataset.winner === '0' && document.getElementById('gameBoard').dataset.draw !== 'true'`,
   snapshot: `document.getElementById('gameBoard').dataset.moves`, input: click('[data-move="0"]'),
   pause: '#pauseButton', paused: `!document.getElementById('pauseLayer').hidden`,
-  restart: sequence(click('#leaveMatch'),click('#localButton')), reset: `document.getElementById('gameBoard').dataset.moves === '0'`
+  restart: sequence(click('#pauseMap'),click('#localButton')), reset: `document.getElementById('gameBoard').dataset.moves === '0'`
 };
 
 // Compare the part controlled by this input separately from the broader snapshot

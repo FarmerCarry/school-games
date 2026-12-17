@@ -22,7 +22,7 @@ const catalog = { window: {} };
 vm.runInNewContext(read(path.join(repo, 'js/catalog.js')), catalog);
 const slugs = catalog.window.GAMES.map(game => game.slug);
 
-// Every shared script (Kit, juice, the board games), the portal scripts, the portal
+// Every shared script (Kit, juice, art and graphics kits), the portal scripts, the portal
 // page and every game file.
 const pages = [path.join(repo, 'index.html'),
   ...['shared', 'js'].flatMap(dir => fs.readdirSync(path.join(repo, dir)).filter(name => name.endsWith('.js')).map(name => path.join(repo, dir, name)))];
@@ -30,10 +30,10 @@ const gameFiles = walk(path.join(repo, 'games')).filter(file => /\.(?:html|js)$/
 
 // Files that Node verifiers and regression tests load with a stub Kit (engines,
 // physics, rules, simulations, level data, verifiers and developer tools).
-const ENGINE = /(?:^|\/)(?:engine|physics|sim\w*|balance-sim|rules|core|levels|data|ai|endless|board-rules|verify[\w-]*|solutions|words)\.js$|^games\/[^/]+\/(?:dev|tools)\/|^games\/snake-arena\/world\.js$/;
+const ENGINE = /(?:^|\/)(?:engine|physics|sim\w*|balance-sim|rules|core|levels|data|ai|endless|verify[\w-]*|solutions|words)\.js$|^games\/[^/]+\/(?:dev|tools)\/|^games\/snake-arena\/world\.js$/;
 
 test('no network APIs in the shared scripts, the portal or any game, except the statistics sender', () => {
-  for (const file of ['shared/kit.js', 'shared/juice.js', 'shared/board-game.js', 'js/site.js', 'js/offline.js', 'js/catalog.js', SENDER]) {
+  for (const file of ['shared/kit.js', 'shared/juice.js', 'js/site.js', 'js/offline.js', 'js/catalog.js', SENDER]) {
     assert.ok(pages.some(page => rel(page) === file), 'the scan covers ' + file);
   }
   const found = [];
@@ -107,7 +107,7 @@ test('engine, simulation, level and verifier files never call Kit.stats or Kit.t
   const engines = [...gameFiles, ...walk(path.join(repo, 'shared'))].filter(file => file.endsWith('.js') && ENGINE.test(rel(file)));
   // Guard the pattern itself: these known simulation files must stay covered.
   for (const known of ['games/candy-rope/sim.js', 'games/block-burst/core.js',
-    'games/candy-rope/dev/solve.js', 'shared/board-rules.js',
+    'games/candy-rope/dev/solve.js', 'games/tic-tac-toe/engine.js',
     'games/snake-arena/world.js',
     'games/word-garden/words.js', 'games/steady-hand/levels.js',
     'games/recess-kitchen/engine.js', 'games/desk-karts/engine.js',
@@ -120,7 +120,7 @@ test('engine, simulation, level and verifier files never call Kit.stats or Kit.t
   assert.deepEqual(found, []);
 });
 
-// The UI scripts a game page loads (its own files and shared/board-game.js), not
+// The UI scripts a game page loads (its own files and shared UI kits), not
 // Kit itself, three.js or engine files.
 function uiScripts(slug) {
   const dir = path.join(repo, 'games', slug);

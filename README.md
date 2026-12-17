@@ -33,17 +33,17 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 
 | Game | English name | Players | Type |
 |---|---|---|---|
-| ابحث وكبّر | Seek & Zoom (hidden objects: movable magnifying glass, mouse wheel, click) | 1 | ألغاز |
+| ابحث وكبّر | Seek & Zoom (hidden objects: a lens that follows the mouse, warmer/colder rim, hints, stickers) | 1 | ألغاز |
 | سلك الشرارة | Steady Hand (guide a spark along wires with the mouse) | 1 | تحديات، أركيد |
 | إكس أو | Tic-tac-toe | 1-2 | ألغاز، لاعبان على نفس الجهاز |
-| مغامرة الكيبورد | Keyboard Obby (hop across a giant 3D school keyboard) | 1 | تحديات، أركيد |
+| مغامرة الكيبورد | Keyboard Obby (learn the keys: hop across a giant school keyboard) | 1 | تحديات، أركيد |
 | زوووم +1 | Zooom +1 (silly +1-speed runner on a road of giant keycaps) | 1 | جري، أركيد |
 | برج السندويش | Sandwich Tower (one-button sandwich stacker that a giant face eats + 2-player race) | 1-2 | أركيد، لاعبان |
 | حديقة البونك | Bonk Garden (goofy whack-a-mole with a squeaky hammer) | 1 | أركيد، تحديات |
 | نطّة السحاب | Cloud Hop (a bouncy marshmallow climbs the sky from cloud to cloud) | 1 | أركيد، تحديات |
 | عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
-| حديقة الكلمات | Word Garden (type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
+| حديقة الكلمات | Word Garden (pick or type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
 | ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
@@ -72,7 +72,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
 | ساحة الثعابين | Snake Arena | 1 | تحدي الروبوتات، أركيد |
 
-The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. The board game (tic-tac-toe) uses a compact board with local two-player and computer modes.
+The original arcade games save best scores and unlocks in the browser, and have a title screen, P/Esc pause and a 🔊 mute button. Tic-tac-toe uses a DOM board with a cup of computer opponents and a same-PC two-player mode.
 
 **معركة البالونات (Balloon Blast)** is a water-balloon maze. Drop a balloon, step away, and the splash pops crates and traps a rival in a bubble. Play against three computers, with a friend on the same keyboard, or through three adventure worlds. Stars and coins open more critters. Rounds are reported with the site's anonymous play statistics, the same way as every other game.
 
@@ -116,13 +116,15 @@ checks that every level can be won and is lost when nothing is built.
 
 ### Tic-tac-toe
 
-Choose **لاعبان على نفس الجهاز** to take turns with a classmate using the same mouse
-or keyboard, or **العب ضد الكمبيوتر** to play alone. No names, accounts, or game server
-are needed. **Both modes work without an internet connection.**
-
-Player one uses X; player two uses O.
-The board shows whose turn it is, highlights winning moves, and detects draws.
-Choose **العب مرة أخرى** after a round; the starting player alternates between rounds.
+**إكس أو** opens straight onto a live board in the «كأس إكس أو» cup: six funny opponents, from a
+sleepy chick to King Taj, each beaten by winning 3 rounds first. The first two point at the square
+that wins and the one that blocks; later ones bring the 4×4 board (three in a row) and «المتلاشية»
+(each side keeps only its three newest marks, so a round never ends in a draw), and the king changes
+board every round. A won match gives 1–3 stars and opens the next opponent, and stars open new mark
+shapes (stars and moons, fruit, hearts, bolts, crowns). Every opponent stays beatable, and `Kit.dda`
+makes them sloppier for a child who keeps losing. **👫 صديق** plays a classmate on the same PC on any
+of the three boards. No names, accounts or game server are needed, and both modes work offline.
+The starting player alternates between rounds; R starts the next round and P/Esc pauses.
 The fast build bundles each game into one HTML file, with the existing shared fonts,
 and the offline cache updates the games on the next site visit.
 
@@ -136,14 +138,15 @@ micro-aim, hold-and-release `Space`/`Enter` to shoot, `Q`/`E` to orbit, `V` for 
 laser gates, glide across aurora ice, and collect 3 golden stars per hole to unlock five 3D golf
 balls.
 
-**مغامرة الكيبورد (Keyboard Obby)** is a 3D obby on a giant copy of the school's Dell Arabic
-keyboard, floating over a jelly sea. Press the glowing key and Zarroor (زرّور), a little keycap with
-feet, hops onto it (keys are matched by position, so either input language works); a wrong key only
-makes him wobble. Crumbling and sinking keys, bumper bars and slowly rising jelly add pressure, but a
-fall just bounces him back to the last checkpoint, and after three falls in one place the hazards
-ease off. Five worlds (home row, top row, bottom row, digits, whole keyboard with words) and 29
-levels in «عربي» or «English»; a small keyboard at the bottom always lights the next key. Coins
-buy colours and hats.
+**مغامرة الكيبورد (Keyboard Obby)** teaches where the keys are. Zarroor (زرّور), a little jelly,
+sits on a giant copy of the school's Dell Arabic keyboard; press the key that glows and he hops onto
+it (keys are matched by position, so either input language works). Each level adds one or two keys
+(F and J with their bumps first, then the rest of the home row, the top row, the bottom row, the
+digits and the Arabic-only keys) and its path keeps coming back to them, ending on the big Enter.
+There is no losing: a wrong key only wobbles him, and after two misses or a few quiet seconds the
+game names the finger to use. The last level of each world is a race against a slow jelly wave
+that costs a star if it catches up. Quick hops build a combo, coins on the way buy colours, and the
+big legend can be Arabic or Latin. `Kit.dda` sets the path length and the wave speed.
 
 **زوووم +1 (Zooom +1)** is a silly speed runner, pure fun with no typing to learn. Hold ↑, W, Space or
 the mouse button and a googly-eyed toast runs down a road of giant candy-coloured keycaps that pop up
@@ -157,21 +160,23 @@ runners (a potato, a rubber duck, a pickle, a cupcake, a golden toaster…). Fro
 again at stage 1 with more speed per step for good. Six candy themes, no end to the stages, `Kit.dda`
 sets how busy the road is, and the light 2D canvas stays smooth on the lab PCs. P or Esc pauses.
 
-**برج السندويش (Sandwich Tower)** is a goofy one-button stacker. An ingredient slides above the
-plate; press Space, Enter, ↓, S or click to drop it. Whatever hangs over the piece below is sliced
-off and tumbles away with a splat, so the next piece is only as wide as what was left. A drop right
-on top is **مثالي!**: it snaps into place, scores +3 with a rising chime, and three perfects in a
-row grow the piece back. Silly things land in the sandwich too: a snoring cat, a sneaker, a rubber
-duck, a pillow, a toaster with googly eyes, a cactus… When the sandwich is tall enough the top bun
-drops and a giant face (a purple hippo at first) slides in and eats it in big crunchy bites. Twelve
-levels in three worlds: the school canteen is a gentle slide (levels 1–2 cannot be lost), in the
-cloud picnic pieces come from alternating sides and some wobble, and in the space diner pieces swing
-on a crane rope and fall slowly. From level 3 a piece that misses costs one of three hearts. «إلى
-القمر» climbs past the clouds into space and a candy galaxy, with milestones every 25 pieces. «تحدّي
-اللاعبين» puts two towers side by side (S/Space against ↓/Enter, or a click on your half); first to
-15 wins. Stars unlock six more eaters (a T-rex, a robot, a shark, a fluffy monster, an alien and
-grandpa walrus). `Kit.dda` sets the slide speed and how wide a perfect is, and the light 2D canvas
-stays smooth on the lab PCs. P or Esc pauses.
+**برج السندويش (Sandwich Tower)** is a goofy one-button stacker. A crane slides the next
+ingredient over the plate; press Space, Enter, ↓, S or click to drop it. Its shadow on the tower
+shows where it will land (wind included) and turns green when the drop would be **مثالي!**: it
+snaps to the middle and the streak climbs a chime ladder. An off-centre piece stays crooked and the
+whole tower sways like jelly; if the weight above any piece leans past its edge, that part topples,
+and a piece dropped mostly off the edge tumbles away. Each of those costs one of three hearts (none
+on levels 1 and 2, which also pull crooked pieces part of the way back). Three perfects in a row
+slide the crooked pieces back towards the middle, and five give a heart back. Silly things land in
+the sandwich too (a sleepy cat, a shoe, a rubber duck, a teddy…) for bonus points. At the goal the
+top bun drops by itself and the eater comes in for three big bites. Twelve levels in three worlds
+(the school kitchen, a windy park picnic, and a moon diner with low gravity and wind); stars count
+misses, so a clean tower earns three. «إلى القمر» has no goal: the sky darkens into stars as the
+tower climbs, and when the hearts run out the eater still eats what you built. «سباق لاعبين» puts
+two towers side by side (S/Space against ↓/Enter, or a click on your half); a tower that runs out
+of hearts crumbles and starts again, and the first to 10 wins. Stars unlock four more eaters (a
+dog, a dinosaur, a shark and a robot). `Kit.dda` sets the crane speed and the perfect zone,
+separately for levels and «إلى القمر». P or Esc pauses; R tries again from the result card.
 
 **حديقة البونك (Bonk Garden)** is a goofy whack-a-mole game. Googly-eyed potatoes and carrots pop
 out of a 3×3 garden (4×3 later); click one to bonk it with a squeaky toy hammer: «بونك!», it
@@ -230,30 +235,39 @@ ball rains), each opened by the one before, and free play with a saved best, whi
 gentler and a lily bud springs balls back. Stars unlock 6 ball skins and night and candy ponds.
 `Kit.dda` sets gravity, ball save and bumper kick; physics run at 480 Hz.
 
-**حديقة الكلمات (Word Garden)** is a spelling game: a picture and its word with a glowing gap; type
-the missing letter and a flower grows in the garden. The school keyboard is always on screen and the
-right key lights up after a short wait (at once after two wrong tries). Five worlds per language
-(«عربي» or «English») go from the first or last letter to middle letters, two letters, whole words
-and two-word phrases; for the youngest tiers hamza forms, ة/ه and ى/ي count as the same letter, and
-the B key's «لا» counts. Seeds buy plants and decorations for the garden screen.
+**حديقة الكلمات (Word Garden)** is a spelling game in Arabic or English: a picture and its word
+with a missing letter, and the letter floats in two to four big bubbles. Click the right bubble, or
+press its key (the school keyboard's physical key counts even when Windows is set to the other
+language); the word blooms a flower and the next one comes. A level is five words (about half a
+minute); each world's six levels go first letter, any letter, two letters, spelling the whole word
+from bubbles, look-alike letters (ب/ت/ث, b/d), and spelling with a trick bubble; world 5 is two-word
+phrases. A wrong bubble fades, and after two misses or six quiet seconds the right one wiggles.
+`Kit.dda` (one dial per language) sets the number of bubbles and how alike they look; every word
+ever finished is a flower in the garden on the title screen.
 
-**ابحث وكبّر (Seek & Zoom)** is a hidden-object game with an always-visible movable magnifying glass
-over a fixed full-screen world. Five busy scenes drawn in code (park, market, beach, toy room, space
-station) list things to find as pictures with short words: move the magnifying glass to inspect,
-scroll the wheel to magnify under the pointer, and click to find. The first rounds have large targets
-on the full scene, later ones tiny things in crowds, moving animals, and toy boxes and hatches that
-open inside the lens; the space station has timed rounds. The wheel never scrolls or zooms the page;
-+ / − and arrow keys work too, a lightbulb button gives instant hints, and stickers go into a sticker book.
+**ابحث وكبّر (Seek & Zoom)** is a short-round hidden-object game. A magnifying glass follows the
+mouse over a place drawn in code (park, beach, toy room, space; four rounds each) and the 4 or 5
+things to find are shown as pictures in a tray at the bottom, so no reading is needed. Click what
+you see under the lens (or steer it with the arrow keys and press Space); the wheel zooms the lens
+in and out. The lens rim warms from blue to red as it nears something still to find, a lightbulb
+hint (H) recharges every ten seconds and circles the nearest thing, and clicking a look-alike in
+the wrong colour says so. Round 1 of each place has big things and no look-alikes; later rounds
+are busier, smaller and have things that move. Stars count wrong clicks and hints; every thing
+found becomes a sticker in a 27-sticker album. `Kit.dda` sets how crowded and how small a round
+is, and every layout is checked so nothing to find is ever covered or off the picture.
 
-**سلك الشرارة (Steady Hand)** trains careful mouse control: press on a glowing spark and drag it
-along neon wire tracks to light a lamp. Touching the edge gives a funny "bzzt" and sends it back to
-the last lantern (never game over); letting go, leaving the window or pausing just drops it safely,
-and a fast flick cannot jump through a wall. Ten worlds of six levels (60 tracks): gentle curves,
-zigzags (and levels where the spark follows the mouse without pressing), sliding gates and turning
-bars, doors that open with a click or Space and stretches where the button must be held, a tower
-finale, then five expansion worlds adding variable-width corridors, patrolling shock orbs,
-switch-opened energy barriers (permanent and timed), a laboratory mashup, and a galaxy finale.
-Coins buy spark colours and trails.
+**سلك الشرارة (Steady Hand)** trains careful mouse control without holding a button: touch the
+glowing spark with the pointer and it follows the mouse (or the arrow keys) along a neon wire to
+wake a sleepy lamp at the end. Touching a wall, a gate or a shock orb gives a funny "bzzt" and the
+spark flies back to the last lantern (lanterns sit every few hundred pixels and just before every
+moving part); there is no game over. A pointer that rushes far ahead or leaves the picture simply
+lets go, and the spark waits, safe, to be picked up again, so a flick can never jump a wall.
+Thirty short levels (about 5 to 30 seconds) in five worlds that each teach one idea: wide gentle
+curves, zigzags with round corners, sliding gates, bouncing shock orbs, and breathing walls that
+always leave a safe middle lane, then mixes for the finale. Stars count touches (none for three),
+fireflies on the way are a bonus, and stars unlock six spark colours. `Kit.dda` sets the track
+width, the speed of the moving parts and the lantern spacing; a bot test plays every level. A new
+class period at a shared PC starts again from 1-1 without erasing the stars.
 
 **ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
 made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of

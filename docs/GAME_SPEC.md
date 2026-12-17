@@ -66,10 +66,6 @@ A game may only use files from its own folder plus these shared ones:
 | `../../shared/game.css`             | base page styles, the Fredoka font, overlay/panel/button/keycap classes |
 | `../../lib/three/three.min.js`      | three.js r159 (classic script, gives `window.THREE`) for 3D games |
 
-The two board games also share `board-rules.js`, `board-game.js` and `board-game.css`
-from `shared/`. These are classic scripts/styles inlined by the fast build and are
-not loaded by other games.
-
 ## Hard rules
 
 1. **Classic scripts only.** No `type="module"`, no `import`, no `fetch()`/XHR of local files.
@@ -133,8 +129,8 @@ not loaded by other games.
    call in every catalog game during idle windows on the title screen and the pause screen; any
    start in those windows fails.
 
-The board games use a compact DOM board and a two-choice mode menu in place of
-rule 6's arcade title screen. In local two-player mode, players share the same mouse
+Tic-tac-toe uses a DOM board that boots live against its next cup opponent, with
+«الكأس» and «صديق» mode buttons in place of rule 6's arcade title screen. In local two-player mode, players share the same mouse
 or keyboard and take turns, so rule 5 does not require separate controls. Show whose
 turn it is, stop moves after a win or draw, and alternate the starter on rematches.
 Board columns stay physically left-to-right even when surrounding controls are RTL.
