@@ -33,7 +33,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 
 | Game | English name | Players | Type |
 |---|---|---|---|
-| ابحث وكبّر | Seek & Zoom (hidden objects: movable magnifying glass, mouse wheel, click) | 1 | ألغاز |
+| ابحث وكبّر | Seek & Zoom (hidden objects: a lens that follows the mouse, warmer/colder rim, hints, stickers) | 1 | ألغاز |
 | سلك الشرارة | Steady Hand (guide a spark along wires with the mouse) | 1 | تحديات، أركيد |
 | إكس أو | Tic-tac-toe | 1-2 | ألغاز، لاعبان على نفس الجهاز |
 | مغامرة الكيبورد | Keyboard Obby (hop across a giant 3D school keyboard) | 1 | تحديات، أركيد |
@@ -241,13 +241,16 @@ right key lights up after a short wait (at once after two wrong tries). Five wor
 and two-word phrases; for the youngest tiers hamza forms, ة/ه and ى/ي count as the same letter, and
 the B key's «لا» counts. Seeds buy plants and decorations for the garden screen.
 
-**ابحث وكبّر (Seek & Zoom)** is a hidden-object game with an always-visible movable magnifying glass
-over a fixed full-screen world. Five busy scenes drawn in code (park, market, beach, toy room, space
-station) list things to find as pictures with short words: move the magnifying glass to inspect,
-scroll the wheel to magnify under the pointer, and click to find. The first rounds have large targets
-on the full scene, later ones tiny things in crowds, moving animals, and toy boxes and hatches that
-open inside the lens; the space station has timed rounds. The wheel never scrolls or zooms the page;
-+ / − and arrow keys work too, a lightbulb button gives instant hints, and stickers go into a sticker book.
+**ابحث وكبّر (Seek & Zoom)** is a short-round hidden-object game. A magnifying glass follows the
+mouse over a place drawn in code (park, beach, toy room, space; four rounds each) and the 4 or 5
+things to find are shown as pictures in a tray at the bottom, so no reading is needed. Click what
+you see under the lens (or steer it with the arrow keys and press Space); the wheel zooms the lens
+in and out. The lens rim warms from blue to red as it nears something still to find, a lightbulb
+hint (H) recharges every ten seconds and circles the nearest thing, and clicking a look-alike in
+the wrong colour says so. Round 1 of each place has big things and no look-alikes; later rounds
+are busier, smaller and have things that move. Stars count wrong clicks and hints; every thing
+found becomes a sticker in a 27-sticker album. `Kit.dda` sets how crowded and how small a round
+is, and every layout is checked so nothing to find is ever covered or off the picture.
 
 **سلك الشرارة (Steady Hand)** trains careful mouse control without holding a button: touch the
 glowing spark with the pointer and it follows the mouse (or the arrow keys) along a neon wire to
