@@ -1,433 +1,276 @@
-/* حديقة الكلمات (Word Garden) engine: the school keyboard table, forgiving key matching
- * (hamza, taa marbuta and alef maqsura rules by tier, the «لا» key), which letters of a
- * word go missing, typing them, the hint timer, stars, seeds, the garden shop and saves.
- * Pure: no DOM, no Kit, no timers and no Math.random (a level takes a seed), so
- * tools/tests/word-garden-engine.test.mjs loads it with { window: {} } and plays whole
- * levels with a scripted child. game.js reads the DDA tier, feeds key presses in and
- * turns the level's events into pictures, flowers and sound. */
-(function () {
+/* حديقة الكلمات — the pure rules (no DOM, no Kit, no Math.random: every level is seeded).
+ * A level is five words (four phrases in world 5). Each word shows its picture and the word
+ * with one or more letters missing; the missing letter floats in a few big bubbles. A click
+ * on a bubble, or the key that types its letter, fills the gap; a full word blooms a flower.
+ * Six levels per world teach one step at a time: the first letter, any letter, two letters,
+ * spelling the whole word from bubbles, look-alike letters, and spelling with a trick
+ * bubble. Exposes window.WG (and module.exports for Node). */
+(function (root) {
   'use strict';
-  var WG = window.WG = window.WG || {};
-  var WORDS = window.WG_WORDS || {};
+  var WG = root.WG = root.WG || {};
   WG.W = 1280; WG.H = 720;
-  WG.TIERS = 5; WG.WORLDS = 5; WG.LEVELS = 6;
-  WG.LANGS = ['ar', 'en'];
+  WG.WORLDS = 5; WG.LEVELS = 6; WG.LANGS = ['ar', 'en'];
+  WG.COUNT = WG.WORLDS * WG.LEVELS;
+  WG.MODES = ['first', 'one', 'two', 'spell', 'twoSimilar', 'spellTrick'];
+  WG.BLOOM = 0.9;      // seconds a finished word blooms before the next one
+  WG.NUDGE = 6;        // seconds without a pick before the right bubble wiggles
 
-  /* ------------------------------------------------------- the keyboard */
-  // The school's keyboard (a Dell, Windows Arabic 101), row by row, exactly as printed:
-  // [code, width in key units, Latin, Latin+Shift, Arabic, Arabic+Shift, label].
-  // The same table as «أصابع البرق»: change a label here and both the on-screen keyboard
-  // and the key matching follow.
-  WG.ROWS = [
-    [['Backquote', 1, '`', '~', 'ذ', 'ّ'], ['Digit1', 1, '1', '!', '١'], ['Digit2', 1, '2', '@', '٢'], ['Digit3', 1, '3', '#', '٣'],
-      ['Digit4', 1, '4', '$', '٤'], ['Digit5', 1, '5', '%', '٥'], ['Digit6', 1, '6', '^', '٦'], ['Digit7', 1, '7', '&', '٧'],
-      ['Digit8', 1, '8', '*', '٨'], ['Digit9', 1, '9', '(', '٩'], ['Digit0', 1, '0', ')', '٠'], ['Minus', 1, '-', '_'], ['Equal', 1, '=', '+'],
-      ['Backspace', 2, '', '', '', '', 'Backspace']],
-    [['Tab', 1.5, '', '', '', '', 'Tab'], ['KeyQ', 1, 'q', 'Q', 'ض', 'َ'], ['KeyW', 1, 'w', 'W', 'ص', 'ً'], ['KeyE', 1, 'e', 'E', 'ث', 'ُ'],
-      ['KeyR', 1, 'r', 'R', 'ق', 'ٌ'], ['KeyT', 1, 't', 'T', 'ف', 'لإ'], ['KeyY', 1, 'y', 'Y', 'غ', 'إ'], ['KeyU', 1, 'u', 'U', 'ع', '‘'],
-      ['KeyI', 1, 'i', 'I', 'ه', '÷'], ['KeyO', 1, 'o', 'O', 'خ', '×'], ['KeyP', 1, 'p', 'P', 'ح', '؛'], ['BracketLeft', 1, '[', '{', 'ج', '>'],
-      ['BracketRight', 1, ']', '}', 'د', '<'], ['Backslash', 1.5, '\\', '|', '\\', '|']],
-    [['CapsLock', 1.75, '', '', '', '', 'Caps Lock'], ['KeyA', 1, 'a', 'A', 'ش', 'ِ'], ['KeyS', 1, 's', 'S', 'س', 'ٍ'], ['KeyD', 1, 'd', 'D', 'ي', '['],
-      ['KeyF', 1, 'f', 'F', 'ب', ']'], ['KeyG', 1, 'g', 'G', 'ل', 'لأ'], ['KeyH', 1, 'h', 'H', 'ا', 'أ'], ['KeyJ', 1, 'j', 'J', 'ت', 'ـ'],
-      ['KeyK', 1, 'k', 'K', 'ن', '،'], ['KeyL', 1, 'l', 'L', 'م', '/'], ['Semicolon', 1, ';', ':', 'ك', ':'], ['Quote', 1, '\'', '"', 'ط', '"'],
-      ['Enter', 2.25, '', '', '', '', 'Enter']],
-    [['ShiftLeft', 2.25, '', '', '', '', 'Shift'], ['KeyZ', 1, 'z', 'Z', 'ئ', '~'], ['KeyX', 1, 'x', 'X', 'ء', 'ْ'], ['KeyC', 1, 'c', 'C', 'ؤ', '{'],
-      ['KeyV', 1, 'v', 'V', 'ر', '}'], ['KeyB', 1, 'b', 'B', 'لا', 'لآ'], ['KeyN', 1, 'n', 'N', 'ى', 'آ'], ['KeyM', 1, 'm', 'M', 'ة', '’'],
-      ['Comma', 1, ',', '<', 'و', ','], ['Period', 1, '.', '>', 'ز', '.'], ['Slash', 1, '/', '?', 'ظ', '؟'], ['ShiftRight', 2.75, '', '', '', '', 'Shift']],
-    [['ControlLeft', 1.25, '', '', '', '', 'Ctrl'], ['MetaLeft', 1.25, '', '', '', '', 'win'], ['AltLeft', 1.25, '', '', '', '', 'Alt'],
-      ['Space', 6.25, ' ', ' ', ' ', ' ', ''], ['AltRight', 1.25, '', '', '', '', 'Alt'], ['Fn', 1.25, '', '', '', '', 'Fn'],
-      ['ContextMenu', 1.25, '', '', '', '', 'menu'], ['ControlRight', 1.25, '', '', '', '', 'Ctrl']]
-  ];
-  // Where the on-screen keyboard sits (logical pixels): 15 units of 50 px in every row.
-  WG.KB = { x: 265, y: 462, unit: 50, gap: 4 };
-  WG.KEYS = {};
-  var BY_CHAR = { ar: {}, en: {} };
-  WG.ROWS.forEach(function (row, r) {
-    var x = WG.KB.x;
-    row.forEach(function (k) {
-      var key = { code: k[0], row: r, x: x, y: WG.KB.y + r * WG.KB.unit, w: k[1] * WG.KB.unit - WG.KB.gap, h: WG.KB.unit - WG.KB.gap,
-        en: k[2] || '', enS: k[3] || '', ar: k[4] || '', arS: k[5] || '', label: k[6] || '' };
-      x += k[1] * WG.KB.unit;
-      WG.KEYS[key.code] = key;
-      [['en', key.en, false], ['en', key.enS, true], ['ar', key.ar, false], ['ar', key.arS, true]].forEach(function (c) {
-        if (c[1] && !BY_CHAR[c[0]][c[1]]) BY_CHAR[c[0]][c[1]] = { code: key.code, shift: c[2] };
-      });
-    });
-  });
-  // The physical key (and Shift) that types one character, or null.
-  WG.keyFor = function (ch, lang) { var h = BY_CHAR[lang === 'ar' ? 'ar' : 'en'][ch]; return h ? { code: h.code, shift: h.shift } : null; };
-  // Which hand presses a key (the other hand holds Shift).
-  var LEFT = 'Backquote Digit1 Digit2 Digit3 Digit4 Digit5 KeyQ KeyW KeyE KeyR KeyT KeyA KeyS KeyD KeyF KeyG KeyZ KeyX KeyC KeyV KeyB'.split(' ');
-  WG.leftHand = function (code) { return LEFT.indexOf(code) >= 0; };
-
-  /* ----------------------------------------------------- Arabic letters */
-  function isAr(c) { var n = c ? c.charCodeAt(0) : 0; return n >= 0x0600 && n <= 0x06FF; }
-  WG.isArabic = isAr;
-  // Letters that join only to the letter before them; ء joins to nothing.
-  var RIGHT = 'اأإآٱدذرزوؤةى';
-  function dual(c) { return !!c && c.length === 1 && c >= 'ؠ' && c <= 'ي' && c !== 'ء' && RIGHT.indexOf(c) < 0; }
-  // True when letter a joins on to the letter b that follows it (so a split between them
-  // needs a zero-width joiner on both sides to keep the joined shapes).
-  WG.joins = function (a, b) { return dual(a) && (dual(b) || (!!b && b.length === 1 && RIGHT.indexOf(b) >= 0)); };
-
-  /* ------------------------------------------------- forgiving matching */
-  // rules (Arabic only, by tier): hamza: أ إ آ ا count as one; taa: ة and ه; yaa: ى and ي;
-  // chair: ئ and ي, ؤ and و. Latin letters always ignore case (Caps Lock never blocks).
-  function norm(c, R) {
-    if (R.hamza && (c === 'أ' || c === 'إ' || c === 'آ' || c === 'ٱ')) return 'ا';
-    if (R.taa && c === 'ة') return 'ه';
-    if (R.yaa && c === 'ى') return 'ي';
-    if (R.chair && c === 'ئ') return 'ي';
-    if (R.chair && c === 'ؤ') return 'و';
-    return c.toLowerCase();
-  }
-  WG.same = function (typed, target, R) { return typed === target || (!!typed && !!target && norm(typed, R || {}) === norm(target, R || {})); };
-  // Some PCs send the lam-alef key as one presentation-form glyph: NFKC makes it ل + ا.
-  function clean(k) { return /[ﭐ-﷿ﹰ-ﻼ]/.test(k) && k.normalize ? k.normalize('NFKC') : k; }
-  WG.isSpace = function (ev) { return ev.key === ' ' || ev.code === 'Space'; };
-  // What one physical key prints in a language: the table, not the PC's input language.
-  WG.keyChar = function (code, shift, lang) {
-    var k = WG.KEYS[code];
-    if (!k) return '';
-    return lang === 'ar' ? (shift && k.arS ? k.arS : k.ar) : (shift && k.enS ? k.enS : k.en);
-  };
-  // A printable key press: one character, or the two-letter lam-alef of the B key. A key
-  // whose letter the PC does not report (no key, '' or 'Unidentified', as some PCs do for
-  // the lam-alef key) counts as the letter printed on it.
-  WG.printable = function (ev) {
-    var k = clean(String(ev.key == null ? '' : ev.key));
-    if (k.length === 1) return k;
-    if (k.length === 2 && isAr(k[0]) && isAr(k[1])) return k;
-    return (!k || k === 'Unidentified') && WG.KEYS[ev.code] ? WG.keyChar(ev.code, ev.shift, 'en') : '';
-  };
-  // The text one key press may stand for: what the PC typed and, when the PC's input
-  // language does not fit the word (Windows set to English for an Arabic word, or the
-  // other way round), what that same physical key prints in the word's language.
-  WG.candidates = function (ev, lang) {
-    var k = WG.printable(ev), out = [];
-    if (k) out.push(k);
-    var fits = k && (k === ' ' || (lang === 'ar' ? isAr(k[0]) : !isAr(k[0])));
-    if (!fits) { var m = WG.keyChar(ev.code, !!ev.shift, lang); if (m && m !== k) out.push(m); }
-    // Shift held by mistake turns Arabic letters into marks (Shift+Q is a fatha): the
-    // letter printed on that key still counts.
-    if (lang === 'ar' && ev.shift) { var u = WG.keyChar(ev.code, false, 'ar'); if (u && out.indexOf(u) < 0) out.push(u); }
-    return out;
-  };
-  // How many letters of text, from pos and before end, this key press types (0: a wrong key).
-  WG.match = function (text, pos, end, ev, lang, R) {
-    var c = WG.candidates(ev, lang);
-    for (var i = 0; i < c.length; i++) {
-      var s = c[i], ok = pos + s.length <= end;
-      for (var j = 0; ok && j < s.length; j++) ok = WG.same(s[j], text[pos + j], R);
-      if (ok) return s.length;
-    }
-    return 0;
-  };
-  // The key that types text[pos], and whether it needs Shift. With the hamza rule a hamza
-  // form lights plain ا; a lam followed by an alef lights the B key, printed «لا».
-  WG.nextKey = function (text, pos, lang, R) {
-    var c = text == null ? null : text[pos];
-    R = R || {};
-    if (c == null) return null;
-    if (c === ' ') return { code: 'Space', shift: false };
-    if (lang === 'ar' && c === 'ل' && /[اأإآ]/.test(text[pos + 1] || '')) {
-      var a = text[pos + 1];
-      if (a === 'ا' || R.hamza) return { code: 'KeyB', shift: false };
-      return { code: a === 'أ' ? 'KeyG' : a === 'إ' ? 'KeyT' : 'KeyB', shift: true };
-    }
-    if (lang === 'ar' && R.hamza && /[أإآٱ]/.test(c)) c = 'ا';
-    var hit = BY_CHAR[lang === 'ar' ? 'ar' : 'en'][c] || BY_CHAR.en[c.toLowerCase()] || BY_CHAR.ar[c];
-    if (!hit) return null;
-    // Latin letters are matched without case: a lower-case key is enough.
-    if (lang !== 'ar' && /[A-Z]/.test(c)) return { code: hit.code, shift: false };
-    return { code: hit.code, shift: hit.shift };
-  };
-  // The key event a perfect typist sends for text[pos] (the scripted players use it).
-  WG.perfectKey = function (text, pos, lang, R) {
-    var k = WG.nextKey(text, pos, lang, R);
-    return k ? { key: WG.keyChar(k.code, k.shift, lang), code: k.code, shift: k.shift } : null;
-  };
-
-  /* ------------------------------------------------------------ seeds */
-  // mulberry32: 32-bit integer math only (Math.imul, >>>), identical in every JS engine.
-  WG.rng = function (seed) {
-    var a = seed >>> 0;
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function rng(seed) {
+    var s = seed >>> 0;
     return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      var t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      s = (s + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-  };
-  function shuffle(list, r) {
-    for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t; }
-    return list;
   }
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function shuffle(a, rand) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  WG.rng = rng;
+
+  /* ------------------------------------------------------------ letters and keys */
+  // The school keyboard's letter keys (Windows Arabic 101): code → [Latin, Arabic, Arabic+Shift].
+  var KEYS = {
+    KeyQ: ['q', 'ض'], KeyW: ['w', 'ص'], KeyE: ['e', 'ث'], KeyR: ['r', 'ق'], KeyT: ['t', 'ف'], KeyY: ['y', 'غ', 'إ'], KeyU: ['u', 'ع'],
+    KeyI: ['i', 'ه'], KeyO: ['o', 'خ'], KeyP: ['p', 'ح'], BracketLeft: ['', 'ج'], BracketRight: ['', 'د'],
+    KeyA: ['a', 'ش'], KeyS: ['s', 'س'], KeyD: ['d', 'ي'], KeyF: ['f', 'ب'], KeyG: ['g', 'ل'], KeyH: ['h', 'ا', 'أ'], KeyJ: ['j', 'ت'],
+    KeyK: ['k', 'ن'], KeyL: ['l', 'م'], Semicolon: ['', 'ك'], Quote: ['', 'ط'],
+    KeyZ: ['z', 'ئ'], KeyX: ['x', 'ء'], KeyC: ['c', 'ؤ'], KeyV: ['v', 'ر'], KeyB: ['b', 'لا', 'لآ'], KeyN: ['n', 'ى', 'آ'], KeyM: ['m', 'ة'],
+    Comma: ['', 'و'], Period: ['', 'ز'], Slash: ['', 'ظ'], Backquote: ['', 'ذ']
+  };
+  WG.KEYS = KEYS;
+  var ALPHA = { ar: 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي', en: 'abcdefghijklmnopqrstuvwxyz' };
+  // Letters a child mixes up, for the look-alike levels.
+  var SIMILAR = {
+    ar: ['بتثني', 'جحخ', 'دذ', 'رز', 'سش', 'صض', 'طظ', 'عغ', 'فق', 'كل', 'هة', 'مو'],
+    en: ['bdpq', 'mnu', 'vwy', 'ilj', 'ceo', 'hkn', 'ft', 'gq', 'sz', 'ar']
+  };
+  function isAr(c) { var n = c ? c.charCodeAt(0) : 0; return n >= 0x0600 && n <= 0x06FF; }
+  WG.isArabic = isAr;
+  // Hamza forms, taa marbuta and alef maqsura count as their plain letters; case never matters.
+  function norm(c) {
+    if (c === 'أ' || c === 'إ' || c === 'آ' || c === 'ٱ') return 'ا';
+    if (c === 'ة') return 'ه';
+    if (c === 'ى') return 'ي';
+    return String(c).toLowerCase();
+  }
+  WG.norm = norm;
+  WG.same = function (a, b) { return !!a && !!b && norm(a) === norm(b); };
+  // The key (and Shift) that types a letter in a language, or null.
+  WG.keyFor = function (ch, lang) {
+    for (var code in KEYS) {
+      var k = KEYS[code];
+      if (lang === 'en' ? k[0] === String(ch).toLowerCase() : k[1] === ch) return { code: code, shift: false };
+    }
+    if (lang === 'ar') for (var c2 in KEYS) if (KEYS[c2][2] === ch) return { code: c2, shift: true };
+    if (lang === 'ar' && norm(ch) !== ch) return WG.keyFor(norm(ch) === 'ه' ? 'ة' : norm(ch) === 'ي' ? 'ى' : norm(ch), lang);
+    return null;
+  };
+  // The letters one key press may mean: what the PC typed and what that physical key prints
+  // in the word's language (a PC left in English still types Arabic words, and the other way).
+  WG.keyLetters = function (ev, lang) {
+    var out = [], k = ev && typeof ev.key === 'string' && ev.key.length === 1 ? ev.key : '';
+    if (k && k !== ' ') out.push(k);
+    var row = ev && KEYS[ev.code];
+    if (row) {
+      var m = lang === 'en' ? row[0] : (ev.shift && row[2] ? row[2] : row[1]);
+      if (m && m.length === 1 && out.indexOf(m) < 0) out.push(m);
+      if (lang === 'ar' && ev.shift && row[1].length === 1 && out.indexOf(row[1]) < 0) out.push(row[1]);
+    }
+    return out;
+  };
+  // Arabic joining: letter a connects on to the letter b that follows it.
+  var RIGHT_ONLY = 'اأإآٱدذرزوؤةى';
+  function dual(c) { return !!c && c >= 'ؠ' && c <= 'ي' && c !== 'ء' && RIGHT_ONLY.indexOf(c) < 0; }
+  WG.joins = function (a, b) { return dual(a) && !!b && b !== ' ' && isAr(b) && b !== 'ء'; };
 
   /* ------------------------------------------------------------ words */
-  // 'text=pic.mod | …' into [{ text, pic, mod }].
-  function entries(s) {
-    return String(s || '').split('|').map(function (e) { return e.trim(); }).filter(Boolean).map(function (e) {
-      var p = e.split('='), pic = String(p[1] || '').trim().split('.');
-      return { text: p[0].trim(), pic: pic[0], mod: pic[1] || '' };
-    });
-  }
-  WG.pool = function (lang, w) {
-    var s = String((WORDS[lang] || [])[w] || '').split('||');
-    return { easy: entries(s[0]), hard: entries(s[1]) };
-  };
-  // The typeable pieces of a text: one letter each, except a lam with the alef after it
-  // (one press of the «لا» key, or ل then ا). Spaces are never a piece.
-  WG.units = function (text, lang) {
-    var out = [];
-    for (var i = 0; i < text.length; i++) {
-      if (text[i] === ' ') continue;
-      if (lang === 'ar' && text[i] === 'ل' && /[اأإآ]/.test(text[i + 1] || '')) { out.push([i, i + 2]); i++; } else out.push([i, i + 1]);
+  var cachePool = {};
+  // The words of a world: { easy: [...], hard: [...] } with { text, pic, mod }.
+  WG.pool = function (lang, world) {
+    var key = lang + world;
+    if (cachePool[key]) return cachePool[key];
+    var src = (root.WG_WORDS && root.WG_WORDS[lang] || [])[world] || '', halves = src.split('||');
+    function parse(s) {
+      return (s || '').split('|').map(function (e) { return e.trim(); }).filter(Boolean).map(function (e) {
+        var p = e.split('='), pic = (p[1] || '').trim().split('.');
+        return { text: p[0].trim(), pic: pic[0], mod: pic[1] || '' };
+      });
     }
-    return out;
+    return (cachePool[key] = { easy: parse(halves[0]), hard: parse(halves[1]) });
   };
-  // The words of a text as [start, end) ranges.
-  WG.wordsOf = function (text) {
-    var out = [], re = /\S+/g, m;
-    while ((m = re.exec(text))) out.push([m.index, m.index + m[0].length]);
-    return out;
+  // Letters that may go missing: plain letters with a key of their own (no hamza seats, no
+  // space), and never one half of «لا» (its two letters share one key and one shape).
+  WG.fillable = function (text, i, lang) {
+    var c = text[i];
+    if (!c || c === ' ') return false;
+    if (lang === 'en') return /[a-z]/i.test(c);
+    if ('أإآءؤئٱ'.indexOf(c) >= 0) return false;
+    if (c === 'ل' && /[اأإآ]/.test(text[i + 1] || '')) return false;
+    if (/[اأإآ]/.test(c) && text[i - 1] === 'ل') return false;
+    return ALPHA.ar.indexOf(c) >= 0 || c === 'ة' || c === 'ى';
   };
-  var TRICKY = /[أإآؤئءةى]/;
+  function letters(text, lang) { var out = []; for (var i = 0; i < text.length; i++) if (WG.fillable(text, i, lang)) out.push(i); return out; }
+  WG.letters = letters;
 
-  /* ------------------------------------------------------------ levels */
-  // One entry per DDA tier: 1 suits a six-year-old finding letters one by one, 5 an
-  // eleven-year-old who spells well.
-  WG.TUNE = {
-    words: [6, 7, 8, 8, 8],              // words in a level
-    hint: [1.5, 3, 5, 8, 12],            // s of thinking before the right key glows by itself
-    hintWrong: [0.3, 0.6, 1.2, 2, 3],    // ... and how soon after a first wrong letter (instantly after two)
-    pace: [5, 4, 3.2, 2.6, 2.1],         // s per letter for the third star
-    mix: [0, 0.15, 0.3, 0.5, 0.7],       // share of harder words
-    easy: [1, 1, 0, 0, 0],               // gaps avoid hamza, ة and ى when they can, and never touch
-    hamza: [1, 1, 1, 0, 0],              // أ إ آ ا as one letter
-    taa: [1, 1, 0, 0, 0],                // ة and ه
-    yaa: [1, 1, 1, 0, 0],                // ى and ي
-    chair: [1, 1, 0, 0, 0]               // ئ and ي, ؤ and و
-  };
-  // Per world: its theme and which letters go missing in each of its six levels.
-  WG.WORLD = [
-    { theme: 'animals', modes: ['first', 'first', 'last', 'last', 'ends', 'ends'] },
-    { theme: 'food', modes: ['middle', 'middle', 'middle', 'any', 'any', 'any'] },
-    { theme: 'home', modes: ['two', 'two', 'two', 'two', 'two', 'two'] },
-    { theme: 'outside', modes: ['whole', 'whole', 'whole', 'whole', 'whole', 'whole'] },
-    { theme: '', modes: ['p1', 'p1', 'p2', 'p2', 'pw', 'pw'] }
-  ];
-  WG.rules = function (lang, tier) {
-    if (lang !== 'ar') return {};
-    var T = WG.TUNE, i = clamp((tier | 0) - 1, 0, WG.TIERS - 1);
-    return { hamza: !!T.hamza[i], taa: !!T.taa[i], yaa: !!T.yaa[i], chair: !!T.chair[i] };
-  };
-  WG.plan = function (lang, w, l, tier) {
-    var T = WG.TUNE, i = clamp((tier | 0) - 1, 0, WG.TIERS - 1);
+  /* ------------------------------------------------------------ a level */
+  // What a level asks, from its place on the map and the difficulty dial (0 easy .. 1 hard).
+  WG.plan = function (lang, world, level, dial) {
+    var d = clamp(dial == null ? 0.3 : dial, 0, 1), mode = WG.MODES[clamp(level | 0, 0, 5)];
+    if (world === 4 && (mode === 'spell' || mode === 'spellTrick')) mode = mode === 'spell' ? 'two' : 'twoSimilar';
     return {
-      lang: lang, w: w, l: l, tier: i + 1, mode: WG.WORLD[w].modes[l], count: T.words[i],
-      hint: T.hint[i], hintWrong: T.hintWrong[i], pace: T.pace[i], mix: Math.min(0.9, T.mix[i] + l * 0.08),
-      easy: !!T.easy[i], rules: WG.rules(lang, i + 1)
+      lang: lang === 'en' ? 'en' : 'ar', world: clamp(world | 0, 0, 4), level: clamp(level | 0, 0, 5), mode: mode,
+      count: world === 4 ? 4 : 5,
+      choices: mode === 'first' && d < 0.5 ? 3 : d > 0.65 ? 4 : 3,
+      similar: mode === 'twoSimilar' || mode === 'spellTrick' || d > 0.75,
+      hardShare: clamp((level / 5) * 0.6 + d * 0.4, 0, 0.9)
     };
   };
-  // The words of one level: no word twice, harder words mixed in by the tier; whole words
-  // and phrases go from short to long.
-  WG.pickWords = function (plan, r) {
-    var p = WG.pool(plan.lang, plan.w), n = Math.min(plan.count, p.easy.length + p.hard.length);
-    var hard = Math.min(p.hard.length, Math.round(n * plan.mix));
-    var easy = shuffle(p.easy.slice(), r).slice(0, n - hard);
-    hard = n - easy.length;
-    var out = easy.concat(shuffle(p.hard.slice(), r).slice(0, hard));
-    shuffle(out, r);
-    if (plan.mode === 'whole' || plan.mode === 'pw') out.sort(function (a, b) { return a.text.length - b.text.length; });
-    return out;
+  function gapsFor(text, mode, lang, rand) {
+    var L = letters(text, lang);
+    if (!L.length) return [];
+    if (mode === 'first') return [L[0]];
+    if (mode === 'one') return [L[Math.floor(rand() * L.length)]];
+    if (mode === 'spell' || mode === 'spellTrick') return L.length <= 6 ? L.slice() : gapsFor(text, 'two', lang, rand);
+    if (L.length < 3) return [L[L.length - 1]];
+    var a = Math.floor(rand() * L.length), b;
+    do b = Math.floor(rand() * L.length); while (b === a);
+    return [Math.min(L[a], L[b]), Math.max(L[a], L[b])];
+  }
+  WG.makeItem = function (entry, mode, lang, rand) {
+    var gaps = gapsFor(entry.text, mode, lang, rand || rng(1));
+    return { text: entry.text, pic: entry.pic, mod: entry.mod || '', gaps: gaps, filled: 0, wrong: 0 };
   };
-  // Which letters go missing: [start, end) ranges in reading order. A «لا» is never split.
-  // easy: a gap that can choose avoids hamza forms, ة and ى, and two gaps never touch.
-  WG.gaps = function (text, mode, lang, easy, r) {
-    var U = WG.units(text, lang), n = U.length, words = WG.wordsOf(text);
-    function pick(list) {
-      if (easy) { var plain = list.filter(function (u) { return !TRICKY.test(text.slice(u[0], u[1])); }); if (plain.length) list = plain; }
-      return list[Math.floor(r() * list.length)];
-    }
-    function inWord(wd) { return U.filter(function (u) { return u[0] >= wd[0] && u[1] <= wd[1]; }); }
-    function copy(list) { return list.map(function (u) { return [u[0], u[1]]; }).sort(function (a, b) { return a[0] - b[0]; }); }
-    if (mode === 'ends') mode = r() < 0.5 ? 'first' : 'last';
-    if (mode === 'middle' && n < 3) mode = 'last';
-    if (mode === 'two' && (n < 3 || (n === 3 && easy))) mode = n < 3 ? 'last' : 'middle';
-    if (mode === 'first') return copy([U[0]]);
-    if (mode === 'last') return copy([U[n - 1]]);
-    if (mode === 'middle') return copy([pick(U.slice(1, n - 1))]);
-    if (mode === 'two') {
-      var a = pick(U), ai = U.indexOf(a);
-      var rest = U.filter(function (u, i) { return i !== ai && (!easy || Math.abs(i - ai) > 1); });
-      if (!rest.length) rest = U.filter(function (u, i) { return i !== ai; });
-      return copy([a, pick(rest)]);
-    }
-    if (mode === 'p2' && words.length > 1) return copy(words.slice(0, 2).map(function (wd) { return pick(inWord(wd)); }));
-    if (mode === 'p1' || mode === 'p2' || mode === 'any') return copy([pick(U)]);
-    return copy(words); // whole, pw: every word, typed in order
-  };
-  // A finished word stays (and its flower grows) for this long before the next one.
-  WG.WAIT = 1.7;
-  // One word to spell: e is { text, pic, mod }; gaps are its missing [start, end) ranges.
-  WG.makeItem = function (e, gaps, lang) {
-    var presses = 0;
-    gaps.forEach(function (g) { presses += WG.units(e.text.slice(g[0], g[1]), lang).length; });
-    return { text: e.text, pic: e.pic || '', mod: e.mod || '', gaps: gaps, g: 0, pos: gaps[0][0], presses: presses,
-      state: 'type', wrong: 0, misses: 0, idle: 0, lit: false };
-  };
-  // A level: the plan's words (or the given items) in order.
   WG.create = function (plan, seed, items) {
-    var r = WG.rng(seed);
-    items = items || WG.pickWords(plan, r).map(function (e) { return WG.makeItem(e, WG.gaps(e.text, plan.mode, plan.lang, plan.easy, r), plan.lang); });
-    return { plan: plan, items: items, i: 0, t: 0, active: 0, keys: 0, letters: 0, errors: 0, helped: 0, done: 0,
-      total: items.length, wait: 0, over: false, ev: [] };
+    var rand = rng(seed || 1);
+    if (!items) {
+      var P = WG.pool(plan.lang, plan.world), hard = Math.round(plan.count * plan.hardShare);
+      var e = shuffle(P.easy.slice(), rand).slice(0, plan.count - hard), h = shuffle(P.hard.slice(), rand).slice(0, hard);
+      var list = shuffle(e.concat(h), rand);
+      while (list.length < plan.count) list.push(P.easy[list.length % P.easy.length]);
+      items = list.map(function (en) { return WG.makeItem(en, plan.mode, plan.lang, rand); });
+    }
+    var lv = { plan: plan, items: items, i: 0, t: 0, keys: 0, errors: 0, done: 0, idle: 0, bloom: 0, over: false, stars: 0, rand: rand, ev: [], bubbles: [] };
+    deal(lv);
+    return lv;
   };
   WG.item = function (lv) { return lv.items[lv.i] || null; };
-  WG.gapEnd = function (it) { return it.gaps[it.g] ? it.gaps[it.g][1] : it.pos; };
-  // The key to press now (null between words and after the level).
-  WG.need = function (lv) {
-    var it = WG.item(lv);
-    return !lv.over && it && it.state === 'type' ? WG.nextKey(it.text, it.pos, lv.plan.lang, lv.plan.rules) : null;
-  };
-  function light(lv, it) { it.lit = true; lv.helped++; lv.ev.push({ t: 'hint' }); }
-  WG.step = function (lv, dt) {
-    if (lv.over) return;
-    lv.t += dt;
-    var it = WG.item(lv);
-    if (it.state === 'type') {
-      lv.active += dt; it.idle += dt;
-      if (!it.lit && it.idle >= lv.plan.hint) light(lv, it);
-    } else if ((lv.wait -= dt) <= 0) {
-      if (lv.i < lv.items.length - 1) { lv.i++; lv.ev.push({ t: 'next', i: lv.i }); } else { lv.over = true; lv.ev.push({ t: 'done' }); }
-    }
-  };
-  // One key press. Returns the letters it typed, 0 when it is ignored and -1 for a wrong
-  // letter. A wrong letter never moves anything back: the gap shakes, and the right key
-  // glows soon (at once after two wrong letters). Space is never a mistake.
-  WG.key = function (lv, ev) {
-    var it = WG.item(lv);
-    if (lv.over || !it || it.state !== 'type' || !WG.printable(ev) || WG.isSpace(ev)) return 0;
-    var P = lv.plan, end = WG.gapEnd(it), n = WG.match(it.text, it.pos, end, ev, P.lang, P.rules);
-    if (n > 0) {
-      var at = it.pos;
-      it.pos += n; lv.keys++; lv.letters += n; it.wrong = 0; it.idle = 0; it.lit = false;
-      lv.ev.push({ t: 'good', at: at, n: n });
-      if (it.pos >= end) {
-        lv.ev.push({ t: 'gap', g: it.g });
-        it.g++;
-        if (it.g < it.gaps.length) it.pos = it.gaps[it.g][0];
-        else { it.state = 'done'; lv.done++; lv.wait = WG.WAIT; lv.ev.push({ t: 'word', i: lv.i, done: lv.done }); }
-      }
-      return n;
-    }
-    lv.errors++; it.wrong++; it.misses++;
-    if (it.wrong >= 2) { if (!it.lit) light(lv, it); } else it.idle = Math.max(it.idle, P.hint - P.hintWrong);
-    lv.ev.push({ t: 'miss', wrong: it.wrong });
-    return -1;
-  };
-  WG.result = function (lv) {
-    var presses = 0;
-    lv.items.forEach(function (it) { presses += it.presses; });
-    var P = lv.plan, time = Math.round(lv.active * 10) / 10;
-    return { words: lv.done, total: lv.total, presses: presses, keys: lv.keys, errors: lv.errors, helped: lv.helped, time: time,
-      target: Math.round(lv.total * 1.5 + presses * P.pace), acc: lv.keys + lv.errors ? lv.keys / (lv.keys + lv.errors) : 1 };
-  };
-  // A finished level earns a star; few mistakes a second; few mistakes in good time the third.
-  WG.stars = function (r) {
-    if (!r.total || r.words < r.total) return 0;
-    var ok3 = Math.max(1, Math.round(r.presses * 0.1)), ok2 = Math.max(3, Math.round(r.presses * 0.35));
-    if (r.errors <= ok3 && r.time <= r.target) return 3;
-    return r.errors <= ok2 ? 2 : 1;
-  };
-  // 0..1 for Kit.dda: right letters, speed against the target, and how often the key had to glow.
-  WG.outcome = function (r) {
-    if (!r.total) return 0;
-    var x = 0.15 + 0.5 * clamp((r.acc - 0.6) / 0.35, 0, 1) + 0.35 * Math.min(1, r.target / Math.max(1, r.time)) - 0.3 * r.helped / Math.max(1, r.presses);
-    return Math.round(clamp(x, 0, 1) * 1000) / 1000;
-  };
-  // Seeds: one per word and two per star.
-  WG.seedsFor = function (r, stars) { return r.words + stars * 2; };
+  // The letter the current gap wants, or ''.
+  WG.want = function (lv) { var it = WG.item(lv); return it && it.filled < it.gaps.length ? it.text[it.gaps[it.filled]] : ''; };
+  WG.need = function (lv) { var w = WG.want(lv); return w && !lv.bloom && !lv.over ? WG.keyFor(w, lv.plan.lang) : null; };
 
-  /* ------------------------------------------------------- the garden */
-  WG.FREE = ['tulip', 'daisy', 'sunflower'];
-  WG.SHOP = [
-    { id: 'carrot', kind: 'plant', cost: 12 }, { id: 'fence', kind: 'deco', cost: 18 }, { id: 'tomato', kind: 'plant', cost: 25 },
-    { id: 'birdhouse', kind: 'deco', cost: 30 }, { id: 'cactus', kind: 'plant', cost: 35 }, { id: 'pond', kind: 'deco', cost: 45 },
-    { id: 'pumpkin', kind: 'plant', cost: 50 }, { id: 'bench', kind: 'deco', cost: 60 }, { id: 'appletree', kind: 'plant', cost: 75 },
-    { id: 'fountain', kind: 'deco', cost: 90 }, { id: 'windmill', kind: 'deco', cost: 120 }
-  ];
-  function shopItem(id) { for (var i = 0; i < WG.SHOP.length; i++) if (WG.SHOP[i].id === id) return WG.SHOP[i]; return null; }
-  WG.shopItem = shopItem;
-  // The plants that grow in levels and in the garden: the free ones and the ones bought.
-  WG.plantKinds = function (s) {
-    return WG.FREE.concat(WG.SHOP.filter(function (x) { return x.kind === 'plant' && s.owned.indexOf(x.id) >= 0; }).map(function (x) { return x.id; }));
+  // Fresh bubbles for the current gap: the right letter and look-alike or random others; in
+  // the spelling levels every letter still to place, plus a trick one.
+  function deal(lv) {
+    var it = WG.item(lv), P = lv.plan, lang = P.lang, rand = lv.rand;
+    lv.bubbles = []; lv.idle = 0; lv.misses = 0;
+    if (!it || it.filled >= it.gaps.length) return;
+    var want = it.text[it.gaps[it.filled]], set = [], seen = {};
+    function add(ch, ok) { var n = norm(ch); if (seen[n]) return false; seen[n] = 1; set.push({ ch: ch, ok: ok }); return true; }
+    add(want, true);
+    var spell = P.mode === 'spell' || P.mode === 'spellTrick';
+    if (spell && it.gaps.length > 1) {
+      for (var g = it.filled + 1; g < it.gaps.length; g++) add(it.text[it.gaps[g]], false);
+      if (P.mode === 'spellTrick' || set.length < 3) addDecoys(1 + (set.length < 3 ? 3 - set.length - 1 : 0));
+    } else addDecoys(P.choices - 1);
+    function addDecoys(n) {
+      var pool = '';
+      if (P.similar) SIMILAR[lang].forEach(function (grp) { if (grp.indexOf(norm(want)) >= 0) pool += grp; });
+      var tries = 0;
+      while (n > 0 && tries++ < 200) {
+        var src = pool && tries < 40 ? pool : ALPHA[lang], ch = src[Math.floor(rand() * src.length)];
+        if (add(ch, false)) n--;
+      }
+    }
+    lv.bubbles = shuffle(set, rand).map(function (b, i) { return { ch: b.ch, ok: b.ok, id: i, gone: false }; });
+  }
+
+  // Picks a bubble by its letter. Returns 'right', 'wrong' or 'none' (no such bubble).
+  WG.pick = function (lv, ch) {
+    if (lv.over || lv.bloom > 0) return 'none';
+    var it = WG.item(lv);
+    if (!it) return 'none';
+    var b = null;
+    for (var i = 0; i < lv.bubbles.length; i++) if (!lv.bubbles[i].gone && WG.same(lv.bubbles[i].ch, ch)) { b = lv.bubbles[i]; break; }
+    if (!b) return 'none';
+    lv.keys++; lv.idle = 0;
+    var want = WG.want(lv);
+    if (WG.same(b.ch, want)) {
+      it.filled++;
+      lv.ev.push({ type: 'right', item: lv.i, gap: it.gaps[it.filled - 1], ch: want, bubble: b.id });
+      if (it.filled >= it.gaps.length) {
+        lv.done++;
+        lv.bloom = WG.BLOOM;
+        lv.ev.push({ type: 'word', item: lv.i, clean: it.wrong === 0, text: it.text });
+        if (lv.done >= lv.items.length) {
+          lv.over = true;
+          lv.stars = WG.stars(lv.errors, lv.items.length);
+          lv.ev.push({ type: 'over', stars: lv.stars, errors: lv.errors, time: lv.t });
+        }
+      } else deal(lv);
+      return 'right';
+    }
+    b.gone = true;
+    it.wrong++; lv.errors++; lv.misses++;
+    lv.ev.push({ type: 'wrong', item: lv.i, ch: b.ch, bubble: b.id, misses: lv.misses });
+    return 'wrong';
   };
-  // Buys a shop item: true when the seeds were enough (and it was not owned yet).
-  WG.buy = function (s, id) {
-    var x = shopItem(id);
-    if (!x || s.owned.indexOf(id) >= 0 || s.seeds < x.cost) return false;
-    s.seeds -= x.cost; s.owned.push(id);
-    return true;
+  // A key press picks the bubble whose letter it types; other keys do nothing.
+  WG.press = function (lv, ev) {
+    var c = WG.keyLetters(ev, lv.plan.lang);
+    for (var i = 0; i < c.length; i++) {
+      for (var j = 0; j < lv.bubbles.length; j++) if (!lv.bubbles[j].gone && WG.same(lv.bubbles[j].ch, c[i])) return WG.pick(lv, lv.bubbles[j].ch);
+    }
+    return 'none';
   };
+  WG.clickBubble = function (lv, id) {
+    for (var i = 0; i < lv.bubbles.length; i++) if (lv.bubbles[i].id === id && !lv.bubbles[i].gone) return WG.pick(lv, lv.bubbles[i].ch);
+    return 'none';
+  };
+  // After a pause with no pick (or two wrong picks) the right bubble shows itself.
+  WG.nudge = function (lv) { return !lv.over && !lv.bloom && (lv.idle >= WG.NUDGE || lv.misses >= 2); };
+  WG.step = function (lv, dt) {
+    if (lv.over) { if (lv.bloom > 0) lv.bloom = Math.max(0, lv.bloom - dt); return; }
+    lv.t += dt;
+    if (lv.bloom > 0) {
+      lv.bloom -= dt;
+      if (lv.bloom <= 0) { lv.bloom = 0; lv.i++; deal(lv); lv.ev.push({ type: 'next', item: lv.i }); }
+      return;
+    }
+    lv.idle += dt;
+  };
+  WG.stars = function (errors, words) { return errors === 0 ? 3 : errors <= Math.max(2, Math.floor((words || 5) / 2)) ? 2 : 1; };
 
   /* ------------------------------------------------------------ saves */
-  // { v: 1, lang: '' | 'ar' | 'en' (the last language picked), stars: { ar|en: [world][level] 0..3 },
-  //   best: { ar|en: [world][level] best seconds, 0: none }, seeds, owned: [shop ids], coach: the
-  //   first word was spelled (the how-to card is done) }
-  function grid() { var g = []; for (var w = 0; w < WG.WORLDS; w++) { var row = []; for (var l = 0; l < WG.LEVELS; l++) row.push(0); g.push(row); } return g; }
-  WG.freshSave = function () { return { v: 1, lang: '', stars: { ar: grid(), en: grid() }, best: { ar: grid(), en: grid() }, seeds: 0, owned: [], coach: false }; };
-  function int(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
-  function num(v, lo, hi) { return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi; }
-  function obj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
-  // Every field is checked: an old, damaged or hand-edited save loads as a playable one.
+  function blank() { var a = []; for (var i = 0; i < WG.COUNT; i++) a.push(0); return a; }
   WG.loadSave = function (raw) {
-    var s = WG.freshSave();
-    if (!obj(raw)) return s;
-    if (raw.lang === 'ar' || raw.lang === 'en') s.lang = raw.lang;
-    s.coach = raw.coach === true;
-    s.seeds = int(raw.seeds, 0, 1e6) ? raw.seeds : 0;
-    if (Array.isArray(raw.owned)) raw.owned.forEach(function (id) { if (typeof id === 'string' && shopItem(id) && s.owned.indexOf(id) < 0) s.owned.push(id); });
-    WG.LANGS.forEach(function (lang) {
-      var g = obj(raw.stars) && Array.isArray(raw.stars[lang]) ? raw.stars[lang] : [], b = obj(raw.best) && Array.isArray(raw.best[lang]) ? raw.best[lang] : [];
-      for (var w = 0; w < WG.WORLDS; w++) for (var l = 0; l < WG.LEVELS; l++) {
-        var v = Array.isArray(g[w]) ? g[w][l] : 0, t = Array.isArray(b[w]) ? b[w][l] : 0;
-        s.stars[lang][w][l] = int(v, 0, 3) ? v : 0;
-        s.best[lang][w][l] = s.stars[lang][w][l] && num(t, 0.1, 36000) ? Math.round(t * 10) / 10 : 0;
+    var s = { v: 2, ar: { stars: blank(), best: blank() }, en: { stars: blank(), best: blank() }, flowers: 0, coach: false, lang: 'ar' };
+    if (!raw || typeof raw !== 'object') return s;
+    WG.LANGS.forEach(function (L) {
+      var r = raw[L];
+      if (!r || typeof r !== 'object') return;
+      for (var i = 0; i < WG.COUNT; i++) {
+        var st = r.stars && r.stars[i], b = r.best && r.best[i];
+        if (typeof st === 'number' && st >= 0 && st <= 3) s[L].stars[i] = Math.floor(st);
+        if (typeof b === 'number' && b > 0 && b < 3600) s[L].best[i] = Math.round(b * 10) / 10;
       }
     });
+    if (typeof raw.flowers === 'number' && raw.flowers > 0 && raw.flowers < 1e6) s.flowers = Math.floor(raw.flowers);
+    if (raw.coach === true) s.coach = true;
+    if (raw.lang === 'en') s.lang = 'en';
     return s;
   };
-  // Stores a finished level: returns { prev, newBest } (newBest: better than an earlier try).
-  WG.record = function (s, lang, w, l, stars, time) {
-    var prev = s.stars[lang][w][l], best = s.best[lang][w][l];
-    var newBest = prev > 0 && (stars > prev || (stars === prev && time < best));
-    if (stars > prev) s.stars[lang][w][l] = stars;
-    if (stars > 0 && (!best || time < best)) s.best[lang][w][l] = Math.round(time * 10) / 10;
-    return { prev: prev, newBest: newBest };
+  WG.unlocked = function (s, lang) { var k = 0, st = s[lang].stars; for (var i = 0; i < WG.COUNT; i++) if (st[i] > 0) k = i + 1; return Math.min(WG.COUNT - 1, k); };
+  WG.totalStars = function (s, lang) { return s[lang].stars.reduce(function (a, b) { return a + b; }, 0); };
+  WG.record = function (s, lang, idx, res) {
+    var L = s[lang], before = WG.unlocked(s, lang), out = { newStars: 0, newBest: false, opened: -1 };
+    if (res.stars > L.stars[idx]) { out.newStars = res.stars - L.stars[idx]; L.stars[idx] = res.stars; }
+    if (!L.best[idx] || res.time < L.best[idx]) { out.newBest = !!L.best[idx]; L.best[idx] = Math.round(res.time * 10) / 10; }
+    s.flowers += res.words || 0;
+    s.lang = lang;
+    if (WG.unlocked(s, lang) > before) out.opened = WG.unlocked(s, lang);
+    return out;
   };
-  WG.total = function (s, lang) {
-    var n = 0;
-    (lang ? [lang] : WG.LANGS).forEach(function (g) { s.stars[g].forEach(function (row) { row.forEach(function (v) { n += v; }); }); });
-    return n;
-  };
-  // A world opens when the one before it is finished, or straight away for a child who
-  // aced the world before's first level with three stars.
-  WG.worldOpen = function (s, lang, w) {
-    var g = s.stars[lang];
-    return w === 0 || g[w - 1][WG.LEVELS - 1] > 0 || g[w - 1][0] === 3 || g[w].some(Boolean);
-  };
-  WG.isOpen = function (s, lang, w, l) {
-    if (!WG.worldOpen(s, lang, w)) return false;
-    var g = s.stars[lang][w];
-    return l === 0 || g[l - 1] > 0 || g[l] > 0;
-  };
-  // The first open level without a star, else the last level.
-  WG.nextLevel = function (s, lang) {
-    for (var w = 0; w < WG.WORLDS; w++) for (var l = 0; l < WG.LEVELS; l++) if (WG.isOpen(s, lang, w, l) && !s.stars[lang][w][l]) return { w: w, l: l };
-    return { w: WG.WORLDS - 1, l: WG.LEVELS - 1 };
-  };
-})();
+
+  if (typeof module === 'object' && module.exports) module.exports = WG;
+})(typeof window !== 'undefined' ? window : this);

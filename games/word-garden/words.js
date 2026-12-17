@@ -1,6 +1,6 @@
 /*
  * حديقة الكلمات (Word Garden) — the words.
- * Simple nouns a child knows and can see in a picture (art.js draws every picture id),
+ * Simple nouns a child knows and can see in a picture (pics.js draws every picture id),
  * in plain letters: no tashkeel, no tatweel, no names of people. Each language has five
  * worlds; a world is 'easier words || harder words' (the DDA tier and the level decide
  * how many harder ones a level mixes in). An entry is 'text=picture' and a picture can

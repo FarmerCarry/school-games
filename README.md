@@ -43,7 +43,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | نطّة السحاب | Cloud Hop (a bouncy marshmallow climbs the sky from cloud to cloud) | 1 | أركيد، تحديات |
 | عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
-| حديقة الكلمات | Word Garden (type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
+| حديقة الكلمات | Word Garden (pick or type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
 | ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
@@ -234,12 +234,15 @@ ball rains), each opened by the one before, and free play with a saved best, whi
 gentler and a lily bud springs balls back. Stars unlock 6 ball skins and night and candy ponds.
 `Kit.dda` sets gravity, ball save and bumper kick; physics run at 480 Hz.
 
-**حديقة الكلمات (Word Garden)** is a spelling game: a picture and its word with a glowing gap; type
-the missing letter and a flower grows in the garden. The school keyboard is always on screen and the
-right key lights up after a short wait (at once after two wrong tries). Five worlds per language
-(«عربي» or «English») go from the first or last letter to middle letters, two letters, whole words
-and two-word phrases; for the youngest tiers hamza forms, ة/ه and ى/ي count as the same letter, and
-the B key's «لا» counts. Seeds buy plants and decorations for the garden screen.
+**حديقة الكلمات (Word Garden)** is a spelling game in Arabic or English: a picture and its word
+with a missing letter, and the letter floats in two to four big bubbles. Click the right bubble, or
+press its key (the school keyboard's physical key counts even when Windows is set to the other
+language); the word blooms a flower and the next one comes. A level is five words (about half a
+minute); each world's six levels go first letter, any letter, two letters, spelling the whole word
+from bubbles, look-alike letters (ب/ت/ث, b/d), and spelling with a trick bubble; world 5 is two-word
+phrases. A wrong bubble fades, and after two misses or six quiet seconds the right one wiggles.
+`Kit.dda` (one dial per language) sets the number of bubbles and how alike they look; every word
+ever finished is a flower in the garden on the title screen.
 
 **ابحث وكبّر (Seek & Zoom)** is a short-round hidden-object game. A magnifying glass follows the
 mouse over a place drawn in code (park, beach, toy room, space; four rounds each) and the 4 or 5

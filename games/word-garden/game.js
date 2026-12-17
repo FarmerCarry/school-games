@@ -1,659 +1,467 @@
-/* حديقة الكلمات (Word Garden): screens, typing, the word as joined DOM text, the garden,
- * saves and sound. engine.js decides what is right; art.js draws.
- * This is the UI layer: it reads Kit.dda at every level start. */
+/* حديقة الكلمات — screens, bubbles under the mouse, letter keys, the coach, sound, saves and
+ * statistics around the pure rules (engine.js) and the drawing (pics.js, art.js). Kit.dda
+ * (one dial per language) sets how many bubbles there are and how alike their letters look. */
 (function () {
   'use strict';
-  const WG = window.WG, A = WG.art, J = Kit.juice, W = WG.W, H = WG.H, ZWJ = '‍';
-  const $ = id => document.getElementById(id);
-  const canvas = $('game'), ui = $('ui');
-  const calm = () => Kit.motion.reduced();
-  let dirty = true, gardenLayer = null;
-  const view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: v => {
-    ui.style.left = canvas.style.left; ui.style.top = canvas.style.top; ui.style.transform = 'scale(' + v.scale + ')';
-    A.reset(); gardenLayer = null; dirty = true;
-  } });
-  const fx = Kit.particles(), shake = Kit.shake();
-  const pixelScale = () => Math.min(2, Math.max(0.5, Math.round(view.scale * view.dpr * 4) / 4));
+  var Kit = window.Kit, WG = window.WG, A = WG.art, J = Kit.juice;
+  var W = WG.W, H = WG.H, TATWEEL = '\u0640', INK = '#1c2250';
+  var WORLD_NAMES = ['الحيوانات', 'الطعام', 'البيت والمدرسة', 'في الخارج', 'كلمتان معًا'];
+  var TINTS = ['#fff3bf', '#d3f9d8', '#d0ebff', '#ffe3e3', '#e5dbff', '#fff0f6'];
+  var $ = function (id) { return document.getElementById(id); };
+  function LTR(v) { return '\u2066' + v + '\u2069'; }
 
-  /* ---------------------------------------------------------------- save */
-  const store = Kit.store('word-garden');
-  const saveStatus = Kit.saveStatus({ retry: persist });
-  let save = WG.loadSave(store.get('save', null));
+  var canvas = $('game');
+  var bg = null;
+  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { bg = null; } });
+  var ctx = view.ctx;
+  var fx = Kit.particles(), shake = Kit.shake({ decay: 4 });
+  Kit.muteButton();
+
+  /* ------------------------------------------------------------ saves */
+  var store = Kit.store('word-garden');
+  var saveStatus = Kit.saveStatus({ retry: persist });
+  var save = WG.loadSave(store.get('save', null));
+  var fresh = Kit.period.isFresh(store.get('lastTs', 0));
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
+    store.set('lastTs', Math.max(Date.now(), Kit.period.start || 0));
     saveStatus.saved();
     return true;
   }
-  // One difficulty per language: a child's Arabic and English spelling differ.
-  const dda = { ar: Kit.dda('word-garden', { id: 'ar' }), en: Kit.dda('word-garden', { id: 'en' }) };
+  var dda = { ar: Kit.dda('word-garden', { id: 'ar', start: 0.3, target: 0.75 }), en: Kit.dda('word-garden', { id: 'en', start: 0.3, target: 0.75 }) };
 
-  /* --------------------------------------------------------------- state */
-  let screen = 'title', lang = save.lang || 'ar', level = null, cur = { w: 0, l: 0 }, time = 0, pausedFrom = '', gardenFrom = 'title';
-  let ending = null, result = null, resultT = 0, resultLock = 0, cardPop = 1, boardGlow = 0, coaching = false;
-  let plots = [], flyers = [], seeds = [], bugs = [], floats = [], titleBugs = [], shownSeeds = save.seeds;
-  const lit = {}; // code -> { kind: 'good' | 'bad', t }
-  const PRAISE = ['رائع!', 'ممتاز!', 'أحسنت!', 'مذهل!'];
-  const BUG_COLORS = ['#ff7eb6', '#b48cff', '#4fd1ff', '#ff9f43'];
+  /* ------------------------------------------------------------ state */
+  var screen = 'title', lang = save.lang, mapLang = save.lang, idx = 0, lv = null, roundOpen = false, celebrate = 0, resultAt = 0, settled = null;
+  var coach = 0, hover = -1, vis = [], dealt = null, pops = [], popups = [], grow = [], cardBounce = 0, lastLayout = null, combo = 0;
+  var clock = 0;
+
+  function wl(i) { return { w: Math.floor(i / WG.LEVELS), l: i % WG.LEVELS }; }
+  function shortId(i) { var p = wl(i); return (p.w + 1) + '-' + (p.l + 1); }
+  function nextLevel(L) {
+    if (fresh) return 0;
+    var open = WG.unlocked(save, L), st = save[L].stars;
+    for (var i = 0; i <= open; i++) if (!st[i]) return i;
+    return open;
+  }
 
   /* ------------------------------------------------------------ screens */
-  const SCREENS = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult', garden: 'scrGarden' };
-  function setScreen(name) {
-    screen = name;
-    for (const k in SCREENS) $(SCREENS[k]).hidden = k !== name;
-    $('hud').hidden = name !== 'play';
-    dirty = true;
-    if (name === 'play') focusGame();
+  var SCREENS = { title: 'scrTitle', map: 'scrMap', pause: 'scrPause', result: 'scrResult' };
+  function setScreen(s) {
+    screen = s;
+    for (var k in SCREENS) $(SCREENS[k]).hidden = k !== s;
+    $('btnPause').hidden = s !== 'play';
+    if (s === 'title') paintTitle();
+    if (s === 'map') paintMap();
+    if (s === 'play') { try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
   }
-  function focusGame() { try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
-  function say(text) { $('live').textContent = text; }
-  function starsText(n) { return n === 1 ? 'نجمة واحدة' : n === 2 ? 'نجمتان' : n + ' نجوم'; }
-  function chip(id, v) { $(id).querySelector('b').textContent = String(v); }
-  function on(el, fn) {
-    // A mouse click hands the keyboard back to the game; a double click acts once.
-    el.addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; Kit.audio.unlock(); if (e.detail > 0) { el.blur(); focusGame(); } fn(e); });
+  function paintTitle() {
+    $('nextAr').textContent = 'المرحلة ' + LTR(shortId(nextLevel('ar')));
+    $('nextEn').textContent = 'المرحلة ' + LTR(shortId(nextLevel('en')));
+    $('titleFlowers').textContent = String(save.flowers);
   }
-  function wiggle(el) { el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); setTimeout(() => el.classList.remove('wiggle'), 500); }
-
-  /* --------------------------------------------------------------- title */
-  function toTitle() {
-    level = null;
-    setScreen('title');
-    chip('titleStars', WG.total(save)); chip('titleSeeds', save.seeds);
-    $('btnAr').classList.toggle('ring', lang === 'ar');
-    $('btnEn').classList.toggle('ring', lang === 'en');
-    paintHowto();
-  }
-  // The how-to card: the cat with its first letter missing, the key that types it, a flower.
-  function paintHowto() {
-    const ar = lang === 'ar', el = $('howWord');
-    el.dir = ar ? 'rtl' : 'ltr'; el.lang = ar ? 'ar' : 'en'; el.textContent = '';
-    const gap = document.createElement('span'), hole = document.createElement('i');
-    gap.className = 'gap'; hole.className = 'hole'; gap.append(hole);
-    el.append(gap, ar ? ZWJ + 'طة' : 'at');
-    $('howKey').querySelector('.ar').textContent = ar ? 'ق' : '';
-    $('howKey').querySelector('.en').textContent = ar ? 'R' : 'C';
-    A.icon($('howPic'), 'pic', 'cat');
-  }
-  function pickLang(l) {
-    lang = l;
-    if (save.lang !== l) { save.lang = l; persist(); }
-    J.select();
-    toMap();
-  }
-
-  /* ---------------------------------------------------------------- map */
-  const WORLD_NAMES = ['الحيوانات', 'الطعام', 'البيت والمدرسة', 'في الخارج', 'كلمتان معًا'];
-  const WORLD_TIPS = ['الحرف الأول والأخير', 'حرف من الوسط', 'حرفان ناقصان', 'اكتب الكلمة كلها', 'كلمتان وصورة'];
-  const WORLD_PICS = ['lion', 'apple', 'book', 'sun', 'ball'];
-  const rows = [];
-  function buildMap() {
-    const box = $('worlds');
-    for (let w = 0; w < WG.WORLDS; w++) {
-      const row = document.createElement('div');
-      row.className = 'world'; row.style.top = (98 + w * 122) + 'px';
-      const badge = document.createElement('div');
-      badge.className = 'badge';
-      const pic = document.createElement('canvas'); pic.width = 92; pic.height = 78;
-      A.icon(pic, 'pic', WORLD_PICS[w]);
-      const name = document.createElement('div');
-      name.innerHTML = '<b>' + WORLD_NAMES[w] + '</b><small>' + WORLD_TIPS[w] + '</small>';
-      badge.append(pic, name);
-      row.append(badge);
-      const btns = [];
-      for (let l = 0; l < WG.LEVELS; l++) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'lvl-btn';
-        b.dataset.w = String(w); b.dataset.l = String(l);
-        b.innerHTML = '<span class="n">' + (l + 1) + '</span><span class="st" aria-hidden="true">' + '<svg><use href="#i-star"/></svg>'.repeat(3) + '</span>';
-        on(b, () => pickLevel(w, l, b));
-        row.append(b); btns.push(b);
+  function paintMap() {
+    var L = mapLang, open = WG.unlocked(save, L), next = nextLevel(L), html = '';
+    $('mapAr').classList.toggle('on', L === 'ar');
+    $('mapEn').classList.toggle('on', L === 'en');
+    $('mapStars').textContent = WG.totalStars(save, L) + '⭐';
+    for (var w = 0; w < WG.WORLDS; w++) {
+      html += '<div class="world"><h3>' + ['🐱', '🍎', '🏠', '☀️', '🎈'][w] + ' ' + WORLD_NAMES[w] + '</h3><div class="lv">';
+      for (var l = 0; l < WG.LEVELS; l++) {
+        var i = w * WG.LEVELS + l, st = save[L].stars[i];
+        html += '<button type="button" class="lvl-btn' + (i === next ? ' next' : '') + '" data-level="' + i + '"' + (i > open ? ' disabled' : '') + '>' +
+          '<span dir="ltr">' + (i > open ? '🔒' : shortId(i)) + '</span><small dir="ltr">' + (i > open ? '' : '★★★'.slice(0, st) + '☆☆☆'.slice(0, 3 - st)) + '</small></button>';
       }
-      const lock = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      lock.setAttribute('class', 'lock'); lock.setAttribute('aria-hidden', 'true');
-      lock.innerHTML = '<use href="#i-lock"/>';
-      row.append(lock);
-      box.append(row);
-      rows.push({ el: row, btns: btns, lock: lock });
+      html += '</div></div>';
     }
+    $('worlds').innerHTML = html;
   }
-  function refreshMap() {
-    const next = WG.nextLevel(save, lang);
-    rows.forEach((row, w) => {
-      const open = WG.worldOpen(save, lang, w);
-      row.el.classList.toggle('locked', !open);
-      row.lock.style.display = open ? 'none' : '';
-      row.btns.forEach((b, l) => {
-        const ok = WG.isOpen(save, lang, w, l), stars = save.stars[lang][w][l];
-        b.classList.toggle('locked', !ok);
-        b.classList.toggle('done', stars > 0);
-        b.classList.toggle('next', next.w === w && next.l === l);
-        b.querySelectorAll('.st svg').forEach((s, i) => s.classList.toggle('on', i < stars));
-        b.setAttribute('aria-label', WORLD_NAMES[w] + '، المرحلة ' + (l + 1) + (ok ? (stars ? '، ' + starsText(stars) : '') : ' (مقفلة)'));
-      });
-    });
-    chip('mapStars', WG.total(save, lang)); chip('mapSeeds', save.seeds);
-    $('mapLang').textContent = lang === 'ar' ? 'عربي' : 'English';
-    $('mapLang').dir = lang === 'ar' ? 'rtl' : 'ltr';
-  }
-  function toMap() {
-    level = null;
-    refreshMap();
-    setScreen('map');
-    J.whoosh(0.4);
-  }
-  function pickLevel(w, l, el) {
-    if (!WG.isOpen(save, lang, w, l)) { J.tap(); wiggle(el); return; }
-    J.select(); startLevel(w, l);
-  }
-  function startNext() { const n = WG.nextLevel(save, lang); J.select(); startLevel(n.w, n.l); }
 
-  /* -------------------------------------------------------------- levels */
-  const TIPS = { first: 'اكتب الحرف الناقص', last: 'اكتب الحرف الناقص', ends: 'اكتب الحرف الناقص', middle: 'اكتب الحرف الناقص', any: 'اكتب الحرف الناقص',
-    two: 'اكتب الحرفين الناقصين', whole: 'اكتب الكلمة كلها', p1: 'اكتب الحرف الناقص', p2: 'اكتب الحرفين الناقصين', pw: 'اكتب الكلمتين' };
-  function clearFx() { fx.clear(); flyers = []; seeds = []; bugs = []; floats = []; for (const k in lit) delete lit[k]; boardGlow = 0; }
-  function plotX(i, n) { return Math.round(640 + (i - (n - 1) / 2) * Math.min(150, 1150 / n)); }
-  function startLevel(w, l) {
-    // Difficulty is read at every level start.
-    const plan = WG.plan(lang, w, l, dda[lang].tier);
-    coaching = !save.coach;
-    // The very first word ever: the key glows soon, whatever the tier.
-    if (coaching) plan.hint = Math.min(plan.hint, 1.5);
-    level = WG.create(plan, (Math.random() * 2147483647) | 0);
-    cur = { w: w, l: l };
-    ending = null; result = null;
-    // Play stats: every level try is a round (ar:w1-1, en:w2-3); the very first word is the tutorial.
-    Kit.stats.round(lang + ':w' + (w + 1) + '-' + (l + 1));
-    if (coaching) Kit.stats.tutorial('start');
-    clearFx();
-    const kinds = WG.plantKinds(save);
-    plots = level.items.map((it, i) => ({ x: plotX(i, level.total), kind: kinds[(Math.random() * kinds.length) | 0], k: 0, grow: false, phase: Math.random() * 6 }));
-    cardPop = 0; shownSeeds = save.seeds;
-    $('tip').textContent = TIPS[plan.mode];
-    $('hudLevel').querySelector('b').textContent = (w + 1) + '-' + (l + 1);
-    chip('hudSeeds', save.seeds);
-    setScreen('play');
-    renderWord(true);
+  /* ------------------------------------------------------------ a level */
+  function start(L, i) {
+    closeRound();
+    lang = L === 'en' ? 'en' : 'ar'; mapLang = lang;
+    idx = Kit.clamp(i, 0, WG.COUNT - 1);
+    var p = wl(idx), d = dda[lang];
+    lv = WG.create(WG.plan(lang, p.w, p.l, d.level), 1 + Math.floor(Math.random() * 1e9));
+    celebrate = 0; settled = null; hover = -1; dealt = null; vis = []; pops = []; popups = []; combo = 0; cardBounce = 0;
+    grow = lv.items.map(function () { return 0; });
+    fx.clear();
+    coach = save.coach ? 0 : 1;
+    if (coach) Kit.stats.tutorial('start');
+    roundOpen = true;
+    Kit.stats.round(lang + ':w' + (p.w + 1) + '-' + (p.l + 1));
+    Kit.track.tier(d.tier);
     Kit.keys.reset();
-    J.whoosh(0.5);
+    setScreen('play');
+    if (J) J.select();
   }
-  function restart() { J.select(); startLevel(cur.w, cur.l); }
-  function pause(own) {
+  function closeRound() { if (roundOpen) { roundOpen = false; Kit.stats.end('quit'); } }
+  function settle(e) {
+    if (!roundOpen) return;
+    roundOpen = false;
+    Kit.stats.end('win', e.stars);
+    dda[lang].result(e.errors === 0 ? 1 : e.errors <= 2 ? 0.65 : 0.3);
+    settled = { stars: e.stars, errors: e.errors, time: e.time, words: lv.items.length, news: WG.record(save, lang, idx, { stars: e.stars, time: Math.max(0.1, e.time), words: lv.items.length }) };
+    if (coach) endCoach();
+    fresh = false;
+    persist();
+  }
+  function endCoach() { coach = 0; save.coach = true; Kit.stats.tutorial('done'); persist(); }
+  function showResult() {
+    var r = settled, p = wl(idx);
+    $('resTitle').textContent = r.stars === 3 ? 'بلا أي خطأ! 🌟' : r.stars === 2 ? 'أحسنت! 🌷' : 'نبتت الحديقة! 🌱';
+    $('resSub').textContent = WORLD_NAMES[p.w] + ' · ' + LTR(shortId(idx)) + ' · ' + (lang === 'ar' ? 'عربي' : 'English');
+    var stars = $('resStars').children;
+    for (var i = 0; i < 3; i++) stars[i].className = i < r.stars ? 'on' : '';
+    $('resTime').textContent = r.time.toFixed(1);
+    $('resErr').textContent = String(r.errors);
+    $('resFlowers').textContent = '+' + r.words;
+    var news = '';
+    if (r.news.opened >= 0 && r.news.opened % WG.LEVELS === 0) news = 'عالم جديد: ' + WORLD_NAMES[wl(r.news.opened).w] + '!';
+    else if (r.news.newBest) news = 'أسرع من قبل! ⏱';
+    else if (save.flowers >= 50 && save.flowers - r.words < 50) news = 'في حديقتك 50 زهرة! 🌸';
+    $('resNews').hidden = !news;
+    $('resNews').textContent = news;
+    $('resNext').hidden = idx >= WG.COUNT - 1;
+    $('resAgain').textContent = r.stars < 3 ? '↻ حاول بلا أخطاء' : '↻ مرة أخرى';
+    resultAt = performance.now();
+    setScreen('result');
+    if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
+  }
+  function pause() { if (screen === 'play') { Kit.keys.reset(); setScreen('pause'); } }
+  function resume() { if (screen === 'pause') setScreen('play'); }
+  Kit.lifecycle({ pause: pause, reset: function () { Kit.keys.reset(); hover = -1; } });
+
+  /* ------------------------------------------------------------ layout */
+  var BUB_Y = 560;
+  function bubbleR(n) { return n > 4 ? 52 : 62; }
+  function bubbleX(i, n) { var gap = n > 4 ? 150 : 190; return W / 2 + ((n - 1) / 2 - i) * gap; }
+  function bubbleAt(x, y) {
+    if (!lv) return -1;
+    var n = lv.bubbles.length, r = bubbleR(n);
+    for (var i = 0; i < n; i++) {
+      var v = vis[i] || { y: 0 };
+      if (!lv.bubbles[i].gone && Math.hypot(x - bubbleX(i, n), y - (BUB_Y + v.y)) < r + 8) return i;
+    }
+    return -1;
+  }
+
+  /* ------------------------------------------------------------ input */
+  canvas.addEventListener('pointermove', function (e) {
     if (screen !== 'play') return;
-    pausedFrom = screen;
-    setScreen('pause');
-    if (own) J.back();
-    say('استراحة');
+    var p = view.toLogical(e.clientX, e.clientY), h = bubbleAt(p.x, p.y);
+    if (h !== hover) { hover = h; canvas.style.cursor = h >= 0 ? 'pointer' : ''; if (h >= 0 && J) J.hover(); }
+  });
+  canvas.addEventListener('pointerleave', function () { hover = -1; });
+  canvas.addEventListener('pointerdown', function (e) {
+    if (screen !== 'play' || !lv || e.button > 0) return;
+    var p = view.toLogical(e.clientX, e.clientY), i = bubbleAt(p.x, p.y);
+    if (i >= 0) { WG.clickBubble(lv, lv.bubbles[i].id); handleEvents(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!Kit.isGameKeyEvent(e)) return;
+    var c = e.code;
+    if (c === 'Escape') {
+      if (screen === 'play') pause();
+      else if (screen === 'pause') resume();
+      else if (screen === 'map') setScreen('title');
+      else if (screen === 'result') setScreen('map');
+      return;
+    }
+    if (e.repeat) return;
+    if (screen === 'play') {
+      if (!lv || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (WG.KEYS[c] || (e.key && e.key.length === 1 && e.key !== ' ')) {
+        e.preventDefault();
+        WG.press(lv, { key: e.key, code: c, shift: e.shiftKey });
+        handleEvents();
+      }
+      return;
+    }
+    if (screen === 'title' && (c === 'Enter' || c === 'NumpadEnter')) { e.preventDefault(); start(lang, nextLevel(lang)); }
+    else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
+    else if (screen === 'result' && performance.now() - resultAt > 600) {
+      if (c === 'KeyR') start(lang, idx);
+      else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(lang, idx + 1); }
+    }
+  });
+  document.querySelectorAll('[data-lang]').forEach(function (b) {
+    b.addEventListener('click', function () { var L = b.getAttribute('data-lang'); start(L, nextLevel(L)); });
+  });
+  $('btnMap').addEventListener('click', function () { if (J) J.tap(); mapLang = lang; setScreen('map'); });
+  $('mapBack').addEventListener('click', function () { setScreen('title'); });
+  $('mapAr').addEventListener('click', function () { mapLang = 'ar'; if (J) J.toggle(true); paintMap(); });
+  $('mapEn').addEventListener('click', function () { mapLang = 'en'; if (J) J.toggle(true); paintMap(); });
+  $('btnPause').addEventListener('click', pause);
+  $('btnResume').addEventListener('click', resume);
+  $('btnRestart').addEventListener('click', function () { start(lang, idx); });
+  $('btnHome').addEventListener('click', function () { closeRound(); mapLang = lang; setScreen('map'); });
+  $('resAgain').addEventListener('click', function () { start(lang, idx); });
+  $('resNext').addEventListener('click', function () { start(lang, idx + 1); });
+  $('resMap').addEventListener('click', function () { mapLang = lang; setScreen('map'); });
+  $('worlds').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-level]');
+    if (b && !b.disabled) start(mapLang, Number(b.dataset.level));
+  });
+
+  /* ------------------------------------------------------------ events → juice */
+  function popup(x, y, text, color, size) {
+    popups.push({ x: x, y: y, text: text, color: color || '#fff', size: size || 34, life: 1.1 });
+    if (popups.length > 6) popups.shift();
   }
-  function resume() {
-    if (screen !== 'pause') return;
-    J.select();
-    setScreen('play');
-    Kit.keys.reset();
+  var YAY = ['رائع!', 'ممتاز!', 'أحسنت!', 'برافو!', 'جميل!'];
+  function handleEvents() {
+    if (!lv) return;
+    for (var i = 0; i < lv.ev.length; i++) {
+      var e = lv.ev[i];
+      if (e.type === 'right') {
+        Kit.track.hit();
+        var n = vis.length, bi = indexOfBubble(e.bubble), bx = bi >= 0 ? bubbleX(bi, n) : W / 2;
+        var gp = gapPos(e.gap);
+        fx.burst(bx, BUB_Y, { count: 18, colors: [A.BUBBLE_COLORS[e.bubble % 6], '#fff'], speed: 260, gravity: 200, life: 0.5 });
+        pops.push({ gap: e.gap, item: e.item, t: 0, x0: bx, y0: BUB_Y, x1: gp.x, y1: gp.y, ch: e.ch });
+        if (gp.x) fx.burst(gp.x, gp.y, { count: 12, colors: ['#8ce99a', '#fff27a'], speed: 180, gravity: 0, life: 0.45 });
+        if (J) J.pop(0.7);
+        if (coach) endCoach();
+      } else if (e.type === 'wrong') {
+        Kit.track.miss();
+        var wi = indexOfBubble(e.bubble);
+        if (wi >= 0 && vis[wi]) vis[wi].shake = 0.45;
+        shake.add(3);
+        if (J) J.error();
+      } else if (e.type === 'word') {
+        combo = e.clean ? combo + 1 : 0;
+        cardBounce = 1;
+        if (J) { J.chime(Math.min(4, 1 + combo)); if (combo >= 2) J.streak(combo); }
+        popup(W / 2, 330, combo >= 3 ? 'بلا أخطاء ×' + LTR(combo) + ' 🔥' : YAY[(e.item + idx) % YAY.length], '#fff27a', 46);
+        var mx = moundX(e.item, lv.items.length);
+        fx.burst(mx, A.BED - 40, { count: 22, colors: [A.FLOWER_COLORS[e.item % 7], '#8ce99a', '#fff'], speed: 240, gravity: 220, life: 0.8 });
+      } else if (e.type === 'next') {
+        dealt = null;
+      } else if (e.type === 'over') {
+        celebrate = WG.BLOOM + 1.1;
+        if (J) J.levelUp();
+        fx.burst(W / 2, 300, { count: 70, colors: A.FLOWER_COLORS, speed: 460, gravity: 300, life: 1.3 });
+        settle(e);
+      }
+    }
+    lv.ev.length = 0;
   }
-  function quit() { Kit.stats.end('quit'); J.back(); toMap(); }
+  function indexOfBubble(id) { for (var i = 0; i < lv.bubbles.length; i++) if (lv.bubbles[i].id === id) return i; return -1; }
 
   /* ------------------------------------------------------------ the word */
-  // The word is DOM text, so the browser shapes it whole and its letters stay joined.
-  // A missing letter is an inline-block slot; where the letters on either side of a
-  // slot would join, a zero-width joiner on each side keeps their joined shapes.
-  function piece(text, a, b) {
-    return (a > 0 && WG.joins(text[a - 1], text[a]) ? ZWJ : '') + text.slice(a, b) + (b < text.length && WG.joins(text[b - 1], text[b]) ? ZWJ : '');
-  }
-  // changed: the gap that just got a letter (its letters pop or bump in as the flyer lands).
-  function gapEl(it, gi, ar, changed) {
-    const g = it.gaps[gi], text = it.text, el = document.createElement('span');
-    const to = gi < it.g ? g[1] : gi === it.g ? it.pos : g[0];
-    el.className = 'gap' + (gi < it.g ? ' full' : gi === it.g ? ' cur' : '');
-    el.dataset.g = String(gi);
-    if (to > g[0]) {
-      const t = document.createElement('span');
-      t.className = 'typed' + (gi === changed ? (to === g[1] ? ' pop' : ' bump') : '');
-      t.textContent = piece(text, g[0], to);
-      el.append(t);
+  var WORD_Y = 420;
+  function wordFont(text) { var n = text.length; return n > 10 ? 64 : n > 7 ? 78 : 92; }
+  // Splits the word into runs of letters, filled gaps and open gaps (keeping Arabic joins).
+  function runs(it, popping) {
+    var out = [], ar = lang === 'ar', open = {}, filled = {};
+    it.gaps.forEach(function (g, k) { if (k < it.filled && !(popping && popping[g])) filled[g] = 1; else open[g] = k === it.filled ? 2 : 1; });
+    var cur = null;
+    for (var i = 0; i < it.text.length; i++) {
+      // Arabic letters stay one joined run between gaps (a colour change would break joins)
+      var kind = open[i] ? 'gap' : filled[i] && !ar ? 'fill' : 'plain';
+      if (kind === 'gap') { cur = null; out.push({ kind: 'gap', i: i, current: open[i] === 2 }); continue; }
+      if (!cur || cur.kind !== kind) { cur = { kind: kind, from: i, text: '' }; out.push(cur); }
+      cur.text += it.text[i]; cur.to = i;
     }
-    const rest = WG.units(text.slice(to, g[1]), ar ? 'ar' : 'en').length;
-    for (let k = 0; k < rest; k++) { const h = document.createElement('i'); h.className = 'hole' + (gi === it.g && k === 0 ? ' now' : ''); el.append(h); }
-    return el;
-  }
-  function renderWord(enter, changed) {
-    const el = $('word'), it = level && WG.item(level);
-    el.textContent = '';
-    if (!it) return;
-    const ar = level.plan.lang === 'ar', text = it.text;
-    el.dir = ar ? 'rtl' : 'ltr'; el.lang = ar ? 'ar' : 'en';
-    el.className = (it.state === 'done' ? 'done' : '') + (enter ? ' enter' : '') + (level.plan.mode === 'whole' || level.plan.mode === 'pw' ? ' many' : '');
-    if (it.state === 'done') el.textContent = text; // the finished word: one run of text, joined exactly like the word
-    else {
-      let i = 0;
-      it.gaps.forEach((g, gi) => {
-        if (g[0] > i) el.append(piece(text, i, g[0]));
-        el.append(gapEl(it, gi, ar, changed));
-        i = g[1];
-      });
-      if (i < text.length) el.append(piece(text, i, text.length));
-    }
-    fitWord(el, text);
-  }
-  function fitWord(el, text) {
-    const n = text.length;
-    let size = n <= 4 ? 128 : n <= 6 ? 112 : n <= 9 ? 96 : n <= 12 ? 84 : 72;
-    el.style.fontSize = size + 'px';
-    const room = 680, w = el.scrollWidth;
-    if (w > room) { size = Math.floor(size * room / w); el.style.fontSize = size + 'px'; }
-  }
-  // The middle of the glowing hole of a gap (or of the word) in logical pixels.
-  function gapPoint(gi) {
-    const gap = gi == null ? null : $('word').querySelector('[data-g="' + gi + '"]');
-    const el = (gap && (gap.querySelector('.hole.now') || gap)) || $('word');
-    const r = el.getBoundingClientRect();
-    if (!r.width) return { x: A.BOARD.x + A.BOARD.w / 2, y: A.BOARD.y + A.BOARD.h / 2 };
-    return view.toLogical(r.left + r.width / 2, r.top + r.height / 2);
-  }
-  function shakeGap() {
-    const el = $('word').querySelector('.gap.cur');
-    if (!el) return;
-    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
-    setTimeout(() => el.classList.remove('shake'), 450);
-  }
-
-  /* ------------------------------------------------------------- typing */
-  function flashKey(code, kind) { if (WG.KEYS[code]) lit[code] = { kind: kind, t: kind === 'bad' ? 0.4 : 0.22 }; }
-  function typeKey(ev) {
-    const it = WG.item(level), g = it ? it.g : 0;
-    const target = it && it.state === 'type' ? gapPoint(g) : null;
-    const n = WG.key(level, ev);
-    if (n === 0) return;
-    flashKey(ev.code, n > 0 ? 'good' : 'bad');
-    handleEvents(ev, target);
-  }
-  function burst(x, y, colors, n) { fx.burst(x, y, { count: n || 18, colors: colors, speed: 320, life: 0.7, size: 8, gravity: 300 }); }
-  function float(x, y, text, color, size) {
-    floats.push({ x: x, y: y, text: text, color: color, size: size || 40, t: 0 });
-    if (floats.length > 8) floats.shift();
-  }
-  function handleEvents(ev, target) {
-    const it = WG.item(level);
-    let changed = -1;
-    for (const e of level.ev) {
-      if (e.t === 'good') {
-        Kit.track.hit();
-        J.pop(0.45);
-        changed = it.gaps.findIndex(g => e.at >= g[0] && e.at < g[1]);
-        const from = A.keyCenter(ev ? ev.code : 'Space') || { x: 640, y: 600 }, to = target || gapPoint(null);
-        if (!calm()) flyers.push({ x0: from.x, y0: from.y - 10, x1: to.x, y1: to.y, t: 0, ch: it.text.slice(e.at, e.at + e.n) });
-        if (flyers.length > 6) flyers.shift();
-      } else if (e.t === 'gap') {
-        if (it.state === 'type') { J.chime(1); Kit.track.cue(); } // the next gap (or word, below): its first key is a reaction time
-      } else if (e.t === 'word') wordDone(e);
-      else if (e.t === 'miss') {
-        Kit.track.miss();
-        J.error(); shakeGap(); shake.add(2);
-      } else if (e.t === 'hint') J.hover();
-      else if (e.t === 'next') { renderWord(true); cardPop = 0; Kit.track.cue(); }
-      else if (e.t === 'done') finishLevel();
-    }
-    level.ev.length = 0;
-    if (changed >= 0 && it.state === 'type' && level.items[level.i] === it) renderWord(false, changed);
-  }
-  function wordDone(e) {
-    renderWord(false);
-    J.chime(2); J.coin(1);
-    boardGlow = 1;
-    const p = plots[e.i], c = gapPoint(null);
-    if (!calm()) {
-      burst(c.x, c.y, ['#ffd23f', '#5be38f', '#ffffff', '#ff7eb6'], 26);
-      seeds.push({ x0: c.x, y0: c.y + 40, x1: p.x, y1: 412, t: 0, plot: p });
-    } else { p.grow = true; p.k = 1; addBug(p); }
-    if (e.done % 3 === 0 && e.done < level.total) float(1022, 340, PRAISE[(e.done / 3 - 1) % PRAISE.length], '#ffd23f', 54);
-    if (coaching) { coaching = false; Kit.stats.tutorial('done'); if (!save.coach) { save.coach = true; persist(); } }
-  }
-  function addBug(p) {
-    if (bugs.length >= 7) return;
-    const bee = bugs.length % 2 === 0;
-    bugs.push({ bee: bee, cx: p.x, cy: 330, phase: Math.random() * 6, c: BUG_COLORS[bugs.length % 4], r: 50 + Math.random() * 40 });
-  }
-
-  // A result is saved the moment the level ends, before the celebration.
-  function finishLevel() {
-    const r = WG.result(level), stars = WG.stars(r);
-    const nextWorld = cur.w + 1 < WG.WORLDS && !WG.worldOpen(save, lang, cur.w + 1) ? cur.w + 1 : -1;
-    const rec = WG.record(save, lang, cur.w, cur.l, stars, r.time), got = WG.seedsFor(r, stars);
-    save.seeds += got;
-    persist();
-    dda[lang].result(WG.outcome(r));
-    Kit.stats.end('win', stars);
-    result = { r: r, stars: stars, seeds: got, newBest: rec.newBest, newWorld: nextWorld >= 0 && WG.worldOpen(save, lang, nextWorld) ? nextWorld : -1 };
-    ending = { t: 0.5 };
-    J.levelUp();
-    if (!calm()) for (let i = 0; i < 5; i++) burst(160 + i * 240, 160, ['#ff7eb6', '#ffd23f', '#4fd1ff', '#5be38f', '#ffffff'], 24);
-  }
-  function fmtTime(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-  function showResult() {
-    ending = null; resultT = 0; resultLock = 0.8;
-    const r = result;
-    $('resStars').querySelectorAll('svg').forEach(s => s.classList.remove('on'));
-    $('resTitle').textContent = ['أحسنت!', 'رائع!', 'ممتاز!'][Math.max(0, r.stars - 1)];
-    $('resTime').textContent = fmtTime(r.r.time);
-    $('resMiss').textContent = String(r.r.errors);
-    $('resSeeds').textContent = '+' + r.seeds;
-    $('resBest').hidden = true;
-    const last = cur.w === WG.WORLDS - 1 && cur.l === WG.LEVELS - 1;
-    $('resNext').setAttribute('aria-label', last ? 'المراحل' : 'المرحلة التالية');
-    say(starsText(r.stars));
-    setScreen('result');
-  }
-  function resultStep(dt) {
-    const r = result, before = resultT;
-    resultT += dt;
-    const at = t => before < t && resultT >= t;
-    for (let i = 0; i < r.stars; i++) if (at(0.25 + i * 0.35)) { $('resStars').children[i].classList.add('on'); J.star(i + 1); burst(560 + i * 80, 150, ['#ffd23f', '#ffffff']); }
-    if (r.newBest && at(0.4 + r.stars * 0.35)) { $('resBest').hidden = false; J.chime(3); }
-  }
-  function next() {
-    if (!result) return;
-    J.select();
-    if (cur.l < WG.LEVELS - 1) startLevel(cur.w, cur.l + 1);
-    else if (cur.w < WG.WORLDS - 1 && WG.worldOpen(save, lang, cur.w + 1)) startLevel(cur.w + 1, 0);
-    else toMap();
-  }
-  function again() { J.select(); startLevel(cur.w, cur.l); }
-
-  /* -------------------------------------------------------------- garden */
-  const items = [];
-  function buildShop() {
-    const box = $('shop');
-    WG.SHOP.forEach(x => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'item'; b.dataset.id = x.id;
-      const c = document.createElement('canvas'); c.width = 86; c.height = 80;
-      A.icon(c, x.kind, x.id);
-      const cost = document.createElement('span'); cost.className = 'cost';
-      b.append(c, cost);
-      on(b, () => buy(x, b));
-      box.append(b); items.push({ x: x, el: b, cost: cost });
+    // Next to a gap, a tatweel keeps each letter in its joined shape and reaches to the box.
+    if (ar) out.forEach(function (r) {
+      if (r.kind === 'gap') return;
+      if (r.from > 0 && WG.joins(it.text[r.from - 1], it.text[r.from])) r.text = TATWEEL + r.text;
+      if (WG.joins(it.text[r.to], it.text[r.to + 1])) r.text += TATWEEL;
     });
-  }
-  const NAMES = { carrot: 'جزر', fence: 'سياج', tomato: 'طماطم', birdhouse: 'بيت العصفور', cactus: 'صبار', pond: 'بركة', pumpkin: 'يقطين',
-    bench: 'مقعد', appletree: 'شجرة تفاح', fountain: 'نافورة', windmill: 'طاحونة هواء' };
-  function refreshShop(fresh) {
-    items.forEach(o => {
-      const owned = save.owned.indexOf(o.x.id) >= 0;
-      o.el.classList.toggle('owned', owned);
-      o.el.classList.toggle('poor', !owned && save.seeds < o.x.cost);
-      o.el.classList.toggle('fresh', o.x.id === fresh);
-      o.cost.innerHTML = owned ? '<svg aria-hidden="true"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"><use href="#i-seed"/></svg><b>' + o.x.cost + '</b>';
-      o.el.setAttribute('aria-label', NAMES[o.x.id] + (owned ? ' ✓' : '، ' + o.x.cost + ' بذرة'));
-    });
-    chip('gardenSeeds', save.seeds);
-    chip('gardenPlants', WG.total(save));
-  }
-  function toGarden() {
-    gardenFrom = screen === 'map' ? 'map' : 'title';
-    level = null; gardenLayer = null;
-    refreshShop('');
-    setScreen('garden');
-    J.whoosh(0.4);
-  }
-  function leaveGarden() { J.back(); if (gardenFrom === 'map') toMap(); else toTitle(); }
-  function buy(x, el) {
-    if (save.owned.indexOf(x.id) >= 0) { J.tap(); return; }
-    if (!WG.buy(save, x.id)) { J.error(); wiggle(el); return; }
-    persist();
-    J.coin(3); J.chime(2);
-    gardenLayer = null;
-    const p = x.kind === 'deco' ? DECO_AT[x.id] : { x: 640, y: 450 };
-    if (!calm()) burst(p.x, p.y - 40, ['#ffd23f', '#5be38f', '#ff7eb6', '#ffffff'], 30);
-    refreshShop(x.id);
-    say(NAMES[x.id]);
-  }
-  // Where each decoration stands in the garden, and the plant beds: one plant per star.
-  const DECO_AT = { windmill: { x: 1150, y: 352, s: 1 }, fountain: { x: 640, y: 372, s: 0.9 }, birdhouse: { x: 110, y: 420, s: 0.95 },
-    fence: { x: 0, y: 0, s: 0 }, pond: { x: 175, y: 528, s: 0.95 }, bench: { x: 1105, y: 540, s: 0.9 } };
-  function gardenSlots() {
-    const out = [];
-    for (let r = 0; r < 5; r++) for (let i = 0; i < 22; i++) {
-      const x = 300 + i * 32 + (r % 2) * 16, y = 404 + r * 34;
-      if (r < 1 && Math.abs(x - 640) < 70) continue;
-      out.push({ x: x, y: y, s: 0.36 + r * 0.05 });
-    }
     return out;
   }
-  const SLOTS = gardenSlots();
-  function bakeGarden() {
-    const ps = pixelScale(), c = document.createElement('canvas');
-    c.width = Math.ceil(W * ps); c.height = Math.ceil(H * ps);
-    const g = c.getContext('2d');
-    g.scale(ps, ps);
-    g.drawImage(A.scene('garden', ps), 0, 0, W, H);
-    // the beds, then a plant for every star earned (in both languages)
-    A.rr(g, 270, 380, 760, 192, 40); g.fillStyle = '#8b5a2b'; g.fill(); g.lineWidth = 5; g.strokeStyle = A.INK; g.stroke();
-    const kinds = WG.plantKinds(save), n = Math.min(SLOTS.length, WG.total(save)), r = seededRandom(7);
-    for (let i = 0; i < n; i++) { const s = SLOTS[i]; A.plant(g, kinds[Math.floor(r() * kinds.length)], s.x, s.y + 8, s.s, 1); }
-    for (let i = n; i < SLOTS.length; i += 3) A.mound(g, SLOTS[i].x, SLOTS[i].y + 8, false);
-    if (save.owned.indexOf('fence') >= 0) { A.deco(g, 'fence', 360, 372, 1, 0); A.deco(g, 'fence', 920, 372, 1, 0); }
-    gardenLayer = { c: c, ps: ps };
+  function layoutWord(c, it, popping) {
+    var size = wordFont(it.text), R = runs(it, popping), total = 0, boxW = size * 0.78;
+    c.font = '700 ' + size + 'px Fredoka, sans-serif';
+    R.forEach(function (r) { r.w = r.kind === 'gap' ? boxW + 14 : c.measureText(r.text).width; total += r.w; });
+    var ar = lang === 'ar', x = ar ? W / 2 + total / 2 : W / 2 - total / 2;
+    R.forEach(function (r) { if (ar) { x -= r.w; r.x = x; } else { r.x = x; x += r.w; } });
+    lastLayout = { runs: R, size: size, boxW: boxW };
+    return lastLayout;
   }
-  function seededRandom(n) { return () => { n = (n * 16807) % 2147483647; return (n - 1) / 2147483646; }; }
-
-  /* --------------------------------------------------------------- input */
-  on($('btnAr'), () => pickLang('ar'));
-  on($('btnEn'), () => pickLang('en'));
-  on($('btnGarden'), () => { J.select(); toGarden(); });
-  on($('mapGarden'), () => { J.select(); toGarden(); });
-  on($('gardenBack'), leaveGarden);
-  on($('mapHome'), () => { J.back(); toTitle(); });
-  on($('btnPause'), () => pause(true));
-  on($('btnResume'), resume);
-  on($('btnRestart'), restart);
-  on($('btnMap'), quit);
-  on($('resNext'), () => { if (resultLock <= 0) next(); });
-  on($('resAgain'), () => { if (resultLock <= 0) again(); });
-  on($('resMap'), () => { if (resultLock <= 0) { J.back(); toMap(); } });
-  canvas.addEventListener('pointerdown', () => focusGame());
-  // Letters go straight to the engine on keydown (a slow frame never drops a letter).
-  // Esc pauses (in update): P and M are letters here, so they never pause or mute.
-  window.addEventListener('keydown', e => {
-    if (!Kit.isGameKeyEvent(e) || screen !== 'play' || !level || ending) return;
-    if (e.repeat || e.code === 'Escape') return;
-    const ev = { key: e.key, code: e.code, shift: e.shiftKey };
-    if (!WG.printable(ev)) return;
-    e.preventDefault(); // ' and / open a quick-find bar in some browsers
-    typeKey(ev);
-  });
-  function handleKeys() {
-    const K = Kit.keys, go = K.anyPressed(['Enter', 'NumpadEnter', 'Space']);
-    if (screen === 'title') { if (go) pickLang(lang); }
-    else if (screen === 'map') { if (go) startNext(); else if (K.pressed('Escape')) { J.back(); toTitle(); } }
-    else if (screen === 'play') { if (K.pressed('Escape')) pause(true); }
-    else if (screen === 'pause') { if (K.anyPressed(['Escape', 'Enter', 'NumpadEnter', 'Space'])) resume(); }
-    else if (screen === 'garden') { if (K.pressed('Escape')) leaveGarden(); }
-    else if (screen === 'result' && resultLock <= 0) {
-      // R is free here: nobody is typing on the result card (and it waits a moment first).
-      if (go) next(); else if (K.pressed('KeyR')) again();
-      else if (K.pressed('Escape')) { J.back(); toMap(); }
-    }
+  function gapPos(gi) {
+    if (!lastLayout) return { x: 0, y: 0 };
+    for (var i = 0; i < lastLayout.runs.length; i++) { var r = lastLayout.runs[i]; if (r.kind === 'gap' && r.i === gi) return { x: r.x + r.w / 2, y: WORD_Y }; }
+    return { x: W / 2, y: WORD_Y };
+  }
+  function drawWord(c, it) {
+    var popping = {};
+    pops.forEach(function (p) { if (p.t < 1) popping[p.gap] = p; });
+    var L = layoutWord(c, it, popping);
+    c.save();
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.direction = lang === 'ar' ? 'rtl' : 'ltr';
+    c.font = '700 ' + L.size + 'px Fredoka, sans-serif';
+    L.runs.forEach(function (r) {
+      if (r.kind === 'gap') {
+        var bx = r.x + 7, by = WORD_Y - L.size * 0.52, bw = L.boxW, bh = L.size * 1.0;
+        var pulse = r.current && !lv.bloom && !Kit.motion.reduced() ? Math.sin(clock * 6) * 0.5 + 0.5 : 0;
+        c.fillStyle = r.current ? 'rgba(255,242,122,' + (0.55 + pulse * 0.3) + ')' : '#ffffff99';
+        c.strokeStyle = r.current ? '#ff9f1c' : INK; c.lineWidth = r.current ? 6 : 4;
+        c.setLineDash(r.current ? [] : [10, 8]);
+        c.beginPath(); c.roundRect(bx, by, bw, bh, 16); c.fill(); c.stroke();
+        c.setLineDash([]);
+        var p = popping[r.i];
+        if (p) {
+          var e = 1 - Math.pow(1 - p.t, 3), x = p.x0 + (bx + bw / 2 - p.x0) * e, y = p.y0 + (WORD_Y - p.y0) * e - Math.sin(p.t * Math.PI) * 60;
+          c.textAlign = 'center'; c.fillStyle = '#2f9e44'; c.fillText(p.ch, x, y); c.textAlign = 'left';
+        }
+        return;
+      }
+      c.lineWidth = 10; c.strokeStyle = '#fff'; c.lineJoin = 'round';
+      var tx = lang === 'ar' ? r.x + r.w : r.x;
+      c.textAlign = lang === 'ar' ? 'right' : 'left';
+      c.strokeText(r.text, tx, WORD_Y);
+      c.fillStyle = r.kind === 'fill' ? '#2f9e44' : INK;
+      c.fillText(r.text, tx, WORD_Y);
+      c.textAlign = 'left';
+    });
+    c.restore();
   }
 
-  /* ----------------------------------------------------------------- loop */
-  function decay(dt) {
-    for (const k in lit) { lit[k].t -= dt; if (lit[k].t <= 0) delete lit[k]; }
-    boardGlow = Math.max(0, boardGlow - dt * 1.4);
-    cardPop = Math.min(1, cardPop + dt * 3.2);
-    for (let i = flyers.length - 1; i >= 0; i--) { flyers[i].t += dt; if (flyers[i].t > 0.24) flyers.splice(i, 1); }
-    for (let i = seeds.length - 1; i >= 0; i--) {
-      const s = seeds[i];
-      s.t += dt;
-      if (s.t > 0.55) { seeds.splice(i, 1); s.plot.grow = true; J.pop(0.7); burst(s.x1, s.y1 - 10, ['#5be38f', '#ffd23f', '#ffffff'], 14); addBug(s.plot); }
-    }
-    for (const p of plots) if (p.grow && p.k < 1) p.k = Math.min(1, p.k + dt / 1.2);
-    for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.t += dt; f.y -= dt * 30; if (f.t > 1.2) floats.splice(i, 1); }
-    if (shownSeeds !== save.seeds && screen === 'play') { shownSeeds = save.seeds; chip('hudSeeds', save.seeds); }
-  }
-  function playStep(dt) {
-    if (!ending) {
-      WG.step(level, dt);
-      if (level.ev.length) handleEvents(null, null);
-    } else {
-      ending.t -= dt;
-      if (ending.t <= 0) showResult();
-    }
-  }
-  function titleStep() {
-    while (titleBugs.length < 5) titleBugs.push({ bee: titleBugs.length % 2 === 0, cx: 140 + titleBugs.length * 250, cy: 610 - (titleBugs.length % 2) * 40, phase: titleBugs.length * 1.7, c: BUG_COLORS[titleBugs.length % 4], r: 70 });
-  }
+  /* ------------------------------------------------------------ loop */
+  function moundX(i, n) { var gap = Math.min(170, 1000 / n); return W / 2 + ((n - 1) / 2 - i) * gap; }
   function update(dt) {
-    time += dt;
-    handleKeys();
-    if (screen === 'play' && level) playStep(dt);
-    else if (screen !== 'pause') {
-      if (screen === 'title') titleStep();
-      if (screen === 'result') resultStep(dt);
-      if (resultLock > 0) resultLock -= dt;
+    clock += dt;
+    if (screen !== 'play' || !lv) return;
+    WG.step(lv, dt);
+    if (lv.bloom > 0 || coach) Kit.stats.busy();
+    if (lv.over) {
+      celebrate -= dt;
+      Kit.stats.busy();
+      if (celebrate <= 0 && settled) showResult();
     }
-    if (screen !== 'pause') {
-      fx.update(dt); shake.update(dt); decay(dt);
-      if (fx.list.length > 300) fx.list.splice(0, fx.list.length - 300);
+    handleEvents();
+    if (dealt !== lv.bubbles) {
+      dealt = lv.bubbles;
+      vis = lv.bubbles.map(function (b, i) { return { y: 0, appear: 0, shake: 0, delay: i * 0.06 }; });
+      hover = -1;
     }
+    for (var i = 0; i < vis.length; i++) {
+      var v = vis[i];
+      if (v.delay > 0) v.delay -= dt; else v.appear = Math.min(1, v.appear + dt * 4);
+      v.y = Kit.motion.reduced() ? 0 : Math.sin(clock * 2 + i * 1.7) * 6;
+      if (v.shake > 0) v.shake = Math.max(0, v.shake - dt);
+    }
+    for (var k = 0; k < lv.items.length; k++) if (k < lv.done) grow[k] = Math.min(1, grow[k] + dt * 1.3);
+    for (var p = pops.length - 1; p >= 0; p--) { pops[p].t += dt / 0.28; if (pops[p].t >= 1) pops.splice(p, 1); }
+    for (var q = popups.length - 1; q >= 0; q--) { popups[q].life -= dt; popups[q].y -= 26 * dt; if (popups[q].life <= 0) popups.splice(q, 1); }
+    if (cardBounce > 0) cardBounce = Math.max(0, cardBounce - dt * 2.2);
+    fx.update(dt);
+    shake.update(dt);
     Kit.keys.endFrame();
   }
 
-  /* --------------------------------------------------------------- render */
-  function drawBug(g, b, t, dy) {
-    const still = calm(), k = still ? b.phase : t * 0.9 + b.phase;
-    const x = b.cx + Math.cos(k) * b.r, y = b.cy + (dy || 0) + Math.sin(k * 1.9) * 24, dir = Math.sin(k) > 0 ? 1 : -1;
-    if (b.bee) A.bee(g, x, y, still ? 0 : t, dir, 1.1); else A.butterfly(g, x, y, still ? 0.1 : t, b.c, 1.1);
+  function background(c) {
+    var k = Math.min(2, Math.max(1, canvas.width / W));
+    if (!bg) {
+      bg = document.createElement('canvas');
+      bg.width = Math.round(W * k); bg.height = Math.round(H * k);
+      var g = bg.getContext('2d'); g.scale(k, k); A.background(g);
+    }
+    c.drawImage(bg, 0, 0, W, H);
   }
-  function drawFx(g) {
-    fx.draw(g);
-    for (const f of floats) {
-      g.globalAlpha = Math.max(0, 1 - Math.max(0, f.t - 0.7) / 0.5);
-      A.text(g, f.text, f.x, f.y, f.size * (calm() ? 1 : Math.min(1, 0.6 + f.t * 4)), f.color);
+  // The title shows the child's own garden: one flower for every word ever finished.
+  function drawGarden(c) {
+    var n = Math.min(60, save.flowers), rand = WG.rng(17);
+    for (var i = 0; i < n; i++) {
+      var x = 40 + rand() * (W - 80), y = A.BED + 14 + rand() * 56;
+      A.flower(c, x, y, 1, Math.floor(rand() * 7), 0.55 + rand() * 0.25, Kit.motion.reduced() ? 0 : Math.sin(clock * 1.5 + i) * 0.4);
     }
-    g.globalAlpha = 1;
-  }
-  function drawKeyboard(g) {
-    const still = calm(), C = A.KB_CROP, kl = level.plan.lang;
-    g.drawImage(A.keyboardBase(kl, pixelScale()), C.x, C.y, C.w, C.h);
-    const it = WG.item(level), k = !ending && it && it.lit ? WG.need(level) : null;
-    if (k) {
-      A.keyLit(g, k.code, kl, 'glow', 1, time, still);
-      if (k.shift) A.keyLit(g, WG.leftHand(k.code) ? 'ShiftRight' : 'ShiftLeft', kl, 'glow', 1, time, still);
-    }
-    for (const code in lit) if (!k || code !== k.code || lit[code].kind === 'bad') A.keyLit(g, code, kl, lit[code].kind, 1, time, still);
-  }
-  function drawPlay(g) {
-    const still = calm(), ps = pixelScale(), it = WG.item(level);
-    g.drawImage(A.scene('play', ps), 0, 0, W, H);
-    A.driftClouds(g, time, still, 40);
-    const playing = screen !== 'result';
-    if (playing) A.board(g, boardGlow, ps);
-    // the picture card pops in with every new word
-    if (it && playing) {
-      const K = A.CARD, s = still ? 1 : 1 - Math.pow(1 - cardPop, 3) * 0.6 + Math.sin(cardPop * Math.PI) * 0.08;
-      const cx = 1022, cy = 196, img = A.card(it.pic, it.mod, ps);
-      g.save(); g.translate(cx, cy); g.rotate(still ? 0.03 : 0.03 + Math.sin(time * 1.3) * 0.012); g.scale(s, s);
-      g.drawImage(img, -(K.w + 16) / 2, -(K.h + 16) / 2, K.w + 16, K.h + 16);
-      g.restore();
-    }
-    // the garden bed: a seed per word, a plant for every word spelled. On the result card
-    // the keyboard goes and the bed slides down into the lawn, so every plant shows.
-    const lift = playing ? 0 : still ? 1 : 1 - Math.pow(1 - Math.min(1, resultT / 0.6), 3), dy = lift * 190;
-    A.bed(g, 400 + dy, ps);
-    for (const p of plots) {
-      A.mound(g, p.x, 426 + dy, !p.grow);
-      if (p.grow) A.plant(g, p.kind, p.x, 424 + dy, 1, p.k, still ? 0 : Math.sin(time * 1.6 + p.phase) * 0.04);
-    }
-    for (const s of seeds) {
-      const k = Math.min(1, s.t / 0.55), x = s.x0 + (s.x1 - s.x0) * k, y = s.y0 + (s.y1 - s.y0) * k - Math.sin(k * Math.PI) * 110;
-      A.seed(g, x, y, k * 8);
-    }
-    for (const b of bugs) drawBug(g, b, time, dy);
-    if (playing) drawKeyboard(g);
-    for (const f of flyers) {
-      const k = Math.min(1, f.t / 0.22), e = 1 - Math.pow(1 - k, 2);
-      A.flyer(g, f.x0 + (f.x1 - f.x0) * e, f.y0 + (f.y1 - f.y0) * e - Math.sin(k * Math.PI) * 60, f.ch, level.plan.lang, 1.1 - k * 0.35);
-    }
-    drawFx(g);
-  }
-  const TITLE_PLANTS = ['tulip', 'sunflower', 'daisy', 'tulip', 'daisy', 'sunflower', 'tulip', 'daisy', 'tulip', 'sunflower', 'daisy', 'tulip'];
-  function drawTitle(g) {
-    const still = calm();
-    g.drawImage(A.scene('title', pixelScale()), 0, 0, W, H);
-    A.driftClouds(g, time, still, 60);
-    for (let i = 0; i < TITLE_PLANTS.length; i++) {
-      const x = 50 + i * 107, side = x < 260 || x > 1020;
-      A.plant(g, TITLE_PLANTS[i], x, side ? 700 : 720, side ? 1.3 : 1, 1, still ? 0 : Math.sin(time * 1.4 + i) * 0.05);
-    }
-    for (const b of titleBugs) drawBug(g, b, time);
-    drawFx(g);
-  }
-  function drawMap(g) {
-    g.drawImage(A.scene('map', pixelScale()), 0, 0, W, H);
-    A.driftClouds(g, time, calm(), 20);
-    drawFx(g);
-  }
-  function drawGarden(g) {
-    const still = calm(), ps = pixelScale();
-    if (!gardenLayer || gardenLayer.ps !== ps) bakeGarden();
-    g.drawImage(gardenLayer.c, 0, 0, W, H);
-    const t = still ? 0.6 : time;
-    for (const id of ['windmill', 'fountain', 'birdhouse', 'pond', 'bench']) if (save.owned.indexOf(id) >= 0) { const d = DECO_AT[id]; A.deco(g, id, d.x, d.y, d.s, t); }
-    const n = Math.min(8, Math.floor(WG.total(save) / 6) + save.owned.length);
-    for (let i = 0; i < n; i++) drawBug(g, { bee: i % 2 === 0, cx: 330 + (i * 97) % 640, cy: 330 + (i % 3) * 40, phase: i * 1.3, c: BUG_COLORS[i % 4], r: 60 + (i % 3) * 20 }, time);
-    drawFx(g);
+    var bx = W / 2 + Math.sin(clock * 0.5) * 420, by = 200 + Math.sin(clock * 1.3) * 60;
+    A.bee(c, bx, by, clock, 1.2);
   }
   function render() {
-    if (screen === 'pause' && !dirty) return;
-    dirty = false;
-    const g = view.ctx;
-    A.ps = pixelScale();
-    g.save();
-    g.translate(shake.x, shake.y);
-    const base = screen === 'pause' ? pausedFrom : screen;
-    if ((base === 'play' || base === 'result') && level) drawPlay(g);
-    else if (base === 'map') drawMap(g);
-    else if (base === 'garden') drawGarden(g);
-    else drawTitle(g);
-    g.restore();
+    var c = ctx;
+    background(c);
+    if (screen === 'title' || screen === 'map' || !lv) { drawGarden(c); return; }
+    var it = WG.item(lv) || lv.items[lv.items.length - 1];
+    c.save();
+    c.translate(shake.x, shake.y);
+    // picture
+    var bounce = Kit.motion.reduced() ? 1 : 1 + Math.sin(cardBounce * Math.PI) * 0.08;
+    A.card(c, it.pic, it.mod, W / 2, 192, bounce, TINTS[(lv.i + idx) % TINTS.length]);
+    drawWord(c, it);
+    // bubbles
+    var n = lv.bubbles.length, r = bubbleR(n), nudge = WG.nudge(lv);
+    if (!lv.bloom && !lv.over) for (var i = 0; i < n; i++) {
+      var b = lv.bubbles[i], v = vis[i] || { y: 0, appear: 1, shake: 0 };
+      if (v.appear <= 0) continue;
+      var x = bubbleX(i, n) + (v.shake > 0 ? Math.sin(v.shake * 60) * 10 * v.shake : 0);
+      var wig = nudge && b.ok && !Kit.motion.reduced() ? Math.sin(clock * 14) * 6 : 0;
+      var s = (1 - Math.pow(1 - v.appear, 3)) * (hover === i && !b.gone ? 1.08 : 1);
+      c.save(); c.translate(x + wig, BUB_Y + v.y); c.scale(s, s);
+      A.bubble(c, 0, 0, r, b.ch, A.BUBBLE_COLORS[b.id % 6], b.gone ? 'gone' : nudge && b.ok ? 'nudge' : hover === i ? 'hover' : '', clock);
+      c.restore();
+    }
+    // the bed: one mound per word, a flower for each word done
+    for (var k = 0; k < lv.items.length; k++) {
+      var mx = moundX(k, lv.items.length);
+      A.mound(c, mx, A.BED + 30);
+      A.flower(c, mx, A.BED + 26, grow[k], k + idx, 0.9, Kit.motion.reduced() ? 0 : Math.sin(clock * 2 + k) * 0.3 * grow[k]);
+    }
+    c.restore();
+    // header
+    c.save();
+    c.fillStyle = '#1c2250cc'; c.beginPath(); c.roundRect(W - 400, 12, 316, 52, 26); c.fill();
+    c.font = '700 26px Fredoka, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+    c.fillText(['🐱', '🍎', '🏠', '☀️', '🎈'][wl(idx).w] + ' ' + WORLD_NAMES[wl(idx).w] + ' ' + LTR(shortId(idx)), W - 104, 39);
+    c.restore();
+    fx.draw(c);
+    drawPopups(c);
+    if (coach && !lv.bloom) drawCoach(c);
+  }
+  function drawPopups(c) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (var i = 0; i < popups.length; i++) {
+      var p = popups[i];
+      c.globalAlpha = Math.min(1, p.life * 2);
+      c.font = '700 ' + p.size + 'px Fredoka, sans-serif';
+      c.lineWidth = 7; c.strokeStyle = INK; c.strokeText(p.text, p.x, p.y);
+      c.fillStyle = p.color; c.fillText(p.text, p.x, p.y);
+    }
+    c.restore();
+  }
+  function drawCoach(c) {
+    var n = lv.bubbles.length, ri = -1;
+    for (var i = 0; i < n; i++) if (lv.bubbles[i].ok) ri = i;
+    if (ri < 0) return;
+    var x = bubbleX(ri, n), y = BUB_Y + bubbleR(n) + 14, bob = Kit.motion.reduced() ? 0 : Math.sin(clock * 5) * 8;
+    c.save();
+    c.font = '700 54px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+    c.fillText('👆', x + 10, y + bob - 6);
+    var text = 'أيّ حرف ينقص الكلمة؟ انقر عليه أو اضغطه!';
+    c.font = '700 26px Fredoka, sans-serif'; c.textBaseline = 'middle';
+    var tw = c.measureText(text).width + 40, ty = 345;
+    c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 4;
+    c.beginPath(); c.roundRect(W / 2 - tw / 2, ty - 24, tw, 48, 24); c.fill(); c.stroke();
+    c.fillStyle = INK; c.fillText(text, W / 2, ty + 1);
+    c.restore();
   }
 
-  canvas.addEventListener('contextrestored', () => { A.reset(); gardenLayer = null; dirty = true; });
-  if (document.fonts && document.fonts.load) {
-    Promise.all([document.fonts.load('700 40px Fredoka', 'بتث'), document.fonts.load('700 40px Fredoka', 'Aa1')])
-      .then(() => { A.reset(); gardenLayer = null; dirty = true; if (screen === 'play') renderWord(false); }, () => { /* fallback fonts */ });
-  }
-
-  /* --------------------------------------------------- test and debug hook */
-  const page = (x, y) => { const r = canvas.getBoundingClientRect(); return { x: r.left + x * view.scale, y: r.top + y * view.scale }; };
+  /* ------------------------------------------------------------ test and debug hook */
   window.__game = {
     get state() {
-      const lv = level, it = lv && WG.item(lv), k = lv && !ending ? WG.need(lv) : null;
+      var it = lv && WG.item(lv), k = lv && screen === 'play' ? WG.need(lv) : null;
       return {
-        screen: screen, paused: screen === 'pause', lang: lang, world: cur.w, level: cur.l,
-        tier: lv ? lv.plan.tier : 0, mode: lv ? lv.plan.mode : '', t: lv ? Math.round(lv.t * 1000) / 1000 : 0,
-        keys: lv ? lv.keys : 0, errors: lv ? lv.errors : 0, done: lv ? lv.done : 0, total: lv ? lv.total : 0, item: lv ? lv.i : -1,
-        text: it ? it.text : '', pic: it ? it.pic : '', gaps: it ? it.gaps.map(g => [g[0], g[1]]) : [], pos: it ? it.pos : 0,
-        missing: it && it.state === 'type' ? it.text.slice(it.pos, WG.gapEnd(it)) : '', complete: !!it && it.state === 'done',
-        need: k ? k.code : '', shift: k ? !!k.shift : false, lit: !!(it && it.lit && k), wrong: it ? it.wrong : 0,
-        wordText: $('word').textContent.replace(/‍/g, ''), holes: $('word').querySelectorAll('.hole').length,
-        over: lv ? lv.over : false, ending: !!ending, stars: result ? result.stars : 0, seedsWon: result ? result.seeds : 0, newBest: result ? result.newBest : false,
-        grown: plots.filter(p => p.grow).length, bugs: bugs.length, flyers: flyers.length, seeds: save.seeds, clock: Math.round(time * 100) / 100
+        screen: screen, lang: lang, level: idx, id: lv ? shortId(idx) : '', world: wl(idx).w,
+        t: lv ? Math.round(lv.t * 1000) / 1000 : 0, keys: lv ? lv.keys : 0, errors: lv ? lv.errors : 0,
+        item: lv ? lv.i : 0, pos: it ? it.filled : 0, word: it ? it.text : '', want: lv ? WG.want(lv) : '',
+        need: k ? k.code : '', lit: k ? k.code : '', shift: !!(k && k.shift), done: lv ? lv.done : 0, words: lv ? lv.items.length : 0,
+        bubbles: lv ? lv.bubbles.map(function (b) { return b.ch; }) : [], gone: lv ? lv.bubbles.filter(function (b) { return b.gone; }).length : 0,
+        nudge: !!(lv && WG.nudge(lv)), over: !!(lv && lv.over), stars: settled ? settled.stars : 0, coach: coach,
+        mode: lv ? lv.plan.mode : '', tier: dda[lang].tier, flowers: save.flowers
       };
     },
     get save() { return JSON.parse(JSON.stringify(save)); },
-    engine: WG,
-    // Where a logical point or an on-screen key is on the page, for tests that use the real mouse.
-    point: page,
-    keyPoint: code => { const c = A.keyCenter(code); return c ? page(c.x, c.y) : null; }
+    level: function () { return lv; },
+    // Where bubble i is now, in game coordinates.
+    bubble: function (i) { var n = lv.bubbles.length; return { x: bubbleX(i, n), y: BUB_Y + ((vis[i] && vis[i].y) || 0), ch: lv.bubbles[i].ch, ok: lv.bubbles[i].ok }; },
+    point: function (x, y) { var r = canvas.getBoundingClientRect(); return { x: r.left + x * view.scale, y: r.top + y * view.scale }; }
   };
 
-  buildMap();
-  buildShop();
-  // M and P are letters children type here: mute is the button only and pause is Esc
-  // or the button (as in «أصابع البرق»).
-  Kit.muteButton({ key: false });
-  Kit.lifecycle({ pause: () => pause(false), reset: () => { for (const k in lit) delete lit[k]; } });
-  toTitle();
-  Kit.loop(update, render);
+  setScreen('title');
+  Kit.loop(update, render, { paused: function () { return screen !== 'play'; } });
   Kit.ready();
 })();

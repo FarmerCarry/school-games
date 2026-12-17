@@ -198,11 +198,11 @@ export const scenarios = {
   }, `window.sgBlobRestart?.state === 'play' && window.sgBlobRestart.alive && window.sgBlobRestart.playerCells === 1 && window.sgBlobRestart.mass === 40`),
   'snake-arena': defaults(['#btnPlay'], `${g}.state === 'play'`, select(`${g}.player`, ['x','y','len','alive']), move, '#btnPause', `${g}.state === 'paused'`, '#btnRestart', `${g}.player.alive`),
   'splat-strike': defaults(['#playBtn'], `${g}.state.ui === 'play' && !${g}.state.paused`, `[${g}.state.player,${g}.state.matchT]`, hold('KeyW'), '#pauseBtn', `${g}.state.paused`, '#restartBtn', `${g}.state.player.kills === 0 && ${g}.state.player.deaths === 0`, { ready: `${g}.state.countdown === 0`, init: () => { HTMLCanvasElement.prototype.requestPointerLock = undefined; } }),
-  // Word Garden in English (Playwright types non-US letters without key events): the first
-  // level's word waits with its first letter missing. The input is the real key of that
-  // letter (the hook only reads it); the hint timer runs by itself, so the input check
-  // watches the right letters typed alone. Restart begins the level again with no letter typed.
-  'word-garden': defaults(['[data-lang="en"]', '.lvl-btn.next'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.item,${g}.state.pos,${g}.state.lit]`, async page => {
+  // Word Garden in English (Playwright types non-US letters without key events): English
+  // starts the next level at once, a word waiting with a letter missing and its bubbles.
+  // The input is the real key of the missing letter (the hook only reads it); the bubbles
+  // bob by themselves, so the input check watches the picks. Restart begins the level again.
+  'word-garden': defaults(['[data-lang="en"]'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.keys,${g}.state.errors,${g}.state.item,${g}.state.pos,${g}.state.lit]`, async page => {
     await page.waitForFunction(() => !!window.__game.state.need, null, { timeout: 15000, polling: 40 });
     await page.keyboard.press(await page.evaluate(() => window.__game.state.need));
   }, '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.keys === 0 && ${g}.state.done === 0 && ${g}.state.item === 0`),
