@@ -8,34 +8,37 @@
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<canvas id="scene" tabindex="0" aria-label="مغامرة الكيبورد. اضغط على لوحة المفاتيح الزر المضيء ليقفز زرّور إليه."></canvas>
+<body data-screen="title">
+<canvas id="scene" tabindex="0" aria-label="مغامرة الكيبورد: زرّور يجري في سباق العقبات. اضغط على لوحة مفاتيحك الزر المكتوب فوق كل عقبة ليقفز فوقها."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="ui">
   <button type="button" id="btnPause" class="ko-btn round hud" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
 
   <section id="scrTitle" class="screen" aria-label="مغامرة الكيبورد">
     <h1 class="logo">مغامرة <span>الكيبورد</span></h1>
-    <p class="tag">اضغط الزر المضيء على لوحة مفاتيحك... فيقفز زرّور إليه!</p>
-    <button type="button" id="btnPlay" class="ko-btn play" aria-label="العب" title="العب (Enter)">▶ <span id="playLabel">المرحلة 1-1</span></button>
+    <p class="tag">زرّور يجري فوق الحمم! فوق كل عقبة زرّ: اضغطه على لوحة مفاتيحك ليقفز... وكلما ضغطت أبكر جرى أسرع ⚡</p>
+    <button type="button" id="btnPlay" class="ko-btn play" title="العب (Enter)">▶ <span id="playLabel">المرحلة 1-1</span></button>
     <div class="row">
       <button type="button" id="btnMap" class="ko-btn light">🗺 المراحل <b id="titleStars" dir="ltr">0⭐</b></button>
+      <button type="button" id="btnRush" class="ko-btn lava" hidden>🔥 سباق الحمم <b id="rushBest" dir="ltr">0</b></button>
       <button type="button" id="btnSkins" class="ko-btn pink">🎨 زرّور <b id="titleCoins" dir="ltr">0🪙</b> <i id="skinsNew" class="dot" hidden></i></button>
-      <button type="button" id="btnLegend" class="ko-btn light" aria-label="الحروف الكبيرة على الأزرار">ب / F</button>
+      <button type="button" id="btnLegend" class="ko-btn light" aria-label="الحرف الكبير على الأزرار: عربي أو إنجليزي" aria-pressed="false">ب / F</button>
     </div>
-    <p class="howto">⌨ اضغط الزر المضيء · الحرف نفسه على لوحة مفاتيحك في المكان نفسه</p>
+    <p class="howto">⌨ اضغط الزر المكتوب فوق العقبة · <span class="sg-key">Esc</span> استراحة</p>
   </section>
 
   <section id="scrMap" class="screen dim" aria-label="المراحل" hidden>
     <div class="card list">
       <div class="head"><button type="button" id="mapBack" class="ko-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>المراحل</h2><span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span></div>
       <div id="worlds" class="worlds"></div>
+      <button type="button" id="mapRush" class="ko-btn lava" hidden>🔥 سباق الحمم: بلا نهاية</button>
     </div>
   </section>
 
   <section id="scrSkins" class="screen dim" aria-label="ألوان زرّور" hidden>
     <div class="card list">
       <div class="head"><button type="button" id="skinsBack" class="ko-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>ألوان زرّور</h2><span class="chip"><b id="skinsCoins" dir="ltr">0🪙</b></span></div>
-      <p class="sub">اجمع العملات على الأزرار لتفتح ألوانًا جديدة!</p>
+      <p class="sub">كل عقبة تعبرها دون أن يتوقف زرّور تعطيك عملة 🪙</p>
       <div id="skins" class="skins"></div>
     </div>
   </section>
@@ -57,14 +60,15 @@
       <p id="resSub" class="sub"></p>
       <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
       <div class="chips">
-        <span class="chip"><small>الوقت</small><b id="resTime" dir="ltr">0</b></span>
-        <span class="chip"><small>أخطاء</small><b id="resWrong" dir="ltr">0</b></span>
+        <span class="chip"><small id="resTimeLabel">الوقت</small><b id="resTime" dir="ltr">0</b></span>
+        <span class="chip"><small>الأفضل</small><b id="resBest" dir="ltr">-</b></span>
         <span class="chip"><small>عملات</small><b id="resCoins" dir="ltr">0</b></span>
+        <span class="chip"><small>أخطاء</small><b id="resWrong" dir="ltr">0</b></span>
       </div>
       <p id="resNews" class="news" hidden></p>
       <div class="row">
-        <button type="button" id="resMap" class="ko-btn light" aria-label="المراحل">🗺</button>
-        <button type="button" id="resAgain" class="ko-btn">↻ مرة أخرى</button>
+        <button type="button" id="resMap" class="ko-btn light" aria-label="المراحل" title="المراحل (Esc)">🗺</button>
+        <button type="button" id="resAgain" class="ko-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
         <button type="button" id="resNext" class="ko-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>
     </div>
