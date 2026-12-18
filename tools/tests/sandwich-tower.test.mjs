@@ -22,26 +22,29 @@ after(async () => { await browser?.close(); await server?.close(); });
 const KEY = 'sg:sandwich-tower:save';
 const SAVE = (stars = [], extra = {}) => ({ v: 3, stars: Array.from({ length: 20 }, (_, i) => stars[i] || 0), best: 0, eater: 'monster', coach: true, seen: 1, fed: 0, ...extra });
 const open = (t, opts = {}) => openGame(t, { browser, server }, 'sandwich-tower', opts);
+// Steps n frames and paints only the last one: waiting does not need every frame drawn, and
+// software rendering on a slow CI machine makes each painted frame cost tens of milliseconds.
+const settle = (page, n) => page.evaluate(n => { h.step(n - 1, false); h.step(1); }, n);
 // Waits until the claw holds a piece that can drop, aims it dx from the middle of the top
-// piece and presses the key; then lets it land.
-async function drop(page, dx = 0, key = 'Space', tower = 0) {
-  const ready = await page.evaluate(tower => {
+// piece and presses the key; then lets it land. paint draws every frame on the way.
+async function drop(page, dx = 0, key = 'Space', tower = 0, paint = false) {
+  const ready = await page.evaluate(([tower, paint]) => {
     for (let i = 0; i < 600; i++) {
       const w = __game.world(), t = w && w.towers[tower];
-      if (t && w.phase === 'play' && t.hanging && t.rest <= 0 && !t.falling && t.rebuildT <= 0) return true;
-      h.step(1);
+      if (t && w.phase === 'play' && t.hanging && t.rest <= 0 && !t.falling && t.rebuildT <= 0) { h.render(); return true; }
+      h.step(1, paint);
     }
     return false;
-  }, tower);
+  }, [tower, paint]);
   assert.ok(ready, 'the claw holds a piece');
   await page.evaluate(([dx, tower]) => __game.aimAt(dx, tower), [dx, tower]);
   await tap(page, key, 1);
-  await step(page, 30);
+  if (paint) await step(page, 30); else await settle(page, 30);
 }
 async function winLevel(page) {
   for (let i = 0; i < 80 && (await state(page)).screen === 'play'; i++) {
     const s = await state(page);
-    if (s.phase === 'play' && s.hanging) await drop(page, 0); else await step(page, 10);
+    if (s.phase === 'play' && s.hanging) await drop(page, 0); else await settle(page, 10);
   }
   await stepUntil(page, () => __game.state.screen === 'result', 300, 1);
 }
@@ -54,7 +57,7 @@ test('Enter starts level 1 with the coach; nothing drops alone; Space drops; P f
   assert.deepEqual([s.screen, s.mode, s.level, s.coach, s.hanging], ['play', 'level', 1, true, 'bread']);
   assert.match(s.banner, /سندويشات/);
   assert.deepEqual(await page.evaluate(() => h.tutorial), ['start']);
-  await step(page, 180);
+  await settle(page, 180);
   s = await state(page);
   assert.equal(s.drops, 0, 'nothing drops by itself');
   await drop(page, 0);
@@ -82,7 +85,7 @@ test('a won level: three sandwiches built and eaten, stars, the next level, and 
   await drop(page, 0);
   let s = await state(page);
   assert.equal(s.phase, 'serve', 'the bun lands and the eater eats');
-  await step(page, 100);
+  await settle(page, 100);
   s = await state(page);
   assert.deepEqual([s.phase, s.served, s.hanging, s.height], ['play', 1, 'bread', 0]);
   await winLevel(page);
@@ -132,7 +135,7 @@ test('leaving during the chomp keeps the win; a lost level says so and R tries a
   await step(page, 30);
   assert.equal((await state(page)).drops, 1);
   for (let i = 0; i < 3; i++) await drop(page, 240);
-  await step(page, 80);
+  await settle(page, 80);
   let s = await state(page);
   assert.equal(s.screen, 'result');
   assert.match(await page.textContent('#resTitle'), /أوبس/);
@@ -158,7 +161,7 @@ test('To the Moon: the tower grows until the hearts run out, then the eater eats
   for (let i = 0; i < 3; i++) await drop(page, 250);
   s = await state(page);
   assert.deepEqual([s.hearts, s.phase], [0, 'serve']);
-  await step(page, 200);
+  await settle(page, 200);
   assert.equal((await state(page)).screen, 'result');
   assert.match(await page.textContent('#resTitle'), /رقم قياسي/);
   assert.equal(await page.textContent('#resHeight'), '6');
@@ -190,7 +193,7 @@ test('two players: S and Space drop the left tower, ↓ and Enter the right, cli
   assert.deepEqual(await towers(), [3, 3]);
   await step(page, 30);
   for (let i = 0; i < 7; i++) await drop(page, 0, 'KeyW', 0);
-  await step(page, 200);
+  await settle(page, 200);
   assert.equal((await state(page)).screen, 'result');
   assert.match(await page.textContent('#resTitle'), /الأول/);
   assert.deepEqual(await log(page), ['round:duo', 'end']);
@@ -242,11 +245,11 @@ test('numbers inside Arabic canvas text are isolated; banners name the twist and
   await page.click('#btnLevels');
   await page.click('[data-level="11"]');
   assert.match((await state(page)).banner, /الصحن يتحرك/);
-  for (let i = 0; i < 3; i++) await drop(page, 0);
+  for (let i = 0; i < 3; i++) await drop(page, 0, 'Space', 0, true);
   await page.evaluate(() => { const t = __game.world().towers[0]; t.hanging = 'jelly'; });
   await step(page, 2);
   assert.match((await state(page)).banner, /جيلي/);
-  for (let i = 0; i < 6; i++) await drop(page, 0);
+  for (let i = 0; i < 6; i++) await drop(page, 0, 'Space', 0, true);
   const bad = await page.evaluate(() => window.texts.filter(s => /[\u0600-\u06FF]/.test(s) && /[0-9]/.test(s) && !/\u2066/.test(s)));
   assert.deepEqual(bad, []);
 });
