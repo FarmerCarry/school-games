@@ -10,7 +10,7 @@ Measured from `npm run build` with the production statistics endpoint (`SG_TELEM
 | --- | ---: | ---: | --- |
 | Portal (`index.html`) | 201,503 | 260,000 | Single file with SSG home shell (lazy `.fb` / delegated image handlers), inlined CSS/JS/storefront catalog (65 games), and Two-Tier thumbnails (10 Tier-1 SVGs inlined, 54 Tier-2 `thumb.svg` cached externally); `js/catalog-details.js` and `shared/juice.js` kept external |
 | `js/catalog-details.js` | 34,761 | 42,000 | External `?v=<hash>` compact play-page catalog metadata (`controls`, `blurb`, `tip`), loaded lazily on `#/play/*`, Surprise, or tile hover/focus (precached in SW `CORE` & packed in offline ZIP for `file://`) |
-| `lib/three/three.min.js` | 506,020 | 540,000 | Custom tree-shaken r159 IIFE bundle (64 exports via `tools/build-three.mjs` + `tools/three-exports.json`), cached once for all 17 3D games |
+| `lib/three/three.min.js` | 471,248 | 540,000 | Custom tree-shaken r159 IIFE bundle (43 exports via `tools/build-three.mjs` + `tools/three-exports.json`), cached once for all 8 3D games |
 | `shared/artkit.js` | 12,666 | 13,000 | External `?v=<hash>` 2D art kit, cached once (7 games) |
 | `shared/gfx.js` | 2,337 | 3,000 | External `?v=<hash>` adaptive light graphics helper, cached once |
 | `shared/juice.js` | 4,164 | 4,600 | External `?v=<hash>` procedural SFX engine, cached once (portal + 42 games) |

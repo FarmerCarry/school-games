@@ -68,6 +68,8 @@
     var kinds = scene.kinds.slice(), targets = [], decoys = [], placed = [];
     // shuffle the kinds and pick the things to find: each a kind with its own colour
     for (var i = kinds.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = kinds[i]; kinds[i] = kinds[j]; kinds[j] = t; }
+    // rounds with moving things always get them: bring kinds that can move to the front
+    for (var m = 0, put = 0; m < kinds.length && put < S.movers; m++) if (MOVERS[kinds[m]]) { var t0 = kinds[put]; kinds[put] = kinds[m]; kinds[m] = t0; put++; }
     var movers = 0;
     for (var n = 0; n < S.targets; n++) {
       var kind = kinds[n], color = Math.floor(rand() * SZ.COLORS.length), p, tries = 0;

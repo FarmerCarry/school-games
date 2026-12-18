@@ -128,10 +128,10 @@ test('Splat Strike keeps its paused frame, redraws after a resize or from settin
 test('Splat Strike: a splat completes the tips, the end reports the round and moves the difficulty', async t => {
   const page = await game(t);
   const res = await page.evaluate(() => {
-    __game.start({ skipCountdown: true }); __game.god = true; __game.botsFrozen = true;
+    __game.start({ skipCountdown: true, seed: 3 }); __game.god = true; __game.botsFrozen = true;
     const W = __game.world, p = W.player, bot = W.ents[1];
     const skill = W.skill;
-    // a bot right in front of you, low on paint
+    // a bot right in front of you, low on paint (a fixed match seed keeps cover out of the way)
     bot.x = p.x - Math.sin(p.yaw) * 5; bot.z = p.z - Math.cos(p.yaw) * 5; bot.hp = 20; bot.shield = 0;
     __game.aimAt(0); __game.trigger(true); runtime.step(40); __game.trigger(false);
     const afterSplat = { kills: p.kills, tuts: runtime.tuts.slice(), feed: document.getElementById('feed').textContent };

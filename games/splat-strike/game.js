@@ -128,7 +128,7 @@
     o = o || {};
     if (!ready3D) return;
     var col = colorOf(save.color);
-    W = SP.create({ map: save.map, mode: save.mode, seed: ++matchSeed, skill: skillNow(),
+    W = SP.create({ map: save.map, mode: save.mode, seed: o.seed != null ? o.seed : ++matchSeed, skill: skillNow(),
       me: { name: 'أنت', color: save.mode === 'team' ? SP.TEAMS[0].color : col.c, hat: save.hat } });
     W.rainbow = save.mode !== 'team' && !!col.rainbow;
     // a bubble keeps you safe at the start until you move or fire (bots leave you alone meanwhile)
