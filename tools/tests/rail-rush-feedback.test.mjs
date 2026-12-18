@@ -1,7 +1,7 @@
-// عدّاء السكة in real Chromium: the first route with its coach, hearts and the step aside,
-// a route won (stars, the next route, the map) and lost, pause and restart, swipes, the
-// endless run, shirts, a full disk, reduced motion, shaders linked at boot, and no errors
-// or network requests.
+// عدّاء السكة in real Chromium: the first route with its coach, a bump and the step aside, the
+// station and its stars, pause and restart, keys and swipes, the rocket handcar rush, the
+// endless run with its shield, shirts and old saves, a full disk, reduced motion, shaders
+// linked at boot, and no errors or network requests.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
@@ -16,7 +16,7 @@ before(async () => { server = await startTestServer(root); browser = await launc
 after(async () => { await browser?.close(); await server?.close(); });
 
 const KEY = 'sg:rail-rush:save';
-const SAVE = (stars = [], extra = {}) => ({ v: 2, stars: Array.from({ length: 12 }, (_, i) => stars[i] || 0), tickets: Array(12).fill(0), best: 0, coins: 0, skin: 'orange', coach: true, ...extra });
+const SAVE = (stars = [], extra = {}) => ({ v: 3, stars: Array.from({ length: 15 }, (_, i) => stars[i] || 0), tickets: Array(15).fill(0), best: 0, coins: 0, skin: 'orange', coach: true, ...extra });
 
 // The game with its loop stepped by hand (and performance.now with it), every Kit.dda
 // result and round outcome recorded, shader links counted, and a storage that can fail.
@@ -87,228 +87,215 @@ async function until(page, fn, max = 3600) {
   }, [fn.toString(), max]);
   if (!ok) assert.fail('timed out waiting for ' + fn);
 }
-// Clears the track ahead of the runner and puts one obstacle there.
-const put = (page, k, ahead = 14) => page.evaluate(([k, ahead]) => { const it = __game.put(k, ahead); return it.z0; }, [k, ahead]);
-const clearAhead = page => page.evaluate(() => { const r = __game.run(); for (const it of r.items) if (it.z0 > r.dist - 2 && it.k !== 'coin') it.gone = true; });
+// Clears the track ahead of the runner and puts one obstacle in its lane.
+const put = (page, k, ahead = 14) => page.evaluate(([k, ahead]) => __game.put(k, ahead).z0, [k, ahead]);
 
-test('the first route: a coach names the key for each obstacle, a hit costs one heart, the station gives stars', async t => {
+test('the first route: the coach names the move, a bump trips the runner, the station gives stars', async t => {
   const page = await game(t);
-  assert.equal(await page.locator('#title').isVisible(), true);
   assert.match(await page.locator('#playLabel').textContent(), /1-1/);
-  assert.equal(await page.locator('#endlessBtn').isDisabled(), true, 'the endless run waits for town 1');
-  await page.locator('#playBtn').click();
+  assert.equal(await page.locator('#endlessBtn').isDisabled(), true);
+  await page.keyboard.press('Enter');
   let s = await state(page);
   assert.equal(s.mode, 'play');
   assert.equal(s.id, 'w1-1');
   assert.equal(s.coach, 1);
-  assert.equal(s.hearts, 3);
   assert.deepEqual(await log(page), ['tutorial:start', 'round:w1-1']);
-  assert.equal(await page.locator('#hint').isVisible(), false, 'nothing to say on an empty track');
-  // a barrier: the coach says jump, and a jump clears it
-  await clearAhead(page);
-  await put(page, 'barrier', 14);
-  await step(page, 6);
-  assert.match(await page.locator('#hint').textContent(), /اقفز/);
-  assert.equal(await page.locator('#hint').isVisible(), true);
-  await until(page, () => { const r = __game.run(), b = r.items.find(it => it.k === 'barrier' && !it.gone); return b.z0 - r.dist < 3; }, 300);
-  await page.keyboard.press('ArrowUp');
+  // crates in the runner's lane: the coach asks for another lane, and a lane change ends it
+  await put(page, 'block', 20);
+  await until(page, () => /المسار/.test(__game.state.hint), 200);
+  await page.keyboard.press('ArrowLeft');
   await step(page, 2);
-  assert.equal(await page.locator('#hint').isVisible(), false, 'the hint goes once the key is pressed');
+  assert.equal((await state(page)).hint, '');
+  await step(page, 120);
+  // a barrier: the coach says jump, and the jump clears it
+  await put(page, 'low', 20);
+  await until(page, () => /اقفز/.test(__game.state.hint), 200);
+  await until(page, () => { const r = __game.run(), it = r.items.find(i => i.k === 'low' && !i.gone && i.z0 > r.dist); return !it || it.z0 - r.dist < r.speed * 0.2; }, 200);
+  await page.keyboard.press('ArrowUp');
   await step(page, 60);
   assert.equal((await state(page)).hits, 0);
-  // a block: the coach says change lane; running into it costs a heart and steps aside
+  // a crate in the way: a bump, a tip, and the run goes on
   await put(page, 'block', 12);
-  await step(page, 4);
-  assert.match(await page.locator('#hint').textContent(), /المسار/);
-  const lane = (await state(page)).lane;
-  await until(page, () => __game.state.hits > 0, 300);
+  await until(page, () => __game.state.hits > 0, 200);
   s = await state(page);
-  assert.equal(s.hearts, 2);
-  assert.notEqual(s.lane, lane, 'stepped aside');
-  assert.equal(await page.locator('#hearts .off').count(), 1);
-  assert.match(await page.locator('#pop').textContent(), /المسار/);
-  // run on to the station without trouble
+  assert.equal(s.mode, 'play');
+  assert.match(await page.locator('#pop').textContent(), /اصطدام/);
+  assert.match(s.hint, /المسار/);
+  // on to the station
   await page.evaluate(() => { __game.god = true; });
   await until(page, () => __game.state.mode === 'over', 60 * 60);
   s = await state(page);
-  assert.equal(s.stars, 2, 'a star for the station and one for a single hit');
+  assert.equal(s.stars, s.tickets === 3 ? 3 : 2, 'one bump still gives the second star');
   assert.deepEqual((await log(page)).slice(-2), ['win', 'tutorial:done']);
-  assert.equal(await page.locator('#overStars .on').count(), 2);
-  assert.match(await page.locator('#overNews').textContent(), /تذاكر|التذاكر/);
-  assert.equal(await page.locator('#nextBtn').isVisible(), true);
+  assert.equal(await page.locator('#overStars .on').count(), s.stars);
+  assert.match(await page.locator('#overNews').textContent(), /الطريق التالي/);
+  assert.deepEqual(await page.evaluate(() => rr.results), [0.75]);
   const save = await stored(page);
-  assert.equal(save.stars[0], 2);
+  assert.equal(save.stars[0], s.stars);
   assert.equal(save.coach, true);
-  assert.deepEqual(await page.evaluate(() => rr.results), [0.8]);
-  // the next route, and the title now offers it
-  await page.locator('#nextBtn').click();
-  assert.equal((await state(page)).id, 'w1-2');
-  assert.equal((await state(page)).coach, 0, 'the coach only rides along once');
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).mode, 'over', 'a key does nothing for the first half second');
+  await step(page, 40);
+  await page.keyboard.press('Enter');
+  s = await state(page);
+  assert.equal(s.id, 'w1-2');
+  assert.equal(s.coach, 0);
 });
 
-test('three hits end the run with a kind word, and trying again starts fresh', async t => {
+test('arrows, WASD, swipes and a tap move the runner', async t => {
   const page = await game(t, { save: SAVE([1]) });
   await page.locator('#playBtn').click();
-  assert.equal((await state(page)).id, 'w1-2');
-  for (let i = 0; i < 3; i++) {
-    await clearAhead(page);
-    await put(page, 'barrier', 12);
-    await page.evaluate(i => { rr.want = i + 1; }, i);
-    await until(page, () => __game.state.hits >= rr.want, 400);
-    if (i < 2) await step(page, 110);
-  }
-  await until(page, () => __game.state.mode === 'over', 200);
-  assert.equal(await page.locator('#overTitle').textContent(), 'كدت تصل! 💪');
-  assert.match(await page.locator('#overNews').textContent(), /%/);
-  assert.equal(await page.locator('#nextBtn').isVisible(), false);
-  assert.deepEqual((await log(page)).slice(-1), ['lose']);
-  assert.ok((await page.evaluate(() => rr.results))[0] <= 0.3);
+  await page.evaluate(() => { const r = __game.run(); r.items.length = 0; r.meter = -1e9; });
+  await page.keyboard.press('ArrowLeft');
+  assert.equal((await state(page)).lane, 0);
+  await page.keyboard.press('KeyD');
+  await page.keyboard.press('ArrowRight');
+  assert.equal((await state(page)).lane, 2);
+  await page.keyboard.press('Space');
+  assert.equal((await state(page)).air, true);
+  await step(page, 50);
+  await page.keyboard.press('ArrowDown');
+  assert.equal((await state(page)).slide, true);
+  await step(page, 50);
+  const swipe = async (dx, dy) => { await page.mouse.move(480, 300); await page.mouse.down(); await page.mouse.move(480 + dx, 300 + dy, { steps: 4 }); await page.mouse.up(); };
+  await swipe(-120, 0);
+  assert.equal((await state(page)).lane, 1);
+  await swipe(0, 120);
+  assert.equal((await state(page)).slide, true);
+  await step(page, 50);
+  await page.mouse.click(480, 300);
+  assert.equal((await state(page)).air, true, 'a tap jumps');
+  await step(page, 60);
   await page.keyboard.press('KeyR');
-  // the result screen ignores keys for a moment; then R runs again
-  await step(page, 40);
-  await page.keyboard.press('KeyR');
-  const s = await state(page);
-  assert.equal(s.mode, 'play');
-  assert.equal(s.hearts, 3);
-  assert.ok(s.dist < 2);
+  assert.ok((await state(page)).dist < 1, 'R runs the route again');
 });
 
-test('pause freezes the run, Escape resumes, restart and the map close the round as a quit', async t => {
+test('pause, Escape, restart and leaving close the round as a quit', async t => {
   const page = await game(t, { save: SAVE([3, 3, 3]) });
   await page.locator('#playBtn').click();
   await step(page, 60);
-  await page.locator('#pauseBtn').click();
+  await page.keyboard.press('Escape');
+  assert.equal((await state(page)).mode, 'pause');
   const d = (await state(page)).dist;
   await step(page, 60);
-  assert.equal((await state(page)).mode, 'pause');
-  assert.equal((await state(page)).dist, d);
+  assert.equal((await state(page)).dist, d, 'the pause freezes the run');
   await page.keyboard.press('Escape');
-  await step(page, 30);
-  assert.ok((await state(page)).dist > d);
-  await page.keyboard.press('KeyP');
+  assert.equal((await state(page)).mode, 'play');
+  await page.locator('#pauseBtn').click();
   await page.locator('#restartBtn').click();
   assert.ok((await state(page)).dist < 1);
   await page.locator('#pauseBtn').click();
   await page.locator('#menuBtn').click();
   assert.equal(await page.locator('#map').isVisible(), true);
   assert.deepEqual(await log(page), ['round:w2-1', 'quit', 'round:w2-1', 'quit']);
-  // the map: three starred routes and the fourth open, the rest locked
+  assert.equal(await page.locator('#towns [data-route]').count(), 15);
   assert.equal(await page.locator('#towns [data-route]:not([disabled])').count(), 4);
-  await page.locator('#towns [data-route="1"]').click();
-  assert.equal((await state(page)).id, 'w1-2');
+  await page.locator('#towns [data-route="2"]').click();
+  assert.equal((await state(page)).id, 'w1-3');
 });
 
-test('arrows, WASD and swipes steer; a tap jumps', async t => {
+test('a full rush meter launches the handcar over the crates', async t => {
   const page = await game(t, { save: SAVE([1]) });
   await page.locator('#playBtn').click();
-  await clearAhead(page);
-  await page.keyboard.press('ArrowLeft');
-  await step(page, 10);
-  assert.equal((await state(page)).lane, -1);
-  await page.keyboard.press('KeyD');
-  await page.keyboard.press('ArrowRight');
-  await step(page, 10);
-  assert.equal((await state(page)).lane, 1);
-  await page.keyboard.press('KeyW');
-  await step(page, 6);
-  assert.equal((await state(page)).air, true);
-  await step(page, 40);
-  await page.keyboard.press('KeyS');
-  await step(page, 2);
-  assert.equal((await state(page)).slide, true);
-  await step(page, 60);
-  const box = await page.locator('#gl').boundingBox();
-  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx - 120, cy + 6, { steps: 4 });
-  await page.mouse.up();
-  await step(page, 10);
-  assert.equal((await state(page)).lane, 0, 'a swipe to the left');
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.up();
-  await step(page, 4);
-  assert.equal((await state(page)).air, true, 'a tap jumps');
+  await step(page, 30);
+  await page.evaluate(() => { const r = __game.run(); r.meter = 89; r.items.push({ k: 'coin', lane: r.lane, z0: r.dist + 4, z1: r.dist + 4, y: 0.9 }); r.items.sort((a, b) => a.z0 - b.z0); });
+  await until(page, () => __game.state.rush, 120);
+  assert.match(await page.locator('#pop').textContent(), /صاروخ/);
+  assert.equal(await page.evaluate(() => document.body.classList.contains('rushing')), true);
+  await put(page, 'block', 30);
+  await step(page, 120);
+  assert.equal((await state(page)).hits, 0);
+  assert.ok((await state(page)).y > 4);
+  await until(page, () => !__game.state.rush, 400);
+  assert.equal(await page.evaluate(() => document.body.classList.contains('rushing')), false);
 });
 
-test('the endless run opens after town 1, ends when the hearts are gone and keeps the best distance', async t => {
+test('the endless run opens after 1-3: a shield saves one bump, the next ends it, the best is kept', async t => {
   const page = await game(t, { save: SAVE([3, 2, 1]) });
   assert.equal(await page.locator('#endlessBtn').isDisabled(), false);
   await page.locator('#endlessBtn').click();
   let s = await state(page);
   assert.equal(s.id, 'endless');
+  assert.equal(await page.locator('#scoreBox').isVisible(), true);
+  assert.equal(await page.locator('#prog').isVisible(), false);
   assert.equal(await page.locator('#ticketBox').isVisible(), false);
+  await page.evaluate(() => { __game.god = true; });
   await step(page, 240);
-  await page.evaluate(() => { const r = __game.run(); r.hearts = 1; });
-  await clearAhead(page);
+  await page.evaluate(() => { __game.god = false; const r = __game.run(); r.shield = true; r.meter = -1e9; });
+  await step(page, 2);
+  assert.equal(await page.locator('#shieldBox').isVisible(), true);
   await put(page, 'block', 10);
-  await until(page, () => __game.state.mode === 'over', 600);
-  s = await state(page);
-  assert.ok(s.dist > 20);
+  await until(page, () => !__game.state.shield, 200);
+  assert.match(await page.locator('#pop').textContent(), /الدرع/);
+  assert.equal((await state(page)).mode, 'play');
+  await step(page, 120);
+  await put(page, 'block', 10);
+  await until(page, () => __game.state.mode === 'over', 300);
   assert.equal(await page.locator('#overTitle').textContent(), 'رقم قياسي جديد! 🏆');
-  assert.match(await page.locator('#oA').textContent(), /م$/);
-  assert.deepEqual((await log(page)).slice(-1), ['end']);
-  assert.equal((await stored(page)).best, Math.floor(s.dist));
-  assert.deepEqual(await page.evaluate(() => rr.results), [], 'the endless run leaves the difficulty alone');
-  await page.locator('#overMap').click();
-  assert.equal(await page.locator('#title').isVisible(), true);
-  assert.match(await page.locator('#titleBest').textContent(), new RegExp(String(Math.floor(s.dist))));
+  assert.equal((await log(page)).at(-1), 'end');
+  assert.ok((await stored(page)).best > 30);
+  assert.equal(await page.evaluate(() => rr.results.length), 1);
+  await step(page, 40);
+  await page.keyboard.press('KeyR');
+  assert.equal((await state(page)).id, 'endless');
 });
 
-test('shirts open with stars and the choice is saved', async t => {
-  const page = await game(t, { save: SAVE([3, 3, 2, 2]) });
-  assert.equal(await page.locator('#skinNew').isVisible(), true, 'a dot says a new shirt waits');
+test('shirts open with stars; the old saves keep their stars and coins', async t => {
+  const page = await game(t, { save: SAVE([3, 3, 3, 1]) });
+  assert.equal(await page.locator('#skinNew').isVisible(), true);
   await page.locator('#skinBtn').click();
-  assert.equal(await page.locator('#skinList [data-skin]:not([disabled])').count(), 3, '10 stars open orange, blue and green');
+  assert.equal(await page.locator('#skinList [data-skin]:not([disabled])').count(), 3, '10 stars open three shirts');
   await page.locator('#skinList [data-skin="green"]').click();
   assert.equal((await stored(page)).skin, 'green');
-  assert.equal((await state(page)).skin, 'green');
   await page.locator('#skinsBack').click();
-  assert.equal(await page.locator('#skinNew').isVisible(), false, 'seen now');
+  assert.equal(await page.locator('#skinNew').isVisible(), false);
+  const v2 = await game(t, { save: { v: 2, stars: [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0], tickets: Array(12).fill(1), best: 640, coins: 99, skin: 'blue', coach: true } });
+  const s2 = await v2.evaluate(() => __game.save);
+  assert.deepEqual(s2.stars.slice(0, 5), [3, 3, 2, 1, 0]);
+  assert.equal(s2.stars.length, 15);
+  assert.equal(s2.skin, 'blue');
+  assert.match(await v2.locator('#playLabel').textContent(), /2-2/);
+  assert.equal(await v2.locator('#endlessBtn').isDisabled(), false);
+  const old = await game(t, { save: { coins: 420, tutorialDone: true } });
+  const s1 = await old.evaluate(() => __game.save);
+  assert.equal(s1.coins, 420);
+  assert.equal(s1.coach, true);
 });
 
 test('a full disk shows a warning that a retry clears', async t => {
   const page = await game(t, { save: SAVE([3, 3, 3]) });
   await page.evaluate(() => { rr.failSave = true; });
   await page.locator('#playBtn').click();
-  await page.evaluate(() => { __game.god = true; });
-  await until(page, () => __game.state.mode === 'over', 60 * 80);
+  await page.evaluate(() => { __game.god = true; const r = __game.run(); r.dist = r.len - 20; });
+  await until(page, () => __game.state.mode === 'over', 600);
   assert.equal(await page.locator('.sg-save-status').isVisible(), true);
   await page.evaluate(() => { rr.failSave = false; });
   await page.locator('.sg-save-status button').click();
   assert.equal(await page.locator('.sg-save-status').getAttribute('data-state'), 'saved');
-  assert.equal(await page.locator('.sg-save-status button').isVisible(), false);
   assert.ok((await stored(page)).stars[3] > 0);
 });
 
-test('reduced motion keeps pop-ups readable and skips the sparks', async t => {
+test('reduced motion keeps pop-ups readable and skips the sparks and the shake', async t => {
   const page = await game(t, { save: SAVE([1]), reducedMotion: 'reduce' });
   await page.locator('#playBtn').click();
-  const pop = await page.evaluate(() => { const el = document.getElementById('pop'), cs = getComputedStyle(el); return { text: el.textContent, show: el.classList.contains('show'), animation: cs.animationName }; });
-  assert.equal(pop.show, true);
-  assert.equal(pop.text, 'إلى المحطة! 🚉');
-  assert.equal(pop.animation, 'rr-pop-still', 'it stays still and readable, then fades');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('pop')).animationName), 'rr-pop-still');
   await step(page, 30);
-  await clearAhead(page);
-  await page.evaluate(() => { const r = __game.run(); r.items.push({ k: 'ticket', lane: r.lane, z0: r.dist + 6, z1: r.dist + 6, y: 1 }); r.items.sort((a, b) => a.z0 - b.z0); r.next = 0; });
-  await step(page, 60);
-  assert.equal((await state(page)).tickets, 1);
-  assert.equal(await page.locator('#tickets .tk:not(.off)').count(), 1);
-  assert.equal(await page.evaluate(() => __game.sparks), 0, 'no sparks');
+  await put(page, 'block', 10);
+  await until(page, () => __game.state.hits > 0, 200);
+  assert.equal(await page.evaluate(() => __game.sparks), 0);
 });
 
-test('every shader links during boot, not when trains, ramps, sparks or screens first appear', async t => {
-  const page = await game(t, { save: SAVE([3, 3, 3, 3, 3, 3, 3, 3, 3]) });
+test('every shader links during boot, not when trains, ramps, the handcar or shields first appear', async t => {
+  const page = await game(t, { save: SAVE(Array(14).fill(3)) });
   const boot = await page.evaluate(() => rr.bootLinks);
   assert.ok(boot > 0);
-  await page.evaluate(() => __game.start(9));
-  await page.evaluate(() => { __game.god = true; });
-  await step(page, 60 * 20);
-  await page.locator('#pauseBtn').click();
-  await step(page, 5);
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => __game.start(0, 'endless'));
-  await step(page, 60 * 5);
+  await page.evaluate(() => { __game.god = true; __game.start(13); });
+  await step(page, 60 * 15);
+  await page.evaluate(() => { const r = __game.run(); r.meter = 89; r.items.push({ k: 'coin', lane: r.lane, z0: r.dist + 3, z1: r.dist + 3, y: 0.9 }); r.items.sort((a, b) => a.z0 - b.z0); });
+  await step(page, 60 * 3);
+  await page.evaluate(() => { const r = __game.run(); r.dist = r.len - 20; });
+  await until(page, () => __game.state.mode === 'over', 600);
+  await page.evaluate(() => { __game.start(0, 'endless'); __game.run().shield = true; });
+  await step(page, 60 * 3);
   assert.equal(await page.evaluate(() => rr.links), boot);
 });
