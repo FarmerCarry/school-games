@@ -8,115 +8,94 @@
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<canvas id="cv" tabindex="0"></canvas>
-<button id="btnPause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P)" hidden><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="2" width="4.5" height="14" rx="2" fill="currentColor"/><rect x="10.5" y="2" width="4.5" height="14" rx="2" fill="currentColor"/></svg></button>
-<div id="confetti"></div>
+<body data-state="title">
+<canvas id="cv" tabindex="0" aria-label="ساحة الثعابين. وجّه الثعبان بالفأرة أو بالأسهم، واضغط مطولًا للتسريع."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+<button id="btnPause" class="sa-btn round" type="button" aria-label="استراحة" title="استراحة (P)" hidden><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="2" width="4.5" height="14" rx="2" fill="currentColor"/><rect x="10.5" y="2" width="4.5" height="14" rx="2" fill="currentColor"/></svg></button>
 
-<!-- TITLE -->
-<div id="title" class="sg-overlay">
-  <div class="hero">
-    <h1 class="logo">ساحة <span class="b">الثعابين</span></h1>
-    <div class="tag">كُل، اكبر، وكن أطول ثعبان في الساحة!</div>
-    <canvas id="tPrev" class="prev" width="380" height="92"></canvas>
-    <div class="row pickbar">
-      <span class="chip"><span class="lbl">اسمك:</span> <span id="tName">البطل</span>
-        <button id="btnDice" class="rbtn" type="button" aria-label="اسم آخر">🎲</button></span>
-      <div class="skinpick">
-        <button id="skPrev" class="rbtn" type="button" aria-label="الشكل السابق">←</button>
-        <span class="nameBox" id="tSkinName">ليموني</span>
-        <button id="skNext" class="rbtn" type="button" aria-label="الشكل التالي">→</button>
-      </div>
-    </div>
-    <div class="row ctarow">
-      <button id="btnPlay" class="sg-btn play" type="button">▶ العب</button>
-      <button id="btnSkins" class="sg-btn purple small" type="button">🎨 الأشكال</button>
-    </div>
-    <div class="howto">
-      <span><span class="sg-key">الفأرة</span> توجيه</span>
-      <span><span class="sg-key">انقر</span> / <span class="sg-key">مسافة</span> تسريع</span>
-      <span><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> لفّ</span>
-      <span><span class="sg-key">P</span> إيقاف</span>
-    </div>
-    <div class="stats">
-      <div class="stat"><b id="tBest">0</b><small>أفضل طول</small></div>
-      <div class="stat"><b id="tKills">0</b><small>ثعابين فرقعتها</small></div>
-      <div class="stat"><b id="tUnl" dir="ltr">3/21</b><small>أشكال مفتوحة</small></div>
-    </div>
+<div id="hud" hidden>
+  <div class="me">
+    <div class="len"><b id="hLen" dir="ltr">10</b><small>طولك</small></div>
+    <div class="chips"><span class="chip">💥 <b id="hKills" dir="ltr">0</b></span><span class="chip">🏅 <b id="hRank" dir="ltr">#1</b></span></div>
+    <div id="powers" class="powers"></div>
   </div>
+  <ol id="board" class="board" aria-label="المتصدرون"></ol>
+  <div id="toast" class="toast" hidden></div>
+  <div id="coach" class="coach" hidden>🖱️ حرّك الفأرة لتوجّه ثعبانك · اضغط مطولًا للتسريع</div>
 </div>
 
-<!-- SKINS -->
-<div id="skins" class="sg-overlay" hidden>
-  <div class="panel skinsPanel">
-    <div class="shead">
+<section id="title" class="screen">
+  <h1 class="logo">ساحة <span>الثعابين</span></h1>
+  <p class="tag">كُل، اكبر، وفرقع الثعابين الأخرى!</p>
+  <div class="who">
+    <span class="chip">اسمك: <b id="tName">البطل</b> <button id="btnDice" class="sa-btn mini" type="button" aria-label="اسم آخر" title="اسم آخر">🎲</button></span>
+  </div>
+  <button id="btnPlay" class="sa-btn play" type="button" title="العب (مسافة)">▶ العب</button>
+  <button id="btnSkins" class="sa-btn purple" type="button">🎨 الأشكال <i id="skinDot" class="dot" hidden></i></button>
+  <div class="stats">
+    <div class="stat"><b id="tBest" dir="ltr">0</b><small>أفضل طول</small></div>
+    <div class="stat"><b id="tKills" dir="ltr">0</b><small>ثعابين فرقعتها</small></div>
+    <div class="stat"><b id="tUnl" dir="ltr">3/21</b><small>أشكال مفتوحة</small></div>
+  </div>
+  <p class="howto"><span class="sg-key">الفأرة</span> أو <span class="sg-key">←</span><span class="sg-key">→</span> توجيه · <span class="sg-key">مسافة</span> أو اضغط مطولًا: تسريع · <span class="sg-key">P</span> استراحة</p>
+</section>
+
+<section id="skins" class="screen dim" hidden>
+  <div class="card wide">
+    <div class="head">
+      <button id="btnSkinsDone" class="sa-btn round" type="button" aria-label="رجوع" title="رجوع (Esc)">→</button>
       <h2>الأشكال</h2>
-      <div class="count" id="sCount"></div>
-      <canvas id="sPrev" class="prev" width="330" height="80"></canvas>
+      <span id="sCount" class="chip" dir="ltr"></span>
     </div>
-    <div class="sbody">
-      <div class="sec">اختر شكل ثعبانك</div>
-      <div class="grid" id="skinGrid"></div>
-      <div class="sec">اختر العيون</div>
-      <div class="grid eyes" id="eyeGrid"></div>
-    </div>
-    <div class="sfoot">
-      <button id="btnSkinsDone" class="sg-btn good" type="button">✔ تم</button>
-      <span class="keyhint"><span class="sg-key">Esc</span> للرجوع</span>
-    </div>
+    <canvas id="sPrev" width="420" height="110"></canvas>
+    <p id="sReq" class="hint"></p>
+    <div id="skinGrid" class="grid"></div>
+    <h3>العيون</h3>
+    <div id="eyeGrid" class="grid eyes"></div>
   </div>
-</div>
+</section>
 
-<!-- PAUSE -->
-<div id="pause" class="sg-overlay" hidden>
-  <div class="panel">
-    <h2 class="ptitle">استراحة</h2>
+<section id="pause" class="screen dim" hidden>
+  <div class="card">
+    <h2>استراحة</h2>
     <div class="stats">
-      <div class="stat"><b id="pLen">0</b><small>طولك الآن</small></div>
-      <div class="stat"><b id="pBest">0</b><small>أفضل طول</small></div>
+      <div class="stat"><b id="pLen" dir="ltr">0</b><small>طولك الآن</small></div>
+      <div class="stat"><b id="pBest" dir="ltr">0</b><small>أفضل طول</small></div>
     </div>
-    <div style="margin-top:14px">
-      <button id="btnResume" class="sg-btn good" type="button">▶ أكمل</button>
-      <button id="btnRestart" class="sg-btn" type="button">↻ من جديد</button>
-      <button id="btnMenu" class="sg-btn secondary" type="button">القائمة</button>
+    <button id="btnResume" class="sa-btn play small" type="button">▶ أكمل</button>
+    <div class="row">
+      <button id="btnRestart" class="sa-btn" type="button">↻ من جديد</button>
+      <button id="btnMenu" class="sa-btn" type="button">🏠 القائمة</button>
     </div>
-    <div class="keyhint"><span class="sg-key">P</span> أكمل · <span class="sg-key">R</span> من جديد · <span class="sg-key">M</span> الصوت</div>
   </div>
-</div>
+</section>
 
-<!-- GAME OVER -->
-<div id="over" class="sg-overlay" hidden>
-  <div class="panel">
-    <h2 id="oTitle" class="otitle">فرقعة!</h2>
-    <p id="oSub" class="osub"></p>
-    <div class="tiles">
-      <div class="tile big"><b id="oLen">0</b><small>الطول</small></div>
-      <div class="tile"><b id="oRank">#1</b><small>المركز</small></div>
-      <div class="tile"><b id="oKills">0</b><small>ثعابين فرقعتها</small></div>
-      <div class="tile"><b id="oTime">0:00</b><small>الوقت</small></div>
+<section id="over" class="screen dim" hidden>
+  <div class="card">
+    <h2 id="oTitle">فرقعت!</h2>
+    <p id="oWhy" class="sub"></p>
+    <p id="oNew" class="news gold" hidden>🏆 أطول ثعبان لك!</p>
+    <div class="big"><b id="oLen" dir="ltr">0</b><small>أقصى طول</small></div>
+    <div class="stats">
+      <div class="stat"><b id="oKills" dir="ltr">0</b><small>فرقعت</small></div>
+      <div class="stat"><b id="oRank" dir="ltr">#1</b><small>أفضل مركز</small></div>
+      <div class="stat"><b id="oTime" dir="ltr">0:00</b><small>الوقت</small></div>
+      <div class="stat"><b id="oBest" dir="ltr">0</b><small>أفضل طول</small></div>
     </div>
-    <div class="best">🏆 أفضل طول: <span id="oBestV">0</span><span id="oClose" class="close"></span></div>
-    <div id="oUnlocks" hidden></div>
-    <div id="oNext" class="next" hidden>
-      <div id="oNextTxt"></div>
-      <div class="pbar"><i id="oNextFill"></i></div>
+    <p id="oUnlock" class="news" hidden></p>
+    <p id="oNext" class="hint"></p>
+    <div class="row">
+      <button id="btnOMenu" class="sa-btn" type="button" aria-label="القائمة">🏠</button>
+      <button id="btnOSkins" class="sa-btn purple" type="button">🎨 الأشكال</button>
+      <button id="btnAgain" class="sa-btn play small" type="button" title="مرة أخرى (مسافة)">↻ مرة أخرى</button>
     </div>
-    <div style="margin-top:8px">
-      <button id="btnAgain" class="sg-btn play" type="button">↻ العب مجددًا</button>
-    </div>
-    <div>
-      <button id="btnOSkins" class="sg-btn purple small" type="button">🎨 الأشكال</button>
-      <button id="btnOMenu" class="sg-btn secondary small" type="button">القائمة</button>
-    </div>
-    <div class="keyhint"><span class="sg-key">مسافة</span> أو <span class="sg-key">R</span> للعب مجددًا · <span class="sg-key">Esc</span> القائمة</div>
   </div>
-</div>
+</section>
 
 <script src="../../shared/kit.js"></script>
-<script src="data.js"></script>
-<script src="sfx.js"></script>
-<script src="world.js"></script>
-<script src="render.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

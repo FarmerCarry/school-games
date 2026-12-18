@@ -55,16 +55,17 @@ async function startSnake(page) {
   assert.equal(await page.evaluate(() => __game.state), 'play');
 }
 
-test('Snake Arena records length on a fatal tick that never reaches runTick', async t => {
+test('Snake Arena records the length on the tick it crashes', async t => {
   const page = await gamePage(t, 'snake-arena');
   await startSnake(page);
   const result = await page.evaluate(() => {
     __game.setMass(2001);
-    SA.world.player.hx = SA.world.R + 100;
+    __game.god(0);
+    __game.teleport(__game.world().R + 100, 0);
     stepGame();
     const stateAfterCollision = __game.state;
     stepGame(200);
-    return { stateAfterCollision, best: __game.stats.bestLen, death: SA.game.run.deathLen, peak: SA.game.run.peakLen };
+    return { stateAfterCollision, best: __game.stats.bestLen, death: __game.run.deathLen, peak: __game.run.peakLen };
   });
   assert.deepEqual(result, { stateAfterCollision: 'dying', best: 2001, death: 2001, peak: 2001 });
 });

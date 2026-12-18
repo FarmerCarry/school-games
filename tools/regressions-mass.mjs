@@ -99,56 +99,34 @@ export function testMass({ root = REPO } = {}) {
     }
   }
 
-  const snake = { window: {}, Math, performance: { now: () => 0 } };
+  // Snake Arena: the run peak survives shrinking and the crash, and a run's records fold into
+  // the saved stats once (a checkpoint, then the end, never counts kills or food twice).
+  const snake = { Math };
   vm.createContext(snake);
-  vm.runInContext(fs.readFileSync(path.join(root, 'games/snake-arena/data.js'), 'utf8'), snake);
-  const worldSource = fs.readFileSync(path.join(root, 'games/snake-arena/world.js'), 'utf8');
-  vm.runInContext(worldSource.replace(/\}\)\(\);\s*$/, 'window.massTest = { foodClear: foodClear, foodAdd: foodAdd, rebuildFoodGrid: rebuildFoodGrid, eat: eat };\n})();'), snake);
-  const SA = snake.window.SA, W = SA.world, helpers = snake.window.massTest;
-  W.reset('play'); W.spawnPlayer('test', SA.SKINS[0], 'round');
-  const p = W.player;
-  helpers.foodClear();
-  helpers.foodAdd(p.hx + Math.cos(p.ang) * p.r * 0.3, p.hy + Math.sin(p.ang) * p.r * 0.3,
-    990, 10, '#ffffff', 0, -1, 0);
-  helpers.rebuildFoodGrid(); helpers.eat(p, 1 / 60);
-  assert.equal(p.mass, 1000, 'The production food path must grow the player');
-  p.grow(-980);
-  assert.equal(p.peakMass, 1000, 'Food growth followed by shrinkage in the same tick must retain the peak');
-  W.killSnake(p, null, 'border');
-  assert.equal(p.mass, 20);
-  assert.equal(p.peakMass, 1000, 'Death must preserve the run peak');
-
-  const main = fs.readFileSync(path.join(root, 'games/snake-arena/main.js'), 'utf8');
-  const stats = { bestLen: 50, totalKills: 2, bestKills: 1, games: 1, bestTime: 10,
-    totalFood: 4, bestRank: 4, powerups: 2, top1Time: 0 };
-  const nodes = new Map(), toasts = [];
-  let writes = 0;
-  const c = { W, SA, Math, stats, G: { state: 'play', run: { t: 5, kills: 1, food: 990,
-    powerups: 0, bestRank: 99, top1T: 0, peakLen: 10, deathLen: 20, announced: {},
-    checkpoint: { kills: 0, food: 0, powerups: 0, counted: false } } }, mouse: {},
-    sfx: new Proxy({}, { get: () => noop }), R: { floatText: noop }, showScreen: noop,
-    Kit: { fmt: String }, toast: (...args) => toasts.push(args), saveStats: () => writes++,
-    $: id => { if (!nodes.has(id)) nodes.set(id, {}); return nodes.get(id); } };
-  vm.createContext(c);
-  vm.runInContext(['unlocked', 'recordLength', 'projected', 'pauseGame', 'liveUnlockCheck', 'commitRun'].map(name => sourceFunction(main, name)).join('\n'), c);
-  const original = JSON.stringify(stats);
-  assert.equal(c.projected().bestLen, 1000);
-  c.liveUnlockCheck();
-  assert.equal(c.G.run.announced.grape, 1, 'A reached skin threshold stays unlocked after shrinkage');
-  c.pauseGame();
-  assert.equal(nodes.get('pBest').textContent, '1000', 'Pause best must show the peak rather than final mass');
-  assert.equal(JSON.stringify(stats), original, 'Live projections must not write saved stats');
-  assert.equal(writes, 0, 'Growth and unlock checks must not perform storage writes');
-  assert.equal(c.commitRun(), true);
-  assert.equal(stats.bestLen, 1000);
-  assert.equal(stats.totalKills, 3, 'Existing cumulative stats remain compatible');
-  assert.equal(c.commitRun(), false);
-  assert.equal(writes, 1, 'Each run is committed exactly once');
-  W.spawnPlayer('next run', SA.SKINS[0], 'round');
+  vm.runInContext(fs.readFileSync(path.join(root, 'games/snake-arena/engine.js'), 'utf8'), snake);
+  const SA = snake.SA, W = SA.world(5);
+  const p = SA.spawnPlayer(W, 'test', 'lime', 'round');
+  SA.addFood(W, { x: p.x + Math.cos(p.ang) * 4, y: p.y + Math.sin(p.ang) * 4 }, 990, '#ffffff', 0, 0);
+  SA.step(W, 1 / 60, { want: p.ang });
+  assert.ok(p.mass >= 1000, 'The production food path must grow the player');
+  SA.grow(p, -980);
+  assert.ok(p.peak >= 1000, 'Shrinking must retain the peak');
+  SA.kill(W, p, null, 'border');
+  assert.equal(p.alive, false);
+  assert.ok(p.peak >= 1000, 'Death must preserve the run peak');
+  const before = SA.loadStats({ bestLen: 50, totalKills: 2, bestKills: 1, games: 1, bestTime: 10, totalFood: 4, bestRank: 4, powerups: 2, top1Time: 0 });
+  const run = { peak: p.peak, kills: 1, t: 5, top1: 0, bestRank: 3, food: 990, powerups: 0 };
+  const checkpoint = SA.merge(before, run, null);
+  assert.equal(checkpoint.bestLen, Math.floor(p.peak));
+  assert.equal(checkpoint.totalKills, 3, 'Existing cumulative stats remain compatible');
+  assert.equal(checkpoint.bestRank, 3);
+  const final = SA.merge(checkpoint, run, { kills: 1, food: 990, powerups: 0 });
+  assert.equal(final.totalKills, 3, 'A checkpoint and the end never count the same kills twice');
+  assert.equal(final.totalFood, 994);
+  assert.ok(SA.reqMet(SA.SKINS.find(s => s.id === 'grape').req, final), 'A reached skin threshold stays unlocked after shrinkage');
+  SA.spawnPlayer(W, 'next run', 'lime', 'round');
   assert.equal(W.player, p, 'The spawn path reuses the existing player object');
-  assert.equal(p.peakMass, 10, 'Respawning must reset the prior run peak');
-  W.reset('demo'); W.spawnPlayer('after demo', SA.SKINS[0], 'round');
-  assert.equal(W.player.peakMass, 10, 'A world reset must not carry a peak into the next run');
+  assert.equal(p.peak, SA.C.START, 'Respawning must reset the prior run peak');
   return { blobMergeOrders: cases.length, deadCellConsumption: 'pass', blobCrowdedRespawn: 'pass', snakePeakAndCommit: 'pass' };
 }
 
@@ -172,7 +150,7 @@ export async function testSnake({ page, origin }) {
     let t = 1; massFrame(t);
     for (let i = 0; i < 110; i++) { t += 17; massFrame(t); }
     if (__game.state !== 'over') throw new Error('Snake fixture did not reach game over');
-    const deathLen = SA.game.run.deathLen;
+    const deathLen = __game.run.deathLen;
     document.getElementById('btnOSkins').click();
     const grape = document.getElementById('skinGrid').children[SA.SKINS.findIndex(s => s.id === 'grape')];
     return { pauseBest, bestLen: __game.stats.bestLen, deathLen,

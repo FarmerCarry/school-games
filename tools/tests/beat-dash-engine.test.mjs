@@ -1,160 +1,143 @@
-// Beat Dash's pure engine and levels in Node: level 1 is a fair first level for the youngest
-// players (a long run-up, every jump on the beat with time to press, pads that need no ring),
-// a scripted child who presses on the beat with a realistic timing error clears it in a few
-// tries, and the difficulty's slower, more forgiving tries keep the course exactly the same.
+// قفزة الإيقاع rules: every chunk of the library and every song can be cleared even with the
+// strictest timing, every hidden note can be reached, jumping, rings, pads, balloon flight and
+// speed portals work, the endless remix keeps going, and saves from the old game keep levels open.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BD, HOLD, LEVELS, beatPlayer, context, firstSong, level1, ms, plain, triesToClear } from './beat-dash-player.mjs';
+import { createRequire } from 'node:module';
 
-test('the engine and levels are pure: they load with no DOM, no Kit and no timers', () => {
-  assert.equal(typeof BD.tick, 'function');
-  assert.equal(LEVELS.length, 6);
-  assert.deepEqual(plain(LEVELS.map(d => d.id)), ['first-song', 'neon-steps', 'pulse-road', 'gravity-jam', 'rocket-rave', 'star-storm']);
-  assert.equal('Kit' in context, false);
-});
+const require = createRequire(import.meta.url);
+const BD = require('../../games/beat-dash/engine.js');
+const { LIB, GROUPS, LEVELS } = require('../../games/beat-dash/levels.js');
+const STRICT = BD.forgiving(1);
 
-test('level 1 gives a long run-up: with no input the first obstacle comes after more than 4.5 s', () => {
-  for (const level of [1, 0.35, 0]) {
-    const opt = BD.forgivingAt(level), s = BD.newState(level1);
-    while (!s.dead && s.tick < 5000) BD.tick(level1, s, false, false, opt);
-    assert.ok(s.x > 40, `the first obstacle is 40 blocks in (${s.x.toFixed(1)})`);
-    assert.ok(s.tick / 60 > 4.5 / opt.rate - 0.1, `level ${level}: ${(s.tick / 60).toFixed(2)} s to the first spike`);
-  }
-});
-
-test('every jump in level 1 is from the ground, on the beat, with at least a quarter second to press', () => {
-  const { s, jumps, events } = beatPlayer(level1, BD.forgivingAt(1), 0);
-  assert.equal(s.won, true, 'pressing exactly on the beat clears level 1 as designed');
-  assert.ok(jumps.length >= 14 && jumps.length <= 20, `${jumps.length} jumps`);
-  // The two yellow pads lift the cube onto their wall and road by themselves: no ring to tap.
-  assert.equal(events.filter(e => e === 'orb').length, 0, 'no ring is needed');
-  assert.equal(events.filter(e => e === 'pad').length, 2, 'both pads are used');
-  for (const j of jumps) {
-    const where = `jump at x ${j.x.toFixed(1)}`;
-    assert.ok(ms(j.last - j.first + 1) >= 230, `${where}: ${ms(j.last - j.first + 1).toFixed(0)} ms to press`);
-    assert.ok(ms(j.onBeat - j.first) >= 80, `${where}: the beat is ${ms(j.onBeat - j.first).toFixed(0)} ms after the first good moment`);
-    assert.ok(ms(j.last - j.onBeat) >= 80, `${where}: the beat is ${ms(j.last - j.onBeat).toFixed(0)} ms before the last good moment`);
-  }
-});
-
-test('a child pressing on the beat with a realistic timing error clears level 1 after a few tries', () => {
-  // A PC with no results yet (difficulty 0.35): a 70 ms timing error (a careful young player).
-  const fresh = Array.from({ length: 12 }, (_, i) => triesToClear(level1, BD.forgivingAt(0.35), 70, 11 + i));
-  assert.ok(fresh.every(n => n <= 6), `every player clears it within 6 tries (${fresh})`);
-  assert.ok(fresh.filter(n => n === 1).length >= 6, `most clear it on the first try (${fresh})`);
-  // After a few quick crashes the difficulty is at its easiest: a 100 ms error (a 6-year-old).
-  const easiest = Array.from({ length: 12 }, (_, i) => triesToClear(level1, BD.forgivingAt(0), 100, 31 + i));
-  assert.ok(easiest.every(n => n <= 15), `every young player gets through (${easiest})`);
-  assert.ok(easiest.reduce((a, b) => a + b) / easiest.length <= 4, `in about 3 tries on average (${easiest})`);
-  // As designed (difficulty 1), an older child with a 40 ms error usually clears it at once.
-  const designed = Array.from({ length: 8 }, (_, i) => triesToClear(level1, BD.forgivingAt(1), 40, 51 + i));
-  assert.ok(designed.filter(n => n === 1).length >= 6, `older players (${designed})`);
-});
-
-test('easier tries are slower and more forgiving, and the course and its jumps stay the same', () => {
-  assert.deepEqual(plain(BD.forgivingAt(1)), { rate: 1, haz: BD.PHYS.HAZ, buf: BD.PHYS.BUF }, 'the hardest is the game as designed');
-  assert.deepEqual(plain(BD.forgivingAt(5)), plain(BD.forgivingAt(1)));
-  const easy = BD.forgivingAt(0), mid = BD.forgivingAt(0.35);
-  assert.ok(easy.rate < mid.rate && mid.rate < 1 && easy.rate >= 0.6, 'slower when easier');
-  assert.ok(easy.haz > mid.haz && mid.haz > BD.PHYS.HAZ, 'smaller spike hitbox when easier');
-  assert.ok(easy.buf >= mid.buf && mid.buf >= BD.PHYS.BUF, 'presses remembered longer when easier');
-  assert.deepEqual(plain(BD.forgiving({ rate: -1, haz: 3, buf: 'x' })), plain(BD.forgivingAt(1)), 'nonsense falls back to the design');
-  // The later courses keep most of their speed for the older children: 80% at the slowest.
-  for (const def of LEVELS.slice(2)) {
-    assert.equal(BD.forgivingAt(0, def.slowest).rate, def.id === 'pulse-road' ? 0.7 : 0.8, def.id);
-    assert.equal(BD.forgivingAt(1, def.slowest).rate, 1, def.id);
-    assert.equal(BD.forgivingAt(0, def.slowest).haz, easy.haz, `${def.id} still gets the forgiving hitbox`);
-  }
-  assert.equal(LEVELS[1].slowest, undefined, 'Neon Steps can slow down the most');
-  // The first song is always played at 80%, and slows down to 60%.
-  const fs = LEVELS[0];
-  assert.ok(Math.abs(BD.forgivingAt(1, fs.slowest, fs.pace).rate - 0.8) < 1e-9 && Math.abs(BD.forgivingAt(0, fs.slowest, fs.pace).rate - 0.6) < 1e-9);
-  // The same press positions work at every speed: a slower try only gives more time.
-  for (const col of LEVELS[1].tutorial.map(t => t.x)) {
-    // (to the 0.05-block sampling: smaller time steps resolve a landing a hair differently)
-    const slow = BD.takeoff(level1, col, { ...BD.forgivingAt(1), rate: 0.5 }), full = BD.takeoff(level1, col, BD.forgivingAt(1));
-    assert.ok(Math.abs(slow.a - full.a) <= 0.051 && Math.abs(slow.b - full.b) <= 0.051, `same spot at ${col}: ${JSON.stringify([slow, full])}`);
-    const wide = BD.takeoff(level1, col, easy), narrow = BD.takeoff(level1, col, BD.forgivingAt(1));
-    assert.ok(wide.a <= narrow.a + 0.051 && wide.b >= narrow.b - 0.051, `the easiest spot to jump from is at least as wide at ${col}`);
-  }
-  const { pressX } = beatPlayer(level1, BD.forgivingAt(1), 0);
-  for (const opt of [easy, mid]) {
-    const s = BD.newState(level1); let k = 0, hold = 0;
-    while (!s.dead && !s.won) {
-      if (k < pressX.length && s.x >= pressX[k]) { hold = HOLD; k++; }
-      const h = hold > 0; BD.tick(level1, s, h, h && hold === HOLD, opt); if (hold) hold--;
+// A full search: every tick the button is either down or up; states that look the same are merged.
+function key(s) {
+  const glide = s.mode === 'glide';
+  return [Math.round(s.y * (glide ? 8 : 40)), Math.round(s.vy * (glide ? 1.5 : 6)), s.mode, +s.ground, +s.prev, +(s.buf > 0), +!!s.jumped,
+    Math.min(s.air, 40), Object.keys(s.used).length, s.coins.length, s.tier].join('|');
+}
+function solve(L, opt = STRICT, { cap = 140, need = null } = {}) {
+  let beam = [BD.start(L)];
+  for (let t = 0; t < 6000; t++) {
+    const next = new Map();
+    for (const b of beam) for (const h of [false, true]) {
+      const s = BD.clone(b); s.ev = null; BD.tick(L, s, h, opt);
+      if (s.dead || (need && s.x > need.x && !s.coins.includes(need.idx))) continue;
+      if (s.won || (need && s.x > need.x + 12)) return { ok: true, t };
+      const k = key(s); if (!next.has(k)) next.set(k, s);
     }
-    assert.equal(s.won, true, `pressing at the same places wins at rate ${opt.rate}`);
+    if (!next.size) return { ok: false, x: beam[0].x };
+    beam = [...next.values()];
+    if (beam.length > cap) { beam.sort((a, b) => a.y - b.y || a.vy - b.vy); const st = beam.length / cap; beam = Array.from({ length: cap }, (_, i) => beam[Math.floor(i * st)]); }
+  }
+  return { ok: false };
+}
+function run(L, input, ticks = 3000, opt = STRICT) {
+  const s = BD.start(L), ev = [];
+  for (let i = 0; i < ticks && !s.dead && !s.won; i++) { BD.tick(L, s, input(s, i), opt); ev.push(...s.ev); s.ev.length = 0; }
+  return { s, ev };
+}
+
+test('every chunk can be cleared at every speed it can meet', () => {
+  for (const [name, rows] of Object.entries(LIB)) {
+    if (name[0] === 'g') {
+      if (name === 'gIn' || name === 'gOut') continue;
+      assert.ok(solve(BD.build({ speed: 1, parts: ['gIn', name, 'gOut'] }, LIB), STRICT, { cap: 400 }).ok, name);
+      continue;
+    }
+    for (const sp of name === 'thorn3' ? [1, 3] : [0, 1, 3]) {
+      assert.ok(solve(BD.build({ speed: sp, parts: [rows, 'run8'] }, LIB), STRICT, { cap: 260 }).ok, `${name} at speed ${sp}`);
+    }
   }
 });
 
-test('the beat clock is level time: a slowed try slows its beat with it', () => {
-  const s = BD.newState(level1), opt = BD.forgiving({ rate: 0.5 });
-  for (let i = 0; i < 120; i++) BD.tick(level1, s, false, false, opt);
-  assert.equal(s.tick, 120);
-  assert.ok(Math.abs(BD.time(s) - 1) < 1e-9, `one second of level time in two real seconds (${BD.time(s)})`);
-  assert.ok(Math.abs(s.x - level1.speed) < 1e-6, 'the cube ran one second of course: the beat stays on the grid');
-  assert.equal(BD.time(BD.clone(s)), BD.time(s), 'a checkpoint keeps the beat clock');
-  const old = { ...BD.clone(s) }; delete old.t;
-  assert.equal(BD.time(old), 2, 'a state without the clock (an old checkpoint) falls back to real time');
+test('every song can be cleared with the strictest timing, and lasts about half a minute', () => {
+  for (const def of LEVELS) {
+    const L = BD.build(def, LIB), r = solve(L);
+    assert.ok(r.ok, `${def.id} fails near x=${r.x}`);
+    assert.ok(r.t / 60 > 22 && r.t / 60 < 36, `${def.id} lasts ${(r.t / 60).toFixed(1)} s`);
+    assert.equal(L.coins, 3, `${def.id} hides three notes`);
+    assert.equal(L.end % 4, 0, 'songs end on a beat');
+  }
 });
 
-// The first song came after the play statistics of November 2026: only 21 of 5,767 rounds
-// were won, and most tries crashed on the first spikes of Neon Steps.
-const songAt = level => BD.forgivingAt(level, LEVELS[0].slowest, LEVELS[0].pace);
-
-test('the first song is slower and gentler than Neon Steps: widened runway, single spikes, no pads, more time for every press', () => {
-  for (const level of [1, 0]) {
-    const s = BD.newState(firstSong), opt = songAt(level);
-    while (!s.dead && s.tick < 5000) BD.tick(firstSong, s, false, false, opt);
-    assert.ok(s.x > 36, `widened welcoming runway puts first spike past 36 cells (${s.x.toFixed(1)})`);
-    assert.ok(s.tick / 60 >= 3.5 / opt.rate * 0.8 && s.tick / 60 < 9.0, `generous welcoming run-up at difficulty ${level}: ${(s.tick / 60).toFixed(2)} s to the first spike`);
+test('every hidden note can be reached and left alive', () => {
+  for (const def of LEVELS) {
+    const L = BD.build(def, LIB);
+    for (const o of L.objs.filter(o => o.t === 'coin')) assert.ok(solve(L, STRICT, { cap: 170, need: { x: o.c + 1.5, idx: o.idx } }).ok, `${def.id} note ${o.idx}`);
   }
-  const { s, jumps, events } = beatPlayer(firstSong, songAt(1), 0);
-  assert.equal(s.won, true, 'pressing exactly on the beat clears it');
-  assert.equal(s.stars, 7, 'and takes all three stars on the way');
-  assert.equal(events.filter(e => e === 'pad' || e === 'orb').length, 0, 'nothing but jumps');
-  assert.ok(jumps.length <= 14, `${jumps.length} jumps`);
-  for (const j of jumps) {
-    assert.ok(ms(j.last - j.first + 1) > 280, `jump at x ${j.x.toFixed(1)}: ${ms(j.last - j.first + 1).toFixed(0)} ms to press`);
-  }
-  const neon = beatPlayer(level1, BD.forgivingAt(1), 0).jumps, slowest = Math.min(...jumps.map(j => j.last - j.first));
-  assert.ok(slowest > Math.min(...neon.map(j => j.last - j.first)), 'its hardest jump is easier than Neon Steps\' hardest');
 });
 
-test('young players clear the first song within a few tries, even with a 120 ms timing error', () => {
-  const fresh = Array.from({ length: 12 }, (_, i) => triesToClear(firstSong, songAt(0.35), 90, 71 + i));
-  assert.ok(fresh.every(n => n <= 8), `a 90 ms error at the starting difficulty (${fresh})`);
-  const easiest = Array.from({ length: 12 }, (_, i) => triesToClear(firstSong, songAt(0), 120, 91 + i));
-  assert.ok(easiest.every(n => n <= 8), `a 120 ms error at the easiest (${easiest})`);
+test('no input crashes at the first thorn, and a jump clears it', () => {
+  const L = BD.build(LEVELS[0], LIB), thorn = L.objs.find(o => o.t === 'thorn');
+  const idle = run(L, () => false);
+  assert.ok(idle.s.dead);
+  assert.ok(Math.abs(idle.s.x - thorn.c) < 1.5, 'it dies at the thorn');
+  assert.ok(idle.ev.some(e => e.type === 'die' && e.why === 'thorn'));
+  const jump = run(L, s => s.x > thorn.c - 2.2 && s.x < thorn.c - 1.6, 600);
+  assert.ok(jump.s.x > thorn.c + 3 || !jump.s.dead, 'one well-timed press clears it');
+  assert.ok(jump.ev.some(e => e.type === 'jump'));
 });
 
-test('Pulse Road caps pace at 0.85, removes impossible triple spikes, and is clearable by human-paced players', () => {
-  const def = LEVELS.find(d => d.id === 'pulse-road'), L = BD.compile(def);
-  assert.ok(def.pace <= 0.85 && def.pace >= 0.75, `pulse-road pace capped at <=0.85 (${def.pace})`);
-  assert.equal(def.chunks.flat().some(row => row.includes('^^^')), false, 'no triple spikes (^^^) remain in pulse-road');
-  const prAt = level => BD.forgivingAt(level, def.slowest, def.pace);
-  assert.ok(prAt(1).rate <= 0.85 + 1e-9, `designed rate <= 0.85 (${prAt(1).rate})`);
-  assert.ok(prAt(0).rate <= 0.61, `easiest rate softens to ~0.60 (${prAt(0).rate})`);
+test('holding the button jumps again on every landing; a ring needs a fresh press', () => {
+  let L = BD.build({ speed: 1, parts: ['run8', 'run8'] }, LIB);
+  const held = run(L, () => true, 120);
+  assert.ok(held.ev.filter(e => e.type === 'jump').length >= 3);
+  L = BD.build({ speed: 1, parts: ['ringPit', 'run8'] }, LIB);
+  const ring = L.objs.find(o => o.t === 'ring');
+  // jump at the pit's edge and keep holding: no fresh press, so the ring does nothing
+  const noTap = run(L, s => s.x > 8.6, 400);
+  assert.ok(!noTap.ev.some(e => e.type === 'ring') && noTap.s.dead);
+  // jump, let go, press again inside the ring
+  const tap = run(L, s => (s.x > 8.6 && s.x < 9.3) || (Math.hypot(s.x + 0.4 - ring.c - 0.5, s.y + 0.4 - ring.r - 0.5) < 0.9), 400);
+  assert.ok(tap.ev.some(e => e.type === 'ring'), 'a press inside the ring jumps again');
+});
 
-  const s = BD.newState(L);
-  while (!s.dead && s.tick < 5000) BD.tick(L, s, false, false, prAt(1));
-  assert.ok(s.x > 40, `the first spike is 40 blocks in (${s.x.toFixed(1)})`);
-  const pad = L.objs.find(o => o.t === 'pad' && o.kind === 'Y');
-  const t = BD.newState(L); t.x = t.px = pad.x1 - 3; t.ev = [];
-  const seen = [];
-  while (!t.dead && t.x < pad.x1 + 8) { BD.tick(L, t, false, false); seen.push(...t.ev.map(e => e.t)); t.ev.length = 0; }
-  assert.equal(t.dead, false, `the pad's arc clears the wall (${seen})`);
-  assert.ok(seen.includes('pad'), 'the pad was used');
+test('pads launch, balloons float while held and sink when let go, speed portals change the pace', () => {
+  let L = BD.build({ speed: 1, parts: ['pad', 'run8'] }, LIB);
+  let r = run(L, () => false, 200);
+  assert.ok(r.ev.some(e => e.type === 'pad'));
+  L = BD.build({ speed: 1, parts: ['gIn', 'run8', 'run8', 'gOut', 'run8'] }, LIB);
+  const ys = [];
+  r = run(L, (s, i) => { if (s.mode === 'glide') ys.push(s.y); return s.mode === 'glide' && ys.length < 40; }, 400);
+  assert.ok(r.ev.some(e => e.type === 'mode' && e.mode === 'glide') && r.ev.some(e => e.type === 'mode' && e.mode === 'run'));
+  assert.ok(Math.max(...ys) > 3, 'holding floats up');
+  assert.ok(ys[ys.length - 1] < 1, 'letting go sinks back down');
+  assert.ok(Math.max(...ys) <= BD.PHYS.CEIL - BD.PHYS.H + 1e-6, 'the ceiling stops it');
+  L = BD.build({ speed: 1, parts: ['run8', '3', 'run8'] }, LIB);
+  r = run(L, () => false, 300);
+  assert.ok(r.ev.some(e => e.type === 'speed' && e.tier === 2));
+  assert.equal(r.s.tier, 2);
+});
 
-  // On-beat clears cleanly at designed, starting, and easiest difficulties with fair jump windows.
-  for (const level of [1, 0.35, 0]) {
-    const r = beatPlayer(L, prAt(level), 0);
-    assert.equal(r.s.won, true, `beatPlayer clears pulse-road at difficulty ${level} (x=${r.s.x.toFixed(1)}/${L.finishX})`);
-    const minWin = Math.min(...r.jumps.map(j => ms(j.last - j.first + 1)));
-    assert.ok(minWin >= 200, `pulse-road min jump window at difficulty ${level}: ${minWin.toFixed(0)} ms`);
-  }
-  // Realistic human-paced player (65 ms timing jitter) clears full pulse-road without even using checkpoints.
-  const human = Array.from({ length: 6 }, (_, i) => triesToClear(L, prAt(0.35), 65, 10 + i, 20));
-  assert.ok(human.every(n => n <= 12), `human-paced players clear pulse-road within a few tries (${human})`);
+test('easier settings shrink thorns and widen the press window', () => {
+  const easy = BD.forgiving(0), hard = BD.forgiving(1);
+  assert.ok(easy.f > hard.f && easy.buf > hard.buf && easy.coyote > hard.coyote);
+});
+
+test('the endless remix keeps adding beats and its first stretch can be cleared', () => {
+  const L = BD.newLevel({ id: 'endless', speed: 1, endless: true });
+  BD.addChunk(L, LIB.run8);
+  const R = BD.rng(42);
+  while ((L.picks || 0) < 60) BD.extend(L, LIB, GROUPS, R, 0.4);
+  assert.ok(L.len > 300);
+  assert.ok(L.objs.some(o => o.t === 'speed' && o.tier === 2), 'the pace steps up');
+  L.end = L.len - 8;
+  assert.ok(solve(L, STRICT, { cap: 300 }).ok, 'sixty chunks in a row');
+  for (const g of GROUPS) for (const n of g) assert.ok(LIB[n], n);
+});
+
+test('saves: new, this game, the old game, and junk', () => {
+  const ids = LEVELS.map(d => d.id);
+  assert.deepEqual(BD.loadSave(null, null, ids), BD.newSave());
+  const mine = BD.loadSave({ v: 2, best: { 'first-jump': 64, nope: 50 }, done: { 'first-jump': true }, coins: { 'first-jump': [0, 2, 2, 7] }, unlocked: 3, endless: 41, attempts: 9, skin: 'lime', hat: 'cap', tut: true, seen: 4 }, null, ids);
+  assert.deepEqual(mine.best, { 'first-jump': 64 });
+  assert.deepEqual(mine.coins['first-jump'], [0, 2]);
+  assert.equal(mine.unlocked, 3); assert.equal(mine.endless, 41); assert.equal(mine.skin, 'lime'); assert.equal(mine.tut, true); assert.equal(mine.seen, 4);
+  const old = BD.loadSave(null, { done: { 'first-song': true, 'neon-steps': true, 'pulse-road': false }, total: { attempts: 120, jumps: 900 }, tut: 1 }, ids);
+  assert.equal(old.unlocked, 3, 'two old songs finished keep three songs open');
+  assert.equal(old.attempts, 120);
+  assert.equal(old.tut, true);
+  const junk = BD.loadSave({ v: 2, best: 'x', unlocked: 99, endless: -4 }, null, ids);
+  assert.deepEqual(junk.best, {}); assert.equal(junk.unlocked, ids.length); assert.equal(junk.endless, 0);
 });
