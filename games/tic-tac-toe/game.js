@@ -232,11 +232,15 @@
     big: 'لوحة كبيرة 4×4: ثلاث علامات في خط تفوز',
     magic: '✨ السحرية: ⭐ تعطيك دورًا إضافيًا، و💣 تمسح علامات الخصم المجاورة'
   };
+  // The squares stay from round to round while the board keeps its size: a new round only clears
+  // them (paint), so replaying never piles up thrown-away buttons.
   function buildBoard() {
     var n = round.size, html = '';
-    boardEl.dataset.size = n;
-    for (var i = 0; i < n * n; i++) html += '<button type="button" class="cell" data-move="' + i + '"></button>';
-    boardEl.innerHTML = html;
+    if (boardEl.children.length !== n * n || boardEl.dataset.size !== String(n)) {
+      boardEl.dataset.size = n;
+      for (var i = 0; i < n * n; i++) html += '<button type="button" class="cell" data-move="' + i + '"></button>';
+      boardEl.innerHTML = html;
+    }
     $('winLine').classList.remove('on');
     $('ruleLine').textContent = RULE[round.kind];
   }
