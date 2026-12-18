@@ -133,14 +133,23 @@ test('tic-tac-toe keeps bounded DOM, listeners, timers, and JS heap across 10 re
 // frame-polled waits (locator.waitFor) stall there. Wait on a timer instead,
 // then press the button with real pointer input at its centre.
 async function clickStill(page, selector) {
-  await page.waitForFunction(sel => {
+  const ready = sel => {
     const el = document.querySelector(sel);
-    if (!el || el.closest('[hidden]')) return false;
+    if (!el || el.closest('[hidden]') || el.disabled) return false;
     const box = el.getBoundingClientRect();
     if (!box.width || !box.height) return false;
+    // a tall card scrolls: bring the button into view first
+    if (box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) { el.scrollIntoView({ block: 'center', inline: 'center' }); return false; }
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return !el.disabled && (hit === el || el.contains(hit));
-  }, selector, { timeout: 5000, polling: 50 });
+    return hit === el || el.contains(hit);
+  };
+  await page.waitForFunction(ready, selector, { timeout: 5000, polling: 50 }).catch(async error => {
+    const why = await page.evaluate(sel => {
+      const el = document.querySelector(sel), box = el?.getBoundingClientRect(), hit = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return { mode: window.__game?.mode, exists: !!el, hidden: !!el?.closest('[hidden]'), box: box && [box.x, box.y, box.width, box.height].map(Math.round), view: [innerWidth, innerHeight], hit: hit ? hit.tagName + '#' + hit.id + '.' + hit.className : null };
+    }, selector);
+    throw new Error(`${selector} never became clickable: ${JSON.stringify(why)}`, { cause: error });
+  });
   const box = await page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, selector);
   await page.mouse.click(box.x, box.y);
 }
