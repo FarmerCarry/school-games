@@ -158,12 +158,12 @@ dda.reset()
 
 ### `Kit.gfx(slug, opts)` — light graphics for weak PCs
 
-Rail Rush, Neon Slope and Road Hopper turn on lighter graphics by themselves on
+Rail Rush and Neon Slope (3D) turn on lighter graphics by themselves on
 a PC that can't keep them smooth (some lab PCs of the same model run them at about 30 fps
 while others hold 60).
 
 ```js
-var gfx = Kit.gfx('road-hopper', { apply: function (light, why) { /* fewer pixels, no shadows */ } });
+var gfx = Kit.gfx('neon-slope', { apply: function (light, why) { /* fewer pixels, no star field */ } });
 gfx.light            // read while building the renderer (antialias: !gfx.light ...)
 gfx.set(false)       // the child's choice; kept for this game
 ```
@@ -176,7 +176,7 @@ gfx.set(false)       // the child's choice; kept for this game
   (`"full"`, never overruled for that game).
 * `?lq` forces light, `?hq` forces full; automated browsers never switch unless `?gfxauto`.
 * What light means is the game's: no antialiasing (from the next start), a 0.75 pixel ratio,
-  no shadows in Road Hopper, no star field in Neon Slope.
+  no star field in Neon Slope.
 
 ### `Kit.webgl` (`shared/webgl.js`) — school-PC WebGL guardrails
 

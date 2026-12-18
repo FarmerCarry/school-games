@@ -61,6 +61,7 @@ export const SHARED_TESTS = new Set([
   'perf-measurement.test.mjs',
   'rail-rush-engine.test.mjs',
   'recess-kitchen-engine.test.mjs',
+  'road-hopper-engine.test.mjs',
   'robo-swarm-engine.test.mjs',
   'sandwich-tower-engine.test.mjs',
   'seek-zoom-engine.test.mjs',
@@ -107,7 +108,6 @@ export const SHARD_WEIGHTS = new Map([
   ['neon-slope.test.mjs', 2],
   ['rail-rush-feedback.test.mjs', 2],
   ['recess-kitchen.test.mjs', 2],
-  ['road-hopper.test.mjs', 2],
   ['splat-strike-regression.test.mjs', 2],
 ]);
 

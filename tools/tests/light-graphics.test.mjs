@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
 
-// Kit.gfx in the four heavy games: unsmooth round play turns light graphics on during the
+// Kit.gfx in the heavy 3D games: unsmooth round play turns light graphics on during the
 // round (fewer pixels at once), and the next start of that game, or of another heavy game
 // on this PC, is light from the start (no antialiasing either). 1920 x 1080 like the lab PCs.
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,8 +22,7 @@ after(async () => {
 
 const GAMES = {
   'rail-rush': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.restart(); } },
-  'neon-slope': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.start(); } },
-  'road-hopper': { canvas: 'gl', webgl: true, start: g => { g.god(); g.start(); } }
+  'neon-slope': { canvas: 'gl', webgl: true, start: g => { g.god = true; g.start(); } }
 };
 
 async function open(context, slug) {
@@ -89,18 +88,18 @@ for (const [slug, game] of Object.entries(GAMES)) {
 test('the way back: the notice\'s button restores full graphics and keeps them', async t => {
   const context = await hardwareContext();
   t.after(() => context.close());
-  const { page, errors } = await open(context, 'road-hopper');
+  const { page, errors } = await open(context, 'neon-slope');
   const full = await canvasOf(page, 'gl');
   await page.evaluate(() => {
-    const g = window.__game; g.god(); g.start();
+    const g = window.__game; g.god = true; g.start();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13' }));
     for (let i = 0; i < 240; i++) window.Kit.stats.frame(30);
   });
   await page.locator('.sg-gfx-notice button').click();
   assert.equal((await canvasOf(page, 'gl')).width, full.width);
   assert.equal(await page.locator('.sg-gfx-notice').isVisible(), false);
-  assert.equal(await page.evaluate(() => localStorage.getItem('sg:road-hopper:gfx')), '"full"');
-  const other = await open(context, 'neon-slope');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sg:neon-slope:gfx')), '"full"');
+  const other = await open(context, 'rail-rush');
   assert.equal((await canvasOf(other.page, 'gl')).antialias, false, 'other heavy games on this PC still start light');
   assert.deepEqual(errors, []);
   assert.deepEqual(other.errors, []);
@@ -109,7 +108,7 @@ test('the way back: the notice\'s button restores full graphics and keeps them',
 test('software WebGL pre-trips light graphics immediately on start without a mid-play notice', async t => {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   t.after(() => context.close());
-  const { page, errors } = await open(context, 'road-hopper');
+  const { page, errors } = await open(context, 'neon-slope');
   const soft = await page.evaluate(() => window.Kit.webgl.isSoftware());
   assert.equal(soft, true, 'headless CI runs SwiftShader');
   const info = await canvasOf(page, 'gl');

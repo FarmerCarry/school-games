@@ -167,20 +167,10 @@ export const scenarios = {
         'candy-rope: Retry must restore a fresh round before pause');
     }
   }),
-  // The first WebGL frame (and a blocked store) can stall the title past a 5 s
-  // click, and a 220 ms ArrowUp can be released before that frame reads it.
-  // Wait until the play loop has actually stepped, then hold Up until the hop
-  // lands on a higher row. The eagle's autoRow moves by itself and does not count.
-  'road-hopper': defaults([async page => {
-    await requireState(page, `!!${g} && !!document.getElementById('btnPlay')`, 'road-hopper: title ready', 20000);
-    await clickControl(page, '#btnPlay', { timeout: 20000 });
-    await page.evaluate(() => { window.sgRoadFrames = window.__game.frames; });
-  }], `${g}.state === 'play'`, `${g}.player()`, hold('ArrowUp'), '#btnPause', `${g}.state === 'paused'`, '#btnRestart', `${g}.score === 0`, {
-    // autoRow stays put until the first hop, so a new frame is the ready signal.
-    settle: `${g}.state === 'play' && ${g}.frames > window.sgRoadFrames`, settleTimeout: 20000,
-    inputSnapshot: `${g}.player().row`,
-    inputSeen: `${g}.player().row > sgInput.before`,
-    retryHold: true
+  // Holding ↑ (or W, Space) hops forward row by row; the hawk only comes after 5 s idle.
+  'road-hopper': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.row,${g}.state.x]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.score === 0`, {
+    inputSnapshot: `${g}.state.row`,
+    inputSeen: `${g}.state.row > sgInput.before`
   }),
   'troll-level': defaults(['#btn-play'], `${g}.mode === 'play'`, `${g}.player`, hold('ArrowRight'), '#btn-pause', `${g}.mode === 'pause'`, '#btn-restart', `${g}.mode === 'play'`),
   // Chaos Island (Treasure Drop Dash): zero-title live island boot; ArrowRight launches scramble & walks right.
