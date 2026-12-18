@@ -1,19 +1,21 @@
-/* مغامرة الكيبورد — screens, the real keys, hops, the finger helper, the coach, sound, saves
- * and statistics around the pure rules (engine.js) and the drawing (art.js). Kit.dda sets
- * the path length and the speed of the race wave at every level start. */
+/* مغامرة الكيبورد — the screens, the keys, sound, the coach, saves and statistics around the
+ * rules (engine.js) and the drawing (art.js). Kit.dda sets how long each course is, how much time
+ * the par and gold times allow and how fast the race lava rolls. Escape pauses (every letter is a
+ * game key here, so P, R and M are not shortcuts while running). */
 (function () {
   'use strict';
   var Kit = window.Kit, KO = window.KO, A = KO.art, J = Kit.juice;
-  var W = KO.W, H = KO.H, PER = KO.PER, HOP_T = 0.22;
+  var W = KO.W, H = KO.H, PER = KO.PER, N = KO.COUNT, FONT = 'Fredoka, sans-serif';
   var $ = function (id) { return document.getElementById(id); };
   function LTR(v) { return '\u2066' + v + '\u2069'; }
+  function secs(v) { return LTR((Math.round(v * 10) / 10).toFixed(1)); }
 
   var canvas = $('scene');
-  var board = null, boardFor = '';
-  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { board = null; } });
+  var dirty = true;
+  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { dirty = true; } });
   var ctx = view.ctx;
   var fx = Kit.particles(), shake = Kit.shake({ decay: 4 });
-  Kit.muteButton();
+  Kit.muteButton({ key: false });   // M is a letter to type here
 
   /* ------------------------------------------------------------ saves */
   var store = Kit.store('keyboard-obby');
@@ -29,19 +31,18 @@
   var dda = Kit.dda('keyboard-obby', { id: 'main', start: 0.2, target: 0.75 });
 
   /* ------------------------------------------------------------ state */
-  var screen = 'title', idx = 0, run = null, roundOpen = false, celebrate = 0, cardT = 0, settled = null, coach = 0;
-  var hero = { from: null, to: 'Space', t: 1, sq: 0, mood: '', moodT: 0, x: 0, y: 0 };
-  var flashes = [], popups = [], clock = 0, demo = null;
-
-  function levelName(i) { return '\u2067' + KO.WORLDS[Math.floor(i / PER)].levels[i % PER].name + '\u2069'; }
-  function shortId(i) { return (Math.floor(i / PER) + 1) + '-' + (i % PER + 1); }
+  var screen = 'title', idx = 0, rush = false, run = null, demo = null, roundOpen = false, settled = null;
+  var clock = 0, cardT = 0, endT = 0, camX = 0, coach = 0, coachT = 0, flash = null, pops = [], newBest = false;
+  function idOf(i) { return 'w' + (Math.floor(i / PER) + 1) + '-' + (i % PER + 1); }
+  function nameOf(i) { return KO.WORLDS[Math.floor(i / PER)].levels[i % PER].name; }
+  function theme() { return A.THEMES[rush ? 5 : Math.floor(idx / PER)]; }
   function nextLevel() {
     if (fresh) return 0;
     var open = KO.unlocked(save);
     for (var i = 0; i <= open; i++) if (!save.stars[i]) return i;
     return open;
   }
-  function skinColor() { for (var i = 0; i < KO.SKINS.length; i++) if (KO.SKINS[i].id === save.skin) return KO.SKINS[i].color; return '#ff6fae'; }
+  function say(t) { $('live').textContent = t; }
 
   /* ------------------------------------------------------------ screens */
   var SCREENS = { title: 'scrTitle', map: 'scrMap', skins: 'scrSkins', pause: 'scrPause', result: 'scrResult' };
@@ -49,101 +50,178 @@
     screen = s;
     for (var k in SCREENS) $(SCREENS[k]).hidden = k !== s;
     $('btnPause').hidden = s !== 'play';
+    document.body.dataset.screen = s;
     if (s === 'title') paintTitle();
     if (s === 'map') paintMap();
     if (s === 'skins') paintSkins();
-    if (s === 'play') { if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (s === 'play') { Kit.keys.reset(); if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    dirty = true;
   }
   function paintTitle() {
     var n = nextLevel();
-    $('playLabel').textContent = 'المرحلة ' + LTR(shortId(n)) + ' · ' + levelName(n);
-    $('titleStars').textContent = KO.totalStars(save) + '⭐';
-    $('titleCoins').textContent = save.coins + '🪙';
-    $('skinsNew').hidden = !KO.SKINS.some(function (k) { return k.need > store.get('skinsSeen', 0) && k.need <= save.coins; });
+    $('playLabel').textContent = 'المرحلة ' + LTR((Math.floor(n / PER) + 1) + '-' + (n % PER + 1)) + ' · \u2068' + nameOf(n) + '\u2069';
+    $('titleStars').textContent = LTR(KO.totalStars(save) + '⭐');
+    $('titleCoins').textContent = LTR(save.coins + '🪙');
+    $('skinsNew').hidden = !KO.SKINS.some(function (k) { return k.need > 0 && k.need > (+store.get('skinsSeen', 0) || 0) && k.need <= save.coins; });
+    $('btnRush').hidden = !KO.rushOpen(save);
+    $('rushBest').textContent = LTR(save.rush);
     $('btnLegend').textContent = save.legend === 'en' ? 'F / ب' : 'ب / F';
+    $('btnLegend').setAttribute('aria-pressed', String(save.legend === 'en'));
+    demo = KO.create(n, 0.3, 11);
   }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function paintMap() {
-    var open = KO.unlocked(save), html = '';
-    $('mapStars').textContent = KO.totalStars(save) + '⭐';
-    for (var w = 0; w < KO.WORLDS.length; w++) {
-      html += '<div class="world"><h3><i style="background:' + KO.WORLDS[w].color + '"></i>' + KO.WORLDS[w].name + '</h3><div class="lv">';
-      for (var j = 0; j < PER; j++) {
-        var i = w * PER + j, st = save.stars[i];
-        html += '<button type="button" class="lvl' + (i === idx ? ' cur' : '') + '" data-level="' + i + '"' + (i > open ? ' disabled' : '') + ' title="' + levelName(i) + '">' +
-          '<span dir="ltr">' + (i > open ? '🔒' : shortId(i)) + '</span><small dir="ltr">' + (i > open ? '' : '★★★'.slice(0, st) + '☆☆☆'.slice(0, 3 - st)) + '</small></button>';
-      }
-      html += '</div></div>';
-    }
-    $('worlds').innerHTML = html;
+    $('mapStars').textContent = LTR(KO.totalStars(save) + '/' + N * 3 + '⭐');
+    var box = $('worlds'), open = KO.unlocked(save), next = nextLevel();
+    box.textContent = '';
+    KO.WORLDS.forEach(function (wd, wi) {
+      var sec = el('section', 'world');
+      sec.style.setProperty('--wc', wd.color);
+      sec.appendChild(el('h3', '', (wi + 1) + ' · ' + wd.name));
+      var row = el('div', 'lvls');
+      wd.levels.forEach(function (lv, li) {
+        var i = wi * PER + li, b = el('button', 'lvl' + (i === next ? ' next' : '') + (li === PER - 1 ? ' race' : ''));
+        b.type = 'button';
+        b.dataset.level = i;
+        b.disabled = i > open;
+        b.appendChild(el('b', '', i > open ? '🔒' : li === PER - 1 ? '🔥' : lv.name));
+        var st = el('span', 'st', '★★★');
+        st.dataset.n = save.stars[i];
+        b.appendChild(st);
+        if (save.best[i]) b.appendChild(el('small', '', secs(save.best[i]) + 'ث'));
+        b.setAttribute('aria-label', (wi + 1) + '-' + (li + 1) + ' ' + lv.name + (i > open ? ' (مقفلة)' : ' · ' + save.stars[i] + ' من 3 نجوم'));
+        row.appendChild(b);
+      });
+      sec.appendChild(row);
+      box.appendChild(sec);
+    });
+    $('mapRush').hidden = !KO.rushOpen(save);
   }
   function paintSkins() {
-    var html = '';
-    store.set('skinsSeen', save.coins);
-    $('skinsCoins').textContent = save.coins + '🪙';
-    KO.SKINS.forEach(function (s) {
-      var open = save.coins >= s.need, bg = s.color === 'rainbow' ? 'conic-gradient(#ff5e5e,#ffd23f,#5be3a6,#5bc0ff,#9f7aea,#ff5e5e)' : s.color;
-      html += '<button type="button" class="skin' + (save.skin === s.id ? ' on' : '') + '" data-skin="' + s.id + '"' + (open ? '' : ' disabled') + '>' +
-        '<i style="background:' + bg + ';color:' + (s.color === 'rainbow' ? '#fff' : s.color) + '"></i><span>' + (open ? (save.skin === s.id ? '✓' : 'اختر') : '🔒 ' + LTR(s.need + '🪙')) + '</span></button>';
+    $('skinsCoins').textContent = LTR(save.coins + '🪙');
+    var box = $('skins');
+    box.textContent = '';
+    KO.SKINS.forEach(function (k) {
+      var open = save.coins >= k.need, b = el('button', 'skin' + (save.skin === k.id ? ' on' : ''));
+      b.type = 'button';
+      b.dataset.skin = k.id;
+      b.disabled = !open;
+      var cv = el('canvas');
+      cv.width = 80; cv.height = 80;
+      var c = cv.getContext('2d');
+      A.hero(c, { x: 40, y: 66, skin: k.id, mode: 'idle', t: 0 });
+      if (!open) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#2a2350'; c.fillRect(0, 0, 80, 80); }
+      b.appendChild(cv);
+      b.appendChild(el('span', '', open ? (save.skin === k.id ? '✓' : '') : '🔒 ' + LTR(k.need + '🪙')));
+      b.setAttribute('aria-pressed', String(save.skin === k.id));
+      b.setAttribute('aria-label', 'لون ' + k.id + (open ? '' : ' (يحتاج ' + k.need + ' عملة)'));
+      box.appendChild(b);
     });
-    $('skins').innerHTML = html;
+    store.set('skinsSeen', save.coins);
   }
 
-  /* ------------------------------------------------------------ a level */
+  /* ------------------------------------------------------------ a course */
   function start(i) {
     closeRound();
-    idx = Kit.clamp(i, 0, KO.COUNT - 1);
+    rush = false;
+    idx = Kit.clamp(i | 0, 0, N - 1);
     run = KO.create(idx, dda.level, 1 + Math.floor(Math.random() * 1e9));
-    board = null; celebrate = 0; settled = null; flashes = []; popups = []; fx.clear();
-    hero = { from: null, to: 'Space', t: 1, sq: 0, mood: '', moodT: 0, x: 0, y: 0 };
-    placeHero();
+    begin(idOf(idx));
     coach = !save.coach && idx === 0 ? 1 : 0;
+    coachT = 0;
     if (coach) Kit.stats.tutorial('start');
+    var K = KO.keysOf(idx);
+    say('المرحلة ' + (Math.floor(idx / PER) + 1) + '-' + (idx % PER + 1) + ': ' + nameOf(idx) + (K.race ? '. سباق! الحمم خلفك.' : '') + ' اضغط الزر المضيء.');
+  }
+  function startRush() {
+    closeRound();
+    rush = true;
+    run = KO.createRush(KO.rushPool(save), dda.level, 1 + Math.floor(Math.random() * 1e9));
+    begin('rush');
+    coach = 0;
+    say('سباق الحمم: اضغط الأزرار بسرعة قبل أن تمسك بك الحمم!');
+  }
+  function begin(roundId) {
+    settled = null; endT = 0; camX = 0; flash = null; pops = []; newBest = false;
+    fx.clear(); shake.update(99);
     roundOpen = true;
-    Kit.stats.round('w' + (Math.floor(idx / PER) + 1) + '-' + (idx % PER + 1));
     Kit.track.tier(dda.tier);
-    Kit.keys.reset();
+    Kit.stats.round(roundId);
     setScreen('play');
-    if (J) J.select();
+    handle(run.ev);   // the first key is armed already
   }
   function closeRound() { if (roundOpen) { roundOpen = false; Kit.stats.end('quit'); } }
-  function settle(e) {
+  function settle() {
     if (!roundOpen) return;
     roundOpen = false;
-    Kit.stats.end('win', e.stars);
-    var perHop = e.time / Math.max(1, run.path.length);
-    dda.result(e.wrong <= 2 && perHop < 1.6 ? 1 : e.wrong <= 6 ? 0.6 : 0.25);
-    settled = { stars: e.stars, time: e.time, wrong: e.wrong, coins: e.coins, news: KO.record(save, idx, { stars: e.stars, time: Math.max(0.1, e.time), coins: e.coins }) };
-    if (coach) endCoach();
+    var r = run, out;
+    if (rush) {
+      Kit.stats.end('end', r.passed);
+      dda.result(Kit.clamp(r.passed / 40, 0, 1));
+      out = KO.recordRush(save, r.passed, r.coins);
+      settled = { rush: true, score: r.passed, coins: r.coins, wrong: r.wrong, news: out };
+    } else if (r.caught) {
+      Kit.stats.end('lose', r.passed);
+      dda.result(0.1);
+      settled = { caught: true, score: r.passed, coins: r.coins, wrong: r.wrong, news: { skin: null, opened: -1 } };
+      save.coins += r.coins;
+    } else {
+      var stars = KO.stars(r);
+      Kit.stats.end('win', stars);
+      dda.result(stars === 3 ? 1 : stars === 2 ? 0.7 : 0.4);
+      out = KO.record(save, idx, { stars: stars, time: r.t, coins: r.coins });
+      newBest = out.newBest;
+      settled = { stars: stars, time: r.t, par: r.par, gold: r.gold, coins: r.coins, wrong: r.wrong, news: out };
+      if (coach) { coach = 0; save.coach = true; Kit.stats.tutorial('done'); }
+    }
     fresh = false;
     persist();
+    endT = 1.4;
   }
-  function endCoach() { coach = 0; save.coach = true; Kit.stats.tutorial('done'); persist(); }
   function showResult() {
-    var r = settled;
-    $('resTitle').textContent = r.stars === 3 ? 'أصابع البرق! ⚡' : r.stars === 2 ? 'وصلت! 🎉' : 'وصل زرّور! 👏';
-    $('resSub').textContent = KO.WORLDS[Math.floor(idx / PER)].name + ' · ' + LTR(shortId(idx)) + ' · ' + levelName(idx);
-    var stars = $('resStars').children;
-    for (var i = 0; i < 3; i++) stars[i].className = i < r.stars ? 'on' : '';
-    $('resTime').textContent = r.time.toFixed(1);
-    $('resWrong').textContent = String(r.wrong);
-    $('resCoins').textContent = '+' + r.coins;
+    var r = settled, i, stars = $('resStars').children;
+    cardT = 0;
+    $('resNext').hidden = !!(r.rush || r.caught || idx >= N - 1);
+    $('resStars').hidden = !!(r.rush || r.caught);
+    if (r.rush) {
+      $('resTitle').textContent = r.news.newBest ? 'رقم قياسي جديد! 🔥' : 'سباق الحمم 🔥';
+      $('resSub').textContent = 'عبرت ' + r.score + ' عقبة قبل أن تمسك بك الحمم.';
+      $('resTimeLabel').textContent = 'عقبات';
+      $('resTime').textContent = LTR(r.score);
+      $('resBest').textContent = LTR(save.rush);
+    } else if (r.caught) {
+      $('resTitle').textContent = 'الحمم أمسكت بك! 🌋';
+      $('resSub').textContent = 'اضغط الأزرار أبكر ليجري زرّور بلا توقف. حاول مرة أخرى!';
+      $('resTimeLabel').textContent = 'عقبات';
+      $('resTime').textContent = LTR(r.score);
+      $('resBest').textContent = save.best[idx] ? secs(save.best[idx]) : '-';
+    } else {
+      $('resTitle').textContent = r.news.newBest ? 'رقم قياسي جديد! ⏱' : r.stars === 3 ? 'سريع جدًّا! 🏆' : 'وصلت! 🎉';
+      $('resSub').textContent = LTR((Math.floor(idx / PER) + 1) + '-' + (idx % PER + 1)) + ' · \u2068' + nameOf(idx) + '\u2069 · ⭐⭐ ' + LTR('≤' + r.par.toFixed(1)) + 'ث · ⭐⭐⭐ ' + LTR('≤' + r.gold.toFixed(1)) + 'ث';
+      for (i = 0; i < 3; i++) stars[i].className = i < r.stars ? 'on' : '';
+      $('resTimeLabel').textContent = 'الوقت';
+      $('resTime').textContent = secs(r.time);
+      $('resBest').textContent = secs(save.best[idx]);
+    }
+    $('resWrong').textContent = LTR(r.wrong);
+    $('resCoins').textContent = LTR('+' + r.coins);
     var news = '';
     if (r.news.skin) news = 'لون جديد لزرّور! 🎨';
-    else if (r.news.opened >= 0 && r.news.opened % PER === 0) news = 'عالم جديد: ' + KO.WORLDS[r.news.opened / PER].name + '!';
-    else if (r.news.newBest) news = 'أسرع من قبل! ⏱';
+    else if (!r.rush && !r.caught && r.news.opened === PER && KO.rushOpen(save)) news = 'فُتح سباق الحمم! 🔥 جرّبه من القائمة.';
+    else if (r.news.opened > 0 && r.news.opened % PER === 0) news = 'عالم جديد: ' + KO.WORLDS[r.news.opened / PER].name + '! 🗺';
     $('resNews').hidden = !news;
     $('resNews').textContent = news;
-    $('resNext').hidden = idx >= KO.COUNT - 1;
-    $('resAgain').textContent = r.stars < 3 ? '↻ حاول بلا أخطاء' : '↻ مرة أخرى';
-    cardT = 0;
     setScreen('result');
-    if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
+    say($('resTitle').textContent + ' ' + $('resSub').textContent);
+    if (J && r.stars) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
-  function pause() { if (screen === 'play') { Kit.keys.reset(); setScreen('pause'); } }
+
+  function pause() { if (screen === 'play' && run && !run.done) { Kit.keys.reset(); setScreen('pause'); } }
   function resume() { if (screen === 'pause') setScreen('play'); }
   Kit.lifecycle({ pause: pause, reset: function () { Kit.keys.reset(); } });
+  window.addEventListener('pagehide', pause);
 
-  /* ------------------------------------------------------------ input */
+  /* ------------------------------------------------------------ keys */
   document.addEventListener('keydown', function (e) {
     if (!Kit.isGameKeyEvent(e)) return;
     var c = e.code;
@@ -156,37 +234,44 @@
     }
     if (screen === 'play') {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      if (KO.KEY[c]) e.preventDefault();
+      if (KO.KEY[c] || c === 'NumpadEnter') e.preventDefault();
       if (e.repeat || !run || run.done) return;
-      if (run.next === run.path.length - 1 && (c === 'NumpadEnter')) c = 'Enter';
-      KO.press(run, c);
-      handleEvents();
+      Kit.stats.act();
+      var res = KO.press(run, c);
+      if (res !== 'idle') handle(run.ev);
+      run.ev = [];
       return;
     }
-    if (e.repeat) return;
-    if (screen === 'title' && (c === 'Enter' || c === 'NumpadEnter' || c === 'Space')) { e.preventDefault(); start(nextLevel()); }
-    else if (screen === 'pause' && (c === 'Space' || c === 'Enter')) { e.preventDefault(); resume(); }
+    if (e.repeat || (e.target && e.target.closest && e.target.closest('button'))) return;
+    var go = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
+    if (screen === 'title' && go) { e.preventDefault(); start(nextLevel()); }
+    else if (screen === 'pause' && go) { e.preventDefault(); resume(); }
     else if (screen === 'result' && cardT > 0.6) {
-      if (c === 'KeyR') start(idx);
-      else if ((c === 'Enter' || c === 'NumpadEnter') && !$('resNext').hidden) { e.preventDefault(); start(idx + 1); }
+      if (c === 'KeyR') again();
+      else if (go && !$('resNext').hidden) { e.preventDefault(); start(idx + 1); }
+      else if (go) { e.preventDefault(); again(); }
     }
   });
-  $('btnPlay').addEventListener('click', function () { start(nextLevel()); });
-  $('btnMap').addEventListener('click', function () { if (J) J.tap(); setScreen('map'); });
-  $('btnSkins').addEventListener('click', function () { if (J) J.tap(); setScreen('skins'); });
-  $('btnLegend').addEventListener('click', function () { save.legend = save.legend === 'en' ? 'ar' : 'en'; persist(); if (J) J.toggle(save.legend === 'en'); paintTitle(); board = null; });
-  $('mapBack').addEventListener('click', function () { setScreen('title'); });
-  $('skinsBack').addEventListener('click', function () { setScreen('title'); });
-  $('btnPause').addEventListener('click', pause);
-  $('btnResume').addEventListener('click', resume);
-  $('btnRestart').addEventListener('click', function () { start(idx); });
-  $('btnHome').addEventListener('click', function () { closeRound(); setScreen('map'); });
-  $('resAgain').addEventListener('click', function () { start(idx); });
-  $('resNext').addEventListener('click', function () { start(idx + 1); });
-  $('resMap').addEventListener('click', function () { setScreen('map'); });
+  function again() { if (settled && settled.rush) startRush(); else start(idx); }
+  function on(id, fn) { $(id).addEventListener('click', fn); }
+  on('btnPlay', function () { start(nextLevel()); });
+  on('btnRush', function () { if (J) J.select(); startRush(); });
+  on('mapRush', function () { if (J) J.select(); startRush(); });
+  on('btnMap', function () { if (J) J.tap(); setScreen('map'); });
+  on('btnSkins', function () { if (J) J.tap(); setScreen('skins'); });
+  on('btnLegend', function () { save.legend = save.legend === 'en' ? 'ar' : 'en'; persist(); if (J) J.toggle(save.legend === 'en'); paintTitle(); dirty = true; });
+  on('mapBack', function () { if (J) J.back(); setScreen('title'); });
+  on('skinsBack', function () { if (J) J.back(); setScreen('title'); });
+  on('btnPause', pause);
+  on('btnResume', resume);
+  on('btnRestart', function () { if (rush) startRush(); else start(idx); });
+  on('btnHome', function () { closeRound(); run = null; setScreen('map'); });
+  on('resAgain', again);
+  on('resNext', function () { start(idx + 1); });
+  on('resMap', function () { run = null; setScreen('map'); });
   $('worlds').addEventListener('click', function (e) {
     var b = e.target.closest('[data-level]');
-    if (b && !b.disabled) start(Number(b.dataset.level));
+    if (b && !b.disabled) { if (J) J.select(); start(Number(b.dataset.level)); }
   });
   $('skins').addEventListener('click', function (e) {
     var b = e.target.closest('[data-skin]');
@@ -196,220 +281,196 @@
     paintSkins();
   });
 
-  /* ------------------------------------------------------------ events → juice */
-  function popup(x, y, text, color, size) {
-    popups.push({ x: x, y: y, text: text, color: color || '#fff', size: size || 30, life: 1 });
-    if (popups.length > 6) popups.shift();
+  /* ------------------------------------------------------------ events → sound and sparkle */
+  function heroScreen() { return { x: run.x - camX, y: heroY(run) }; }
+  function heroY(r) {
+    if (r.mode === 'move') { var o = r.obs[r.next]; return A.gy(o.h0) - KO.moveY(r); }
+    return A.gy(r.h);
   }
-  function placeHero() {
-    var p = A.keyTop(hero.to);
-    hero.x = p.x; hero.y = p.y;
-  }
-  function handleEvents() {
-    if (!run) return;
-    for (var i = 0; i < run.ev.length; i++) {
-      var e = run.ev[i];
-      if (e.type === 'hop') {
-        Kit.track.hit();
-        hero.from = hero.to; hero.to = e.code; hero.t = 0; hero.mood = ''; hero.moodT = 0;
-        flashes.push({ code: e.code, color: '#5be3a6', life: 0.35 });
-        if (J) { if (e.coin) J.coin(run.got); else J.jump(); if (e.combo >= 3 && e.combo % 3 === 0) J.streak(e.combo); }
-        var p = A.keyTop(e.code);
-        if (e.coin) popup(p.x, p.y - 80, '+🪙', '#ffd23f', 30);
-        if (e.combo >= 5 && e.combo % 5 === 0) popup(W / 2, 250, 'سلسلة ×' + LTR(e.combo) + ' 🔥', '#fff27a', 38);
-        if (coach) endCoach();
-      } else if (e.type === 'wrong') {
-        Kit.track.miss();
-        flashes.push({ code: e.code, color: '#ff5c5c', life: 0.45 });
-        hero.mood = 'oops'; hero.moodT = 0.6;
-        shake.add(3);
-        if (J) J.error();
-      } else if (e.type === 'slime') {
-        hero.mood = 'slime'; hero.moodT = 1.2;
-        shake.add(8);
-        popup(W / 2, 250, 'لحقك الجيلي! 🫧', '#ff9fd8', 34);
-        if (J) J.fail();
-      } else if (e.type === 'done') {
-        celebrate = 1.6;
-        if (J) J.levelUp();
-        var q = A.keyTop('Enter');
-        fx.burst(q.x, q.y - 30, { count: 70, colors: ['#ffd23f', '#ff6fae', '#5be3a6', '#5bc0ff', '#fff'], speed: 460, gravity: 320, life: 1.3 });
-        popup(W / 2, 240, e.stars === 3 ? 'أصابع البرق! ⚡' : 'وصلت! 🎉', '#fff27a', 48);
-        settle(e);
+  function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, t: 1, color: color || '#ffffff' }); }
+  function handle(evs) {
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i], h = heroScreen();
+      switch (e.t) {
+        case 'arm': Kit.track.cue(); break;
+        case 'go': if (J) J.whoosh(0.6); break;
+        case 'ok':
+          Kit.track.hit();
+          flash = { code: e.key, color: '#7ee05a', a: 1 };
+          if (J) J.streak(Math.min(8, run.combo + 1));
+          if (coach === 1) { coach = 2; coachT = 0; }
+          break;
+        case 'wrong':
+          Kit.track.miss();
+          flash = { code: e.key, color: '#ff5c5c', a: 1 };
+          if (J) J.error();
+          shake.add(4);
+          var k = KO.KEY[e.key], L = k ? A.labels(k, save.legend) : null;
+          if (L) pop('✗ ' + L.big, h.x, h.y - 90, '#ff8a8a');
+          break;
+        case 'move': if (J) { if (e.kind === 'pad') J.jump(1); else if (e.kind === 'zip' || e.kind === 'bar') J.whoosh(0.7); else J.jump(0.5); } break;
+        case 'land':
+          if (J) J.land(0.4);
+          if (e.flow) {
+            if (J) J.coin(Math.min(5, 1 + (e.combo % 5)));
+            fx.burst(h.x, h.y - 30, { count: 8, speed: 160, colors: ['#ffd43b', '#fff3b0'], gravity: 300, life: 0.5 });
+            pop('+1 🪙' + (e.combo >= 3 ? '  ×' + e.combo : ''), h.x, h.y - 80, '#ffd43b');
+          }
+          break;
+        case 'wait': if (J) J.tap(); break;
+        case 'finish':
+          if (J) J.levelUp();
+          fx.burst(h.x, h.y - 40, { count: 50, speed: 380, colors: ['#ffd43b', '#ff6fae', '#5bc0ff', '#7ee05a'], gravity: 420, life: 1.2 });
+          settle();
+          break;
+        case 'caught':
+          if (J) J.fail();
+          shake.add(14);
+          fx.burst(h.x, h.y - 20, { count: 40, speed: 320, colors: ['#ff4d2e', '#ffd04a', '#8a1a0a'], gravity: 500, life: 0.9 });
+          settle();
+          break;
       }
     }
-    run.ev.length = 0;
   }
 
-  /* ------------------------------------------------------------ loop */
+  /* ------------------------------------------------------------ the loop */
   function update(dt) {
-    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     clock += dt;
-    if (screen === 'title' || screen === 'map' || screen === 'skins') { stepDemo(dt); return; }
-    if (screen !== 'play' || !run) return;
-    KO.step(run, dt);
-    handleEvents();
-    if (coach || run.done) Kit.stats.busy();
-    if (run.done) { celebrate -= dt; if (celebrate <= 0 && settled) showResult(); }
-    stepHero(hero, dt, true);
-    for (var i = flashes.length - 1; i >= 0; i--) { flashes[i].life -= dt; if (flashes[i].life <= 0) flashes.splice(i, 1); }
-    for (var p = popups.length - 1; p >= 0; p--) { popups[p].life -= dt; popups[p].y -= 28 * dt; if (popups[p].life <= 0) popups.splice(p, 1); }
-    fx.update(dt);
-    shake.update(dt);
+    fx.update(dt); shake.update(dt);
+    if (flash && (flash.a -= dt * 2.5) <= 0) flash = null;
+    for (var i = pops.length - 1; i >= 0; i--) { pops[i].t -= dt; pops[i].y -= 40 * dt; if (pops[i].t <= 0) pops.splice(i, 1); }
+    if (screen === 'result') cardT += dt;
+    if (screen !== 'play' || !run) { Kit.keys.endFrame(); return; }
+    if (run.done) {
+      Kit.stats.busy();
+      endT -= dt;
+      if (endT <= 0 && settled) showResult();
+      Kit.keys.endFrame();
+      return;
+    }
+    if (coach) { Kit.stats.busy(); coachT += dt; if (coach === 2 && coachT > 5) coach = 3; }
+    handle(KO.step(run, dt));
+    var want = Math.max(0, run.x - A.HX);
+    camX += (want - camX) * Math.min(1, dt * 8);
     Kit.keys.endFrame();
-  }
-  function stepHero(h, dt, loud) {
-    if (h.t < 1) {
-      h.t = Math.min(1, h.t + dt / HOP_T);
-      var a = h.from ? A.keyTop(h.from) : A.keyTop(h.to), b = A.keyTop(h.to), e = h.t;
-      h.x = a.x + (b.x - a.x) * e;
-      h.y = a.y + (b.y - a.y) * e - Math.sin(e * Math.PI) * (70 + Math.hypot(b.x - a.x, b.y - a.y) * 0.12);
-      h.sq = -0.25;
-      if (h.t >= 1) {
-        h.sq = 0.5;
-        if (loud) fx.burst(b.x, b.y, { count: 8, colors: ['#fff', '#ffd6ec'], speed: 140, gravity: 260, life: 0.35 });
-      }
-    } else {
-      var p = A.keyTop(h.to);
-      h.x = p.x; h.y = p.y;
-      h.sq += (0 - h.sq) * Math.min(1, dt * 14);
-    }
-    if (h.moodT > 0) { h.moodT -= dt; if (h.moodT <= 0) h.mood = ''; }
-  }
-
-  // The title shows زرّور hopping a home-row path by himself.
-  function stepDemo(dt) {
-    if (!demo) demo = { run: KO.create(5, 0.2, 9), hero: { from: null, to: 'KeyF', t: 1, sq: 0, mood: '', moodT: 0, x: 0, y: 0 }, wait: 0.5 };
-    var d = demo;
-    d.wait -= dt;
-    if (d.wait <= 0 && d.hero.t >= 1) {
-      if (d.run.done) demo = null;
-      else { var c = KO.target(d.run); KO.press(d.run, c); d.run.ev.length = 0; d.hero.from = d.hero.to; d.hero.to = c; d.hero.t = 0; d.wait = 0.45; }
-    }
-    if (demo) stepHero(demo.hero, dt, false);
-    fx.update(dt);
   }
 
   /* ------------------------------------------------------------ drawing */
-  function boardPic(pool) {
-    var k = Math.min(2, Math.max(1, canvas.width / W)), key = pool.join(',') + save.legend + k;
-    if (!board || boardFor !== key) {
-      board = document.createElement('canvas');
-      board.width = Math.round(W * k); board.height = Math.round(H * k);
-      var c = board.getContext('2d');
-      c.scale(k, k);
-      A.sky(c, KO.WORLDS[Math.floor(idx / PER)].color);
-      A.keyboard(c, pool, save.legend);
-      boardFor = key;
-    }
-    return board;
-  }
+  var MOVING = { title: 1, play: 1 };
   function render() {
-    var c = ctx;
-    if (screen === 'title' || screen === 'map' || screen === 'skins' || !run) {
-      if (!demo) stepDemo(0);
-      c.drawImage(boardPic(KO.keysOf(5).pool), 0, 0, W, H);
-      var t0 = KO.target(demo.run);
-      if (t0) A.glow(c, t0, Math.sin(clock * 6) * 0.5 + 0.5, '#ffd23f');
-      A.hero(c, demo.hero.x, demo.hero.y, demo.hero.sq, 0, skinColor(), '', clock);
-      return;
-    }
-    var r = run, target = KO.target(r), help = KO.helpLevel(r);
+    if (!MOVING[screen] && !dirty) return;
+    dirty = false;
+    var r = screen === 'title' || screen === 'map' || screen === 'skins' ? demo : run;
+    if (!r) { demo = demo || KO.create(nextLevel(), 0.3, 11); r = demo; }
+    var th = r === demo ? A.THEMES[Math.floor(nextLevel() / PER)] : theme(), c = ctx, cx = r === demo ? 0 : camX;
     c.save();
     c.translate(shake.x, shake.y);
-    c.drawImage(boardPic(r.S.pool), 0, 0, W, H);
-    for (var i = 0; i < flashes.length; i++) A.flashKey(c, flashes[i].code, flashes[i].color, flashes[i].life * 1.6);
-    // the next two keys after this one, faint, so quick fingers can look ahead
-    for (var n = 1; n <= 2; n++) {
-      var la = r.path[r.next + n];
-      if (la) { var lp = A.keyTop(la); c.fillStyle = 'rgba(255,214,236,' + (0.55 - n * 0.18) + ')'; c.beginPath(); c.arc(lp.x, lp.y + 16, 9 - n * 2, 0, Math.PI * 2); c.fill(); }
+    A.background(c, th, cx, clock);
+    var target = r === demo ? null : KO.target(r);
+    A.course(c, r, th, cx, { t: clock, legend: save.legend, target: target });
+    if (r !== demo && !rush && save.best[idx] && !r.done) {
+      var gx = ghostX(r);
+      if (gx != null) A.ghost(c, gx - cx, A.gy(heightAt(r, gx)), clock);
     }
-    for (var m = r.next; m < Math.min(r.path.length, r.next + 3); m++) if (r.coins[m]) { var cp = A.keyTop(r.path[m]); A.coin(c, cp.x + 24, cp.y - 18, 0.9, clock + m); }
-    if (target) {
-      var pulse = Math.sin(clock * (help ? 10 : 6)) * 0.5 + 0.5;
-      A.glow(c, target, pulse, help >= 2 ? '#ff9f1c' : '#ffd23f');
-      var tp = A.keyTop(target), bob = Kit.motion.reduced() ? 0 : Math.sin(clock * 6) * 6;
-      c.fillStyle = '#ffd23f'; c.strokeStyle = '#1c1a3a'; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(tp.x - 14, tp.y - 62 + bob); c.lineTo(tp.x + 14, tp.y - 62 + bob); c.lineTo(tp.x, tp.y - 42 + bob); c.closePath(); c.fill(); c.stroke();
-    }
-    A.hero(c, hero.x, hero.y, hero.sq, target ? Math.sign(A.keyTop(target).x - hero.x) : 0, skinColor(), r.done ? 'yay' : hero.mood, clock);
-    c.restore();
-    drawHud(c, r, target, help);
+    var hy = r === demo ? A.gy(0) : heroY(r);
+    var o = r.obs[r.next];
+    A.hero(c, { x: r.x - cx, y: hy, skin: save.skin, mode: r === demo ? 'idle' : r.done && !r.caught ? 'done' : r.caught ? 'caught' : r.mode === 'ready' ? 'wait' : r.mode,
+      t: clock, kind: o ? o.kind : '', p: o && r.mode === 'move' ? Math.min(1, r.moveT / o.dur) : 0 });
+    if (r.S.race && r !== demo) A.wave(c, th, r.lava - cx, clock);
     fx.draw(c);
-    drawPopups(c);
+    c.restore();
+    if (r === demo) return;
+    drawPops(c);
+    if (screen === 'play' || screen === 'pause') drawHud(c, r, target);
   }
-  function drawHud(c, r, target, help) {
-    c.save();
-    // the big key card: what to press
-    if (target) {
-      var k = KO.KEY[target], cw = target === 'Space' || target === 'Enter' ? 300 : 150, cx = W / 2, cy = 120;
-      c.fillStyle = '#1c1a3a55'; c.beginPath(); c.roundRect(cx - cw / 2, cy - 68, cw, 146, 26); c.fill();
-      c.fillStyle = '#fff'; c.strokeStyle = '#1c1a3a'; c.lineWidth = 5; c.beginPath(); c.roundRect(cx - cw / 2, cy - 76, cw, 140, 26); c.fill(); c.stroke();
-      c.fillStyle = '#1c1a3a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      var big = target === 'Space' ? 'مسافة' : target === 'Enter' ? 'Enter ⏎' : save.legend === 'en' ? k.lat : k.ar || k.lat;
-      var small = target === 'Space' ? 'Space' : target === 'Enter' ? 'إدخال' : save.legend === 'en' ? k.ar : k.lat;
-      c.font = '700 ' + (big.length > 2 ? 52 : 86) + 'px Fredoka, sans-serif'; c.fillText(big, cx, cy - 10);
-      if (small && small !== big) { c.font = '700 26px Fredoka, sans-serif'; c.fillStyle = '#6b62a8'; c.fillText(small, cx, cy + 44); }
-      if (help >= 2 && k.finger >= 0) {
-        var text = 'استعمل ' + KO.FINGERS[k.finger] + (k.bump ? ' · تحسّس النتوء' : '');
-        c.font = '700 24px Fredoka, sans-serif';
-        var tw = c.measureText(text).width + 36;
-        c.fillStyle = '#ff9f1c'; c.beginPath(); c.roundRect(cx - tw / 2, cy + 82, tw, 40, 20); c.fill();
-        c.fillStyle = '#1c1a3a'; c.fillText(text, cx, cy + 103);
-      }
+  function heightAt(r, x) {
+    for (var i = 0; i < r.obs.length; i++) {
+      var o = r.obs[i];
+      if (x < o.edge) return o.h0;
+      if (x < o.land) return o.h0 + (o.h1 - o.h0) * (x - o.edge) / (o.land - o.edge);
     }
-    // progress and the race
-    var px = W - 400, py = 30, pw = 300, done = r.next / r.path.length;
-    c.fillStyle = '#ffffff33'; c.beginPath(); c.roundRect(px, py, pw, 20, 10); c.fill();
-    c.fillStyle = KO.WORLDS[Math.floor(idx / PER)].color; c.beginPath(); c.roundRect(px + pw - Math.max(20, pw * done), py, Math.max(20, pw * done), 20, 10); c.fill();
-    if (r.S.race) {
-      var wv = Math.max(0, r.wave) / r.path.length;
-      c.fillStyle = '#ff6fae'; c.beginPath(); c.arc(px + pw - pw * wv, py + 10, 13, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#1c1a3a'; c.font = '700 14px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🫧', px + pw - pw * wv, py + 11);
+    return r.obs.length ? r.obs[r.obs.length - 1].h1 : 0;
+  }
+  // where your best time would be now: the same course at an even pace
+  function ghostX(r) {
+    if (!r.started) return null;
+    var end = r.obs[r.obs.length - 1].land, pace = (end - r.x0) / save.best[idx];
+    return Math.min(end, r.x0 + pace * r.t);
+  }
+  function pill(c, x, y, text, bg, fg, size, align) {
+    c.font = '700 ' + size + 'px ' + FONT;
+    var tw = c.measureText(text).width, ww = tw + size * 1.2, hh = size * 1.7;
+    var x0 = align === 'left' ? x : align === 'right' ? x - ww : x - ww / 2;
+    c.fillStyle = bg; A.rr(c, x0, y - hh / 2, ww, hh, hh / 2); c.fill();
+    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, x0 + ww / 2, y + 1);
+    return ww;
+  }
+  function drawHud(c, r, target) {
+    // time (or obstacles in Lava Rush), coins and the combo
+    if (rush) pill(c, W - 90, 36, '🔥 ' + LTR(r.passed) + '  ·  الأفضل ' + LTR(save.rush), '#1c1a3add', '#ffffff', 24, 'right');
+    else {
+      var t = r.t, col = t <= r.gold ? '#7ee05a' : t <= r.par ? '#ffd43b' : '#ffffff';
+      pill(c, W - 90, 36, '⏱ ' + secs(t), '#1c1a3add', col, 26, 'right');
+      pill(c, W - 90, 84, '⭐⭐⭐ ' + LTR('≤' + r.gold.toFixed(1)) + '   ⭐⭐ ' + LTR('≤' + r.par.toFixed(1)), '#1c1a3aaa', '#ffffff', 16, 'right');
     }
-    c.font = '700 22px Fredoka, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
-    c.fillText(KO.WORLDS[Math.floor(idx / PER)].name + ' ' + LTR(shortId(idx)) + ' · ' + levelName(idx), W - 100, 74);
-    c.textAlign = 'left';
-    c.fillText('🪙 ' + LTR(r.got) + '   ⏱ ' + LTR(Math.floor(r.t)), 90, 36);
-    if (coach) {
-      var k0 = KO.KEY[KO.target(r) || 'KeyF'];
-      var tip = 'ابحث على لوحة مفاتيحك عن الزر المضيء' + (k0 && k0.bump ? ' · لزرّ F نتوء صغير!' : '') + ' ثم اضغطه';
-      c.font = '700 24px Fredoka, sans-serif'; c.textAlign = 'center';
-      var w2 = c.measureText(tip).width + 40;
-      c.fillStyle = '#fff'; c.strokeStyle = '#1c1a3a'; c.lineWidth = 4;
-      c.beginPath(); c.roundRect(W / 2 - w2 / 2, 222, w2, 46, 23); c.fill(); c.stroke();
-      c.fillStyle = '#1c1a3a'; c.fillText(tip, W / 2, 246);
+    var x = 90;
+    x += pill(c, x, 36, '🪙 ' + LTR(r.coins), '#1c1a3add', '#ffd43b', 22, 'left') + 8;
+    if (r.combo >= 2) pill(c, x, 36, '⚡ ×' + LTR(r.combo), '#ff6fae', '#ffffff', 22, 'left');
+    // progress along the course
+    if (!rush) {
+      var n = r.obs.length, bx = 360, bw = W - 720, done = r.passed / n;
+      c.fillStyle = '#1c1a3a88'; A.rr(c, bx, 20, bw, 14, 7); c.fill();
+      c.fillStyle = '#7ee05a'; A.rr(c, bx, 20, Math.max(14, bw * done), 14, 7); c.fill();
+      c.font = '700 20px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🏁', bx + bw + 16, 26);
+      if (save.best[idx] && r.started) { var g = Math.min(1, r.t / save.best[idx]); c.fillStyle = '#ffffffcc'; c.beginPath(); c.arc(bx + bw * g, 27, 6, 0, Math.PI * 2); c.fill(); }
+    }
+    if (r.S.race && r.started) {
+      var gap = r.x - r.lava;
+      if (gap < 360) pill(c, W / 2, 70, '🌋 الحمم قريبة! أسرع!', gap < 180 ? '#ff4d2eee' : '#ff8a3dcc', '#ffffff', 22);
+    }
+    // the small keyboard: where the key is, and which finger presses it
+    var help = KO.helpLevel(r) + (coach === 1 ? 1 : 0), u = 30, bx2 = (W - 15 * u) / 2, by = H - 5 * u - 14;
+    A.board(c, bx2, by, u, { want: target ? target.key : null, pool: r.S.pool.concat(r.S.fresh), help: help, legend: save.legend, t: clock, flash: flash });
+    if (target && help >= 1) {
+      var k = KO.KEY[target.key], fname = k && k.finger >= 0 ? KO.FINGERS[k.finger] : '';
+      if (fname) pill(c, W / 2, by - 30, '☝ ' + fname + (k.bump ? ' · تحسّ النتوء الصغير' : ''), A.FINGER_COLORS[k.finger], '#1c1a3a', 20);
+    }
+    // the coach
+    var line = coach === 1 ? 'اضغط الزر المضيء على لوحة مفاتيحك!' : coach === 2 ? 'اضغط الزر التالي قبل أن يصل زرّور إلى الحافة ليجري بلا توقف ⚡' : '';
+    if (!line && r.mode === 'ready' && !coach) line = 'اضغط الزر المضيء لتنطلق!';
+    if (line) pill(c, W / 2, 130, line, '#ffffffee', '#1c1a3a', 24);
+  }
+  function drawPops(c) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 24px ' + FONT; c.lineWidth = 6; c.strokeStyle = '#1c1a3a';
+    for (var i = 0; i < pops.length; i++) {
+      var p = pops[i];
+      c.globalAlpha = Math.min(1, p.t * 2);
+      c.strokeText(p.text, p.x, p.y); c.fillStyle = p.color; c.fillText(p.text, p.x, p.y);
     }
     c.restore();
   }
-  function drawPopups(c) {
-    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (var i = 0; i < popups.length; i++) {
-      var p = popups[i];
-      c.globalAlpha = Math.min(1, p.life * 2);
-      c.font = '700 ' + p.size + 'px Fredoka, sans-serif';
-      c.lineWidth = 6; c.strokeStyle = '#1c1a3a'; c.strokeText(p.text, p.x, p.y);
-      c.fillStyle = p.color; c.fillText(p.text, p.x, p.y);
-    }
-    c.restore();
-  }
+  canvas.addEventListener('contextrestored', function () { dirty = true; });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; });
 
   /* ------------------------------------------------------------ test and debug hook */
   var r1 = function (v) { return Math.round(v * 10) / 10; };
   window.__game = {
     get state() {
-      var r = run;
+      var r = run, tg = r && screen === 'play' ? KO.target(r) : null;
       return {
-        screen: screen, level: idx, id: r ? 'w' + (Math.floor(idx / PER) + 1) + 'l' + (idx % PER + 1) : '',
-        time: r ? Math.round(r.t * 1000) / 1000 : 0, hops: r ? r.hops : 0, next: r ? r.next : 0, started: !!(r && r.started),
-        hero: { x: r1(hero.x), y: r1(hero.y), on: hero.to }, jelly: r ? Math.round(r.wave * 100) / 100 : 0,
-        target: r && screen === 'play' ? KO.target(r) || '' : '', path: r ? r.path.length : 0, wrong: r ? r.wrong : 0,
-        done: !!(r && r.done), stars: settled ? settled.stars : 0, coins: r ? r.got : 0, combo: r ? r.combo : 0,
-        help: r ? KO.helpLevel(r) : 0, coach: coach, race: !!(r && r.S.race), slimed: r ? r.slimed : 0, tier: dda.tier
+        screen: screen, level: idx, rush: rush, id: r ? (rush ? 'rush' : 'w' + (Math.floor(idx / PER) + 1) + 'l' + (idx % PER + 1)) : '',
+        time: r ? Math.round(r.t * 1000) / 1000 : 0, hops: r ? r.hits : 0, next: r ? r.next : 0, started: !!(r && r.started),
+        hero: r ? { x: r1(r.x), mode: r.mode } : null, jelly: r ? r1(r.lava) : 0, mode: r ? r.mode : '',
+        target: tg ? tg.key : '', count: r ? r.obs.length : 0, wrong: r ? r.wrong : 0, passed: r ? r.passed : 0,
+        done: !!(r && r.done), caught: !!(r && r.caught), stars: settled && settled.stars || 0, coins: r ? r.coins : 0, combo: r ? r.combo : 0,
+        par: r ? r.par : 0, gold: r ? r.gold : 0, help: r ? KO.helpLevel(r) : 0, coach: coach, race: !!(r && r.S.race), tier: dda.tier
       };
     },
     get save() { return JSON.parse(JSON.stringify(save)); },
-    run: function () { return run; }
+    run: function () { return run; },
+    start: function (i) { start(i); },
+    rush: function () { startRush(); }
   };
 
   setScreen('title');

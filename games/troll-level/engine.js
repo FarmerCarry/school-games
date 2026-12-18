@@ -1,77 +1,76 @@
 /*
- * المراحل الماكرة — the rules: a fixed-step platformer (60 Hz, no randomness, no DOM) whose
- * tricks are written as data, so a recorded solution replays exactly in the browser and in
- * Node (verify.js).
+ * المراحل الماكرة — the rules. A fixed-step (60 Hz) one-screen platformer with no randomness and
+ * no page access, so a recorded run replays the same in the browser and in Node (verify.js).
  *
- * A level is 32 x 18 tiles of 40 px. Map legend:
- *   #  ground           =  fake ground (looks solid, is not)     -  one-way platform
- *   ^ v < >  spikes     a-z  a group (its kind and moves in level.groups, its tricks in level.tricks)
- *   P  start            D  door (the tile it stands on; it is two tiles tall)   E  a fake door
- *   F  checkpoint flag  C  the star coin    J  spring    B  button    G  gravity flip
+ * A level is 32 x 18 tiles of 40 px, written as a text map (levels.js builds them):
+ *   #  ground        =  fake ground (drawn like ground, you fall through)   -  one-way ledge
+ *   I  ice           ^ v < >  spikes (pointing that way)                    J  spring
+ *   P  start         D  the door (its lower tile; it is two tiles tall)     E  a fake door (it bites)
+ *   F  flag (come back here after a trick)    B  the prank button (the troll gets a bucket of water)
+ *   a-z  a group of tiles that a trick can move; its kind and options are in level.groups:
+ *        kind ground | oneway | ice | spike (dir ^ v < >) | spring, hidden (not there until shown),
+ *        ghost (solid but unseen until bumped), loop [dx, dy, seconds, phase] (glides there and back)
  *
- * Group kinds: ground (default), oneway, spike (dir ^ v < >), saw, spring. Group options: hidden
- * (not there until a trick shows it), ghost (there but invisible until touched), loop
- * [dx, dy, seconds] (glides there and back; phase 0..1 starts it part way), land (a falling
- * group stops on the ground).
- *
- * A trick fires once per life when its condition holds, waits `wait` seconds, then acts.
- *   conditions: zone [x0, x1] (+ rows [y0, y1]), near (tiles from the door), time (seconds
- *     alive), on 'a' (standing on group a), coin, button (any) or btn (the n-th, from 0), fake
- *     (a fake door), flipped (a gravity pad was used), after (a trick's index: once it has
- *     acted and the door or groups it moved have arrived)
- *   actions: fall 'ab' (+ shake seconds), show 'a', hide 'a', move ['a', dx, dy, speed] (or a
- *     list of them; place is the same from where the group began), stop 'a', door [x, y]
- *     (+ speed), coinTo [x, y], flip, say 'text'
- * A death sends the player back to the last flag with everything reset, except that the star
- * coin stays collected and the tricks already seen are remembered (the drawing marks them).
+ * A trick fires once per life when all its conditions hold, waits `wait` seconds, then acts:
+ *   when: x [c0, c1] / y [r0, r1] (the hero's middle is in those columns / rows), on 'a' (standing
+ *         on group a), near n (tiles from the door), air (off the ground), time s (seconds this
+ *         life), after i (trick i has acted)
+ *   act:  ['fall', 'ab', shake], ['show', 'a'], ['hide', 'a'], ['move', 'a', dx, dy, speed],
+ *         ['stop', 'a'], ['door', col, row, speed] (speed 0: at once), ['say', text]
+ * A trick that fired once is "seen" for the rest of the level: the drawing marks it, so a trick
+ * only ever catches you by surprise. A death costs nothing but a moment: back to the last flag
+ * with every trick armed again (the prank and the seen marks stay).
  */
 (function (root) {
   'use strict';
-
+  var SL = root.SL = root.SL || {};
+  var M = Math;
   var T = 40, COLS = 32, ROWS = 18, W = COLS * T, H = ROWS * T, DT = 1 / 60;
-  var PW = 24, PH = 32;
-  var PHYS = {
-    run: 285, accG: 2600, turnG: 4600, decG: 3400, accA: 2000, decA: 700,
-    g: 2250, jump: 690, cut: 260, maxFall: 950, spring: 1150, buffer: 0.14
-  };
-  var FALL_G = 2700, DEAD_T = 0.6, SHAKE = 0.3;
-  var SL = {
-    T: T, COLS: COLS, ROWS: ROWS, W: W, H: H, DT: DT, PW: PW, PH: PH, PHYS: PHYS,
-    PER: 6, WORLDS: [], LEVELS: []
-  };
+  var PW = 26, PH = 34;
+  var GRAV = 2500, FALL_MAX = 1050, JUMP = 880, CUT = 0.45, RUN = 290;
+  var ACC = 2800, AIR = 2000, FRIC = 3400, ICE_ACC = 650, ICE_FRIC = 260;
+  var SPRING = 1300, COYOTE = 0.1, BUFFER = 0.13, DEAD_T = 0.6, DROP_G = 3600;
+  SL.T = T; SL.COLS = COLS; SL.ROWS = ROWS; SL.W = W; SL.H = H; SL.DT = DT; SL.PW = PW; SL.PH = PH;
+  SL.JUMP = JUMP; SL.RUN = RUN; SL.DEAD_T = DEAD_T;
+  SL.LEVELS = SL.LEVELS || [];
+  SL.WORLDS = SL.WORLDS || [];
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-  function approach(v, t, d) { return v < t ? Math.min(t, v + d) : Math.max(t, v - d); }
-  function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
-  function has(list, id) { return list && list.indexOf(id) >= 0; }
-  function lerp(a, b, t) { return a + (b - a) * t; }
-
-  /* ------------------------------------------------------------ parsing a level (once) */
+  function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
   var SPIKE = { '^': 1, 'v': 1, '<': 1, '>': 1 };
+  // the part of a spike tile that hurts (a little smaller than it looks, to be kind)
+  function spikeBox(x, y, dir) {
+    if (dir === '^') return { x: x + 7, y: y + 20, w: T - 14, h: 20 };
+    if (dir === 'v') return { x: x + 7, y: y, w: T - 14, h: 20 };
+    if (dir === '<') return { x: x, y: y + 7, w: 20, h: T - 14 };
+    return { x: x + 20, y: y + 7, w: 20, h: T - 14 };
+  }
+  SL.spikeBox = spikeBox;
+
+  /* ------------------------------------------------------------ reading a map */
   function parse(def) {
     if (def._p) return def._p;
-    var p = { tiles: [], start: null, door: null, fakes: [], flags: [], coin: null, springs: [], buttons: [], pads: [], groups: {}, order: [] };
-    if (def.map.length !== ROWS) throw new Error(def.name + ': ' + def.map.length + ' rows');
-    for (var y = 0; y < ROWS; y++) {
-      var row = def.map[y];
-      if (row.length !== COLS) throw new Error(def.name + ': row ' + y + ' has ' + row.length + ' columns');
-      for (var x = 0; x < COLS; x++) {
-        var ch = row.charAt(x), t = 0;
+    var rows = def.map;
+    if (!rows || rows.length !== ROWS) throw new Error((def.name || '?') + ': the map needs ' + ROWS + ' rows');
+    var p = { tiles: [], spikes: [], springs: [], flags: [], fakes: [], groups: {}, order: [], start: null, door: null, button: null };
+    for (var r = 0; r < ROWS; r++) {
+      if (rows[r].length !== COLS) throw new Error(def.name + ': row ' + r + ' is ' + rows[r].length + ' wide');
+      for (var c = 0; c < COLS; c++) {
+        var ch = rows[r][c], t = 0;
         if (ch === '#') t = 1;
+        else if (ch === 'I') t = 4;
         else if (ch === '=') t = 2;
         else if (ch === '-') t = 3;
-        else if (SPIKE[ch]) t = ch;
-        else if (ch === 'P') p.start = { x: x * T + (T - PW) / 2, y: (y + 1) * T - PH };
-        else if (ch === 'D') p.door = { x: x * T, y: (y - 1) * T };
-        else if (ch === 'E') p.fakes.push({ x: x * T, y: (y - 1) * T });
-        else if (ch === 'F') p.flags.push({ x: x * T, y: y * T, cx: x });
-        else if (ch === 'C') p.coin = { x: x * T + T / 2, y: y * T + T / 2 };
-        else if (ch === 'J') p.springs.push({ x: x * T + 4, y: y * T + T - 14, w: T - 8, h: 14 });
-        else if (ch === 'B') p.buttons.push({ x: x * T + 6, y: y * T + T - 10, w: T - 12, h: 10 });
-        else if (ch === 'G') p.pads.push({ x: x * T + 8, y: y * T + 8, w: T - 16, h: T - 16 });
+        else if (SPIKE[ch]) p.spikes.push({ c: c, r: r, dir: ch });
+        else if (ch === 'J') p.springs.push({ c: c, r: r });
+        else if (ch === 'P') p.start = { x: c * T + (T - PW) / 2, y: (r + 1) * T - PH };
+        else if (ch === 'D') p.door = { c: c, r: r };
+        else if (ch === 'E') p.fakes.push({ c: c, r: r });
+        else if (ch === 'F') p.flags.push({ c: c, r: r });
+        else if (ch === 'B') p.button = { c: c, r: r };
         else if (ch >= 'a' && ch <= 'z') {
           if (!p.groups[ch]) { p.groups[ch] = []; p.order.push(ch); }
-          p.groups[ch].push([x, y]);
+          p.groups[ch].push([c, r]);
         }
         p.tiles.push(t);
       }
@@ -82,596 +81,393 @@
     return p;
   }
   SL.parse = parse;
+  function doorRect(c, r) { return { x: c * T, y: (r - 1) * T, w: T, h: 2 * T }; }
+  SL.doorRect = doorRect;
 
   /* ------------------------------------------------------------ a run */
-  function makeGroup(id, tiles, opt) {
-    opt = opt || {};
-    var x0 = 99, y0 = 99, x1 = -1, y1 = -1;
-    tiles.forEach(function (t) { x0 = Math.min(x0, t[0]); y0 = Math.min(y0, t[1]); x1 = Math.max(x1, t[0]); y1 = Math.max(y1, t[1]); });
-    return {
-      id: id, kind: opt.kind || 'ground', dir: opt.dir || '^', tiles: tiles, opt: opt,
-      bx: x0 * T, by: y0 * T, bw: (x1 - x0 + 1) * T, bh: (y1 - y0 + 1) * T,
-      ox: 0, oy: 0, dx: 0, dy: 0, hidden: !!opt.hidden, ghost: !!opt.ghost, revealed: false,
-      shakeT: 0, fall: -1, fallV: 0, gone: false, moves: [], loop: opt.loop ? opt.loop.slice() : null,
-      loopT: opt.loop ? (opt.phase || 0) * opt.loop[2] : 0
-    };
-  }
-  SL.create = function (def, dial, opts) {
+  SL.create = function (def, opts) {
     var p = parse(def);
-    var st = {
-      def: def, p: p, dial: clamp(dial == null ? 0.5 : dial, 0, 1), opts: opts || {},
-      t: 0, life: 0, deaths: 0, dead: 0, won: false, coin: false, ev: [], seen: {},
-      flagsOn: p.flags.map(function () { return false; }), cp: null, src: {}, deathsBy: {}
+    var w = {
+      def: def, p: p, opts: opts || {}, t: 0, life: 0, deaths: 0, phase: 'play', deadT: 0, ev: [],
+      seen: {}, revealed: {}, fakeSeen: {}, floorSeen: {}, pranked: false, cp: -1, by: '', lastTrick: -1, jPrev: true
     };
-    reset(st);
-    return st;
+    reset(w);
+    return w;
   };
-  // Back to the start of a life (the last flag), with every trick armed again.
-  function reset(st) {
-    var p = st.p, def = st.def;
-    st.groups = p.order.map(function (id) {
-      var g = makeGroup(id, p.groups[id], (def.groups || {})[id]);
-      if (g.loop) { var k = 0.5 - 0.5 * Math.cos(g.loopT / g.loop[2] * Math.PI * 2); g.ox = g.loop[0] * T * k; g.oy = g.loop[1] * T * k; }
-      return g;
-    });
-    st.gmap = {};
-    st.groups.forEach(function (g) { st.gmap[g.id] = g; });
-    st.door = { x: p.door.x, y: p.door.y, tx: p.door.x, ty: p.door.y, speed: 0, run: false };
-    st.fakes = p.fakes.map(function (f) { return { x: f.x, y: f.y, gone: false }; });
-    st.coinAt = p.coin ? { x: p.coin.x, y: p.coin.y, tx: p.coin.x, ty: p.coin.y } : null;
-    st.fired = (def.tricks || []).map(function () { return false; });
-    st.pending = [];
-    st.pressed = p.buttons.map(function () { return false; });
-    st.grav = def.flipped ? -1 : 1;
-    st.pad = false;
-    st.events = {};
-    var at = st.cp || p.start;
-    st.x = at.x; st.y = at.y;
-    st.vx = 0; st.vy = 0; st.face = 1; st.ground = false; st.ride = null; st.lastRide = null; st.rideT = 0;
-    st.coyote = 0; st.buffer = 0; st.jumping = false; st.jHeld = true; st.life = 0;
-    st.fellFake = 0;
+  function makeGroup(w, id) {
+    var o = (w.def.groups || {})[id] || {}, cells = w.p.groups[id];
+    var g = { id: id, kind: o.kind || 'ground', dir: o.dir || '^', cells: cells, o: o, ox: 0, oy: 0, dx: 0, dy: 0, vy: 0,
+      on: !o.hidden, ghost: !!o.ghost && !w.revealed[id], drop: false, shake: 0, gone: false, mv: null, loop: o.loop || null, lt: 0, pop: o.hidden ? 0 : 1 };
+    if (g.loop) { g.lt = (g.loop[3] || 0) * g.loop[2]; loopAt(g); }
+    return g;
   }
+  function loopAt(g) {
+    var k = 0.5 - 0.5 * M.cos(g.lt / g.loop[2] * M.PI * 2);
+    g.ox = g.loop[0] * T * k; g.oy = g.loop[1] * T * k;
+  }
+  // Back to the last flag with every trick armed again.
+  function reset(w) {
+    var p = w.p;
+    w.groups = p.order.map(function (id) { return makeGroup(w, id); });
+    w.g = {};
+    w.groups.forEach(function (g) { w.g[g.id] = g; });
+    w.door = { x: p.door.c * T, y: (p.door.r - 1) * T, tx: 0, ty: 0, sp: 0, moving: false };
+    w.tricks = (w.def.tricks || []).map(function () { return { st: 0, t: 0 }; });
+    var at = w.cp >= 0 ? { x: p.flags[w.cp].c * T + (T - PW) / 2, y: (p.flags[w.cp].r + 1) * T - PH } : p.start;
+    w.pl = { x: at.x, y: at.y, vx: 0, vy: 0, face: 1, ground: false, ice: false, ride: null, coyote: 0, buffer: 0, jumping: false, air: 0 };
+    w.life = 0; w.phase = 'play'; w.deadT = 0;
+  }
+  SL.reset = reset;
 
   /* ------------------------------------------------------------ geometry */
-  function prect(st) { return { x: st.x, y: st.y, w: PW, h: PH }; }
-  function tileAt(st, cx, cy) { return cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS ? 0 : st.p.tiles[cy * COLS + cx]; }
+  function tileAt(w, c, r) { return c < 0 || c >= COLS || r < 0 || r >= ROWS ? 0 : w.p.tiles[r * COLS + c]; }
   SL.tileAt = tileAt;
-  function groupSolid(g) { return !g.gone && !g.hidden && (g.kind === 'ground' || g.kind === 'oneway'); }
-  function groupRects(g) {
-    var out = [];
-    for (var i = 0; i < g.tiles.length; i++) out.push({ x: g.tiles[i][0] * T + g.ox, y: g.tiles[i][1] * T + g.oy, w: T, h: T, g: g });
-    return out;
-  }
-  // Solid rectangles near r: ground tiles and solid groups (one-way ones flagged).
-  function solids(st, r, out) {
-    out.length = 0;
-    var x0 = Math.floor(r.x / T) - 1, x1 = Math.floor((r.x + r.w) / T) + 1, y0 = Math.floor(r.y / T) - 1, y1 = Math.floor((r.y + r.h) / T) + 1;
-    for (var cy = y0; cy <= y1; cy++) for (var cx = x0; cx <= x1; cx++) {
-      var t = cx < 0 || cx >= COLS ? 1 : cy < 0 || cy >= ROWS ? 0 : st.p.tiles[cy * COLS + cx];
-      if (t === 1) out.push({ x: cx * T, y: cy * T, w: T, h: T, g: null });
-      else if (t === 3) out.push({ x: cx * T, y: cy * T, w: T, h: 12, g: null, one: true });
+  function solidGroup(g) { return g.on && !g.gone && (g.kind === 'ground' || g.kind === 'ice'); }
+  function cellBox(g, cell) { return { x: cell[0] * T + g.ox, y: cell[1] * T + g.oy, w: T, h: T }; }
+  // every solid box near a rectangle: [box, kind ('solid' | 'oneway'), ice, group]
+  function boxesNear(w, r) {
+    var out = [], c0 = M.floor(r.x / T) - 1, c1 = M.floor((r.x + r.w) / T) + 1, r0 = M.floor(r.y / T) - 1, r1 = M.floor((r.y + r.h) / T) + 1;
+    for (var rr = r0; rr <= r1; rr++) for (var cc = c0; cc <= c1; cc++) {
+      var t = tileAt(w, cc, rr);
+      if (t === 1 || t === 4) out.push({ b: { x: cc * T, y: rr * T, w: T, h: T }, k: 'solid', ice: t === 4, g: null });
+      else if (t === 3) out.push({ b: { x: cc * T, y: rr * T, w: T, h: 10 }, k: 'oneway', ice: false, g: null });
     }
-    for (var i = 0; i < st.groups.length; i++) {
-      var g = st.groups[i];
-      if (!groupSolid(g)) continue;
-      if (g.bx + g.ox > r.x + r.w + T || g.bx + g.ox + g.bw < r.x - T || g.by + g.oy > r.y + r.h + T || g.by + g.oy + g.bh < r.y - T) continue;
-      for (var k = 0; k < g.tiles.length; k++) {
-        var tx = g.tiles[k][0] * T + g.ox, ty = g.tiles[k][1] * T + g.oy;
-        if (g.kind === 'oneway') out.push({ x: tx, y: ty, w: T, h: 12, g: g, one: true });
-        else out.push({ x: tx, y: ty, w: T, h: T, g: g });
+    for (var i = 0; i < w.groups.length; i++) {
+      var g = w.groups[i];
+      if (!g.on || g.gone || (g.kind !== 'ground' && g.kind !== 'ice' && g.kind !== 'oneway')) continue;
+      for (var j = 0; j < g.cells.length; j++) {
+        var b = cellBox(g, g.cells[j]);
+        if (g.kind === 'oneway') b.h = 10;
+        if (b.x > r.x + r.w + T || b.x + b.w < r.x - T || b.y > r.y + r.h + T || b.y + b.h < r.y - T) continue;
+        out.push({ b: b, k: g.kind === 'oneway' ? 'oneway' : 'solid', ice: g.kind === 'ice', g: g });
       }
     }
     return out;
   }
-  var tmp = [];
+  function prect(pl) { return { x: pl.x, y: pl.y, w: PW, h: PH }; }
 
-  /* ------------------------------------------------------------ the player */
-  function moveX(st, dx) {
-    if (!dx) return;
-    st.x += dx;
-    var r = prect(st), list = solids(st, r, tmp);
+  /* ------------------------------------------------------------ the tricks */
+  function holds(w, tr, i) {
+    var c = tr.when || {}, pl = w.pl, cx = (pl.x + PW / 2) / T, cy = (pl.y + PH / 2) / T;
+    if (c.x && !(cx >= c.x[0] && cx < c.x[1] + 1)) return false;
+    if (c.y && !(cy >= c.y[0] && cy < c.y[1] + 1)) return false;
+    if (c.on && !(pl.ground && pl.ride && pl.ride.id === c.on)) return false;
+    if (c.air && pl.ground) return false;
+    if (c.time != null && w.life < c.time) return false;
+    if (c.after != null && w.tricks[c.after].st !== 2) return false;
+    if (c.near != null) {
+      var d = w.door, dx = d.x + T / 2 - (pl.x + PW / 2), dy = d.y + T - (pl.y + PH / 2);
+      if (M.sqrt(dx * dx + dy * dy) > c.near * T) return false;
+    }
+    return i >= 0;
+  }
+  function act(w, a) {
+    var k = a[0], ids = String(a[1] || '');
+    if (k === 'fall') ids.split('').forEach(function (id) { var g = w.g[id]; if (g && !g.drop) { g.drop = true; g.shake = a[2] || 0; g.loop = null; g.mv = null; } });
+    else if (k === 'show') ids.split('').forEach(function (id) { var g = w.g[id]; if (g) { g.on = true; g.pop = 0; } });
+    else if (k === 'hide') ids.split('').forEach(function (id) { var g = w.g[id]; if (g) g.on = false; });
+    else if (k === 'stop') ids.split('').forEach(function (id) { var g = w.g[id]; if (g) { g.loop = null; g.mv = null; } });
+    else if (k === 'move') { var g = w.g[ids]; if (g) { g.loop = null; g.mv = { tx: a[2] * T, ty: a[3] * T, sp: (a[4] || 6) * T }; } }
+    else if (k === 'door') {
+      var d = w.door;
+      d.tx = a[1] * T; d.ty = (a[2] - 1) * T; d.sp = (a[3] || 0) * T;
+      if (!d.sp) { d.x = d.tx; d.y = d.ty; } else d.moving = true;
+      w.ev.push({ t: 'door' });
+    } else if (k === 'say') w.ev.push({ t: 'say', text: a[1] });
+  }
+  function runTricks(w) {
+    var list = w.def.tricks || [];
     for (var i = 0; i < list.length; i++) {
-      var s = list[i];
-      if (s.one || !overlap(r, s)) continue;
-      if (dx > 0) st.x = s.x - PW; else st.x = s.x + s.w;
-      st.vx = 0; r.x = st.x;
-      touch(st, s.g);
+      var tr = list[i], s = w.tricks[i];
+      if (s.st === 0 && holds(w, tr, i)) { s.st = 1; s.t = tr.wait || 0; w.lastTrick = i; }
+      if (s.st === 1) {
+        s.t -= DT;
+        if (s.t <= 0) {
+          s.st = 2;
+          w.seen[i] = true;
+          w.ev.push({ t: 'trick', i: i });
+          if (tr.say) w.ev.push({ t: 'say', text: tr.say });
+          (tr.act || []).forEach(function (a) { act(w, a); });
+        }
+      }
     }
   }
-  // Moves along y; returns the rectangle it landed on (in the direction of gravity), if any.
-  function moveY(st, dy) {
-    if (!dy) return null;
-    var prevTop = st.y, prevBot = st.y + PH;
-    st.y += dy;
-    var r = prect(st), list = solids(st, r, tmp), landed = null;
-    for (var i = 0; i < list.length; i++) {
-      var s = list[i];
-      if (!overlap(r, s)) continue;
-      if (s.one) {
-        // a one-way platform only holds from the side gravity pulls towards
-        if (st.grav > 0 ? !(dy > 0 && prevBot <= s.y + 0.5) : !(dy < 0 && prevTop >= s.y + s.h - 0.5)) continue;
-      }
-      if (dy > 0) { st.y = s.y - PH; if (st.grav > 0) landed = s; else bump(st, s); }
-      else { st.y = s.y + s.h; if (st.grav < 0) landed = s; else bump(st, s); }
-      st.vy = 0; r.y = st.y;
-      touch(st, s.g);
-    }
-    return landed;
-  }
-  function bump(st, s) { st.ev.push({ type: 'bump', g: s.g ? s.g.id : '' }); st.jumping = false; }
-  function touch(st, g) {
-    if (g && g.ghost && !g.revealed) { g.revealed = true; st.seen[g.id] = true; st.ev.push({ type: 'reveal', g: g.id }); }
-  }
 
-  /* ------------------------------------------------------------ groups */
-  function stepGroups(st) {
-    for (var i = 0; i < st.groups.length; i++) {
-      var g = st.groups[i], ox = g.ox, oy = g.oy;
-      if (g.gone) { g.dx = g.dy = 0; continue; }
-      if (g.shakeT > 0) g.shakeT = Math.max(0, g.shakeT - DT);
-      if (g.fall >= 0) {
-        if (g.fall > 0) g.fall = Math.max(0, g.fall - DT);
+  /* ------------------------------------------------------------ one step */
+  function die(w, by) {
+    if (w.phase !== 'play') return;
+    w.phase = 'dead'; w.deadT = DEAD_T; w.by = by; w.deaths++;
+    w.ev.push({ t: 'die', by: by, trick: w.lastTrick });
+  }
+  function moveGroups(w) {
+    var pl = w.pl;
+    for (var i = 0; i < w.groups.length; i++) {
+      var g = w.groups[i], ox = g.ox, oy = g.oy;
+      if (g.pop < 1) g.pop = M.min(1, g.pop + DT * 8);
+      if (g.gone) continue;
+      if (g.drop) {
+        if (g.shake > 0) g.shake -= DT;
         else {
-          g.fallV = Math.min(g.fallV + FALL_G * DT, 1400);
-          g.oy += g.fallV * DT;
-          if (g.opt.land && landed(st, g)) {
-            g.oy = Math.floor((g.by + g.oy + 0.5) / T) * T - g.by;
-            g.fall = -1; g.fallV = 0;
-            st.ev.push({ type: 'thud', g: g.id });
-          }
-          if (g.by + g.oy > H + 40) { g.gone = true; g.fall = -1; }
+          if (g.vy === 0) w.ev.push({ t: 'drop', id: g.id });
+          g.vy = M.min(1400, g.vy + DROP_G * DT);
+          g.oy += g.vy * DT;
+          if (g.o.land && landed(w, g)) { g.drop = false; g.vy = 0; w.ev.push({ t: 'thud', id: g.id }); }
+          if (g.oy > H + T) g.gone = true;
         }
-      } else if (g.moves.length) {
-        var m = g.moves[0];
-        if (m.wait > 0) m.wait -= DT;
-        else {
-          var ddx = m.tx - g.ox, ddy = m.ty - g.oy, d = Math.sqrt(ddx * ddx + ddy * ddy), step = m.speed * DT;
-          if (d <= step) { g.ox = m.tx; g.oy = m.ty; g.moves.shift(); st.ev.push({ type: 'moved', g: g.id }); }
-          else { g.ox += ddx / d * step; g.oy += ddy / d * step; }
-        }
-      } else if (g.loop) {
-        g.loopT += DT;
-        var k = 0.5 - 0.5 * Math.cos(g.loopT / g.loop[2] * Math.PI * 2);
-        g.ox = g.loop[0] * T * k; g.oy = g.loop[1] * T * k;
-      }
+      } else if (g.mv) {
+        var dx = g.mv.tx - g.ox, dy = g.mv.ty - g.oy, d = M.sqrt(dx * dx + dy * dy), s = g.mv.sp * DT;
+        if (d <= s) { g.ox = g.mv.tx; g.oy = g.mv.ty; g.mv = null; } else { g.ox += dx / d * s; g.oy += dy / d * s; }
+      } else if (g.loop) { g.lt += DT; loopAt(g); }
       g.dx = g.ox - ox; g.dy = g.oy - oy;
     }
+    // carried by what you stand on
+    if (pl.ground && pl.ride && (pl.ride.dx || pl.ride.dy)) {
+      if (pl.ride.drop && pl.ride.dy > 0 && pl.ride.vy > GRAV * DT * 6) { pl.ground = false; pl.ride = null; }
+      else { pl.x += pl.ride.dx; pl.y += pl.ride.dy; }
+    }
   }
-  // Has a falling group hit the ground (or another solid that is not itself)?
-  function landed(st, g) {
-    var rs = groupRects(g);
-    for (var i = 0; i < rs.length; i++) {
-      var r = rs[i], cx = Math.floor((r.x + T / 2) / T), cy = Math.floor((r.y + T - 1) / T);
-      if (tileAt(st, cx, cy) === 1) return true;
-      for (var k = 0; k < st.groups.length; k++) {
-        var h = st.groups[k];
-        if (h === g || !groupSolid(h)) continue;
-        for (var q = 0; q < h.tiles.length; q++) {
-          var hx = h.tiles[q][0] * T + h.ox, hy = h.tiles[q][1] * T + h.oy;
-          if (Math.abs(hx - r.x) < T * 0.6 && r.y + T > hy && r.y + T < hy + T) return true;
-        }
+  // a falling group with `land` stops on solid ground below it
+  function landed(w, g) {
+    for (var j = 0; j < g.cells.length; j++) {
+      var b = cellBox(g, g.cells[j]), below = M.floor((b.y + b.h) / T), c = g.cells[j][0];
+      if (tileAt(w, c, below) === 1 || tileAt(w, c, below) === 4) {
+        if (b.y + b.h >= below * T) { g.oy -= b.y + b.h - below * T; return true; }
       }
     }
     return false;
   }
-  // Carry the player on what it stands on, then push it out of anything that moved into it.
-  function carry(st) {
-    var g = st.ride;
-    if (g && !g.gone && !g.hidden && (g.dx || g.dy)) {
-      // a group falling away faster than gravity leaves the player behind
-      if (!(g.fall === 0 && g.dy * st.grav > 0)) { moveX(st, g.dx); moveY(st, g.dy); }
+  function movePlayer(w, inp) {
+    var pl = w.pl, dt = DT;
+    var dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+    if (dir) pl.face = dir;
+    var acc = pl.ground ? (pl.ice ? ICE_ACC : ACC) : AIR, fr = pl.ground ? (pl.ice ? ICE_FRIC : FRIC) : AIR * 0.25;
+    if (dir) {
+      var want = dir * RUN;
+      if (pl.vx * dir < 0 && !pl.ice) pl.vx += dir * (acc + fr) * dt; else if (pl.vx * dir < RUN) pl.vx += dir * acc * dt;
+      if (pl.vx * dir > RUN && pl.ground) pl.vx = want;
+    } else {
+      var s = M.sign(pl.vx), v = M.abs(pl.vx) - fr * dt;
+      pl.vx = v > 0 ? s * v : 0;
     }
-    var r = prect(st);
-    for (var i = 0; i < st.groups.length; i++) {
-      var h = st.groups[i];
-      if (!groupSolid(h) || h.kind === 'oneway' || (!h.dx && !h.dy)) continue;
-      var rs = groupRects(h);
-      for (var k = 0; k < rs.length; k++) {
-        var s = rs[k];
-        if (!overlap(r, s)) continue;
-        // out along the way it moved
-        if (Math.abs(h.dy) >= Math.abs(h.dx)) st.y = h.dy > 0 ? s.y + s.h : s.y - PH;
-        else st.x = h.dx > 0 ? s.x + s.w : s.x - PW;
-        r = prect(st);
-        if (stuck(st, r, h)) { die(st, 'crush', h.id); return; }
-      }
+    // jump: a short buffer before landing and a short grace after leaving an edge
+    var press = inp.j && !w.jPrev;
+    w.jPrev = !!inp.j;
+    if (press) pl.buffer = BUFFER; else if (pl.buffer > 0) pl.buffer -= dt;
+    if (pl.ground) pl.coyote = COYOTE; else if (pl.coyote > 0) pl.coyote -= dt;
+    if (pl.buffer > 0 && pl.coyote > 0) {
+      // jumping off something moving keeps its sideways speed
+      if (pl.ride && pl.ride.dx) pl.vx = clamp(pl.vx + pl.ride.dx / DT, -RUN * 1.6, RUN * 1.6);
+      pl.vy = -JUMP; pl.ground = false; pl.ride = null; pl.coyote = 0; pl.buffer = 0; pl.jumping = true;
+      w.ev.push({ t: 'jump' });
     }
-  }
-  function stuck(st, r, except) {
-    var list = solids(st, r, []);
-    for (var i = 0; i < list.length; i++) if (!list[i].one && list[i].g !== except && overlap(r, list[i])) return true;
-    return false;
-  }
+    if (pl.jumping && !inp.j) { if (pl.vy < -200) pl.vy *= CUT; pl.jumping = false; }
+    if (pl.vy >= 0) pl.jumping = false;
+    pl.vy = M.min(FALL_MAX, pl.vy + GRAV * dt);
 
-  /* ------------------------------------------------------------ hazards and things */
-  function spikeBox(x, y, dir, inset) {
-    if (dir === '^') return { x: x + inset, y: y + T * 0.5, w: T - 2 * inset, h: T * 0.5 };
-    if (dir === 'v') return { x: x + inset, y: y, w: T - 2 * inset, h: T * 0.5 };
-    if (dir === '<') return { x: x, y: y + inset, w: T * 0.5, h: T - 2 * inset };
-    return { x: x + T * 0.5, y: y + inset, w: T * 0.5, h: T - 2 * inset };
-  }
-  SL.spikeBox = spikeBox;
-  function hazards(st) {
-    var r = prect(st), inset = lerp(11, 7, st.dial);
-    var x0 = Math.floor(r.x / T), x1 = Math.floor((r.x + PW) / T), y0 = Math.floor(r.y / T), y1 = Math.floor((r.y + PH) / T);
-    for (var cy = y0; cy <= y1; cy++) for (var cx = x0; cx <= x1; cx++) {
-      var t = tileAt(st, cx, cy);
-      // spikes reached because the ground gave way count for the trick that did it
-      if (SPIKE[t] && overlap(r, spikeBox(cx * T, cy * T, t, inset))) return die(st, 'spike', st.rideT > 0 && st.lastRide ? st.lastRide.id : st.fellFake ? 'fake' : 'spike');
+    // across
+    pl.x += pl.vx * dt;
+    if (pl.x < 0) { pl.x = 0; pl.vx = 0; }
+    if (pl.x > W - PW) { pl.x = W - PW; pl.vx = 0; }
+    var r = prect(pl), list = boxesNear(w, r), i, b;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].k !== 'solid') continue;
+      b = list[i].b; r = prect(pl);
+      if (!hit(r, b) || r.y + r.h - b.y < 1.5 || b.y + b.h - r.y < 1.5) continue;   // feet or head just touching
+      if (list[i].g && list[i].g.dy > 0 && b.y + b.h - r.y < 14) continue;   // coming down on the head: that squashes, it does not push
+      // a ledge no higher than a small step (a lift just leaving the floor) is stepped onto
+      if (pl.ground && b.y >= pl.y + PH - 14) { pl.y = b.y - PH; continue; }
+      if (pl.vx > 0 || (pl.vx === 0 && r.x + r.w / 2 < b.x + b.w / 2)) pl.x = b.x - PW; else pl.x = b.x + b.w;
+      pl.vx = 0;
+      reveal(w, list[i].g);
     }
-    for (var i = 0; i < st.groups.length; i++) {
-      var g = st.groups[i];
-      if (g.gone || g.hidden || (g.kind !== 'spike' && g.kind !== 'saw')) continue;
-      for (var k = 0; k < g.tiles.length; k++) {
-        var tx = g.tiles[k][0] * T + g.ox, ty = g.tiles[k][1] * T + g.oy;
-        if (g.kind === 'spike' ? overlap(r, spikeBox(tx, ty, g.dir, inset)) : circleHit(r, tx + T / 2, ty + T / 2, 17 - (1 - st.dial) * 3)) return die(st, g.kind, g.id);
+    // down or up
+    var bottom0 = pl.y + PH;
+    pl.y += pl.vy * dt;
+    var wasGround = pl.ground;
+    pl.ground = false; pl.ice = false;
+    var ride = null;
+    r = prect(pl); list = boxesNear(w, r);
+    for (i = 0; i < list.length; i++) {
+      b = list[i].b; r = prect(pl);
+      if (!hit(r, b)) continue;
+      if (list[i].k === 'oneway') {
+        if (pl.vy >= 0 && bottom0 <= b.y + 2 + (list[i].g ? M.max(0, list[i].g.dy) : 0)) { pl.y = b.y - PH; pl.vy = 0; pl.ground = true; ride = list[i].g; }
+        continue;
+      }
+      if (pl.vy >= 0 && bottom0 <= b.y + 12 + (list[i].g ? M.abs(list[i].g.dy) : 0)) { pl.y = b.y - PH; pl.vy = 0; pl.ground = true; pl.ice = list[i].ice; ride = list[i].g; }
+      else if (pl.vy < 0) { pl.y = b.y + b.h; pl.vy = 0; pl.jumping = false; w.ev.push({ t: 'bonk' }); }
+      reveal(w, list[i].g);
+    }
+    // still standing on something that did not move into us (feet resting exactly on a top)
+    if (!pl.ground && pl.vy >= 0) {
+      var feet = { x: pl.x + 1, y: pl.y + PH, w: PW - 2, h: 2 };
+      list = boxesNear(w, feet);
+      for (i = 0; i < list.length; i++) {
+        b = list[i].b;
+        if (hit(feet, b) && M.abs(b.y - (pl.y + PH)) <= 2) { pl.y = b.y - PH; pl.vy = 0; pl.ground = true; pl.ice = list[i].ice; ride = list[i].g; break; }
       }
     }
+    pl.ride = ride;
+    if (pl.ground && !wasGround) w.ev.push({ t: 'land' });
+    pl.air = pl.ground ? 0 : pl.air + dt;
+  }
+  function reveal(w, g) {
+    if (g && g.ghost) { g.ghost = false; w.revealed[g.id] = true; w.ev.push({ t: 'reveal', id: g.id }); }
+  }
+  // a solid group that moved into the hero (a dropped block, a crusher) squashes them
+  function crushed(w) {
+    var r = prect(w.pl), core = { x: r.x + 4, y: r.y + 4, w: r.w - 8, h: r.h - 6 }, list = boxesNear(w, core);
+    for (var i = 0; i < list.length; i++) if (list[i].k === 'solid' && list[i].g && (list[i].g.dx || list[i].g.dy) && hit(core, list[i].b)) return true;
     return false;
   }
-  function circleHit(r, cx, cy, rad) {
-    var nx = clamp(cx, r.x, r.x + r.w), ny = clamp(cy, r.y, r.y + r.h);
-    return (nx - cx) * (nx - cx) + (ny - cy) * (ny - cy) < rad * rad;
-  }
-  function things(st) {
-    var p = st.p, r = prect(st), i;
-    for (i = 0; i < p.springs.length; i++) if (st.vy * st.grav >= 0 && overlap(r, p.springs[i])) boing(st, i, '');
-    // springs in a group can move, hide and show
-    for (i = 0; i < st.groups.length; i++) {
-      var sg = st.groups[i];
-      if (sg.kind !== 'spring' || sg.gone || sg.hidden || st.vy * st.grav < 0) continue;
-      for (var k = 0; k < sg.tiles.length; k++) {
-        if (overlap(r, { x: sg.tiles[k][0] * T + sg.ox + 4, y: sg.tiles[k][1] * T + sg.oy + T - 14, w: T - 8, h: 14 })) { boing(st, k, sg.id); break; }
+  function touchThings(w) {
+    var pl = w.pl, r = prect(pl), p = w.p, i, j;
+    var core = { x: r.x + 3, y: r.y + 3, w: r.w - 6, h: r.h - 4 };
+    for (i = 0; i < p.spikes.length; i++) {
+      var s = p.spikes[i];
+      if (hit(core, spikeBox(s.c * T, s.r * T, s.dir))) return die(w, 'spike');
+    }
+    for (i = 0; i < w.groups.length; i++) {
+      var g = w.groups[i];
+      if (!g.on || g.gone || g.pop < 0.6) continue;
+      if (g.kind === 'spike') {
+        for (j = 0; j < g.cells.length; j++) if (hit(core, spikeBox(g.cells[j][0] * T + g.ox, g.cells[j][1] * T + g.oy, g.dir))) return die(w, 'spike');
+      } else if (g.kind === 'spring' && pl.vy > 0) {
+        for (j = 0; j < g.cells.length; j++) if (springHit(pl, g.cells[j][0] * T + g.ox, g.cells[j][1] * T + g.oy)) { spring(w); break; }
       }
+    }
+    for (i = 0; i < p.springs.length; i++) if (pl.vy > 0 && springHit(pl, p.springs[i].c * T, p.springs[i].r * T)) { spring(w); break; }
+    // the fake ground you fell through is remembered
+    for (var rr = M.floor(r.y / T); rr <= M.floor((r.y + r.h) / T); rr++) for (var cc = M.floor(r.x / T); cc <= M.floor((r.x + r.w) / T); cc++) {
+      if (tileAt(w, cc, rr) === 2 && !w.floorSeen[rr * COLS + cc]) { w.floorSeen[rr * COLS + cc] = true; w.ev.push({ t: 'fake-floor' }); }
+    }
+    for (i = 0; i < p.fakes.length; i++) {
+      var f = doorRect(p.fakes[i].c, p.fakes[i].r);
+      if (hit(core, { x: f.x + 8, y: f.y + 16, w: T - 16, h: 2 * T - 16 })) { w.fakeSeen[i] = true; return die(w, 'fake'); }
     }
     for (i = 0; i < p.flags.length; i++) {
-      var f = p.flags[i];
-      if (!st.flagsOn[i] && overlap(r, { x: f.x + 8, y: f.y - T, w: T - 16, h: 2 * T })) {
-        st.flagsOn[i] = true;
-        st.cp = { x: f.x + (T - PW) / 2, y: st.grav > 0 ? f.y + T - PH : f.y };
-        st.cpGrav = st.grav;
-        st.ev.push({ type: 'flag', i: i });
-      }
+      if (i > w.cp && hit(r, { x: p.flags[i].c * T, y: (p.flags[i].r - 1) * T, w: T, h: 2 * T })) { w.cp = i; w.ev.push({ t: 'flag', i: i }); }
     }
-    if (st.coinAt && !st.coin && circleHit(r, st.coinAt.x, st.coinAt.y, 18)) {
-      st.coin = true; st.events.coin = true;
-      st.ev.push({ type: 'coin' });
-    }
-    for (i = 0; i < p.buttons.length; i++) {
-      if (!st.pressed[i] && st.ground && overlap(r, p.buttons[i])) {
-        st.pressed[i] = true; st.events.button = true; st.events['b' + i] = true;
-        st.ev.push({ type: 'button', i: i });
-      }
-    }
-    var onPad = false;
-    for (i = 0; i < p.pads.length; i++) if (overlap(r, p.pads[i])) onPad = true;
-    if (onPad && !st.pad) flip(st, 'pad');
-    st.pad = onPad;
-    for (i = 0; i < st.fakes.length; i++) {
-      var e = st.fakes[i];
-      if (!e.gone && overlap(r, { x: e.x + 10, y: e.y + 16, w: T - 20, h: 2 * T - 16 })) {
-        e.gone = true; st.events.fake = true; st.seen['E' + i] = true;
-        st.ev.push({ type: 'fakedoor', i: i, x: e.x + T / 2, y: e.y + T });
-      }
-    }
-    var d = st.door;
-    if (overlap(r, { x: d.x + 8, y: d.y + 18, w: T - 16, h: 2 * T - 18 })) win(st);
+    if (p.button && !w.pranked && hit(r, { x: p.button.c * T + 6, y: p.button.r * T + 22, w: T - 12, h: 18 })) { w.pranked = true; w.ev.push({ t: 'prank' }); }
+    if (pl.y > H + 20) return die(w, 'pit');
+    var d = w.door;
+    // a running door cannot be caught: it has to stop first
+    if (!d.moving && hit(core, { x: d.x + 8, y: d.y + 18, w: T - 16, h: 2 * T - 18 })) { w.phase = 'won'; w.ev.push({ t: 'win' }); }
   }
-  function boing(st, i, g) {
-    st.vy = -PHYS.spring * st.grav; st.jumping = false; st.ground = false; st.coyote = 0;
-    st.ev.push({ type: 'spring', i: i, g: g });
+  function springHit(pl, x, y) {
+    var top = y + T - 14, feet = pl.y + PH;
+    return pl.x + PW > x + 4 && pl.x < x + T - 4 && feet >= top && feet <= top + 16;
   }
-  function flip(st, why) {
-    st.grav = -st.grav; st.vy *= 0.25; st.jumping = false; st.coyote = 0;
-    if (why === 'pad') st.events.flip = true;
-    st.ev.push({ type: 'flip', why: why, grav: st.grav });
+  function spring(w) {
+    var pl = w.pl;
+    pl.vy = -SPRING; pl.ground = false; pl.ride = null; pl.jumping = false; pl.coyote = 0;
+    w.ev.push({ t: 'spring' });
   }
-  function win(st) {
-    if (st.won) return;
-    st.won = true; st.vx = 0;
-    st.ev.push({ type: 'win', deaths: st.deaths, coin: st.coin, stars: SL.stars(st) });
-  }
-  function die(st, cause, src) {
-    if (st.dead > 0 || st.won) return true;
-    if (st.opts.god) return false;
-    st.dead = DEAD_T; st.deaths++;
-    st.seen[src] = true;
-    st.deathsBy[src] = (st.deathsBy[src] || 0) + 1;
-    st.ev.push({ type: 'die', cause: cause, src: src, x: st.x + PW / 2, y: st.y + PH / 2, n: st.deathsBy[src] });
-    return true;
-  }
-  SL.stars = function (st) { return 1 + (st.coin ? 1 : 0) + (st.deaths <= 3 ? 1 : 0); };
-
-  /* ------------------------------------------------------------ tricks */
-  function letters(v) { return typeof v === 'string' ? v.split('') : []; }
-  function fireTricks(st) {
-    var tricks = st.def.tricks || [], cx = (st.x + PW / 2) / T, cy = (st.y + PH / 2) / T;
-    for (var i = 0; i < tricks.length; i++) {
-      if (st.fired[i]) continue;
-      var tr = tricks[i], ok = true;
-      if (tr.zone) ok = cx >= tr.zone[0] && cx < tr.zone[1] + 1 && (!tr.rows || (cy >= tr.rows[0] && cy < tr.rows[1] + 1));
-      if (ok && tr.near != null) {
-        ok = !st.door.run;
-        var dx = (st.door.x + T / 2) / T - cx, dy = (st.door.y + T) / T - cy;
-        ok = ok && dx * dx + dy * dy < tr.near * tr.near;
-      }
-      if (ok && tr.time != null) ok = st.life >= tr.time;
-      if (ok && tr.on) ok = !!(st.ride && st.ride.id === tr.on);
-      if (ok && tr.coin) ok = !!st.events.coin;
-      if (ok && tr.button) ok = !!st.events.button;
-      if (ok && tr.btn != null) ok = !!st.events['b' + tr.btn];
-      if (ok && tr.fake) ok = !!st.events.fake;
-      if (ok && tr.flipped) ok = !!st.events.flip;
-      if (ok && tr.after != null) ok = finished(st, tr.after);
-      if (!ok) continue;
-      st.fired[i] = true;
-      if (tr.wait) st.pending.push({ i: i, t: tr.wait });
-      else act(st, i);
-    }
-    st.events = {};
-  }
-  // A trick is finished once it has acted and what it moved (the door, groups) has arrived.
-  function finished(st, i) {
-    if (!st.fired[i] || st.pending.some(function (q) { return q.i === i; })) return false;
-    var tr = st.def.tricks[i];
-    if (tr.door && st.door.run) return false;
-    var moved = [].concat(tr.move ? (typeof tr.move[0] === 'string' ? [tr.move] : tr.move) : [], tr.place ? (typeof tr.place[0] === 'string' ? [tr.place] : tr.place) : []);
-    return moved.every(function (m) { var g = st.gmap[m[0]]; return !g || !g.moves.length; });
-  }
-  function act(st, i) {
-    var tr = st.def.tricks[i];
-    st.ev.push({ type: 'trick', i: i });
-    letters(tr.fall).forEach(function (id) {
-      var g = st.gmap[id];
-      if (g && g.fall < 0 && !g.gone) { g.fall = tr.shake != null ? tr.shake : SHAKE; g.shakeT = g.fall; g.loop = null; g.moves.length = 0; st.ev.push({ type: 'fall', g: id, shake: g.fall }); }
-    });
-    letters(tr.show).forEach(function (id) {
-      var g = st.gmap[id];
-      if (g && g.hidden) { g.hidden = false; g.revealed = true; st.ev.push({ type: g.kind === 'spike' ? 'pop' : 'show', g: id }); }
-    });
-    letters(tr.hide).forEach(function (id) {
-      var g = st.gmap[id];
-      if (g && !g.hidden) { g.hidden = true; st.ev.push({ type: 'poof', g: id }); }
-    });
-    letters(tr.stop).forEach(function (id) { var g = st.gmap[id]; if (g) g.loop = null; });
-    // move: by (dx, dy) tiles from where it is headed; place: to (dx, dy) tiles from where it began
-    [['move', false], ['place', true]].forEach(function (kind) {
-      var spec = tr[kind[0]];
-      if (!spec) return;
-      var list = typeof spec[0] === 'string' ? [spec] : spec;
-      list.forEach(function (m) {
-        var g = st.gmap[m[0]];
-        if (!g) return;
-        var last = g.moves.length ? g.moves[g.moves.length - 1] : { tx: g.ox, ty: g.oy };
-        g.loop = null;
-        g.moves.push({ tx: (kind[1] ? 0 : last.tx) + m[1] * T, ty: (kind[1] ? 0 : last.ty) + m[2] * T, speed: (m[3] || 6) * T, wait: m[4] || 0 });
-        g.shakeT = Math.max(g.shakeT, 0.15);
-        st.ev.push({ type: 'move', g: m[0] });
-      });
-    });
-    if (tr.door) {
-      var d = st.door;
-      d.tx = tr.door[0] * T; d.ty = (tr.door[1] - 1) * T; d.speed = (tr.door[2] || 9) * T; d.run = true;
-      st.ev.push({ type: 'run', x: d.x + T / 2, y: d.y + T });
-    }
-    if (tr.coinTo && st.coinAt && !st.coin) {
-      st.coinAt.tx = tr.coinTo[0] * T + T / 2; st.coinAt.ty = tr.coinTo[1] * T + T / 2;
-      st.ev.push({ type: 'coinrun' });
-    }
-    if (tr.flip) flip(st, 'trick');
-    if (tr.say) st.ev.push({ type: 'say', text: tr.say, who: tr.who || 'door' });
-    if (tr.fall || tr.show || tr.move || tr.place || tr.door || tr.flip) st.seen['t' + i] = true;
-  }
-  function stepPending(st) {
-    for (var k = st.pending.length - 1; k >= 0; k--) {
-      var q = st.pending[k];
-      q.t -= DT;
-      if (q.t <= 0) { st.pending.splice(k, 1); act(st, q.i); }
-    }
-  }
-  function stepRunners(st) {
-    var d = st.door;
-    if (d.run) {
-      var dx = d.tx - d.x, dy = d.ty - d.y, len = Math.sqrt(dx * dx + dy * dy), s = d.speed * DT;
-      if (len <= s) { d.x = d.tx; d.y = d.ty; d.run = false; st.ev.push({ type: 'stop' }); }
-      else { d.x += dx / len * s; d.y += dy / len * s; }
-    }
-    var c = st.coinAt;
-    if (c && (c.x !== c.tx || c.y !== c.ty)) {
-      var cx = c.tx - c.x, cy = c.ty - c.y, cl = Math.sqrt(cx * cx + cy * cy), cs = 7 * T * DT;
-      if (cl <= cs) { c.x = c.tx; c.y = c.ty; } else { c.x += cx / cl * cs; c.y += cy / cl * cs; }
-    }
+  function moveDoor(w) {
+    var d = w.door;
+    if (!d.moving) return;
+    var dx = d.tx - d.x, dy = d.ty - d.y, l = M.sqrt(dx * dx + dy * dy), s = d.sp * DT;
+    if (l <= s) { d.x = d.tx; d.y = d.ty; d.moving = false; } else { d.x += dx / l * s; d.y += dy / l * s; }
   }
 
-  /* ------------------------------------------------------------ one step (1/60 s) */
-  // inp: { l, r, j } (held this frame). Events for the drawing and sounds go to st.ev.
-  SL.step = function (st, inp) {
-    if (st.won) return;
-    if (st.dead > 0) {
-      st.dead -= DT;
-      if (st.dead <= 0) { st.dead = 0; respawn(st); }
-      return;
+  // inp: { l, r, j } (held keys). Returns this step's events.
+  SL.step = function (w, inp) {
+    w.ev = [];
+    inp = inp || {};
+    if (w.phase === 'won') return w.ev;
+    w.t += DT;
+    if (w.phase === 'dead') {
+      w.deadT -= DT;
+      w.jPrev = !!inp.j;
+      if (w.deadT <= 0) { reset(w); w.jPrev = true; w.ev.push({ t: 'respawn' }); }
+      return w.ev;
     }
-    st.t += DT; st.life += DT;
-    var jp = !!inp.j && !st.jHeld;
-    st.jHeld = !!inp.j;
-    stepPending(st);
-    stepGroups(st);
-    stepRunners(st);
-    carry(st);
-    if (st.dead > 0) return;
-
-    // running
-    var dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0), g = st.grav;
-    if (dir) {
-      st.face = dir;
-      var acc = st.ground ? (st.vx * dir < 0 ? PHYS.turnG : PHYS.accG) : PHYS.accA;
-      st.vx = approach(st.vx, dir * PHYS.run, acc * DT);
-    } else st.vx = approach(st.vx, 0, (st.ground ? PHYS.decG : PHYS.decA) * DT);
-    // jumping: a short grace after leaving an edge, and a jump pressed just before landing counts
-    if (jp) st.buffer = PHYS.buffer; else st.buffer = Math.max(0, st.buffer - DT);
-    if (st.ground) st.coyote = lerp(0.14, 0.1, st.dial); else st.coyote = Math.max(0, st.coyote - DT);
-    if (st.buffer > 0 && st.coyote > 0) {
-      st.vy = -PHYS.jump * g; st.buffer = 0; st.coyote = 0; st.jumping = true; st.ground = false;
-      st.ev.push({ type: 'jump' });
-    }
-    if (st.jumping && !inp.j && st.vy * g < -PHYS.cut) st.vy = -PHYS.cut * g;
-    if (st.vy * g >= 0) st.jumping = false;
-    st.vy += PHYS.g * g * DT;
-    if (st.vy * g > PHYS.maxFall) st.vy = PHYS.maxFall * g;
-
-    var wasGround = st.ground, fallV = st.vy;
-    moveX(st, st.vx * DT);
-    var land = moveY(st, st.vy * DT);
-    st.ground = !!land;
-    st.ride = land && land.g ? land.g : null;
-    if (st.ride) { st.lastRide = st.ride; st.rideT = 0.8; } else if (st.rideT > 0) st.rideT -= DT;
-    if (st.ground && !wasGround) st.ev.push({ type: 'land', v: Math.abs(fallV) });
-    if (st.x < 0) { st.x = 0; st.vx = 0; }
-    if (st.x > W - PW) { st.x = W - PW; st.vx = 0; }
-    // fell through fake ground?
-    var fx = Math.floor((st.x + PW / 2) / T), fy = Math.floor((g > 0 ? st.y + PH + 2 : st.y - 2) / T);
-    if (tileAt(st, fx, fy) === 2 || tileAt(st, fx, Math.floor((st.y + PH / 2) / T)) === 2) {
-      if (!st.seen.fake) st.ev.push({ type: 'fake' });
-      st.seen.fake = true; st.fellFake = 1;
-    }
-    if (hazards(st)) return;
-    if (st.y > H + 30 || st.y + PH < -30) {
-      die(st, 'fall', st.rideT > 0 && st.lastRide ? st.lastRide.id : st.fellFake ? 'fake' : 'pit');
-      return;
-    }
-    things(st);
-    if (st.won) return;
-    fireTricks(st);
-  };
-  function respawn(st) {
-    reset(st);
-    if (st.cp && st.cpGrav) st.grav = st.cpGrav;
-    st.ev.push({ type: 'respawn' });
-  }
-  SL.respawn = respawn;
-  // Start the level over from the start (keeps the deaths and what was seen).
-  SL.restart = function (st) { st.cp = null; st.flagsOn = st.flagsOn.map(function () { return false; }); st.dead = 0; reset(st); };
-
-  /* ------------------------------------------------------------ copies (for the solver) */
-  SL.clone = function (st) {
-    var c = {}, k;
-    for (k in st) c[k] = st[k];
-    c.groups = st.groups.map(function (g) {
-      var h = {}, q;
-      for (q in g) h[q] = g[q];
-      h.moves = g.moves.map(function (m) { return { tx: m.tx, ty: m.ty, speed: m.speed, wait: m.wait }; });
-      h.loop = g.loop ? g.loop.slice() : null;
-      return h;
-    });
-    c.gmap = {};
-    c.groups.forEach(function (g) { c.gmap[g.id] = g; });
-    c.ride = st.ride ? c.gmap[st.ride.id] : null;
-    c.lastRide = st.lastRide ? c.gmap[st.lastRide.id] : null;
-    c.door = Object.assign({}, st.door);
-    c.fakes = st.fakes.map(function (f) { return Object.assign({}, f); });
-    c.coinAt = st.coinAt ? Object.assign({}, st.coinAt) : null;
-    c.fired = st.fired.slice(); c.pending = st.pending.map(function (q) { return { i: q.i, t: q.t }; });
-    c.pressed = st.pressed.slice(); c.flagsOn = st.flagsOn.slice();
-    c.seen = Object.assign({}, st.seen); c.deathsBy = Object.assign({}, st.deathsBy);
-    c.events = {}; c.ev = [];
-    c.cp = st.cp ? Object.assign({}, st.cp) : null;
-    return c;
+    w.life += DT;
+    runTricks(w);
+    moveGroups(w);
+    if (crushed(w)) { die(w, 'crush'); return w.ev; }
+    moveDoor(w);
+    movePlayer(w, inp);
+    touchThings(w);
+    return w.ev;
   };
 
-  /* ------------------------------------------------------------ replays */
-  // "R30 RJ12 N20 LJ8": hold the keys (L, R, J; N = none) for that many frames.
-  SL.parseInput = function (s) {
-    var out = [];
-    String(s || '').trim().split(/\s+/).forEach(function (tok) {
-      var m = /^([LRJN]+)(\d+)$/.exec(tok);
-      if (!m) return;
-      var inp = { l: m[1].indexOf('L') >= 0, r: m[1].indexOf('R') >= 0, j: m[1].indexOf('J') >= 0 };
-      for (var i = 0; i < +m[2]; i++) out.push(inp);
-    });
-    return out;
-  };
-  SL.simulate = function (def, input, opts) {
-    opts = opts || {};
-    var st = SL.create(def, opts.dial == null ? 1 : opts.dial), frames = SL.parseInput(input), none = { l: false, r: false, j: false };
-    var total = frames.length + (opts.extra == null ? 30 : opts.extra);
-    for (var f = 0; f < total; f++) {
-      SL.step(st, frames[f] || none);
-      for (var e = 0; e < st.ev.length; e++) {
-        var ev = st.ev[e];
-        if (ev.type === 'die') return { result: 'die', cause: ev.cause, src: ev.src, x: ev.x / T, y: ev.y / T, seconds: +st.t.toFixed(2), coin: st.coin };
-        if (ev.type === 'win') return { result: 'win', seconds: +st.t.toFixed(2), coin: st.coin };
-      }
-      st.ev.length = 0;
-    }
-    return { result: 'timeout', x: (st.x + PW / 2) / T, y: (st.y + PH / 2) / T, seconds: +st.t.toFixed(2), coin: st.coin };
+  // Stars: one for the door, one for few tricks fallen for (dda can allow more), one for the prank.
+  SL.FEW = 3;
+  SL.starsFor = function (w, few) {
+    if (w.phase !== 'won') return 0;
+    return 1 + (w.deaths <= (few == null ? SL.FEW : few) ? 1 : 0) + (w.pranked ? 1 : 0);
   };
 
-  /* ------------------------------------------------------------ worlds, saves */
-  SL.addWorld = function (world, levels) {
-    SL.WORLDS.push(world);
-    levels.forEach(function (lv, i) { lv.world = SL.WORLDS.length - 1; lv.n = i; lv.id = SL.WORLDS.length + '-' + (i + 1); SL.LEVELS.push(lv); });
-  };
+  /* ------------------------------------------------------------ saves */
   SL.SKINS = [
     { id: 'blob', name: 'بلوب', need: 0 }, { id: 'party', name: 'المحتفل', need: 6 },
-    { id: 'shades', name: 'الرائع', need: 14 }, { id: 'cat', name: 'القطّ', need: 24 },
-    { id: 'ninja', name: 'النينجا', need: 34 }, { id: 'crown', name: 'الملك', need: 46 },
-    { id: 'alien', name: 'الفضائي', need: 58 }, { id: 'astro', name: 'رائد الفضاء', need: 72 },
-    { id: 'gold', name: 'الذهبي', need: 90 }
+    { id: 'shades', name: 'الرائع', need: 14 }, { id: 'cat', name: 'القطّ', need: 22 },
+    { id: 'ninja', name: 'النينجا', need: 30 }, { id: 'crown', name: 'الملك', need: 38 },
+    { id: 'alien', name: 'الفضائي', need: 46 }, { id: 'astro', name: 'رائد الفضاء', need: 56 },
+    { id: 'gold', name: 'الذهبي', need: 66 }
   ];
+  var OLD_N = 30, OLD_NEED = { blob: 0, party: 6, shades: 14, cat: 24, ninja: 34, crown: 46, alien: 58, astro: 72, gold: 90 };
   function count() { return SL.LEVELS.length; }
+  function num(v) { v = +v; return isFinite(v) && v > 0 ? M.floor(v) : 0; }
+  // v3; a v2 save (the 30-level game) keeps its first 24 levels' stars and every character it had open
   SL.loadSave = function (raw) {
-    var s = { v: 2, stars: [], coins: [], best: [], skipped: [], skin: 'blob', coach: false, deaths: 0, done: false, kept: [] };
-    var n = count(), i;
-    if (raw && typeof raw === 'object') {
-      for (i = 0; i < n; i++) {
-        s.stars[i] = clamp(Math.floor(+((raw.stars || [])[i]) || 0), 0, 3);
-        s.coins[i] = !!(raw.coins || [])[i];
-        var b = (raw.best || [])[i];
-        s.best[i] = typeof b === 'number' && b >= 0 ? Math.floor(b) : null;
-        s.skipped[i] = !!(raw.skipped || [])[i] && !s.stars[i];
-      }
-      if (typeof raw.skin === 'string' && SL.SKINS.some(function (k) { return k.id === raw.skin; })) s.skin = raw.skin;
-      s.coach = !!raw.coach;
-      // characters opened in the old game stay open
-      if (Array.isArray(raw.kept)) s.kept = raw.kept.filter(function (id) { return SL.SKINS.some(function (k) { return k.id === id; }); });
-      s.deaths = Math.max(0, Math.floor(+raw.deaths || 0));
-      s.done = !!raw.done;
-    } else for (i = 0; i < n; i++) { s.stars[i] = 0; s.coins[i] = false; s.best[i] = null; s.skipped[i] = false; }
+    var n = count(), s = { v: 3, stars: [], best: [], skips: [], skin: 'blob', kept: [], coach: false, deaths: 0, pranks: 0, done: false }, i;
+    for (i = 0; i < n; i++) { s.stars.push(0); s.best.push(-1); }
+    if (!raw || typeof raw !== 'object') return s;
+    var stars = Array.isArray(raw.stars) ? raw.stars : [];
+    for (i = 0; i < n; i++) s.stars[i] = M.min(3, num(stars[i]));
+    if (raw.v === 3 && Array.isArray(raw.best)) for (i = 0; i < n; i++) { var b = +raw.best[i]; s.best[i] = isFinite(b) && b >= 0 ? M.floor(b) : -1; }
+    if (raw.v === 3 && Array.isArray(raw.skips)) raw.skips.forEach(function (k) { if (k === M.floor(k) && k >= 0 && k < n && s.skips.indexOf(k) < 0) s.skips.push(k); });
+    var kept = Array.isArray(raw.kept) ? raw.kept.filter(function (k) { return SL.SKINS.some(function (q) { return q.id === k; }); }) : [];
+    if (raw.v === 2) {
+      var old = 0;
+      for (i = 0; i < M.min(OLD_N, stars.length); i++) old += M.min(3, num(stars[i]));
+      Object.keys(OLD_NEED).forEach(function (k) { if (old >= OLD_NEED[k] && kept.indexOf(k) < 0) kept.push(k); });
+    }
+    s.kept = kept;
+    s.coach = !!raw.coach || SL.totalStars(s) > 0;
+    s.deaths = num(raw.deaths);
+    s.pranks = num(raw.pranks);
+    s.done = raw.v === 3 && !!raw.done;
+    s.skin = typeof raw.skin === 'string' ? raw.skin : 'blob';
     if (!SL.skinOpen(s, s.skin)) s.skin = 'blob';
     return s;
   };
-  SL.totalStars = function (s) { return s.stars.reduce(function (a, b) { return a + (b || 0); }, 0); };
+  SL.totalStars = function (s) { var t = 0; for (var i = 0; i < s.stars.length; i++) t += s.stars[i] || 0; return t; };
   SL.skinOpen = function (s, id) {
     var k = SL.SKINS.filter(function (q) { return q.id === id; })[0];
-    return !!k && (SL.totalStars(s) >= k.need || (s.kept || []).indexOf(id) >= 0);
+    return !!k && (SL.totalStars(s) >= k.need || s.kept.indexOf(id) >= 0);
   };
-  // The highest level index that is open: one past the last won (or skipped) level.
+  // the highest open level: one past the last level won (or skipped)
   SL.unlocked = function (s) {
     var top = 0;
-    for (var i = 0; i < count(); i++) if (s.stars[i] || s.skipped[i]) top = Math.min(count() - 1, i + 1);
+    for (var i = 0; i < count(); i++) if (s.stars[i] || (s.skips || []).indexOf(i) >= 0) top = M.min(count() - 1, i + 1);
     return top;
   };
-  // Records a win; returns the news for the result card.
-  SL.record = function (s, i, r) {
-    var before = SL.totalStars(s), wasOpen = SL.unlocked(s), news = { first: !s.stars[i], better: r.stars > (s.stars[i] || 0), skin: null, world: -1 };
-    s.stars[i] = Math.max(s.stars[i] || 0, r.stars);
-    if (r.coin) s.coins[i] = true;
-    s.best[i] = s.best[i] == null ? r.deaths : Math.min(s.best[i], r.deaths);
-    s.skipped[i] = false;
-    s.deaths += r.deaths;
-    var after = SL.totalStars(s);
-    SL.SKINS.forEach(function (k) { if (k.need > before && k.need <= after && (s.kept || []).indexOf(k.id) < 0) news.skin = k.id; });
+  // the level to play next: the first open one neither won nor skipped
+  SL.nextUp = function (s) {
     var open = SL.unlocked(s);
-    if (open > wasOpen && open % SL.PER === 0) news.world = open / SL.PER;
+    for (var i = 0; i <= open; i++) if (!s.stars[i] && (s.skips || []).indexOf(i) < 0) return i;
+    return open;
+  };
+  // a level skipped after many tries opens the next one (and stays starless until won)
+  SL.skip = function (s, i) {
+    if (s.skips.indexOf(i) < 0 && !s.stars[i]) s.skips.push(i);
+  };
+  // records a won level; returns what is new for the result card
+  SL.record = function (s, i, stars, deaths) {
+    var before = SL.totalStars(s), open0 = SL.unlocked(s);
+    var news = { first: !s.stars[i], better: stars > (s.stars[i] || 0), skin: null, world: -1 };
+    s.stars[i] = M.max(s.stars[i] || 0, stars);
+    if (s.best[i] < 0 || deaths < s.best[i]) s.best[i] = deaths;
+    var after = SL.totalStars(s);
+    SL.SKINS.forEach(function (k) { if (k.need > before && k.need <= after && s.kept.indexOf(k.id) < 0) news.skin = news.skin || k; });
+    var open1 = SL.unlocked(s);
+    if (open1 > open0 && SL.LEVELS[open1] && SL.LEVELS[open0] && SL.LEVELS[open1].world !== SL.LEVELS[open0].world) news.world = SL.LEVELS[open1].world;
+    if (i === count() - 1) s.done = true;
     return news;
   };
-  SL.skip = function (s, i, deaths) {
-    if (s.stars[i]) return;
-    s.skipped[i] = true;
-    s.deaths += deaths || 0;
-  };
 
-  if (typeof module === 'object' && module.exports) module.exports = SL;
-  root.SL = SL;
-})(typeof window !== 'undefined' ? window : this);
+  if (typeof module !== 'undefined' && module.exports) module.exports = SL;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -116,15 +116,19 @@ checks that every level can be won and is lost when nothing is built.
 
 ### Tic-tac-toe
 
-**إكس أو** opens straight onto a live board in the «كأس إكس أو» cup: six funny opponents, from a
-sleepy chick to King Taj, each beaten by winning 3 rounds first. The first two point at the square
-that wins and the one that blocks; later ones bring the 4×4 board (three in a row) and «المتلاشية»
-(each side keeps only its three newest marks, so a round never ends in a draw), and the king changes
-board every round. A won match gives 1–3 stars and opens the next opponent, and stars open new mark
-shapes (stars and moons, fruit, hearts, bolts, crowns). Every opponent stays beatable, and `Kit.dda`
-makes them sloppier for a child who keeps losing. **👫 صديق** plays a classmate on the same PC on any
-of the three boards. No names, accounts or game server are needed, and both modes work offline.
-The starting player alternates between rounds; R starts the next round and P/Esc pauses.
+**إكس أو** opens straight onto a live board in «الرحلة»: twelve funny opponents across three
+lands (beach, forest, volcano), each beaten by winning 2 rounds first, so a match takes about a
+minute. The chick and the turtle point at the square that wins or blocks; later opponents bring
+«المتلاشية» (each side keeps only its three newest marks), the 4×4 board (three in a row) and the
+magic board (⭐ squares give an extra turn, 💣 squares wipe the opponent's marks next to them), and
+the dragon and the king change board every round. The computer thinks for a moment and talks
+back. A won match gives 1–3 stars and opens the next opponent; stars open eight mark sets. The map
+also has a speed challenge (a shrinking move clock against a computer that gets sharper with
+every win, best streak saved) and **👫 صديق** for a classmate on the same PC on any of the four
+boards. Results show on the page itself (banner, turn line, next-opponent and rematch buttons).
+Saves from the old cup keep their stars and mark set. No names, accounts or game server are
+needed, and both modes work offline. The starting player alternates between rounds; R plays on,
+1–9 place a mark and P/Esc pauses.
 The fast build bundles each game into one HTML file, with the existing shared fonts,
 and the offline cache updates the games on the next site visit.
 

@@ -55,11 +55,10 @@ html, body { background: #1c1a3a; }
 .list { width: min(94vw, 900px); max-height: 92vh; overflow-y: auto; }
 .list .head { display: flex; align-items: center; justify-content: space-between; width: 100%; }
 .worlds { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.world { border: 3px solid #1c1a3a; border-radius: 20px; padding: 6px 10px 8px; background: #fff; }
-.world h3 { margin: 0 0 6px; font-size: 19px; display: flex; align-items: center; gap: 8px; justify-content: center; }
+.world { border: 3px solid #1c1a3a; border-radius: 20px; padding: 6px 10px; background: #fff; display: flex; align-items: center; gap: 12px; }
+.world h3 { margin: 0; flex: 0 0 34%; font-size: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; justify-content: flex-start; }
 .world h3 i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; border: 3px solid #1c1a3a; }
-.world .lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.worlds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.world .lv { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .lvl { font: inherit; font-weight: 700; color: #1c1a3a; cursor: pointer; border: 3px solid #1c1a3a; border-radius: 14px; background: #ffe14d; padding: 4px 2px; box-shadow: 0 4px 0 #1c1a3a; font-size: 20px; display: flex; flex-direction: column; align-items: center; }
 .lvl small { font-size: 13px; letter-spacing: 1px; color: #b07a00; }
 .lvl:disabled { background: #e3e5f3; cursor: default; filter: grayscale(.6); box-shadow: 0 2px 0 #1c1a3a; }
@@ -86,6 +85,13 @@ html, body { background: #1c1a3a; }
   .stars { font-size: 34px; }
   .chip { min-width: 60px; padding: 2px 8px; } .chip b { font-size: 18px; } .chip small { font-size: 12px; }
   .lvl { font-size: 15px; padding: 2px; }
-  .world h3 { font-size: 15px; margin-bottom: 3px; }
+  .world h3 { font-size: 15px; }
+  .worlds { gap: 4px; } .world { padding: 3px 8px; }
 }
 .fk-btn.round svg { display: block; margin: auto; }
+
+/* Sudden Death and the stadium keepers on the map */
+.fk-btn.sudden { background: #ff8a3d; font-size: clamp(18px, 2.4vw, 28px); padding: 8px 30px; }
+.fk-btn.sudden b { font-size: .8em; background: #fff9; border-radius: 999px; padding: 0 8px; }
+.fk-btn.sudden:disabled { background: #b9b6d3; color: #4a4870; cursor: default; transform: none; filter: none; }
+.world h3 small { font-size: .75em; color: #6a6890; font-weight: 700; }

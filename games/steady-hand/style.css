@@ -84,3 +84,15 @@ html, body { background: #0b1240; }
   .lvl { font-size: 15px; padding: 2px; }
   .world h3 { font-size: 15px; margin-bottom: 3px; }
 }
+
+/* Wire Rush, crowns and the race card */
+.sh-btn.rush { background: #59d8ff; font-size: clamp(18px, 2.4vw, 28px); padding: 8px 30px; }
+.sh-btn.rush:disabled { background: #8a93c8; color: #2a3270; cursor: default; transform: none; filter: none; }
+.lvl { position: relative; }
+.lvl em { position: absolute; top: -10px; left: -6px; font-style: normal; font-size: 18px; }
+.chip.crown { opacity: .5; }
+.chip.crown.won { opacity: 1; background: #fff3b0; }
+.big { display: flex; align-items: baseline; gap: 8px; }
+.big b { font-size: clamp(48px, 8vw, 84px); line-height: 1; color: #141a44; }
+.big small { font-size: 20px; color: #4a5080; }
+.chips { flex-wrap: wrap; justify-content: center; }

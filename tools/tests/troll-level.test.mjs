@@ -1,7 +1,8 @@
-// المراحل الماكرة in real Chromium: the coach and a first level won with the keyboard, a trick
-// death, the hint on the second one and the skip after five, pause / restart / the level map,
-// saves (a full disk, the old game's save, a new class), a still screen that draws nothing,
-// levels from every world won in the page, the on-screen buttons, and no errors or network.
+// المراحل الماكرة in real Chromium: the coach and a first level won with the keyboard and the
+// prank for three stars; tricks that kill, the glasses after two, the hint after three and the skip
+// after six; pause / restart / the level map; saves (a full disk, the 30-level save, the first
+// version's save, a new class); a still screen that draws nothing; a level from every world won in
+// the page up to the end; the on-screen buttons; and no errors or network.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import fs from 'node:fs';
@@ -13,18 +14,22 @@ import { startTestServer } from '../test-server.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
-// The recorded solutions (a dev file the page itself does not load).
-const SOLUTIONS = (() => {
-  const ctx = { SL: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(repo, 'games/troll-level/solutions.js'), 'utf8'), Object.assign(ctx, { window: ctx }));
-  return ctx.SL.SOLUTIONS;
+// The recorded runs (a dev file the page itself does not load), by level id: [door run, prank run].
+const RUNS = (() => {
+  const ctx = {};
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  for (const f of ['engine.js', 'levels.js', 'solutions.js']) vm.runInContext(fs.readFileSync(path.join(repo, 'games/troll-level', f), 'utf8'), ctx);
+  const out = {};
+  ctx.SL.LEVELS.forEach((l, i) => { out[l.id] = ctx.SL.RUNS[i]; });
+  return out;
 })();
 let browser, server;
 before(async () => { server = await startTestServer(root); browser = await launchChromium(); });
 after(async () => { await browser?.close(); await server?.close(); });
 
 const KEY = 'sg:troll-level:save';
-const SAVE = (stars = [], extra = {}) => ({ v: 2, stars: Array.from({ length: 30 }, (_, i) => stars[i] || 0), coach: true, ...extra });
+const SAVE = (stars = [], extra = {}) => ({ v: 3, stars: Array.from({ length: 24 }, (_, i) => stars[i] || 0), best: Array(24).fill(-1), coach: true, ...extra });
 
 // The game with its frame loop stepped by hand, every Kit.dda result recorded, every round
 // outcome logged, the drawing on the game canvas counted, and a storage that can fail.
@@ -86,29 +91,28 @@ const player = page => page.evaluate(() => __game.player);
 const step = (page, n = 1) => page.evaluate(n => sl.step(n), n);
 const stored = page => page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)), KEY);
 const log = page => page.evaluate(() => sl.log);
-async function until(page, fn, max = 900) {
+async function until(page, fn, max = 1800) {
   for (let i = 0; i < max; i += 5) {
     if (await page.evaluate(fn)) return;
     await step(page, 5);
   }
   assert.fail('timed out waiting for ' + fn);
 }
-// Plays a recorded solution with real key presses (L/R/J held for so many frames).
-const KEYS = { L: 'ArrowLeft', R: 'ArrowRight', J: 'ArrowUp' };
-async function play(page, solution, watch) {
+// Plays a recorded run ("frames keys" steps: r right, l left, j jump) with real key presses.
+const KEYS = { r: 'ArrowRight', l: 'ArrowLeft', j: 'ArrowUp' };
+async function play(page, run) {
   const held = new Set();
-  for (const tok of solution.trim().split(/\s+/)) {
-    const [, keys, n] = /^([LRJN]+)(\d+)$/.exec(tok);
-    const want = new Set([...keys].map(k => KEYS[k]).filter(Boolean));
+  for (const tok of run.trim().split(/\s+/)) {
+    const [, n, keys] = /^(\d+)([rlj]*)$/.exec(tok);
+    const want = new Set([...keys].map(k => KEYS[k]));
     for (const k of [...held]) if (!want.has(k)) { await page.keyboard.up(k); held.delete(k); }
     for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
     await step(page, +n);
-    if (watch) await watch();
   }
   for (const k of held) await page.keyboard.up(k);
 }
 
-test('the coach walks a first-timer through 1-1, won with the keyboard for three stars', async t => {
+test('the coach walks a first-timer through 1-1, won with the keyboard and the prank for three stars', async t => {
   const page = await game(t);
   assert.equal(await page.evaluate(() => __game.mode), 'title');
   assert.match(await page.locator('#play-label').textContent(), /1-1/);
@@ -116,128 +120,137 @@ test('the coach walks a first-timer through 1-1, won with the keyboard for three
   let s = await state(page);
   assert.equal(s.mode, 'play');
   assert.equal(s.id, '1-1');
-  assert.equal(s.coach, 1, 'the coach is on for a first-timer');
-  assert.deepEqual(await log(page), ['round:w1-1']);
-  await play(page, SOLUTIONS['1-1']);
+  assert.equal(s.coach, true, 'the coach is on for a first-timer');
+  assert.deepEqual(await log(page), ['round:L1-1']);
+  await play(page, RUNS['1-1'][1]);
   s = await state(page);
   assert.equal(s.won, true);
-  assert.equal(s.coin, true);
-  assert.equal(s.coachStep, 3, 'ran, went far and jumped');
-  assert.deepEqual(await log(page), ['round:w1-1', 'win']);
+  assert.equal(s.pranked, true);
+  assert.equal(s.troll, 'wet', 'the troll got the bucket');
+  assert.equal(s.coachStep, 2, 'walked and jumped');
+  assert.deepEqual(await log(page), ['round:L1-1', 'win']);
   assert.deepEqual(await page.evaluate(() => sl.results), [1]);
   await until(page, () => __game.mode === 'win');
   s = await state(page);
   assert.equal(s.stars, 3);
-  assert.match(await page.locator('#w-title').textContent(), /مذهل/);
-  assert.equal(await page.locator('#w-r2').getAttribute('class'), 'ok');
+  assert.match(await page.locator('#w-title').textContent(), /مقلب كامل/);
+  for (const id of ['#w-r1', '#w-r2', '#w-r3']) assert.equal(await page.locator(id).getAttribute('class'), 'ok', id);
   const saved = await stored(page);
+  assert.equal(saved.v, 3);
   assert.equal(saved.stars[0], 3);
-  assert.equal(saved.coins[0], true);
   assert.equal(saved.coach, true);
   assert.equal(saved.best[0], 0);
-  await page.locator('#btn-next').click();
+  assert.equal(saved.pranks, 1);
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).mode, 'win', 'Enter waits a moment before the next level');
+  await step(page, 40);
+  await page.keyboard.press('Enter');
   s = await state(page);
   assert.equal(s.id, '1-2');
-  assert.equal(s.coach, 0);
-  assert.deepEqual(await log(page), ['round:w1-1', 'win', 'round:w1-2']);
+  assert.equal(s.coach, false);
+  assert.deepEqual(await log(page), ['round:L1-1', 'win', 'round:L1-2']);
 });
 
-test('a trick death sends the player back, the second one shows a hint, five offer the skip', async t => {
-  const page = await game(t, { save: SAVE([3, 3]) });
-  await page.evaluate(() => __game.start(2));
+test('tricks kill and send the hero back; glasses after two, the hint after three, the skip after six', async t => {
+  const page = await game(t, { save: SAVE([3]) });
+  await page.locator('#btn-play').click();
+  assert.equal((await state(page)).id, '1-2');
+  await page.keyboard.down('ArrowRight');
+  await until(page, () => __game.state.deaths >= 1);
   let s = await state(page);
+  assert.equal(s.troll, 'laugh', 'the troll laughs');
+  assert.ok(s.bubble, 'and says something');
+  await until(page, () => __game.state.deaths >= 2);
+  await page.keyboard.up('ArrowRight');
+  await until(page, () => !__game.player.dead);
+  s = await state(page);
+  assert.equal(s.canPeek, true);
+  assert.equal(s.hint, false);
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowRight');
+  const x0 = (await player(page)).x;
+  await step(page, 30);
+  assert.equal((await state(page)).peek, true, 'the glasses are on');
+  assert.equal((await player(page)).x, x0, 'the hero stands still to look');
+  await page.keyboard.up('ArrowDown');
+  await until(page, () => __game.state.deaths >= 3);
+  assert.equal((await state(page)).hint, true, 'the hint after three');
+  assert.equal(await page.locator('#btn-skip-hud').isHidden(), true);
+  await until(page, () => __game.state.deaths >= 6);
+  await page.keyboard.up('ArrowRight');
+  assert.equal(await page.locator('#btn-skip-hud').isVisible(), true, 'the skip after six');
+  await page.keyboard.press('KeyK');
+  s = await state(page);
   assert.equal(s.id, '1-3');
-  const start = await player(page);
-  await page.keyboard.down('ArrowRight');
-  await until(page, () => __game.state.deaths === 1, 300);
-  await page.keyboard.up('ArrowRight');
-  assert.equal((await player(page)).dead, true);
-  assert.ok((await state(page)).fired > 0, 'the hidden spikes popped up');
-  await until(page, () => !__game.player.dead, 120);
-  const back = await player(page);
-  assert.equal(back.x, start.x);
-  assert.equal((await state(page)).fired, 0, 'the trick waits again');
-  assert.equal((await state(page)).hint, '', 'no hint after one death');
-  await page.keyboard.down('ArrowRight');
-  await until(page, () => __game.state.deaths === 2, 300);
-  s = await state(page);
-  assert.match(s.hint, /💡/, 'the second death by the same trick shows a hint');
-  assert.equal(s.skip, false);
-  assert.equal(await page.locator('#btnSkipHud').isHidden(), true);
-  await until(page, () => __game.state.deaths === 5, 900);
-  await page.keyboard.up('ArrowRight');
-  await step(page, 1);
-  assert.equal((await state(page)).skip, true);
-  assert.equal(await page.locator('#btnSkipHud').isVisible(), true);
-  await page.keyboard.press('KeyS');
-  s = await state(page);
-  assert.equal(s.id, '1-4');
-  assert.equal(s.deaths, 0);
-  const saved = await stored(page);
-  assert.equal(saved.skipped[2], true);
-  assert.equal(saved.deaths, 5);
+  assert.deepEqual(await log(page), ['round:L1-2', 'quit', 'round:L1-3']);
   assert.deepEqual(await page.evaluate(() => sl.results), [0.1]);
-  assert.deepEqual(await log(page), ['round:w1-3', 'quit', 'round:w1-4']);
-  await page.keyboard.press('Escape');
-  await page.locator('#btn-p-levels').click();
-  assert.match(await page.locator('#worlds .lvl').nth(2).textContent(), /⏭/, 'the map shows the skip');
-  assert.equal(await page.locator('#worlds .lvl').nth(3).isDisabled(), false, 'the next level is open');
+  const saved = await stored(page);
+  assert.deepEqual(saved.skips, [1]);
+  assert.equal(saved.stars[1], 0);
+  assert.ok(saved.deaths >= 6);
 });
 
 test('pause, resume, restart and the level map; a quit is logged once', async t => {
-  const page = await game(t, { save: SAVE() });
+  const page = await game(t, { save: SAVE([3, 2]) });
   await page.locator('#btn-play').click();
+  assert.equal((await state(page)).id, '1-3');
   await page.keyboard.down('ArrowRight');
-  await step(page, 20);
+  await step(page, 30);
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => __game.mode), 'pause');
-  assert.match(await page.locator('#p-info').textContent(), /1-1/);
+  await page.keyboard.up('ArrowRight');
   const x = (await player(page)).x;
   await step(page, 30);
-  assert.equal((await player(page)).x, x, 'nothing moves while paused');
-  await page.keyboard.up('ArrowRight');
+  assert.equal((await player(page)).x, x, 'nothing moves in a pause');
   await page.keyboard.press('KeyP');
   assert.equal(await page.evaluate(() => __game.mode), 'play');
-  await step(page, 10);
-  assert.ok((await player(page)).vx < 100, 'the arrow let go while paused is not stuck');
+  await page.keyboard.press('KeyR');
+  assert.ok((await player(page)).x < x, 'R starts the level again');
+  await page.keyboard.press('Escape');
+  await page.locator('#btn-p-levels').click();
+  assert.equal(await page.evaluate(() => __game.mode), 'select');
+  assert.deepEqual(await log(page), ['round:L1-3', 'quit', 'round:L1-3', 'quit']);
+  assert.equal(await page.locator('#worlds .lvl').count(), 24);
+  assert.equal(await page.locator('#worlds .lvl:not([disabled])').count(), 3, 'two won and the next');
+  assert.equal(await page.locator('#worlds .lvl.next').count(), 1);
+  await page.locator('#worlds .lvl').nth(1).click();
+  assert.equal((await state(page)).id, '1-2');
   await page.keyboard.press('Escape');
   await page.locator('#btn-restart').click();
   assert.equal(await page.evaluate(() => __game.mode), 'play');
-  assert.ok((await player(page)).x < x, 'back at the start');
-  await page.keyboard.press('KeyR');
-  assert.deepEqual(await log(page), ['round:w1-1', 'quit', 'round:w1-1', 'quit', 'round:w1-1']);
-  await page.locator('#btn-pause').click();
-  await page.locator('#btn-p-levels').click();
-  assert.equal(await page.evaluate(() => __game.mode), 'select');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => __game.mode), 'title');
-  assert.deepEqual(await log(page), ['round:w1-1', 'quit', 'round:w1-1', 'quit', 'round:w1-1', 'quit']);
-  assert.deepEqual(await page.evaluate(() => sl.results), [], 'a quit is not a lost level');
+  assert.deepEqual((await log(page)).slice(-2), ['quit', 'round:L1-2']);
 });
 
-test('saves: a full disk warns and Retry writes it; the old game keeps its skins; a new class starts at 1-1', async t => {
+test('saves: a full disk warns and Retry writes it; older saves keep their characters; a new class starts at 1-1', async t => {
   const page = await game(t, { save: SAVE() });
   await page.evaluate(() => { sl.failSave = true; });
   await page.locator('#btn-play').click();
-  await play(page, SOLUTIONS['1-1']);
+  await play(page, RUNS['1-1'][0]);
   await until(page, () => __game.mode === 'win');
   assert.equal(await page.locator('.sg-save-status').isVisible(), true);
   await page.evaluate(() => { sl.failSave = false; });
   await page.locator('.sg-save-status button').click();
-  assert.equal((await stored(page)).stars[0], 3);
+  assert.equal((await stored(page)).stars[0], 2);
 
-  // the old game: 24 stars across its levels, the cat worn
-  const old = await game(t, { old: { stars: [3, 3, 3, 3, 3, 3, 3, 2, 1], skin: 'cat', total: 40 } });
-  const s = await old.evaluate(() => __game.save);
+  // the 30-level game: 15 stars (the cool one open), the last levels' stars beyond the new 24
+  const v2 = await game(t, { save: { v: 2, stars: [3, 3, ...Array(23).fill(0), 3, 3, 3], skin: 'shades', coach: true, deaths: 9 } });
+  let s = await v2.evaluate(() => __game.save);
+  assert.equal(s.v, 3);
+  assert.equal(s.stars.reduce((a, b) => a + b, 0), 6);
+  assert.deepEqual(s.kept, ['blob', 'party', 'shades']);
+  assert.equal(s.skin, 'shades');
+  assert.match(await v2.locator('#play-label').textContent(), /1-3/);
+  await v2.locator('#btn-skins').click();
+  assert.equal(await v2.locator('#skins .skin').nth(2).isDisabled(), false, 'the cool one is still open');
+  assert.equal(await v2.locator('#skins .skin').nth(3).isDisabled(), true, 'the cat is not');
+
+  // the first version: star counts only
+  const v1 = await game(t, { old: { stars: [3, 3, 3, 3, 3, 3, 3, 2, 1], skin: 'cat', total: 40 } });
+  s = await v1.evaluate(() => __game.save);
   assert.deepEqual(s.kept, ['blob', 'party', 'shades', 'cat']);
   assert.equal(s.skin, 'cat');
   assert.equal(s.coach, true, 'no coach for an old player');
   assert.equal(s.deaths, 40);
-  assert.equal(s.stars.reduce((a, b) => a + b, 0), 0, 'the new levels start unplayed');
-  assert.match(await old.locator('#play-label').textContent(), /1-1/);
-  await old.locator('#btn-skins').click();
-  assert.equal(await old.locator('#skins .skin').nth(3).isDisabled(), false, 'the cat is still open');
-  assert.equal(await old.locator('#skins .skin').nth(4).isDisabled(), true, 'the ninja is not');
 
   // a new class period on a shared PC: Play starts at 1-1, Continue offers the old place
   const fresh = await game(t, { save: SAVE([3, 3, 3]), lastTs: 1 });
@@ -246,11 +259,11 @@ test('saves: a full disk warns and Retry writes it; the old game keeps its skins
   await fresh.reload();
   await fresh.waitForFunction(() => window.__game && window.sl.step);
   assert.match(await fresh.locator('#play-label').textContent(), /1-1/);
-  assert.equal(await fresh.locator('#btnResumeLevel').isVisible(), true);
-  assert.match(await fresh.locator('#btnResumeLevel').textContent(), /1-4/);
-  await fresh.locator('#btnResumeLevel').click();
+  assert.equal(await fresh.locator('#btn-resume-level').isVisible(), true);
+  assert.match(await fresh.locator('#btn-resume-level').textContent(), /1-4/);
+  await fresh.locator('#btn-resume-level').click();
   assert.equal((await state(fresh)).id, '1-4');
-  assert.equal((await fresh.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)), KEY)).stars[2], 3, 'the stars stay');
+  assert.equal((await stored(fresh)).stars[2], 3, 'the stars stay');
 });
 
 test('a still screen draws nothing until the window changes size', async t => {
@@ -271,39 +284,42 @@ test('a still screen draws nothing until the window changes size', async t => {
   assert.equal(await page.evaluate(() => sl.draws), 0, 'nor the level map');
 });
 
-test('a level from every world is won in the page; on the moon the player walks on the ceiling', async t => {
+test('a level from every world is won in the page, and the last one ends the game', async t => {
   const page = await game(t, { save: SAVE() });
-  for (const id of ['2-3', '3-6', '4-5', '5-2', '5-6']) {
+  for (const id of ['1-4', '2-4', '3-2', '4-3', '4-6']) {
     const i = await page.evaluate(id => SL.LEVELS.findIndex(l => l.id === id), id);
     await page.evaluate(i => __game.start(i), i);
-    const gravs = new Set();
-    await play(page, SOLUTIONS[id], async () => { const p = await player(page); if (p) gravs.add(p.grav); });
+    await play(page, RUNS[id][0]);
     const s = await state(page);
     assert.equal(s.won, true, id + ' won');
-    assert.equal(s.coin, true, id + ' with the star coin');
     assert.equal(s.deaths, 0, id + ' without a death');
-    if (id[0] === '5') assert.ok(gravs.has(-1), id + ' flips');
     await until(page, () => __game.mode === 'win' || __game.mode === 'end');
   }
   assert.equal(await page.evaluate(() => __game.mode), 'end', 'the last level ends the game');
-  assert.match(await page.locator('#e-stars').textContent(), /15\/90/);
+  const total = (await stored(page)).stars.reduce((a, b) => a + b, 0);
+  assert.ok(total >= 10);
+  assert.match(await page.locator('#e-stars').textContent(), new RegExp(total + '/72'));
+  assert.equal((await stored(page)).done, true);
 });
 
-test('touch: the on-screen buttons appear after a touch, run, jump and let go on pause', async t => {
-  const page = await game(t, { save: SAVE(), touch: true });
+test('touch: the on-screen buttons appear after a touch, run, jump, look, and let go on pause', async t => {
+  const page = await game(t, { save: SAVE([3]), touch: true });
   await page.locator('#btn-play').click();
   assert.equal(await page.locator('#t-jump').isHidden(), true, 'no buttons for a mouse');
   await page.touchscreen.tap(640, 300);
   assert.equal(await page.locator('#t-jump').isVisible(), true);
+  assert.equal(await page.locator('#t-peek').isHidden(), true, 'no glasses yet');
   await step(page, 30);
   const x0 = (await player(page)).x;
   await page.locator('#t-right').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, isPrimary: true });
   await step(page, 30);
   assert.ok((await player(page)).x > x0 + 60, 'runs right');
   await page.locator('#t-jump').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 8, isPrimary: false });
-  await step(page, 4);
+  await step(page, 2);
   assert.ok((await player(page)).vy < 0, 'jumps');
   await page.locator('#t-jump').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 8 });
+  await until(page, () => __game.state.deaths >= 2);
+  assert.equal(await page.locator('#t-peek').isVisible(), true, 'the glasses after two tricks');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#t-right').getAttribute('class'), 'tbtn', 'a pause lets go of the button');
   assert.equal(await page.locator('#t-jump').isHidden(), true);

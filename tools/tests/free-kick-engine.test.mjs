@@ -1,209 +1,276 @@
-// ركلة البطولة rules: aim, the green power zone, steering in the air, the wall (and the
-// jumping wall a ground shot rolls under), the keeper, wind, golden rings, stars from points,
-// every stage winnable by a simple player, the two-player match, and saves.
+// ركلة البطولة rules: the green power zone, kicks that bend round the wall by themselves,
+// ground shots under a jumping wall, a keeper per stadium (the guesser leans before the kick),
+// wind, golden rings and top corners, stars from points, every kick of every stage has a way
+// in, Sudden Death with its streak multiplier, the two-player match, and saves.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const FK = require('../../games/free-kick/engine.js');
+const DT = 1 / 60;
 
-// One kick from one spot of a stage: aim, power, steering from a given flight time.
-function shot(def, { spot = 0, x, y, power = FK.SWEET, spin = 0, from = 0, dial = 0.3, seed = 1, wind } = {}) {
-  const d = Object.assign({}, def, { spots: [def.spots[spot]] });
-  if (wind !== undefined) d.wind = wind;
-  const st = FK.create(d, dial, seed);
-  if (wind !== undefined && wind) st.wind = wind;
+const open = (over) => Object.assign({ spots: [[20, 0]], wall: 0, skill: 0, need: 1, wind: 0, jump: false, rings: [], moving: false }, over);
+// One kick: aim, a power, then the flight to its outcome.
+function shot(def, x, y, { power = FK.SWEET, seed = 1, stadium = FK.STADIUMS[0], wind } = {}) {
+  const st = FK.create(def, 0.3, seed, { stadium });
+  if (wind !== undefined) st.wind = wind;
   FK.setAim(st, x, y);
   FK.kick(st, power);
-  for (let i = 0; i < 600 && st.phase === 'fly'; i++) { if (st.ball.t >= from) FK.setSpin(st, spin); FK.step(st, 1 / 60); }
+  for (let i = 0; i < 600 && st.phase === 'fly'; i++) FK.step(st, DT);
   return st;
 }
-const open = (over) => Object.assign({ spots: [[20, 0]], wall: 0, keeper: 0, need: 1, wind: 0, jump: false, targets: [], moving: false }, over);
+// A kick in a running stage (by the meter), then on to the next kick.
+function kickOn(st, x, y, power = FK.SWEET) {
+  FK.setAim(st, x, y);
+  FK.charge(st, true);
+  st.power = power;
+  FK.charge(st, false);
+  for (let i = 0; i < 600 && st.phase === 'fly'; i++) FK.step(st, DT);
+  const o = st.outcome;
+  for (let i = 0; i < 600 && st.phase === 'done'; i++) FK.step(st, DT);
+  return o;
+}
 
-test('fifteen stages in five stadiums, spots beyond the wall, and stars that can all be reached', () => {
+test('the engine is pure: no clock, no randomness, no page', () => {
+  const src = fs.readFileSync(new URL('../../games/free-kick/engine.js', import.meta.url), 'utf8');
+  for (const bad of ['Math.random', 'Date', 'document.', 'window.', 'Kit.', 'setTimeout', 'performance']) assert.equal(src.includes(bad), false, bad);
+});
+
+test('fifteen stages in five stadiums with a keeper each; the features come one stadium at a time', () => {
   assert.equal(FK.COUNT, 15);
   assert.equal(FK.STADIUMS.length * FK.PER, FK.COUNT);
   for (const def of [...FK.STAGES, FK.DUO]) {
     assert.equal(def.spots.length, FK.kicks(def));
-    for (const [dist, side] of def.spots) { assert.ok(dist >= 16 && dist <= 27, 'distance ' + dist); assert.ok(Math.abs(side) <= 7); }
-    for (const [x, y] of def.targets) { assert.ok(Math.abs(x) < FK.GW - 0.4 && y > 0.4 && y < FK.GH - 0.3, 'ring inside the goal'); }
+    for (const [dist, side] of def.spots) { assert.ok(dist >= 16 && dist <= 25, 'distance ' + dist); assert.ok(Math.abs(side) <= 6); }
+    for (const [x, y] of def.rings) assert.ok(Math.abs(x) < FK.GW - 0.4 && y > 0.3 && y < FK.GH - 0.3, 'ring inside the goal');
   }
   for (const def of FK.STAGES) {
     const t = FK.thresholds(def);
     assert.ok(t[0] < t[1] && t[1] < t[2], 'three different star marks');
-    assert.ok(t[2] <= FK.KICKS + def.targets.length, 'three stars can be reached');
+    assert.ok(t[2] <= FK.KICKS * 2 + def.rings.length, 'three stars can be reached');
   }
-  // keepers get better and the features come one stadium at a time
-  assert.ok(FK.STAGES[0].keeper < FK.STAGES[14].keeper);
+  for (const S of FK.STADIUMS) { assert.ok(S.name && S.keeperName && S.kit); assert.ok(S.keeper.react > 0 && S.keeper.speed > 0 && S.keeper.reach > 0); }
+  assert.ok(FK.STADIUMS[1].keeper.guess > 0.5, 'the second keeper guesses');
+  assert.ok(FK.STADIUMS[4].keeper.react < FK.STADIUMS[0].keeper.react && FK.STADIUMS[4].keeper.speed > FK.STADIUMS[0].keeper.speed, 'the champion is quicker');
+  assert.ok(FK.STAGES[0].skill < FK.STAGES[14].skill);
   assert.equal(FK.STAGES.slice(0, 6).some(d => d.wind || d.jump || d.moving), false);
   assert.ok(FK.STAGES[6].wind && FK.STAGES[9].jump && FK.STAGES[12].moving);
+  assert.equal(FK.stadiumOf(0), FK.STADIUMS[0]);
+  assert.equal(FK.stadiumOf(14), FK.STADIUMS[4]);
 });
 
-test('a kick in the green zone goes where it was aimed; too soft or too hard does not', () => {
-  const st = shot(open(), { x: 2.4, y: 1.5 });
-  assert.equal(st.outcome.kind, 'goal');
-  assert.ok(Math.abs(st.outcome.x - 2.4) < 0.1, 'on target sideways: ' + st.outcome.x);
-  assert.ok(Math.abs(st.outcome.y - 1.5) < 0.05, 'on target in height: ' + st.outcome.y);
-  const near = shot(open(), { x: 2.4, y: 1.5, power: FK.SWEET + 0.1 });
-  assert.ok(near.outcome.y > 1.5 && near.outcome.y < 1.9, 'a little strong is a little high: ' + near.outcome.y);
-  assert.ok(FK.inZone(st, FK.SWEET) && !FK.inZone(st, 0.2) && !FK.inZone(st, 0.98));
-  // the zone is wider for a beginner
-  assert.ok(FK.create(open(), 0, 1).zone > FK.create(open(), 1, 1).zone);
-  assert.equal(shot(open(), { x: 1, y: 2.0, power: 1 }).outcome.kind, 'over');
-  const soft = shot(open({ wall: 4 }), { x: 0, y: 1.6, power: 0.15 });
-  assert.ok(['wall', 'short'].includes(soft.outcome.kind), 'a soft kick drops: ' + soft.outcome.kind);
-});
-
-test('the power meter rises and falls while held, and letting go kicks with that power', () => {
-  const st = FK.create(open(), 0.3, 1);
+test('the meter: hold to fill it, it swings back from full, let go to kick with what it shows', () => {
+  const st = FK.create(open(), 0.3, 1, { stadium: FK.STADIUMS[0] });
+  assert.equal(st.phase, 'aim');
+  assert.equal(FK.charge(st, false), false, 'no kick without a charge');
   assert.equal(FK.charge(st, true), true);
-  assert.equal(st.charging, true);
-  for (let i = 0; i < 30; i++) FK.step(st, 1 / 60);
-  const up = st.power;
-  assert.ok(up > 0.4 && up < 0.6, 'rising: ' + up);
-  for (let i = 0; i < 45; i++) FK.step(st, 1 / 60);
-  assert.ok(st.power < 1 && st.pdir === -1, 'bounces back down');
-  FK.charge(st, false);
+  assert.equal(st.phase, 'charge');
+  let top = 0;
+  for (let i = 0; i < 120; i++) { FK.step(st, DT); top = Math.max(top, st.power); }
+  assert.equal(top, 1, 'it fills up');
+  assert.ok(st.power < 1, 'and comes back down');
+  const p = st.power;
+  assert.equal(FK.charge(st, false), true);
   assert.equal(st.phase, 'fly');
   assert.equal(st.shots, 1);
-  assert.equal(st.charging, false);
-  assert.equal(FK.charge(st, true), false, 'no second kick in flight');
+  assert.equal(st.lastPower, p);
+  // an easier dial means a wider green zone and a slower meter
+  const easy = FK.create(open(), 0, 1, { stadium: FK.STADIUMS[0] }), hard = FK.create(open(), 1, 1, { stadium: FK.STADIUMS[0] });
+  assert.ok(easy.zone > hard.zone && easy.pspeed < hard.pspeed);
+  assert.ok(FK.inZone(st, FK.SWEET) && !FK.inZone(st, FK.SWEET + 0.3));
 });
 
-test('steering in the air bends the ball; it bends more late in the flight (a banana kick)', () => {
-  const straight = shot(open(), { x: 0, y: 1.2 }).outcome.x;
-  const right = shot(open(), { x: 0, y: 1.2, spin: 1 }).outcome.x;
-  const left = shot(open(), { x: 0, y: 1.2, spin: -1 }).outcome.x;
-  assert.ok(right > straight + 1 && left < straight - 1, `bends both ways: ${left} ${straight} ${right}`);
-  const early = shot(open(), { x: 0, y: 1.2, spin: 1, from: 0 }).ball;
-  assert.ok(early.x > 0);
+test('the power: green goes where you aimed; too strong flies over; too soft never gets there', () => {
+  const corner = shot(open(), 2.9, 2.0);
+  assert.equal(corner.outcome.kind, 'goal');
+  assert.ok(Math.abs(corner.outcome.x - 2.9) < 0.15 && Math.abs(corner.outcome.y - 2.0) < 0.15, 'lands on the aim');
+  assert.equal(corner.outcome.corner, true, 'a top corner');
+  assert.equal(corner.points, 2, 'goal + corner');
+  assert.equal(shot(open(), 2.9, 2.0, { power: 1 }).outcome.kind, 'over');
+  assert.notEqual(shot(open(), 2.9, 0.4, { power: 0.05 }).outcome.kind, 'goal');
+  assert.equal(shot(open(), 0, 1.0).outcome.kind, 'save', 'straight at the keeper');
+  assert.ok(['wide', 'post'].includes(shot(open(), 4.4, 1.0).outcome.kind));
 });
 
-test('the wall blocks a low straight kick; over it, around it, or (when it jumps) under it', () => {
-  const def = FK.STAGES[4];
-  const through = shot(def, { spot: 2, x: 0, y: 1.0 });
-  assert.equal(through.outcome.kind, 'wall');
-  assert.ok(through.outcome.z < -5, 'stopped at the wall');
-  assert.notEqual(shot(def, { spot: 2, x: 2.6, y: 2.15 }).outcome.kind, 'wall', 'over the wall');
-  assert.equal(shot(Object.assign({}, def, { keeper: 0 }), { spot: 2, x: 4.6, y: 1.4, spin: -1 }).outcome.kind, 'goal', 'around the wall');
-  // a still wall stops a ground shot; a jumping wall lets it roll under and blocks the high one
-  const still = Object.assign({}, FK.STAGES[9], { jump: false, keeper: 0 }), jump = Object.assign({}, FK.STAGES[9], { keeper: 0 });
-  assert.equal(shot(still, { x: 0.8, y: 0.3 }).outcome.kind, 'wall');
-  assert.equal(shot(still, { x: 2.2, y: 0.3 }).outcome.kind, 'wall');
-  assert.equal(shot(jump, { x: 2.2, y: 0.3 }).outcome.kind, 'goal');
-  assert.equal(shot(jump, { x: 0.8, y: 2.1 }).outcome.kind, 'wall');
-  assert.equal(FK.ground(Object.assign(FK.create(jump, 0.3, 1), { aim: { x: 0, y: 0.3 } })), true);
+test('the kick bends round the wall by itself, and the dotted guide shows the real path', () => {
+  const def = open({ wall: 4 });
+  const st = FK.create(def, 0.3, 1, { stadium: FK.STADIUMS[0] });
+  FK.setAim(st, 2.9, 2.0);
+  const guide = FK.guide(st, 12, 1);
+  assert.notEqual(FK.curl(st), 0, 'a curl to get round the wall');
+  const s = shot(def, 2.9, 2.0);
+  assert.equal(s.outcome.kind, 'goal');
+  assert.ok(Math.abs(guide.at(-1).x - s.outcome.x) < 0.15 && Math.abs(guide.at(-1).y - s.outcome.y) < 0.15, 'the guide ends where the ball crosses');
+  // with no wall in the way it flies straight
+  const free = FK.create(open(), 0.3, 1, { stadium: FK.STADIUMS[0] });
+  FK.setAim(free, 2.9, 2.0);
+  assert.equal(FK.curl(free), 0);
+  // a low kick at the middle of the wall hits it
+  assert.equal(shot(def, 0.3, 0.8).outcome.kind, 'wall');
 });
 
-test('the keeper saves the kick he can reach and not the far corner', () => {
-  const def = open({ keeper: 0.6 });
-  assert.equal(shot(def, { x: 0.2, y: 1.0, seed: 3 }).outcome.kind, 'save');
-  let corner = 0;
-  for (let seed = 1; seed <= 10; seed++) if (shot(open({ keeper: 0.2 }), { x: 3.1, y: 1.6, seed }).outcome.kind === 'goal') corner++;
-  assert.ok(corner >= 8, 'far corner beats a weak keeper: ' + corner);
-  // he dives for the line he read: a late bend can beat even a good keeper
-  let straight = 0, bent = 0;
-  for (let seed = 1; seed <= 12; seed++) {
-    if (shot(open({ keeper: 0.8 }), { x: -1.5, y: 1.2, seed }).outcome.kind === 'goal') straight++;
-    if (shot(open({ keeper: 0.8 }), { x: -1.5, y: 1.2, spin: 1, from: 0.5, seed }).outcome.kind === 'goal') bent++;
+test('aimed at the bottom it is a ground shot that rolls under a jumping wall', () => {
+  const st = shot(open({ spots: [[19, 0]] }), -3, 0.3);
+  assert.equal(st.outcome.kind, 'goal');
+  assert.ok(Math.abs(st.outcome.x + 3) < 0.1 && st.outcome.y < 0.2, 'along the grass to the aim');
+  const def = open({ spots: [[19, 0]], wall: 4 });
+  assert.equal(shot(def, 0.6, 0.3).outcome.kind, 'wall', 'a standing wall blocks it');
+  assert.notEqual(shot(Object.assign({}, def, { jump: true }), 0.6, 0.3).outcome.kind, 'wall', 'under the jumping wall');
+  // and the guide of a ground shot stays on the grass
+  const g = FK.create(open(), 0.3, 1, { stadium: FK.STADIUMS[0] });
+  FK.setAim(g, 2, 0.3);
+  assert.ok(FK.guide(g, 10, 1).every(p => p.y <= FK.R + 1e-9));
+});
+
+test('the guessing keeper leans before the kick: the other side scores, his side does not', () => {
+  let n = 0, other = 0, his = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const opts = { seed, stadium: FK.STADIUMS[1] }, def = open({ skill: 0.5 });
+    const st = FK.create(def, 0.3, seed, { stadium: FK.STADIUMS[1] });
+    if (!st.keeper.guessed) continue;
+    n++;
+    for (let i = 0; i < 30; i++) FK.step(st, DT);
+    assert.equal(Math.sign(st.keeper.dive), st.keeper.lean, 'the lean shows while you aim');
+    if (shot(def, -st.keeper.lean * 2.6, 1.0, opts).outcome.kind === 'goal') other++;
+    if (shot(def, st.keeper.lean * 2.6, 1.0, opts).outcome.kind === 'goal') his++;
   }
-  assert.ok(bent > straight, `bend ${bent} > straight ${straight}`);
+  assert.ok(n > 30, 'he guesses most of the time');
+  assert.ok(other > n * 0.9, 'the other side scores: ' + other + '/' + n);
+  assert.ok(his < n * 0.2, 'his side is saved: ' + his + '/' + n);
 });
 
-test('wind pushes the ball, and the dotted guide shows it', () => {
-  const calm = shot(open(), { x: 0, y: 1.4 }).outcome.x;
-  const windy = shot(open({ wind: 4 }), { x: 0, y: 1.4, wind: 4 }).outcome.x;
-  assert.ok(windy > calm + 0.5, `wind to the right: ${calm} → ${windy}`);
-  const st = FK.create(open({ wind: 4 }), 0.3, 1);
-  st.wind = 4;
-  FK.setAim(st, 0, 1.4);
-  const g = FK.guide(st, FK.SWEET, 20, 1);
-  assert.ok(Math.abs(g[g.length - 1].x - windy) < 0.1, 'the guide ends where the ball goes');
-  assert.ok(Math.abs(g[0].z - st.ball.z) < 1e-9);
+test('wind pushes the ball sideways; the guide shows it', () => {
+  const calm = shot(open(), 1.5, 1.2, { wind: 0 }), right = shot(open(), 1.5, 1.2, { wind: 3 }), left = shot(open(), 1.5, 1.2, { wind: -3 });
+  assert.ok(right.outcome.x > calm.outcome.x + 1, 'pushed right');
+  assert.ok(left.outcome.x < calm.outcome.x - 1, 'pushed left');
+  const st = FK.create(open(), 0.3, 1, { stadium: FK.STADIUMS[0] });
+  st.wind = 3;
+  FK.setAim(st, 1.5, 1.2);
+  assert.ok(Math.abs(FK.guide(st, 10, 1).at(-1).x - right.outcome.x) < 0.15);
+  // a windy stage always blows enough to notice
+  for (let seed = 1; seed < 20; seed++) assert.ok(Math.abs(FK.create(FK.STAGES[6], 0.3, seed, { stadium: FK.STADIUMS[2] }).wind) >= FK.STAGES[6].wind * 0.4 - 1e-9);
 });
 
-test('rings: a goal through a ring is a bonus point and the ring is gone; five kicks make a stage', () => {
-  const st = FK.create(Object.assign({}, FK.STAGES[0], { keeper: 0 }), 0.3, 5);
-  const evs = [];
-  for (let k = 0; k < 5; k++) {
-    const ring = st.tx.find(t => !t.hit);
-    FK.setAim(st, ring ? ring.x : 2.5, ring ? ring.y : 1.2);
-    FK.kick(st, FK.SWEET);
-    for (let i = 0; i < 600 && st.phase !== 'aim' && st.phase !== 'over'; i++) { FK.step(st, 1 / 60); evs.push(...st.ev.splice(0)); }
-  }
-  assert.equal(st.over, true);
-  assert.equal(st.goals, 5);
-  assert.equal(st.targets, 2);
-  assert.equal(st.points, 7);
-  assert.equal(FK.stars(st), 3);
-  assert.ok(st.tx.every(t => t.hit));
-  assert.deepEqual(evs.filter(e => e.type === 'outcome').map(e => e.target >= 0), [true, true, false, false, false]);
-  assert.equal(evs.filter(e => e.type === 'next').length, 4);
-  assert.deepEqual(evs.at(-1), { type: 'over', won: true, goals: 5, points: 7, stars: 3 });
-  // too few goals: no stars at all, however many points
-  const lost = FK.create(FK.STAGES[1], 0.3, 1);
-  Object.assign(lost, { goals: 2, points: 4 });
-  assert.equal(FK.stars(lost), 0);
+test('a golden ring is a bonus point once; moving rings move', () => {
+  const def = open({ rings: [[-2.6, 1.6]] });
+  const st = shot(def, -2.6, 1.6);
+  assert.equal(st.outcome.kind, 'goal');
+  assert.equal(st.rings, 1);
+  assert.equal(st.points, 2);
+  assert.equal(st.tx[0].hit, true);
+  const m = FK.create(FK.STAGES[12], 0.3, 1, { stadium: FK.STADIUMS[4] });
+  const x0 = m.tx[0].x;
+  for (let i = 0; i < 40; i++) FK.step(m, DT);
+  assert.notEqual(m.tx[0].x, x0);
 });
 
-test('every stage can be won by a player who learns the tricks, from every spot', () => {
-  for (let si = 0; si < FK.COUNT; si++) {
-    const def = FK.STAGES[si];
-    let solvable = 0;
-    def.spots.forEach((_, spot) => {
-      const tries = [];
-      for (const x of [-3, -2.4, 2.4, 3]) for (const y of [0.3, 1.2, 1.9, 2.15]) tries.push({ x, y });
-      for (const x of [-5, -4.3, 4.3, 5]) for (const y of [0.3, 1.4, 2.0]) tries.push({ x, y, spin: -Math.sign(x) });
-      let best = 0;
-      for (const t of tries) {
-        let goals = 0;
-        for (let seed = 1; seed <= 4; seed++) if (shot(def, { spot, seed: seed + spot * 7, dial: 0.5, ...t }).outcome.kind === 'goal') goals++;
-        best = Math.max(best, goals);
+test('every kick of every stage has a way in, and the stages get harder', () => {
+  const AIMS = [[-3.1, 2.1], [3.1, 2.1], [-3.0, 0.5], [3.0, 0.5], [-2.0, 1.5], [2.0, 1.5], [0, 2.1], [-1.2, 0.3], [1.2, 0.3]];
+  const scored = [];
+  FK.STAGES.forEach((def, i) => {
+    let ways = 0;
+    for (let k = 0; k < FK.kicks(def); k++) {
+      let good = 0;
+      for (const [x, y] of AIMS) {
+        const st = FK.create(def, 0.3, 3, { stadium: FK.stadiumOf(i) });
+        for (let j = 0; j < k; j++) kickOn(st, 0, 5);
+        if (kickOn(st, x, y).kind === 'goal') good++;
       }
-      if (best >= 3) solvable++;
-    });
-    assert.ok(solvable >= def.need + 1, `stage ${si + 1}: ${solvable} of 5 spots have a kick that scores most of the time`);
-  }
+      assert.ok(good > 0, 'stage ' + (i + 1) + ' kick ' + (k + 1) + ' has a scoring aim');
+      ways += good;
+    }
+    scored.push(ways);
+  });
+  assert.ok(scored[0] > scored[14] * 2, 'the last stage leaves fewer ways in: ' + scored.join(','));
 });
 
-test('the same seed gives the same wind and the same kick', () => {
-  const a = FK.create(FK.STAGES[8], 0.4, 77), b = FK.create(FK.STAGES[8], 0.4, 77);
-  assert.equal(a.wind, b.wind);
-  assert.ok(Math.abs(a.wind) > 0);
-  assert.deepEqual(shot(FK.STAGES[8], { x: 2, y: 1.8, seed: 9 }).outcome, shot(FK.STAGES[8], { x: 2, y: 1.8, seed: 9 }).outcome);
-});
-
-test('two players: ten kicks in turn from the same spots, no rings', () => {
-  assert.equal(FK.kicks(FK.DUO), 10);
-  assert.equal(FK.DUO.targets.length, 0);
-  for (let i = 0; i < 10; i += 2) assert.deepEqual(FK.DUO.spots[i], FK.DUO.spots[i + 1]);
-  const st = FK.create(FK.DUO, 0.35, 3);
-  for (let k = 0; k < 10; k++) { FK.setAim(st, 9, 1); FK.kick(st, FK.SWEET); for (let i = 0; i < 600 && st.phase !== 'aim' && st.phase !== 'over'; i++) FK.step(st, 1 / 60); }
+test('stars come from points once the stage is won', () => {
+  const def = FK.STAGES[0];
+  const st = FK.create(def, 0.3, 1, { stadium: FK.STADIUMS[0] });
+  for (let k = 0; k < 5; k++) kickOn(st, k % 2 ? 2.9 : -2.9, 2.0);
   assert.equal(st.over, true);
-  assert.equal(st.shots, 10);
+  assert.equal(st.won, true);
+  assert.ok(st.goals >= def.need);
+  assert.equal(FK.stars(st), 3, 'top corners and rings for three stars: ' + st.points);
+  const lost = FK.create(def, 0.3, 1, { stadium: FK.STADIUMS[0] });
+  for (let k = 0; k < 5; k++) kickOn(lost, 0, 1.0);
+  assert.equal(lost.over, true);
+  assert.equal(lost.won, false);
+  assert.equal(FK.stars(lost), 0);
+  // the same seed plays out the same
+  const a = FK.create(FK.STAGES[8], 0.5, 7, { stadium: FK.STADIUMS[2] }), b = FK.create(FK.STAGES[8], 0.5, 7, { stadium: FK.STADIUMS[2] });
+  for (let k = 0; k < 5; k++) { kickOn(a, -2.5, 1.2); kickOn(b, -2.5, 1.2); }
+  assert.deepEqual(Array.from(a.log), Array.from(b.log));
 });
 
-test('saves: junk is cleaned, stars unlock stages and balls, and the old save carries over', () => {
-  const s = FK.loadSave({ stars: [3, 2, 9, -1, 'x', 1.7], coach: true, ball: 'rainbow', duoWins: [2, 'a'] });
-  assert.deepEqual(s.stars.slice(0, 6), [3, 2, 0, 0, 0, 1]);
-  assert.equal(s.stars.length, 15);
-  assert.equal(s.ball, 'classic', 'a locked ball is not kept');
-  assert.deepEqual(s.duoWins, [2, 0]);
-  assert.equal(s.coach, true);
-  assert.equal(FK.unlocked(FK.loadSave(null)), 0);
-  assert.equal(FK.unlocked(s), 6);
-  const f = FK.loadSave(null);
-  let r = FK.record(f, 0, 2);
-  assert.deepEqual(r, { newStars: 2, opened: 1, ball: null });
-  r = FK.record(f, 0, 1);
-  assert.equal(r.newStars, 0);
-  assert.equal(f.stars[0], 2);
-  for (let i = 1; i < 2; i++) r = FK.record(f, i, 3);
-  assert.deepEqual(r, { newStars: 3, opened: 2, ball: null });
-  f.stars[2] = 0;
-  r = FK.record(f, 2, 1);
-  assert.equal(r.ball, 'sun', '6 stars open the sun ball');
-  assert.equal(FK.loadSave(Object.assign({}, f, { ball: 'sun' })).ball, 'sun');
-  assert.equal(FK.loadSave('nope').stars.length, 15);
+test('Sudden Death: three balls, a miss costs one, goals in a row multiply, the kicks get harder', () => {
+  assert.deepEqual([0, 1, 2, 3, 5, 6, 8, 9, 20].map(FK.mult), [1, 1, 1, 2, 2, 3, 3, 4, 4]);
+  const st = FK.createEndless(0.3, 5);
+  assert.equal(st.balls, 3);
+  assert.equal(st.endless, true);
+  const wall0 = st.def.wall, stadium0 = st.stadium;
+  // a good player: away from a guessing keeper, otherwise a top corner, against the wind
+  let guard = 0;
+  while (!st.over && guard++ < 200) {
+    const side = st.keeper.guessed ? -st.keeper.lean : (guard % 2 ? 1 : -1);
+    const before = st.points, o = kickOn(st, side * 3.0 - st.wind * 0.45, 2.0);
+    if (o.kind === 'goal') { assert.equal(st.points - before, o.points); assert.equal(o.mult, FK.mult(st.streak - 1)); }
+  }
+  assert.equal(st.over, true);
+  assert.ok(st.goals >= 6, 'a good player keeps going: ' + st.goals);
+  assert.ok(st.bestStreak >= 3 && st.points > st.goals, 'the streak multiplied the points');
+  assert.ok(st.def.wall > wall0 && st.stadium !== stadium0, 'harder after many goals');
+  // three misses end it
+  const miss = FK.createEndless(0.3, 9);
+  for (let k = 0; k < 3; k++) kickOn(miss, 0, 6);
+  assert.equal(miss.balls, 0);
+  assert.equal(miss.over, true);
+  assert.equal(FK.stars(miss), 0);
+});
+
+test('two friends: ten kicks in turn from the same spots, goals counted for each', () => {
+  const st = FK.create(FK.DUO, 0.3, 2, { stadium: FK.STADIUMS[0] });
+  assert.deepEqual(Array.from(st.duo), [0, 0]);
+  for (let k = 0; k < 10; k++) {
+    assert.deepEqual(st.spot, { x: FK.DUO.spots[k][1], z: -FK.DUO.spots[k][0] });
+    kickOn(st, k < 4 ? -2.9 : 0, k < 4 ? 2.0 : 1.0);
+  }
+  assert.equal(st.over, true);
+  assert.equal(st.duo[0] + st.duo[1], st.goals);
+  assert.ok(st.duo[0] >= 2 && st.duo[1] >= 2, 'both scored their corners: ' + st.duo);
+  assert.equal(st.points, 0);
+  assert.equal(FK.stars(st), 0);
+});
+
+test('saves: junk is ignored, an older save keeps its stars, ball and wins, records open things', () => {
+  const blank = FK.loadSave(null);
+  assert.equal(blank.v, 3);
+  assert.equal(blank.stars.length, 15);
+  assert.deepEqual(FK.loadSave('nope'), blank);
+  const v2 = FK.loadSave({ v: 2, stars: [3, 3, 9, -1, 'x'], best: [40], coach: true, ball: 'sun', duoWins: [4, 'a'], sudden: 12 });
+  assert.deepEqual(v2.stars.slice(0, 5), [3, 3, 0, 0, 0]);
+  assert.equal(v2.best[0], 0, 'points from the old rules are not kept');
+  assert.equal(v2.coach, true);
+  assert.equal(v2.ball, 'sun');
+  assert.deepEqual(v2.duoWins, [4, 0]);
+  assert.equal(v2.sudden, 12);
+  assert.equal(FK.loadSave({ stars: [1], ball: 'rainbow' }).ball, 'classic', 'a ball needs its stars');
+  const s = FK.loadSave(null);
+  assert.equal(FK.unlocked(s), 0);
+  assert.equal(FK.suddenOpen(s), false);
+  let r = FK.record(s, 0, 2, 5);
+  assert.equal(r.newStars, 2);
+  assert.equal(r.opened, 1);
+  assert.equal(r.sudden, true);
+  assert.equal(FK.suddenOpen(s), true);
+  r = FK.record(s, 0, 1, 3);
+  assert.equal(r.newStars, 0, 'fewer stars do not replace more');
+  assert.equal(s.best[0], 5);
+  for (let i = 1; i < 3; i++) r = FK.record(s, i, 2, 3);
+  assert.equal(r.ball, 'sun', 'six stars open the sun ball');
+  assert.equal(FK.recordSudden(s, 8), true);
+  assert.equal(FK.recordSudden(s, 3), false);
+  assert.equal(s.sudden, 8);
 });

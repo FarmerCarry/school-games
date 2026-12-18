@@ -1,15 +1,17 @@
-/* المراحل الماكرة — screens, input (keys or the on-screen buttons), sound, hints, saves and
- * statistics around the rules (engine.js) and the drawing (art.js). Kit.dda sets how forgiving
- * the spikes and edges are; the tricks themselves are the same for everyone. */
+/* المراحل الماكرة — the screens, input (keys or the on-screen buttons), sound, the troll's moods,
+ * hints, the trick-spotting glasses, saves and statistics around the rules (engine.js), the
+ * levels (levels.js) and the drawing (art.js). Kit.dda only sets how many tricks you may fall for
+ * and still earn the middle star; the tricks themselves are the same for everyone. */
 (function () {
   'use strict';
   var Kit = window.Kit, SL = window.SL, A = window.SLArt, J = Kit.juice;
   var $ = function (id) { return document.getElementById(id); };
   function LTR(v) { return '\u2066' + v + '\u2069'; }
-  var W = SL.W, H = SL.H, T = SL.T, PER = SL.PER, N = SL.LEVELS.length;
+  var W = SL.W, H = SL.H, T = SL.T, N = SL.LEVELS.length, FONT = 'Fredoka, sans-serif';
+  var PEEK_AT = 2, HINT_AT = 3, SKIP_AT = 6, SKIP_T = 120;
 
   var canvas = $('cv');
-  var dirty = true, baked = null, bakedFor = null;
+  var dirty = true, baked = null, bakedFor = null, bakeCv = document.createElement('canvas');
   var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { baked = null; dirty = true; } });
   var ctx = view.ctx;
   var fx = Kit.particles(), shake = Kit.shake({ decay: 4 });
@@ -19,15 +21,15 @@
   var store = Kit.store('troll-level');
   var saveStatus = Kit.saveStatus({ retry: persist });
   var save = SL.loadSave(store.get('save', null) || oldSave());
-  // The levels are all new, but a player keeps the characters the old game had opened.
+  // The first version kept only star counts: its players keep the characters they had opened.
   function oldSave() {
     var stars = store.get('stars', null);
     if (!Array.isArray(stars)) return null;
     var total = stars.reduce(function (a, b) { return a + (+b || 0); }, 0);
     var OLD = { blob: 0, party: 5, shades: 12, cat: 20, ninja: 30, crown: 40, alien: 50, gold: 60, astro: 90 };
-    var kept = Object.keys(OLD).filter(function (k) { return total >= OLD[k]; });
-    return { kept: kept, skin: store.get('skin', 'blob'), coach: total > 0, deaths: +store.get('total', 0) || 0 };
+    return { kept: Object.keys(OLD).filter(function (k) { return total >= OLD[k]; }), skin: store.get('skin', 'blob'), coach: total > 0, deaths: +store.get('total', 0) || 0 };
   }
+  // a new class period on a shared computer starts again from level 1-1
   var fresh = Kit.period.isFresh(store.get('lastTs', 0));
   function persist() {
     if (store.set('save', save) === false) { saveStatus.failed(); return false; }
@@ -38,190 +40,192 @@
   var dda = Kit.dda('troll-level', { id: 'main', start: 0.5, target: 0.7 });
 
   /* ------------------------------------------------------------ state */
-  var mode = 'title', idx = 0, st = null, roundOpen = false, settled = null, winT = 0, clock = 0, deathsHere = 0;
-  var coach = 0, coachStep = 0, banner = null, hint = null, bubbles = [], pops = [], springFx = {}, squash = 0;
-  var far = 0, stuckT = 0, hintShown = {}, skipOffered = false, levelT = 0, cardT = 0, blinkT = 3;
-  var touch = { l: false, r: false, j: false };
+  var mode = 'title', idx = 0, w = null, demo = null, roundOpen = false, settled = null;
+  var clock = 0, levelT = 0, winT = 0, cardT = 0, few = SL.FEW;
+  var troll = { mood: 'idle', t: 0 }, bubbles = [], pops = [], banner = null;
+  var peek = false, peekUsed = false, hintOn = false, skipOn = false, coach = false, coachStep = 0, scripted = null;
+  var touch = { l: false, r: false, j: false, p: false }, touchUi = false;
   function lvl(i) { return SL.LEVELS[i]; }
   function worldOf(i) { return SL.WORLDS[lvl(i).world]; }
-  function nextLevel() {
-    if (fresh) return 0;
-    var open = SL.unlocked(save);
-    for (var i = 0; i <= open; i++) if (!save.stars[i] && !save.skipped[i]) return i;
-    return open;
-  }
-  function resumeLevel() { var open = SL.unlocked(save); for (var i = 0; i <= open; i++) if (!save.stars[i] && !save.skipped[i]) return i; return open; }
+  function nextLevel() { return fresh ? 0 : SL.nextUp(save); }
+  function say(text) { $('live').textContent = text; }
 
   /* ------------------------------------------------------------ screens */
   var SCREENS = { title: 'scr-title', select: 'scr-select', skins: 'scr-skins', pause: 'scr-pause', win: 'scr-win', end: 'scr-end' };
   function setMode(m) {
     mode = m;
     for (var k in SCREENS) $(SCREENS[k]).hidden = k !== m;
-    $('btn-pause').hidden = m !== 'play';
+    $('hud').hidden = m !== 'play';
+    $('btn-skip-hud').hidden = !(m === 'play' && skipOn);
     $('touch').hidden = !(m === 'play' && touchUi);
     document.body.dataset.mode = m;
     if (m === 'title') paintTitle();
     if (m === 'select') paintSelect();
     if (m === 'skins') paintSkins();
-    if (m === 'play') { Kit.keys.reset(); if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+    if (m === 'play') { Kit.keys.reset(); clearTouch(); if (document.hasFocus()) try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
     dirty = true;
   }
   function paintTitle() {
-    var n = nextLevel();
+    var n = nextLevel(), r = SL.nextUp(save);
     $('play-label').textContent = LTR(lvl(n).id) + ' · ' + lvl(n).name;
     $('t-stars').textContent = LTR(SL.totalStars(save) + '/' + N * 3);
-    var r = resumeLevel();
-    $('btnResumeLevel').hidden = !(fresh && r > 0);
-    $('btnResumeLevel').textContent = 'تابع من ' + LTR(lvl(r).id) + ' ▶';
-    $('skins-new').hidden = !SL.SKINS.some(function (k) { return k.need > store.get('skinsSeen', 0) && SL.skinOpen(save, k.id) && k.need > 0; });
-    if (!demo || demo.def !== lvl(n)) demoFor(n);
+    $('btn-resume-level').hidden = !(fresh && r > 0);
+    $('btn-resume-level').textContent = 'تابع من ' + LTR(lvl(r).id) + ' ▶';
+    $('skins-new').hidden = !newSkins();
+    if (!demo || demo.def !== lvl(n)) demo = SL.create(lvl(n));
   }
-  var demo = null;
-  function demoFor(i) { demo = SL.create(lvl(i), 0.5); baked = null; }
+  function newSkins() {
+    var seen = +store.get('skinsSeen', 0) || 0;
+    return SL.SKINS.some(function (k) { return k.need > 0 && k.need > seen && SL.skinOpen(save, k.id); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function paintSelect() {
-    var box = $('worlds'), open = SL.unlocked(save);
-    box.innerHTML = '';
     $('s-stars').textContent = LTR(SL.totalStars(save) + '/' + N * 3);
-    SL.WORLDS.forEach(function (w, wi) {
-      var sec = document.createElement('div');
-      sec.className = 'world';
-      sec.style.setProperty('--wc', w.color);
-      var h = document.createElement('h3');
-      h.innerHTML = '<i></i>';
-      h.appendChild(document.createTextNode(w.name));
-      sec.appendChild(h);
-      var row = document.createElement('div');
-      row.className = 'lv';
-      for (var k = 0; k < PER; k++) {
-        var i = wi * PER + k, b = document.createElement('button');
-        b.type = 'button'; b.className = 'lvl';
+    var box = $('worlds'), open = SL.unlocked(save), next = SL.nextUp(save);
+    box.textContent = '';
+    SL.WORLDS.forEach(function (wd, wi) {
+      var sec = el('section', 'world');
+      sec.style.setProperty('--wc', wd.color);
+      sec.appendChild(el('h3', '', (wi + 1) + ' · ' + wd.name));
+      var row = el('div', 'lvls');
+      SL.LEVELS.forEach(function (d, i) {
+        if (d.world !== wi) return;
+        var b = el('button', 'lvl' + (i === next ? ' next' : '') + (save.skips.indexOf(i) >= 0 && !save.stars[i] ? ' skipped' : ''));
+        b.type = 'button';
         b.disabled = i > open;
-        if (i === nextLevel()) b.classList.add('cur');
-        var stars = save.stars[i] || 0;
-        b.innerHTML = '<b></b><small></small>';
-        b.firstChild.textContent = i > open ? '🔒' : LTR(lvl(i).id);
-        b.lastChild.textContent = i > open ? '' : save.skipped[i] ? '⏭' : '★★★'.slice(0, stars) + '☆☆☆'.slice(0, 3 - stars);
-        b.title = lvl(i).name;
-        b.setAttribute('aria-label', 'المرحلة ' + lvl(i).id + ' ' + lvl(i).name + (i > open ? ' (مقفلة)' : ' · نجوم ' + stars));
-        (function (i) { b.addEventListener('click', function () { if (J) J.select(); start(i); }); })(i);
+        b.appendChild(el('b', '', i > open ? '🔒' : d.id)).dir = 'ltr';
+        var st = el('span', 'st', '★★★');
+        st.dataset.n = save.stars[i] || 0;
+        b.appendChild(st);
+        b.title = d.name;
+        b.setAttribute('aria-label', d.id + ' ' + d.name + (i > open ? ' (مقفلة)' : ' · ' + (save.stars[i] || 0) + ' من 3 نجوم'));
+        b.addEventListener('click', function () { if (J) J.select(); start(i); });
         row.appendChild(b);
-      }
+      });
       sec.appendChild(row);
       box.appendChild(sec);
     });
   }
   function paintSkins() {
-    var box = $('skins'), tot = SL.totalStars(save);
-    box.innerHTML = '';
-    $('k-stars').textContent = LTR(tot + '⭐');
-    store.set('skinsSeen', tot);
+    var total = SL.totalStars(save), box = $('skins');
+    $('k-stars').textContent = LTR(total + '⭐');
+    box.textContent = '';
     SL.SKINS.forEach(function (k) {
-      var b = document.createElement('button'), open = SL.skinOpen(save, k.id);
-      b.type = 'button'; b.className = 'skin' + (save.skin === k.id ? ' on' : '');
+      var open = SL.skinOpen(save, k.id), b = el('button', 'skin' + (save.skin === k.id ? ' on' : ''));
+      b.type = 'button';
       b.disabled = !open;
-      var cv = document.createElement('canvas');
-      cv.width = 120; cv.height = 120;
+      var cv = el('canvas');
+      cv.width = 84; cv.height = 84;
       var c = cv.getContext('2d');
       c.scale(1.6, 1.6);
-      A.hero(c, { x: 25.5, y: 34, face: 1, vx: 0, vy: 0, grav: 1, ground: true, t: 0, skin: k.id });
+      A.hero(c, { x: (84 / 1.6 - SL.PW) / 2, y: 84 / 1.6 - SL.PH - 3, face: 1, vx: 0, vy: 0, ground: true, t: 0, skin: k.id });
+      if (!open) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#2a2350'; c.fillRect(0, 0, 84, 84); }
       b.appendChild(cv);
-      var s = document.createElement('small');
-      s.textContent = open ? k.name : '🔒 ' + LTR(k.need + '⭐');
-      b.appendChild(s);
+      b.appendChild(el('span', '', open ? k.name : '🔒 ' + LTR(k.need + '⭐')));
+      b.setAttribute('aria-pressed', String(save.skin === k.id));
       b.setAttribute('aria-label', k.name + (open ? '' : ' (تحتاج ' + k.need + ' نجمة)'));
-      b.addEventListener('click', function () { if (!open) return; save.skin = k.id; persist(); if (J) J.select(); paintSkins(); });
+      b.addEventListener('click', function () { if (!open) return; save.skin = k.id; persist(); if (J) J.select(); paintSkins(); dirty = true; });
       box.appendChild(b);
     });
+    store.set('skinsSeen', total);
+    $('skins-new').hidden = true;
   }
 
   /* ------------------------------------------------------------ a level */
   function start(i) {
     closeRound();
-    idx = Kit.clamp(i, 0, N - 1);
-    var lv = lvl(idx);
-    st = SL.create(lv, dda.level, { god: god });
-    baked = null; settled = null; winT = 0; deathsHere = 0; bubbles = []; pops = []; hint = null; springFx = {};
-    far = st.x; stuckT = 0; hintShown = {}; skipOffered = false; levelT = 0; squash = 0;
+    idx = Kit.clamp(i | 0, 0, N - 1);
+    var d = lvl(idx);
+    w = SL.create(d);
+    few = Math.round(dda.value(4.4, 1.6));
+    baked = null; settled = null; winT = 0; levelT = 0; cardT = 0;
+    troll = { mood: 'idle', t: 0 }; bubbles = []; pops = [];
+    peek = false; peekUsed = false; hintOn = false; skipOn = false; scripted = null;
     fx.clear(); shake.update(99);
-    coach = !save.coach && idx === 0 ? 1 : 0; coachStep = 0;
+    coach = !save.coach && idx === 0; coachStep = 0;
     if (coach) Kit.stats.tutorial('start');
     roundOpen = true;
-    Kit.stats.round('w' + lv.id);
     Kit.track.tier(dda.tier);
-    banner = { text: LTR(lv.id) + ' · ' + lv.name, sub: lv.world !== (i > 0 ? lvl(idx - 1).world : -1) || lv.n === 0 ? worldOf(idx).idea : '', t: 2.4 };
-    $('btnSkipHud').hidden = true;
-    $('btn-skip').hidden = true;
-    say(lv.id + ' ' + lv.name);
+    Kit.stats.round('L' + d.id);
+    banner = { text: LTR(d.id) + ' · ' + d.name, sub: idx === 0 || lvl(idx - 1).world !== d.world ? worldOf(idx).name : '', t: 2.2 };
+    say(d.id + ' ' + d.name);
     setMode('play');
-    if (J) J.select();
   }
-  function closeRound() { if (roundOpen) { roundOpen = false; Kit.stats.end('quit'); } }
-  function settle(e) {
+  function closeRound() {
     if (!roundOpen) return;
     roundOpen = false;
-    var lv = lvl(idx);
-    Kit.stats.end('win', e.deaths);
-    dda.result(e.deaths <= 1 ? 1 : e.deaths <= 3 ? 0.8 : e.deaths <= 6 ? 0.55 : 0.3);
-    var news = SL.record(save, idx, { stars: e.stars, coin: e.coin, deaths: e.deaths });
-    if (coach) { coach = 0; save.coach = true; Kit.stats.tutorial('done'); }
-    var last = idx === N - 1;
-    if (last) save.done = true;
-    fresh = false;
-    settled = { stars: e.stars, coin: e.coin, deaths: e.deaths, news: news, last: last, lv: lv };
+    Kit.stats.end('quit');
+    if (coach) coach = false;
     persist();
-    winT = 1.4;
+  }
+  function settle() {
+    if (!roundOpen) return;
+    roundOpen = false;
+    var stars = SL.starsFor(w, few);
+    Kit.stats.end('win', w.deaths);
+    dda.result(w.deaths <= 1 ? 1 : w.deaths <= 3 ? 0.8 : w.deaths <= 6 ? 0.55 : 0.3);
+    var news = SL.record(save, idx, stars, w.deaths);
+    if (w.pranked) save.pranks++;
+    if (coach) { coach = false; save.coach = true; Kit.stats.tutorial('done'); }
+    fresh = false;
+    settled = { stars: stars, deaths: w.deaths, pranked: w.pranked, news: news, last: idx === N - 1 };
+    persist();
+    winT = 1.3;
   }
   function showWin() {
     var r = settled, i, stars = $('w-stars').children;
-    $('w-lvl').textContent = worldOf(idx).name + ' · ' + LTR(r.lv.id);
-    $('w-title').textContent = r.stars === 3 ? 'مذهل! 🏆' : r.deaths === 0 ? 'لم تُخدَع أبدًا! 😎' : r.stars === 2 ? 'أحسنت! 🎉' : 'وصلت! 🎉';
+    $('w-lvl').textContent = worldOf(idx).name + ' · ' + LTR(lvl(idx).id);
+    $('w-title').textContent = r.stars === 3 ? 'مقلب كامل! 🏆' : r.deaths === 0 ? 'لم تُخدَع أبدًا! 😎' : 'وصلت! 🎉';
     for (i = 0; i < 3; i++) stars[i].className = i < r.stars ? 'on' : '';
-    $('w-r1').className = 'ok';
-    $('w-r2').className = r.coin ? 'ok' : '';
-    $('w-r3').className = r.deaths <= 3 ? 'ok' : '';
+    $('w-r2').className = r.deaths <= few ? 'ok' : '';
+    $('w-r3').className = r.pranked ? 'ok' : '';
+    $('w-few').textContent = LTR(few);
     $('w-deaths').textContent = LTR(r.deaths);
     var news = '';
-    if (r.news.skin) news = 'شخصية جديدة: ' + SL.SKINS.filter(function (k) { return k.id === r.news.skin; })[0].name + '! 🎁';
+    if (r.news.skin) news = 'شخصية جديدة: ' + r.news.skin.name + '! 🎁';
     else if (r.news.world > 0) news = 'عالم جديد: ' + SL.WORLDS[r.news.world].name + '! 🗺';
-    else if (!r.coin) news = 'النجمة الذهبية مخبّأة في المرحلة... هل تجدها؟';
+    else if (!r.pranked) news = 'في المرحلة زرّ أحمر 🪣 مخبّأ... ماذا يفعل بالترول؟';
     $('w-news').hidden = !news;
     $('w-news').textContent = news;
-    $('btn-next').hidden = r.last;
-    $('btn-next').textContent = r.last ? '' : 'التالي ▶';
     cardT = 0;
     setMode(r.last ? 'end' : 'win');
-    if (r.last) { $('e-stars').textContent = LTR(SL.totalStars(save) + '/' + N * 3); $('e-deaths').textContent = LTR(save.deaths); }
+    if (r.last) {
+      $('e-stars').textContent = LTR(SL.totalStars(save) + '/' + N * 3);
+      $('e-deaths').textContent = LTR(save.deaths);
+      $('e-pranks').textContent = LTR(save.pranks);
+    }
+    say((r.last ? 'أنهيت كل المراحل! ' : 'وصلت! ') + r.stars + ' من 3 نجوم.');
     if (J) for (var s = 1; s <= r.stars; s++) J.star(s);
   }
   function skip() {
-    if (!st || st.won) return;
+    if (!w || w.phase === 'won' || !skipOn) return;
     var i = idx;
     if (roundOpen) { roundOpen = false; Kit.stats.end('quit'); }
     dda.result(0.1);
-    SL.skip(save, i, st.deaths);
+    SL.skip(save, i);
     persist();
     if (J) J.whoosh(0.6);
     if (i + 1 < N) start(i + 1); else setMode('select');
   }
+  function leave(to) { closeRound(); w = null; setMode(to); }
 
   /* ------------------------------------------------------------ pause */
-  function pause() { if (mode === 'play' && st && !st.won) { Kit.keys.reset(); clearTouch(); paintPause(); setMode('pause'); } }
+  function pause() { if (mode === 'play' && w && w.phase !== 'won') { Kit.keys.reset(); clearTouch(); paintPause(); setMode('pause'); } }
   function resume() { if (mode === 'pause') setMode('play'); }
   function paintPause() {
-    $('p-info').textContent = worldOf(idx).name + ' · ' + LTR(lvl(idx).id) + ' · 😵 ' + LTR(st ? st.deaths : 0);
-    $('btn-skip').hidden = !skipOffered;
+    $('p-info').textContent = worldOf(idx).name + ' · ' + LTR(lvl(idx).id) + ' · 😵 ' + LTR(w ? w.deaths : 0);
+    $('btn-skip').hidden = !skipOn;
   }
   Kit.lifecycle({ pause: pause, reset: function () { Kit.keys.reset(); clearTouch(); } });
+  window.addEventListener('pagehide', pause);
 
   /* ------------------------------------------------------------ input */
-  var LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], JUMP = ['ArrowUp', 'KeyW', 'Space'];
+  var LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], JUMP = ['ArrowUp', 'KeyW', 'Space'], PEEK = ['ArrowDown', 'KeyS'];
   function input() {
-    return {
-      l: Kit.keys.anyDown(LEFT) || touch.l,
-      r: Kit.keys.anyDown(RIGHT) || touch.r,
-      j: Kit.keys.anyDown(JUMP) || touch.j
-    };
+    if (scripted && scripted.length) return scripted.shift();
+    return { l: Kit.keys.anyDown(LEFT) || touch.l, r: Kit.keys.anyDown(RIGHT) || touch.r, j: Kit.keys.anyDown(JUMP) || touch.j };
   }
+  function isButton(t) { return !!(t && t.closest && t.closest('button')); }
   document.addEventListener('keydown', function (e) {
     if (!Kit.isGameKeyEvent(e)) return;
     var c = e.code;
@@ -229,253 +233,273 @@
       if (mode === 'play') pause();
       else if (mode === 'pause') resume();
       else if (c === 'Escape' && (mode === 'select' || mode === 'skins')) setMode('title');
-      else if (c === 'Escape' && (mode === 'win' || mode === 'end')) setMode('select');
+      else if (c === 'Escape' && (mode === 'win' || mode === 'end')) leave('select');
       return;
     }
     if (e.repeat) return;
     // (no preventDefault on game keys: Kit.keys ignores a prevented key, and Kit stops the scrolling)
     if (mode === 'play') {
       if (c === 'KeyR') start(idx);
-      else if (c === 'KeyS' && skipOffered) skip();
+      else if (c === 'KeyK' && skipOn) skip();
       return;
     }
+    if (isButton(e.target)) return;
     var go = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
-    if (mode === 'title' && go && !isButton(e.target)) { e.preventDefault(); start(nextLevel()); }
-    else if (mode === 'pause' && go && !isButton(e.target)) { e.preventDefault(); resume(); }
-    else if ((mode === 'win' || mode === 'end') && cardT > 0.5 && !isButton(e.target)) {
+    if (mode === 'title' && go) { e.preventDefault(); start(nextLevel()); }
+    else if (mode === 'pause' && go) { e.preventDefault(); resume(); }
+    else if ((mode === 'win' || mode === 'end') && cardT > 0.5) {
       if (c === 'KeyR') start(idx);
       else if (go && mode === 'win') { e.preventDefault(); start(idx + 1); }
+      else if (go && mode === 'end') { e.preventDefault(); leave('select'); }
     }
   });
-  function isButton(t) { return !!(t && t.closest && t.closest('button')); }
   // the on-screen buttons (shown once the screen is touched)
-  var touchUi = false;
-  function clearTouch() { touch.l = touch.r = touch.j = false; ['t-left', 't-right', 't-jump'].forEach(function (id) { $(id).classList.remove('on'); }); }
-  ['t-left', 't-right', 't-jump'].forEach(function (id) {
-    var b = $(id), key = id === 't-left' ? 'l' : id === 't-right' ? 'r' : 'j';
+  function clearTouch() {
+    touch.l = touch.r = touch.j = touch.p = false;
+    ['t-left', 't-right', 't-jump', 't-peek'].forEach(function (id) { $(id).classList.remove('on'); });
+  }
+  [['t-left', 'l'], ['t-right', 'r'], ['t-jump', 'j'], ['t-peek', 'p']].forEach(function (pair) {
+    var b = $(pair[0]), key = pair[1];
     function set(on, e) { if (e) e.preventDefault(); touch[key] = on; b.classList.toggle('on', on); }
     b.addEventListener('pointerdown', function (e) { try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } set(true, e); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { b.addEventListener(ev, function () { set(false); }); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   });
   window.addEventListener('pointerdown', function (e) {
-    if (e.pointerType === 'touch' && !touchUi) { touchUi = true; if (mode === 'play') $('touch').hidden = false; }
+    if (e.pointerType !== 'touch' || touchUi) return;
+    touchUi = true;
+    document.body.classList.add('touch');
+    if (mode === 'play') $('touch').hidden = false;
   }, true);
 
-  /* ------------------------------------------------------------ buttons */
-  function on(id, f) { $(id).addEventListener('click', function () { if (J) J.tap(); f(); }); }
+  function on(id, fn) { $(id).addEventListener('click', fn); }
   on('btn-play', function () { start(nextLevel()); });
-  on('btnResumeLevel', function () { fresh = false; start(resumeLevel()); });
-  on('btn-levels', function () { setMode('select'); });
-  on('btn-skins', function () { setMode('skins'); });
-  on('btn-sel-back', function () { setMode('title'); });
-  on('btn-skin-back', function () { setMode('title'); });
+  on('btn-resume-level', function () { fresh = false; start(SL.nextUp(save)); });
+  on('btn-levels', function () { if (J) J.select(); setMode('select'); });
+  on('btn-skins', function () { if (J) J.select(); setMode('skins'); });
+  on('btn-sel-back', function () { if (J) J.back(); setMode('title'); });
+  on('btn-skin-back', function () { if (J) J.back(); setMode('title'); });
   on('btn-pause', pause);
+  on('btn-retry', function () { start(idx); });
   on('btn-resume', resume);
   on('btn-restart', function () { start(idx); });
-  on('btn-p-levels', function () { closeRound(); setMode('select'); });
+  on('btn-p-levels', function () { leave('select'); });
   on('btn-skip', skip);
-  on('btnSkipHud', skip);
+  on('btn-skip-hud', skip);
   on('btn-next', function () { start(idx + 1); });
   on('btn-replay', function () { start(idx); });
-  on('btn-w-levels', function () { setMode('select'); });
-  on('btn-e-levels', function () { setMode('select'); });
-  on('btn-e-menu', function () { setMode('title'); });
+  on('btn-w-levels', function () { leave('select'); });
+  on('btn-e-levels', function () { leave('select'); });
+  on('btn-e-menu', function () { leave('title'); });
 
-  /* ------------------------------------------------------------ talk, hints, pop-ups */
-  function say(text) { $('live').textContent = text; }
-  function bubble(text, x, y, down) { bubbles = [{ text: text, x: x, y: y, t: 2.4, down: !!down }]; say(text); }
-  function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, t: 1.1, color: color || '#ffffff' }); }
-  function showHint(text) { if (!text) return; hint = { text: text, t: 6 }; say(text); }
-  var CAUSE = {
-    spike: 'انتبه للأشواك! اقفز فوقها ⬆', pit: 'اقفز فوق الحفرة! 🦘', fake: 'بعض الأرض مزيفة! انظر جيدًا 👀',
-    saw: 'انتظر المنشار حتى يبتعد ثم مرّ', crush: 'لا تقف تحت ما يتحرّك!'
-  };
-  function hintFor(e) {
-    var tricks = st.def.tricks || [];
-    for (var i = 0; i < tricks.length; i++) {
-      var tr = tricks[i];
-      if (!tr.hint) continue;
-      var ids = [tr.fall, tr.show, tr.hide].filter(function (v) { return typeof v === 'string'; }).join('');
-      [tr.move, tr.place].forEach(function (m) { if (m) (typeof m[0] === 'string' ? [m] : m).forEach(function (q) { ids += q[0]; }); });
-      if (ids.indexOf(e.src) >= 0) return tr.hint;
-    }
-    if (e.src === 'fake') return CAUSE.fake;
-    return CAUSE[e.cause === 'fall' ? 'pit' : e.cause] || CAUSE.pit;
+  /* ------------------------------------------------------------ the troll talks */
+  var TEASE = ['ههههه! 😂', 'وقعت في المقلب!', 'مرة أخرى؟ 😜', 'كنت أعرف أنك ستقع!', 'هههه! لا تستسلم!', 'خدعة قديمة! 🤭'];
+  var PIT = ['إلى أين؟ 😂', 'هوووب! وداعًا!', 'هههه! الحفرة جائعة!'];
+  function talk(text, t) {
+    bubbles = [{ text: text, t: t || 2.6, max: t || 2.6 }];
+    say(text);
   }
-  function speakerAt(who) {
-    if (who === 'door' || !who) return { x: st.door.x + T / 2, y: st.door.y };
-    if (who === 'fake' && lastFake) return lastFake;
-    var g = st.gmap[who];
-    if (g) return { x: g.bx + g.ox + g.bw / 2, y: g.by + g.oy };
-    return { x: st.x + SL.PW / 2, y: st.y - 10 };
-  }
-  var lastFake = null;
+  function mood(m, t) { troll.mood = m; troll.t = t; }
+  function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, t: 1.2, color: color || '#ffffff' }); }
 
-  /* ------------------------------------------------------------ the frame */
-  var god = false;
+  /* ------------------------------------------------------------ the loop */
   function update(dt) {
-    cardT += dt; // game time on the result card: a held key cannot skip it, however slow the PC
     clock += dt;
     fx.update(dt); shake.update(dt);
-    for (var i = pops.length - 1; i >= 0; i--) { pops[i].t -= dt; pops[i].y -= 30 * dt; if (pops[i].t <= 0) pops.splice(i, 1); }
-    if ((blinkT -= dt) < -0.12) blinkT = 2 + Math.random() * 3;
-    if (mode === 'title' || mode === 'select' || mode === 'skins') return;
-    if (mode !== 'play' || !st) return;
-    if (banner && (banner.t -= dt) <= 0) banner = null;
-    if (hint && (hint.t -= dt) <= 0) hint = null;
+    for (var i = pops.length - 1; i >= 0; i--) { pops[i].t -= dt; pops[i].y -= 34 * dt; if (pops[i].t <= 0) pops.splice(i, 1); }
     for (i = bubbles.length - 1; i >= 0; i--) if ((bubbles[i].t -= dt) <= 0) bubbles.splice(i, 1);
-    for (var k in springFx) springFx[k] = Math.max(0, springFx[k] - dt * 4);
-    squash *= Math.exp(-dt * 12);
-    if (st.won) {
+    if (mode === 'win' || mode === 'end') cardT += dt;
+    if (mode !== 'play' || !w) { Kit.keys.endFrame(); return; }
+    if (banner && (banner.t -= dt) <= 0) banner = null;
+    if (troll.t > 0 && (troll.t -= dt) <= 0) troll.mood = w.pranked ? 'wet' : 'idle';
+    if (w.phase === 'won') {
       Kit.stats.busy();
       winT -= dt;
-      if (Math.random() < 0.5) fx.burst(st.door.x + T / 2, st.door.y + 10, { count: 2, speed: 260, colors: ['#ffd23f', '#ff6fb5', '#7fd0ff', '#5fd35a'], gravity: 500, life: 1 });
-      if (winT <= 0) showWin();
+      if (winT > 0.3 && Math.floor(clock * 20) % 3 === 0) fx.burst(w.door.x + T / 2, w.door.y + 20, { count: 3, speed: 300, colors: ['#ffd84d', '#ff7ac0', '#58c7ff', '#5ccf6a'], gravity: 520, life: 1 });
+      if (winT <= 0 && settled) showWin();
+      Kit.keys.endFrame();
       return;
     }
     levelT += dt;
     var inp = input();
+    var canPeek = w.deaths >= PEEK_AT;
+    peek = canPeek && (Kit.keys.anyDown(PEEK) || touch.p);
+    if (peek) { peekUsed = true; inp = { l: false, r: false, j: false }; }   // you stand still to look
     if (inp.l || inp.r || inp.j) Kit.stats.act();
-    SL.step(st, inp);
-    handle(st.ev);
-    st.ev.length = 0;
-    if (!st.dead) {
-      // stuck? (no new ground covered for a while): the level's own hint
-      var x = st.x;
-      if (Math.abs(x - far) > T * 1.5) { far = x; stuckT = 0; } else stuckT += dt;
-      if (stuckT > 12 && st.def.hint && !hint) { showHint('💡 ' + st.def.hint); stuckT = -8; }
-    }
-    if (!skipOffered && (deathsHere >= 5 || levelT > 100)) {
-      skipOffered = true;
-      $('btnSkipHud').hidden = false;
-    }
-    if (coach) coachTick(inp);
+    handle(SL.step(w, inp));
+    if (!hintOn && w.deaths >= HINT_AT && w.def.hint) { hintOn = true; say('تلميح: ' + w.def.hint); if (J) J.chime(1); }
+    if (!skipOn && (w.deaths >= SKIP_AT || levelT > SKIP_T)) { skipOn = true; $('btn-skip-hud').hidden = false; }
+    $('t-peek').hidden = !canPeek;
+    if (coach) coachTick();
     Kit.keys.endFrame();
   }
-  function coachTick(inp) {
-    if (coachStep === 0 && Math.abs(st.x - SL.parse(st.def).start.x) > T * 2) coachStep = 1;
-    if (coachStep === 1 && st.x > T * 4) coachStep = 2;
-    if (coachStep === 2 && !st.ground && st.vy < 0) coachStep = 3;
+  function coachTick() {
+    var p0 = w.p.start;
+    if (coachStep === 0 && Math.abs(w.pl.x - p0.x) > T * 2) coachStep = 1;
+    if (coachStep === 1 && !w.pl.ground && w.pl.vy < 0) coachStep = 2;
   }
-  function handle(evs) {
-    var px = st.x + SL.PW / 2, py = st.y + SL.PH / 2, wc = worldOf(idx).color;
-    for (var i = 0; i < evs.length; i++) {
-      var e = evs[i];
-      switch (e.type) {
-        case 'jump': if (J) J.jump(0.5); dust(px, st.grav > 0 ? st.y + SL.PH : st.y, 5); squash = -0.12; break;
-        case 'land': if (e.v > 250) { if (J) J.land(Math.min(1, e.v / 900)); dust(px, st.grav > 0 ? st.y + SL.PH : st.y, 6); squash = Math.min(0.3, e.v / 2400); } break;
-        case 'spring': springFx[e.g + e.i] = 1; if (J) J.jump(1); dust(px, st.y + SL.PH, 8); break;
-        case 'bump': if (J) J.tap(); break;
-        case 'reveal': if (J) J.pop(0.5); sparkle(px, py - 30, '#ffffff'); break;
-        case 'flag': if (J) J.chime(2); pop('نقطة حفظ ✓', px, py - 40, '#7dff9a'); sparkle(px, py - 20, wc); Kit.track.hit(); break;
-        case 'coin': if (J) { J.coin(3); J.chime(3); } pop('⭐ النجمة الذهبية!', px, py - 40, '#ffe14d'); sparkle(px, py, '#ffd23f'); Kit.track.hit(); break;
-        case 'button': if (J) J.toggle(true); break;
-        case 'flip': if (J) J.whoosh(0.8); sparkle(px, py, '#4dc3ff'); break;
-        case 'fakedoor': lastFake = { x: e.x, y: e.y - 40 }; if (J) J.error(); fx.burst(e.x, e.y, { count: 26, speed: 220, colors: ['#ffffff', '#d9dce8'], gravity: -60, life: 0.8, size: 9 }); break;
-        case 'fall': if (J) J.impact(0.15); break;
-        case 'pop': if (J) J.impact(0.4); shake.add(4); break;
-        case 'show': if (J) J.pop(0.4); break;
-        case 'poof': if (J) J.pop(0.7); break;
-        case 'run': if (J) J.whoosh(0.9); break;
-        case 'thud': if (J) J.impact(0.7); shake.add(7); dust(px, py, 0); break;
-        case 'say': var sp = speakerAt(e.who); bubble(e.text, sp.x, sp.y, sp.y < 120); break;
-        case 'die':
-          deathsHere++;
-          if (J) { J.impact(0.5); J.pop(1); }
-          shake.add(8);
-          fx.burst(e.x, e.y, { count: 30, speed: 320, colors: [A.SKIN[save.skin].body, '#1c1a3a', '#ff6fb5'], gravity: 600, life: 0.7, size: 7 });
-          Kit.track.miss();
-          pop('😵', e.x, e.y - 30, '#ffffff');
-          if (e.n >= 2 && !hintShown[e.src + e.n]) { hintShown[e.src + e.n] = 1; showHint('💡 ' + hintFor(e)); }
+  function heroAt() { return { x: w.pl.x + SL.PW / 2, y: w.pl.y + SL.PH / 2 }; }
+  function trollAt() { var t = w.def.troll || [16, 3]; return { x: t[0] * T + T / 2, y: t[1] * T + T }; }
+  var SKIN_COL = { blob: '#ff8a3d', party: '#ff5d9e', shades: '#4dd2ff', cat: '#ffb84d', ninja: '#3b3f58', crown: '#a77bff', alien: '#7ee05a', astro: '#ffffff', gold: '#ffd84d' };
+  function handle(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i], h = heroAt();
+      switch (e.t) {
+        case 'jump': if (J) J.jump(0.5); break;
+        case 'land': if (J) J.land(0.3); fx.burst(h.x, w.pl.y + SL.PH, { count: 5, speed: 90, color: '#ffffffaa', gravity: 200, life: 0.35, size: 4 }); break;
+        case 'bonk': if (J) J.tap(); break;
+        case 'spring':
+          if (J) J.jump(1);
+          fx.burst(h.x, w.pl.y + SL.PH, { count: 10, speed: 200, colors: ['#ffb627', '#ff5d73'], gravity: 300, life: 0.4 });
           break;
-        case 'respawn': if (J) J.pop(0.3); sparkle(st.x + SL.PW / 2, st.y + SL.PH / 2, '#ffffff'); far = st.x; stuckT = 0; bubbles = []; break;
-        case 'win': if (J) J.levelUp(); sparkle(px, py, '#ffd23f'); settle(e); break;
+        case 'die':
+          save.deaths++;
+          if (J) J.fail();
+          shake.add(e.by === 'crush' ? 16 : 10);
+          fx.burst(h.x, Math.min(h.y, H - 10), { count: 26, speed: 330, colors: [SKIN_COL[save.skin] || '#ff8a3d', '#ffffff'], gravity: 600, life: 0.7 });
+          Kit.track.miss();
+          mood('laugh', 1.6);
+          if (e.by === 'fake') talk('الباب المزيف يعضّ! 😈');
+          else if (!bubbles.length || bubbles[0].t < bubbles[0].max - 0.8) talk(e.by === 'pit' ? PIT[w.deaths % PIT.length] : TEASE[w.deaths % TEASE.length], 1.8);
+          if (w.deaths === PEEK_AT) pop('👓 نظّارة كشف الخدع!', W / 2, H - 120, '#d8c4ff');
+          break;
+        case 'respawn': if (J) J.whoosh(0.3); break;
+        case 'trick': mood('laugh', 0.9); break;
+        case 'say': talk(e.text); break;
+        case 'door': if (J) J.whoosh(0.8); break;
+        case 'drop': if (J) J.whoosh(0.4); break;
+        case 'thud': if (J) J.impact(0.7); shake.add(8); break;
+        case 'reveal': if (J) J.pop(0.6); pop('منصة خفية! 👀', h.x, h.y - 50, '#bff3ff'); break;
+        case 'fake-floor': pop('أرض مزيفة!', h.x, h.y - 50, '#ffd84d'); break;
+        case 'flag': if (J) J.chime(2); pop('نقطة حفظ ✓', h.x, h.y - 50, '#7dff9a'); Kit.track.hit(); break;
+        case 'prank':
+          var t = trollAt();
+          if (J) { J.coin(3); J.pop(1); }
+          fx.burst(t.x, t.y - 110, { count: 40, speed: 260, colors: ['#4dd2ff', '#9fe8ff', '#ffffff'], gravity: 700, life: 0.9, angle: Math.PI / 2, spread: 1.6 });
+          mood('wet', 0);
+          talk('آآخ! من وضع الدلو؟! 💦');
+          pop('مقلب! 🪣 +⭐', h.x, h.y - 50, '#7fe3ff');
+          Kit.track.hit();
+          break;
+        case 'win':
+          if (J) J.levelUp();
+          mood(w.pranked ? 'wet' : 'angry', 99);
+          talk(w.pranked ? 'غرقت وخسرت! هذا ليس عدلًا! 😤' : 'لا! سأمسك بك في المرحلة القادمة! 😤', 2);
+          settle();
+          break;
       }
     }
   }
-  function dust(x, y, n) { fx.burst(x, y, { count: n || 6, speed: 90, color: '#ffffffcc', gravity: -40, life: 0.35, size: 6 }); }
-  function sparkle(x, y, col) { fx.burst(x, y, { count: 16, speed: 200, colors: [col, '#ffffff'], gravity: 120, life: 0.6, size: 6 }); }
 
   /* ------------------------------------------------------------ drawing */
-  var bakeCv = document.createElement('canvas');
-  function bake(s) {
+  function bake(d) {
     var k = Math.max(0.5, Math.min(2, (view.scale || 1) * (view.dpr || 1)));
     bakeCv.width = Math.round(W * k); bakeCv.height = Math.round(H * k);
     var c = bakeCv.getContext('2d');
     c.setTransform(k, 0, 0, k, 0, 0);
-    A.bake(c, s);
-    baked = bakeCv; bakedFor = s.def;
+    A.bake(c, d);
+    baked = bakeCv; bakedFor = d;
   }
   canvas.addEventListener('contextrestored', function () { baked = null; dirty = true; });
   bakeCv.addEventListener('contextrestored', function () { baked = null; dirty = true; });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; });
-  var STILL = { pause: 1, select: 1, skins: 1, win: 1, end: 1 };
+  var MOVING = { title: 1, play: 1 };
   function render() {
-    if (STILL[mode] && !dirty) return;
+    if (!MOVING[mode] && !dirty) return;
     dirty = false;
-    var s = mode === 'title' || mode === 'select' || mode === 'skins' ? demo : st;
-    if (!s) { if (!demo) demoFor(nextLevel()); s = demo; }
-    if (!baked || bakedFor !== s.def) bake(s);
-    var c = ctx, th = A.theme(s.def);
+    var s = w && mode !== 'title' && mode !== 'select' && mode !== 'skins' ? w : demo;
+    if (!s) { demo = SL.create(lvl(nextLevel())); s = demo; }
+    if (!baked || bakedFor !== s.def) bake(s.def);
+    var c = ctx;
     c.save();
     c.translate(shake.x, shake.y);
     c.drawImage(baked, 0, 0, W, H);
-    drawSeen(c, s, th);
-    A.groups(c, s, clock, th);
-    A.things(c, s, clock, th, { spring: springFx });
-    var d = s.door, doorFlip = A.flippedAt(s, Math.floor((d.x + T / 2) / T), Math.floor(d.y / T) + 1) && !d.run;
-    var talking = bubbles.length && s === st && Math.abs(bubbles[0].x - d.x - T / 2) < 4;
-    A.door(c, d.x, d.y, { t: clock, look: s.x - d.x, run: d.run, talk: talking, flip: doorFlip });
-    if (s === st && st.won) { c.fillStyle = '#fff6b0'; c.globalAlpha = 0.5 + 0.3 * Math.sin(clock * 10); A.rr(c, d.x + 6, d.y + 18, T - 12, 2 * T - 18, 6); c.fill(); c.globalAlpha = 1; }
-    if (!(s === st && st.dead > 0) && !(s === st && st.won && winT < 1.1)) {
-      A.hero(c, { x: s.x, y: s.y, face: s.face, vx: s.vx, vy: s.vy, grav: s.grav, ground: s.ground, squash: s === st ? squash : 0, t: clock, skin: save.skin, blink: blinkT < 0, cheer: s === st && st.won });
-    }
+    var mine = s === w;
+    A.frame(c, s, { t: clock, skin: save.skin, peek: mine && peek, troll: mine ? troll : { mood: 'idle' }, hideHero: mine && w.phase === 'won' && winT < 1.1 });
     fx.draw(c);
     c.restore();
-    if (mode === 'play' || mode === 'pause') drawHud(c, s, th);
-    else if (mode === 'win' || mode === 'end') drawHud(c, s, th);
+    if (!mine) return;
+    if (mode !== 'win' && mode !== 'end') drawBubble(c);
+    drawPops(c);
+    if (mode === 'play' || mode === 'pause') drawHud(c);
   }
-  // What the tricks already seen give away: fake ground, where the door runs to.
-  function drawSeen(c, s, th) {
-    var col = th.text === '#ffffff' ? '#ffffffaa' : '#1c1a3a88';
-    if (s.seen.fake) {
-      for (var y = 0; y < SL.ROWS; y++) for (var x = 0; x < SL.COLS; x++) {
-        if (s.p.tiles[y * SL.COLS + x] !== 2) continue;
-        c.fillStyle = th.sky[1]; c.globalAlpha = 0.55; c.fillRect(x * T, y * T, T, T); c.globalAlpha = 1;
-        c.save(); c.setLineDash([6, 6]); c.strokeStyle = col; c.lineWidth = 3; A.rr(c, x * T + 3, y * T + 3, T - 6, T - 6, 6); c.stroke(); c.restore();
-      }
-    }
-    (s.def.tricks || []).forEach(function (tr, i) {
-      if (!tr.door || !s.seen['t' + i] || (s.door.x === tr.door[0] * T && s.door.y === (tr.door[1] - 1) * T)) return;
-      A.doorGhost(c, tr.door[0] * T, (tr.door[1] - 1) * T, A.flippedAt(s, tr.door[0], tr.door[1]), col);
-    });
+  function pill(c, x, y, text, bg, fg, size, align) {
+    c.font = '700 ' + size + 'px ' + FONT;
+    var tw = c.measureText(text).width, ww = tw + size * 1.3, hh = size * 1.75;
+    var x0 = align === 'left' ? x : align === 'right' ? x - ww : x - ww / 2;
+    c.fillStyle = bg; A.rr(c, x0, y - hh / 2, ww, hh, hh / 2); c.fill();
+    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, x0 + ww / 2, y + 1);
+    return ww;
   }
-  function drawHud(c, s, th) {
-    var lv = s.def;
-    A.pill(c, W - 84, 32, LTR(lv.id) + ' · ' + lv.name, '#1c1a3acc', '#ffffff', 21, 'right');
-    var x = 84;
-    x += A.pill(c, x, 32, '😵 ' + LTR(s.deaths), '#1c1a3acc', '#ffffff', 21, 'left') + 8;
-    c.fillStyle = '#1c1a3acc'; A.rr(c, x, 11, 46, 42, 21); c.fill();
-    if (s.coin) A.coin(c, x + 23, 32, 0);
-    else { c.strokeStyle = '#ffffff88'; c.lineWidth = 2.5; A.star(c, x + 23, 32, 12); c.stroke(); }
+  function starIcon(c, x, y, r, on, faded) {
+    c.save();
+    c.beginPath();
+    for (var k = 0; k < 10; k++) { var a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    c.closePath();
+    if (on) { c.fillStyle = '#ffd84d'; c.fill(); } else { c.strokeStyle = faded ? '#ffffff44' : '#ffffffcc'; c.lineWidth = 2.5; c.stroke(); }
+    c.restore();
+  }
+  function drawHud(c) {
+    var d = w.def, x = W - 84, okFew = w.deaths <= few;
+    pill(c, x, 34, LTR(d.id) + ' · ' + d.name, '#1c1a3acc', '#ffffff', 21, 'right');
+    // the three stars of this level: the door, few tricks fallen for (lost once you pass the limit), the prank
+    c.fillStyle = '#1c1a3acc'; A.rr(c, x - 236, 62, 236, 42, 21); c.fill();
+    c.font = '700 19px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#fff'; c.fillText('🚪', x - 50, 84);
+    starIcon(c, x - 24, 83, 12, false, false);
+    c.fillStyle = okFew ? '#fff' : '#ff9aa8'; c.fillText('😵' + LTR(w.deaths + '/' + few), x - 118, 84);
+    starIcon(c, x - 76, 83, 12, false, !okFew);
+    c.fillStyle = '#fff'; c.fillText('🪣', x - 196, 84);
+    starIcon(c, x - 170, 83, 12, w.pranked, false);
     if (banner) {
       c.globalAlpha = Math.min(1, banner.t * 2);
-      A.pill(c, W / 2, 130, banner.text, worldOf(idx).color, '#1c1a3a', 32);
-      if (banner.sub) A.pill(c, W / 2, 184, banner.sub, '#1c1a3acc', '#ffffff', 20);
+      pill(c, W / 2, 150, banner.text, worldOf(idx).color, '#1c1a3a', 34);
+      if (banner.sub) pill(c, W / 2, 208, banner.sub, '#1c1a3acc', '#ffffff', 21);
       c.globalAlpha = 1;
     }
     var line = null;
-    if (coach && !banner) line = coachStep < 2 ? 'امشِ بالسهمين ← →' : coachStep === 2 ? 'اقفز بالسهم ↑ أو المسافة ⬆' : st.door.run || st.fired.some(Boolean) ? 'الباب يهرب! امسكه 🚪' : null;
-    if (hint && !banner) line = hint.text;
-    if (line) A.pill(c, W / 2, 86, line, '#ffffffee', '#1c1a3a', 22);
-    for (var i = 0; i < bubbles.length; i++) { var b = bubbles[i]; A.bubble(c, b.x, b.y, b.text, 2.4 - b.t, b.down); }
-    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (i = 0; i < pops.length; i++) {
-      var p = pops[i];
+    if (coach && !banner) {
+      if (coachStep === 0) line = touchUi ? 'امشِ بالزرّين ◀ ▶' : 'امشِ بالسهمين ← →';
+      else if (coachStep === 1) line = touchUi ? 'اقفز بالزر ⤒' : 'اقفز بالسهم ↑ أو المسافة';
+      else if (w.seen[0]) line = 'الباب يهرب! الحق به 🚪';
+    }
+    if (hintOn && !banner) line = '💡 ' + w.def.hint;
+    var low = touchUi ? H - 150 : H - 40;
+    if (line) pill(c, W / 2, low - (w.deaths >= PEEK_AT && !touchUi ? 52 : 0), line, '#ffffffee', '#1c1a3a', 22);
+    // the glasses (on touch screens their own button says it)
+    if (w.deaths >= PEEK_AT && !touchUi) {
+      var pl = peek ? '👓 ترى كل الخدع الآن' : '👓 اثبت على ↓ لترى الخدع';
+      if (peek || !peekUsed || Math.floor(clock / 6) % 2 === 0) pill(c, W / 2, H - 40, pl, peek ? '#7a3cffee' : '#1c1a3acc', '#ffffff', 19);
+    }
+  }
+  function drawBubble(c) {
+    if (!bubbles.length || !w.def.troll) return;
+    var b = bubbles[0], t = trollAt();
+    c.save();
+    c.globalAlpha = Math.min(1, b.t * 3, (b.max - b.t) * 8);
+    c.font = '700 21px ' + FONT;
+    var tw = c.measureText(b.text).width, ww = tw + 30, hh = 44;
+    var x = Kit.clamp(t.x - ww / 2, 8, W - ww - 8), y = Math.max(8, t.y - 162);
+    // above the troll, unless the corner buttons and the star bar are there: then under his cloud
+    var under = y < 112 && (x + ww > W - 330 || x < 160);
+    if (under) y = t.y + 26;
+    c.fillStyle = '#ffffff'; c.strokeStyle = '#1c1a3a'; c.lineWidth = 3;
+    A.rr(c, x, y, ww, hh, 18); c.fill(); c.stroke();
+    c.beginPath();
+    if (under) { c.moveTo(t.x - 8, y + 1); c.lineTo(t.x + 4, y - 14); c.lineTo(t.x + 10, y + 1); }
+    else { c.moveTo(t.x - 8, y + hh - 1); c.lineTo(t.x + 4, y + hh + 14); c.lineTo(t.x + 10, y + hh - 1); }
+    c.closePath(); c.fill();
+    c.fillStyle = '#1c1a3a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(b.text, x + ww / 2, y + hh / 2 + 1);
+    c.restore();
+  }
+  function drawPops(c) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 24px ' + FONT; c.lineWidth = 6; c.strokeStyle = '#1c1a3a';
+    for (var i = 0; i < pops.length; i++) {
+      var p = pops[i], x = Kit.clamp(p.x, 120, W - 120);
       c.globalAlpha = Math.min(1, p.t * 2);
-      c.font = '700 24px Fredoka, sans-serif';
-      c.lineWidth = 6; c.strokeStyle = '#1c1a3a'; c.strokeText(p.text, p.x, p.y);
-      c.fillStyle = p.color; c.fillText(p.text, p.x, p.y);
+      c.strokeText(p.text, x, p.y); c.fillStyle = p.color; c.fillText(p.text, x, p.y);
     }
     c.restore();
   }
@@ -484,21 +508,20 @@
   var r2 = function (v) { return Math.round(v * 100) / 100; };
   window.__game = {
     get mode() { return mode; },
-    get player() { return st ? { x: r2(st.x), y: r2(st.y), vx: r2(st.vx), vy: r2(st.vy), ground: st.ground, dead: st.dead > 0, grav: st.grav } : null; },
+    get player() { return w ? { x: r2(w.pl.x), y: r2(w.pl.y), vx: r2(w.pl.vx), vy: r2(w.pl.vy), ground: w.pl.ground, dead: w.phase === 'dead' } : null; },
     get state() {
       return {
-        mode: mode, level: idx, id: lvl(idx).id, deaths: st ? st.deaths : 0, coin: !!(st && st.coin), won: !!(st && st.won),
-        cp: !!(st && st.cp), fired: st ? st.fired.filter(Boolean).length : 0, coach: coach, coachStep: coachStep,
-        hint: hint ? hint.text : '', bubble: bubbles.length ? bubbles[0].text : '', skip: skipOffered, tier: dda.tier,
+        mode: mode, level: idx, id: lvl(idx).id, deaths: w ? w.deaths : 0, pranked: !!(w && w.pranked), won: !!(w && w.phase === 'won'),
+        cp: w ? w.cp : -1, seen: w ? Object.keys(w.seen).length : 0, coach: coach, coachStep: coachStep, hint: hintOn, peek: peek,
+        canPeek: !!(w && w.deaths >= PEEK_AT), skip: skipOn, few: few, troll: troll.mood, bubble: bubbles.length ? bubbles[0].text : '',
         stars: settled ? settled.stars : 0, skin: save.skin, fresh: fresh, next: nextLevel()
       };
     },
     get save() { return JSON.parse(JSON.stringify(save)); },
-    get god() { return god; },
-    set god(v) { god = !!v; if (st) st.opts.god = god; },
-    world: function () { return st; },
+    world: function () { return w; },
     start: function (i) { start(i); },
-    unlockAll: function () { for (var i = 0; i < N - 1; i++) if (!save.stars[i]) save.skipped[i] = true; persist(); if (mode === 'select') paintSelect(); return true; }
+    // play recorded frames ({ l, r, j } each) instead of the keys, one per step
+    feed: function (frames) { scripted = frames.slice(); }
   };
 
   setMode('title');
