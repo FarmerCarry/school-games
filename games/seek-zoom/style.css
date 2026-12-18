@@ -62,7 +62,7 @@ html, body { background: #2a1d3a; }
 .places { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; }
 .place { border: 3px solid #2a1d3a; border-radius: 20px; padding: 6px 10px 10px; background: #fff; }
 .place h3 { margin: 0 0 6px; font-size: 20px; }
-.place .lv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.place .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .lvl { font: inherit; font-weight: 700; color: #2a1d3a; cursor: pointer; border: 3px solid #2a1d3a; border-radius: 14px; background: #ffd23f; padding: 4px 2px; box-shadow: 0 4px 0 #2a1d3a; font-size: 22px; display: flex; flex-direction: column; align-items: center; }
 .lvl small { font-size: 13px; letter-spacing: 1px; color: #b07a00; }
 .lvl:disabled { background: #ece6f3; cursor: default; filter: grayscale(.6); box-shadow: 0 2px 0 #2a1d3a; }
@@ -88,3 +88,7 @@ html, body { background: #2a1d3a; }
   .album { grid-template-columns: repeat(9, 1fr); gap: 4px; }
 }
 .sz-btn.round svg { display: block; margin: auto; }
+.sz-btn.small { padding: 4px 14px; font-size: clamp(14px, 1.6vw, 18px); box-shadow: 0 3px 0 #2a1d3a; }
+.sz-btn:disabled { filter: grayscale(.7); cursor: default; }
+.stars[hidden] { display: none; }
+.list .head { gap: 8px; }

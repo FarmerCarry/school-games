@@ -1,8 +1,9 @@
-// ابحث وكبّر in real Chromium: the lens follows the real mouse and the wheel zooms it; a click
-// under the lens finds a thing (it flies to the tray), a look-alike or an empty spot is a
-// miss; a whole round wins at once and the card waits a moment; pause freezes the moving
-// things; hints recharge; the arrow keys and Space play too; the map, the sticker album,
-// saves (and a full disk), a new class at a shared PC, and no errors or network requests.
+// ابحث وكبّر in real Chromium: the lens follows the real mouse and the wheel zooms it; the
+// things are asked for one at a time and a click under the lens finds one (it flies to the
+// tray); a look-alike or an empty spot is a miss; a whole round wins at once and the card waits
+// a moment; pause freezes the moving things; help rings and the hint button; the arrow keys and
+// Space play too; the quick hunt; the map, the sticker album, saves (old ones too, and a full
+// disk), a new class at a shared PC, and no errors or network requests.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
@@ -17,7 +18,7 @@ before(async () => { server = await startTestServer(root); browser = await launc
 after(async () => { await browser?.close(); await server?.close(); });
 
 const KEY = 'sg:seek-zoom:save';
-const SAVE = (open = 0, extra = {}) => ({ v: 2, stars: Array.from({ length: 16 }, (_, i) => (i < open ? 2 : 0)), best: [], coach: true, stickers: [], ...extra });
+const SAVE = (open = 0, extra = {}) => ({ v: 3, stars: Array.from({ length: 20 }, (_, i) => (i < open ? 2 : 0)), best: [], score: [], hunt: 0, coach: true, stickers: [], ...extra });
 
 // The game with its frame loop stepped by hand, every Kit.dda result recorded, every round
 // outcome logged, and a storage that can be told to fail.
@@ -82,20 +83,20 @@ async function find(page, i) {
   await step(page);
 }
 async function findAll(page) {
-  const n = (await state(page)).total;
-  for (let i = 0; i < n; i++) if (!(await page.evaluate(i => __game.target(i).got, i))) await find(page, i);
+  for (let k = 0; k < 20 && !(await state(page)).done; k++) await find(page, (await state(page)).wanted);
 }
 
 test('the title waits; Play opens round 1-1 on a first visit with the coach; the lens follows the mouse and the wheel zooms', async t => {
   const page = await game(t);
   assert.equal((await state(page)).screen, 'title');
+  assert.equal(await page.locator('#btnHunt').isDisabled(), true, 'the quick hunt opens after the first round');
   await page.mouse.move(400, 600);
   await page.mouse.wheel(0, -100);
   await step(page, 30);
   assert.equal((await state(page)).screen, 'title', 'the mouse does not start a round');
   await page.locator('#btnPlay').click();
   let s = await state(page);
-  assert.deepEqual([s.screen, s.id, s.coach, s.total, s.found, s.lens.z], ['play', '1-1', 1, 4, 0, s.zmin]);
+  assert.deepEqual([s.screen, s.id, s.coach, s.total, s.found, s.lens.z, s.wanted], ['play', '1-1', 1, 5, 0, s.zmin, 0]);
   assert.deepEqual(await log(page), ['round:w1-1']);
   await step(page, 60);
   const still = (await state(page)).lens;
@@ -118,17 +119,18 @@ test('the title waits; Play opens round 1-1 on a first visit with the coach; the
   assert.equal((await state(page)).lens.y, 720 - 112, 'the lens stays above the tray');
   await find(page, 0);
   s = await state(page);
-  assert.deepEqual([s.found, s.wrong, s.coach], [1, 0, 0], 'the first find ends the coach');
+  assert.deepEqual([s.found, s.wrong, s.coach, s.wanted], [1, 0, 0, 1], 'the first find ends the coach and asks for the next thing');
+  assert.ok(s.score >= 30);
   assert.equal((await stored(page)).coach, true);
 });
 
-test('a look-alike or an empty spot is a miss; a whole round wins at once; Enter waits, then plays the next round', async t => {
+test('a look-alike or an empty spot is a miss; quick finds build a run; a whole round wins at once; Enter waits, then plays the next round', async t => {
   const page = await game(t, { save: SAVE(1) });
   await page.locator('#btnMap').click();
   await page.locator('[data-round="1"]').click();
   let s = await state(page);
-  assert.deepEqual([s.id, s.total], ['1-2', 5]);
-  const twin = await page.evaluate(() => { const w = __game.world(); return w.decoys.find(d => w.targets.some(t => t.kind === d.kind)); });
+  assert.deepEqual([s.id, s.total], ['1-2', 6]);
+  const twin = await page.evaluate(() => { const w = __game.world(), want = w.targets[w.cur]; return w.decoys.find(d => d.kind === want.kind); });
   const tp = await toPage(page, twin.x, twin.y);
   await page.mouse.click(tp.x, tp.y); await step(page);
   const empty = await page.evaluate(() => {
@@ -139,20 +141,26 @@ test('a look-alike or an empty spot is a miss; a whole round wins at once; Enter
   const ep = await toPage(page, empty.x, empty.y);
   await page.mouse.click(ep.x, ep.y); await step(page);
   s = await state(page);
-  assert.deepEqual([s.found, s.wrong, s.moves], [0, 2, 2]);
+  assert.deepEqual([s.found, s.wrong, s.moves, s.combo], [0, 2, 2, 0]);
+  await find(page, 0);
+  await find(page, 1);
+  await find(page, 2);
+  s = await state(page);
+  assert.deepEqual([s.combo, s.super, s.score], [3, true, 100 + 150 + 200], 'three quick finds light the super lens');
   await findAll(page);
   s = await state(page);
   assert.equal(s.done, true);
-  assert.equal(s.stars, 3, 'two misses still give three stars');
+  assert.equal(s.stars, 3, 'quick finds give three stars, misses and all');
   assert.deepEqual(await log(page), ['round:w1-2', 'win'], 'the win counts the moment the last thing is found');
   const saved = await stored(page);
-  assert.equal(saved.stars[1], 3);
-  assert.equal(saved.stickers.length, 5, 'every thing found is a sticker');
+  assert.deepEqual([saved.stars[1], saved.score[1]], [3, s.score]);
+  assert.equal(saved.stickers.length, 6, 'every thing found is a sticker');
   assert.deepEqual(await page.evaluate(() => sz.results), [1]);
   for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
   assert.equal((await state(page)).screen, 'result');
   assert.equal(await page.locator('#resStars .on').count(), 3);
   assert.equal(await page.locator('#resWrong').textContent(), '2');
+  assert.equal(await page.locator('#resScore').textContent(), String(s.score));
   assert.equal(await page.locator('#resNews').isVisible(), true);
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).screen, 'result', 'Enter waits a moment so a held key cannot skip the card');
@@ -179,36 +187,38 @@ test('P, Esc and the button pause; time and moving things freeze; Restart is a f
   assert.equal(s.screen, 'pause');
   await step(page, 60);
   const after = await state(page);
-  assert.deepEqual([after.time, after.movers], [s.time, s.movers], 'nothing moves while paused');
+  assert.deepEqual([after.time, after.movers, after.wt], [s.time, s.movers, s.wt], 'nothing moves while paused');
   await page.keyboard.press('Escape');
   assert.equal((await state(page)).screen, 'play');
   await page.locator('#btnPause').click();
   await page.locator('#btnRestart').click();
   s = await state(page);
-  assert.deepEqual([s.screen, s.found, s.moves, s.lens.z, s.time], ['play', 0, 0, s.zmin, 0]);
+  assert.deepEqual([s.screen, s.found, s.moves, s.lens.z, s.time, s.score], ['play', 0, 0, s.zmin, 0, 0]);
   assert.deepEqual(await log(page), ['round:w1-4', 'quit', 'round:w1-4']);
 });
 
-test('hints recharge: the bulb fills, H draws a circle round a thing still to find, then it fills again', async t => {
+test('a lost child gets a big ring, then a small one, round the wanted thing; the hint button gives the small ring at once', async t => {
   const page = await game(t, { save: SAVE(2) });
   await page.locator('#btnMap').click();
   await page.locator('[data-round="2"]').click();
-  assert.equal((await state(page)).hintReady, false);
-  assert.equal(await page.locator('#btnHint').isDisabled(), true);
-  await page.keyboard.press('KeyH');
-  assert.equal((await state(page)).hint, null, 'not ready yet');
-  await step(page, 5 * 60 + 2);
-  assert.equal((await state(page)).hintReady, true);
+  assert.equal((await state(page)).ring, null);
+  await step(page, 6 * 60 + 2);
+  let s = await state(page);
+  assert.deepEqual([s.help, s.ring.r >= 150, s.hints], [1, true, 0]);
+  let t0 = await page.evaluate(i => __game.target(i), s.wanted);
+  assert.ok(Math.hypot(t0.x - s.ring.x, t0.y - s.ring.y) + t0.r <= s.ring.r + 0.5, 'the ring holds it');
+  await find(page, s.wanted);
+  s = await state(page);
+  assert.deepEqual([s.found, s.help, s.ring, s.hintReady], [1, 0, null, true]);
   await page.locator('#btnHint').click();
-  const s = await state(page);
-  assert.equal(s.hints, 1);
-  const t0 = await page.evaluate(i => __game.target(i), s.hint.index);
-  assert.ok(Math.hypot(t0.x - s.hint.x, t0.y - s.hint.y) + t0.r <= s.hint.r + 0.5, 'the circle holds it');
-  assert.equal(s.hintReady, false);
-  await step(page, 4 * 60 + 5);
-  assert.equal((await state(page)).hint, null, 'the circle fades');
-  await find(page, s.hint.index);
-  assert.equal((await state(page)).found, 1);
+  s = await state(page);
+  assert.deepEqual([s.hints, s.help, s.hintReady], [1, 2, false]);
+  assert.equal(await page.locator('#btnHint').isDisabled(), true);
+  t0 = await page.evaluate(i => __game.target(i), s.wanted);
+  assert.ok(s.ring.r < 120 && Math.hypot(t0.x - s.ring.x, t0.y - s.ring.y) + t0.r <= s.ring.r + 0.5, 'the small ring holds it');
+  const base = await page.evaluate(() => __game.world().base);
+  await find(page, s.wanted);
+  assert.equal(await page.evaluate(() => __game.world().base) - base, 30, 'a find with a hint scores the least');
 });
 
 test('the arrow keys move the lens and Space looks under it', async t => {
@@ -220,7 +230,7 @@ test('the arrow keys move the lens and Space looks under it', async t => {
   await page.keyboard.up('ArrowRight');
   let s = await state(page);
   assert.ok(s.lens.x > x0 + 150, 'moved right');
-  // steer onto the first thing with the keys
+  // steer onto the wanted thing with the keys
   for (let k = 0; k < 400; k++) {
     s = await state(page);
     const t0 = await page.evaluate(() => __game.target(0));
@@ -238,11 +248,41 @@ test('the arrow keys move the lens and Space looks under it', async t => {
   assert.deepEqual([s.found, s.wrong], [1, 0]);
 });
 
+test('the quick hunt: the clock runs down, finds add time, pages turn, the best is kept, and Enter hunts again', async t => {
+  const page = await game(t, { save: SAVE(1) });
+  assert.equal(await page.locator('#huntBest').textContent(), 'جديد!');
+  await page.locator('#btnHunt').click();
+  let s = await state(page);
+  assert.deepEqual([s.screen, s.hunt, s.id, s.left, s.total], ['play', true, 'hunt', 45, 3]);
+  assert.deepEqual(await log(page), ['round:hunt']);
+  await step(page, 60);
+  for (let k = 0; k < 4; k++) await find(page, (await state(page)).wanted);
+  s = await state(page);
+  assert.deepEqual([s.found, s.page], [4, 1]);
+  assert.ok(Math.abs(s.left - (45 - 1 + 12)) < 0.3, 'four finds add twelve seconds: ' + s.left);
+  await step(page, 60 * 57);
+  s = await state(page);
+  assert.equal(s.done, true);
+  assert.deepEqual(await log(page), ['round:hunt', 'end']);
+  for (let i = 0; i < 40 && (await state(page)).screen !== 'result'; i++) await step(page, 5);
+  assert.equal(await page.locator('#resStars').isVisible(), false, 'no stars in a hunt');
+  assert.equal(await page.locator('#resTime').textContent(), '4');
+  assert.equal((await stored(page)).hunt, s.score);
+  await step(page, 40);
+  await page.keyboard.press('Enter');
+  s = await state(page);
+  assert.deepEqual([s.screen, s.hunt, s.found, s.left], ['play', true, 0, 45]);
+  await page.keyboard.press('Escape');
+  await page.locator('#btnHome').click();
+  assert.match(await page.locator('#mapHuntBest').textContent(), /🏆/);
+});
+
 test('the map opens rounds one by one; the album shows the stickers found and the new ones', async t => {
   const page = await game(t, { save: SAVE(5, { stickers: ['cat', 'fish', 'rocket'] }) });
   assert.equal(await page.locator('#titleStickers').textContent(), '3/27');
   assert.equal(await page.locator('#albumNew').isVisible(), true);
   await page.locator('#btnMap').click();
+  assert.equal(await page.locator('[data-round]').count(), 20);
   assert.equal(await page.locator('[data-round]:not([disabled])').count(), 6);
   await page.keyboard.press('Escape');
   await page.locator('#btnAlbum').click();
@@ -252,7 +292,9 @@ test('the map opens rounds one by one; the album shows the stickers found and th
   assert.equal(await page.locator('#albumNew').isVisible(), false, 'seen');
 });
 
-test('saves come back after a reload; a full disk warns and Retry writes it; a new class starts from 1-1', async t => {
+test('saves come back after a reload (the first rebuild\'s too); a full disk warns and Retry writes it; a new class starts from 1-1', async t => {
+  const old = await game(t, { save: { v: 2, stars: [3, 3, 3, 3, 2], best: [], coach: true, stickers: [] } });
+  assert.equal(await old.locator('#playLabel').textContent(), 'الحديقة \u20661-5\u2069', 'the new fifth round of the park is next');
   const page = await game(t, { save: SAVE(2) });
   assert.equal(await page.locator('#playLabel').textContent(), 'الحديقة \u20661-3\u2069');
   await page.evaluate(() => { sz.failSave = true; });
