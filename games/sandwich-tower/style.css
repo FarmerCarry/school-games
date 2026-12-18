@@ -54,13 +54,26 @@ html, body { background: #2b1a3d; }
 .chip small { font-size: 14px; color: #7a5a3a; } .chip b { font-size: 24px; }
 .news { margin: 0; background: #5fd35a; color: #fff; border-radius: 999px; padding: 4px 16px; text-shadow: 0 2px 0 #2a7a27; animation: breathe 1.2s ease-in-out infinite; }
 .news[hidden] { display: none; }
+.tip { margin: 0; font-size: clamp(14px, 1.7vw, 18px); color: #7a5a3a; max-width: 560px; }
+.tip[hidden] { display: none; }
+.green { color: #5fd35a; }
+.banner {
+  position: absolute; top: 19%; left: 50%; transform: translateX(-50%); margin: 0; pointer-events: none;
+  background: #fff; color: #3a2216; border: 4px solid #3a2216; border-radius: 999px; padding: 6px 22px;
+  font-size: clamp(16px, 2.1vw, 24px); box-shadow: 0 5px 0 #3a2216; white-space: nowrap; animation: st-banner .35s cubic-bezier(.2,1.5,.4,1);
+}
+.banner[hidden] { display: none; }
+.banner.hot { background: #ffd23f; }
+@keyframes st-banner { from { transform: translateX(-50%) scale(.4); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
 
 .list { width: min(94vw, 900px); max-height: 92vh; overflow-y: auto; }
 .list .head { display: flex; align-items: center; justify-content: space-between; width: 100%; }
 .worlds { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .world { border: 3px solid #3a2216; border-radius: 20px; padding: 8px 10px; background: #fff; }
 .world h3 { margin: 0 0 6px; font-size: 20px; }
-.world .lv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.world .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.world h3 small { font-size: 15px; color: #7a5a3a; font-weight: 700; }
 .lvl { font: inherit; font-weight: 700; color: #3a2216; cursor: pointer; border: 3px solid #3a2216; border-radius: 16px; background: #ffd23f; padding: 6px 4px; box-shadow: 0 4px 0 #3a2216; font-size: 22px; display: flex; flex-direction: column; align-items: center; }
 .lvl small { font-size: 15px; letter-spacing: 1px; color: #b07a00; }
 .lvl:disabled { background: #e9dcc4; cursor: default; filter: grayscale(.6); box-shadow: 0 2px 0 #3a2216; }
