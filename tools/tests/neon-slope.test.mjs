@@ -102,7 +102,20 @@ async function until(page, fn, max = 3600) {
   if (!ok) assert.fail('timed out waiting for ' + fn);
 }
 // Puts a red block a few rows ahead in the ball's column.
-const blockAhead = (page, rows = 5) => page.evaluate(rows => { const r = __game.run(), i = Math.floor(r.d / NS.TL) + rows; r.b.rows[i].blocks = [NS.colOf(r.x)]; return i; }, rows);
+// A red block in the ball's column (and its neighbours, for a ball near a column's edge);
+// the tiles on the way there are made plain, so the coach's first warning is the block,
+// not a hole or a ramp before it.
+const blockAhead = (page, rows = 5) => page.evaluate(rows => {
+  const r = __game.run(), c = NS.colOf(r.x), i0 = Math.floor(r.d / NS.TL), i = i0 + rows;
+  const cols = [c - 1, c, c + 1].filter(k => k >= 0 && k < NS.COLS);
+  for (let k = i0; k < i; k++) {
+    const row = r.b.rows[k];
+    for (const col of cols) row.mask |= 1 << col;
+    row.gap = false; row.ramp = 0; row.pad = 0; row.blocks = null;
+  }
+  r.b.rows[i].blocks = cols;
+  return i;
+}, rows);
 
 test('a paused scene is drawn once, and again only for a resize or a restored context', async t => {
   const page = await game(t);

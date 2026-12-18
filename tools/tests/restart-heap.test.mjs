@@ -128,6 +128,23 @@ test('tic-tac-toe keeps bounded DOM, listeners, timers, and JS heap across 10 re
   assertBounded('tic-tac-toe', warmup, final);
 });
 
+// Drift King draws nothing while its Pause or Game Over card stands still, and
+// headless Chromium in CI then runs no animation frames, so Playwright's
+// frame-polled waits (locator.waitFor) stall there. Wait on a timer instead,
+// then press the button with real pointer input at its centre.
+async function clickStill(page, selector) {
+  await page.waitForFunction(sel => {
+    const el = document.querySelector(sel);
+    if (!el || el.closest('[hidden]')) return false;
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !el.disabled && (hit === el || el.contains(hit));
+  }, selector, { timeout: 5000, polling: 50 });
+  const box = await page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, selector);
+  await page.mouse.click(box.x, box.y);
+}
+
 test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap across 10 real UI restarts', async t => {
   const { page, cdp } = await openTrackedPage(t, 'drift-king');
   await clickControl(page, '#btnPlay');
@@ -145,11 +162,11 @@ test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap acr
         const now = await page.evaluate(() => ({ mode: window.__game.mode, car: window.__game.car.state }));
         throw new Error(`drift-king run ${r} did not end: after 600 frames ${JSON.stringify(end)}, now ${JSON.stringify(now)}`, { cause: error });
       });
-      await clickControl(page, '#btnAgain');
+      await clickStill(page, '#btnAgain');
     } else {
       await clickControl(page, '#btnPause');
       await page.waitForFunction(() => window.__game.mode === 'paused', null, { timeout: 5000, polling: 50 });
-      await clickControl(page, '#btnRestart');
+      await clickStill(page, '#btnRestart');
     }
     await page.waitForFunction(() => window.__game.mode === 'play', null, { timeout: 5000, polling: 50 });
     if (r === 2) warmup = await measure(page, cdp);
