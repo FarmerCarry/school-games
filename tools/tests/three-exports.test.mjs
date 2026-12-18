@@ -78,7 +78,7 @@ test('every THREE.* symbol referenced by 3D games and shared/webgl.js is listed 
   const manifest = loadManifest();
   const manifestSet = new Set(manifest.exports);
   const gameDirs = find3DGameDirs();
-  assert.ok(gameDirs.length >= 10, `expected at least 10 3D games, found ${gameDirs.length}`);
+  assert.ok(gameDirs.length >= 8, `expected at least 8 3D games, found ${gameDirs.length}`);
 
   const files = [path.join(REPO, 'shared/webgl.js')];
   for (const dir of gameDirs) walkSourceFiles(dir, files);

@@ -41,10 +41,10 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | برج السندويش | Sandwich Tower (one-button sandwich stacker that a giant face eats + 2-player race) | 1-2 | أركيد، لاعبان |
 | حديقة البونك | Bonk Garden (goofy whack-a-mole with a squeaky hammer) | 1 | أركيد، تحديات |
 | نطّة السحاب | Cloud Hop (a bouncy marshmallow climbs the sky from cloud to cloud) | 1 | أركيد، تحديات |
-| عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
+| عاصفة الكرات | Ball Storm (brick breaker where a full storm meter turns every ball into three) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
 | حديقة الكلمات | Word Garden (pick or type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
-| ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
+| ضربة الطلاء | Splat Strike (3D paint fight vs bots, first to 10 splats) | 1 | تصويب، تحدي الروبوتات |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
 | منحدر النيون | Neon Slope | 1 | جري، أركيد |
@@ -66,7 +66,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | دمج 2048 | 2048 | 1 | ألغاز |
 | جزيرة الفوضى | Chaos Island (3D tropical island disaster survival) | 1-2 | لاعبان، أركيد |
 | حبل الحلوى | Munch Rope | 1 | ألغاز |
-| القلم السحري | Magic Crayon (2.5D 3D toy diorama: draw crayon bridges, boost & bounce tracks for a monster truck) | 1 | ألغاز، أركيد |
+| القلم السحري | Magic Crayon (draw crayon bridges, turbo and bounce lines on a notebook page for a monster truck) | 1 | ألغاز، أركيد |
 | عبور الطريق | Road Hopper | 1 | أركيد |
 | المراحل الماكرة | Sneaky Levels | 1 | أركيد |
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
@@ -194,22 +194,23 @@ critters). Stars unlock seven more silly hammers, each with its own sound (a rub
 baguette, a giant spoon, a feather pillow, a fish, an inflatable hammer and a golden one). `Kit.dda`
 sets how long critters stay up, how often they pop and how many are up at once. P or Esc pauses.
 
-**عاصفة الكرات (Ball Storm)** is a goofy brick breaker where one ball becomes hundreds. Move a
+**عاصفة الكرات (Ball Storm)** is a goofy brick breaker where one ball becomes a storm. Move a
 googly-eyed jelly paddle with the mouse or ← → / A D, and launch the ball with a click or Space (it
-also serves by itself after a few seconds). Each level is a picture made of smiling jelly bricks: a
-smiley, an ice cream, a burger, a cat, a rocket, a ringed planet, a UFO, a fish, an octopus, a crab,
-a giant face… Tough bricks need two or three hits, steel never breaks, TNT pops its neighbours and
-gems always drop a capsule. Catch **×3** and every ball splits into three, +10 sprays ten more, and
-×2 rings copy every ball that flies through them, up to a screen-filling storm of 500 balls. Other
-capsules give a giant paddle, fireballs, slow motion, a sticky paddle or a bubble shield. Each level
-has three lives; its stars are for the win, for losing no life and for a quick clear. Level 1's
-bubble floor never pops, so nobody loses it. 15 levels in three worlds (candy land, space, the deep
-sea) plus «بلا نهاية», an endless mode that opens after level 5: brick rows keep sliding down, and
-the round ends when they reach the line above the paddle or the last of three lives is lost. Stars
-unlock six balls and four paddles (a tennis ball, an eyeball, a donut, a banana, a skateboard, a
-long cat…). `Kit.dda` sets the ball speed, paddle width, how often capsules drop and how strongly
-they drift to the paddle («بلا نهاية» has its own, which also sets how fast the rows slide). P or
-Esc pauses.
+also serves by itself after three seconds). Each level is a picture made of smiling jelly bricks (a
+cupcake, a lollipop, a rocket, Saturn, an alien, a whale, a treasure chest…). Popping bricks and
+catching the ball charge the storm meter; when it is full, a click or Space turns every ball in play
+into three. Rings sway under most pictures and copy each ball that flies through them once, gems
+always drop a capsule (×3, +8 balls, a giant paddle, fireballs, slow motion or one more bubble),
+tough bricks need two hits, steel never breaks and TNT pops its neighbours. There are no lives: the
+last ball left bounces off the bubble floor a few times, and the try is lost only when the bubbles
+are gone and it falls. When three bricks are left the balls lean toward them, so the end is never a
+long hunt. Stars are for clearing the picture, for beating its time and for using at most one
+bubble. 18 levels in three worlds of six (candy land, space, the deep sea) plus «بلا نهاية», which
+opens at 8 stars: rows slide down faster and faster, extra balls fade after a few seconds, and the
+round ends when the rows reach the bottom or the last ball falls. Stars unlock five more balls and
+four more paddles. `Kit.dda` sets the ball speed, paddle width, how often capsules drop and one more
+bubble for players who find it hard. Saves from the first version keep every star (its 15 levels
+are the first five of each world). P or Esc pauses; R restarts.
 
 **نطّة السحاب (Cloud Hop)** is a bouncy sky climber. Marshy the marshmallow bounces by himself every
 time he lands on top of a cloud; children steer him left and right with ← → or A/D, or by moving the
@@ -269,11 +270,18 @@ fireflies on the way are a bonus, and stars unlock six spark colours. `Kit.dda` 
 width, the speed of the moving parts and the lantern spacing; a bot test plays every level. A new
 class period at a shared PC starts again from 1-1 without erasing the stars.
 
-**ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
-made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of
-anything violent. Free-for-all or 5 v 5 teams against bots (easy / normal / hard) on three maps,
-with coins to unlock colours and hats. Click the game to capture the mouse; Esc gives it back
-and pauses.
+**ضربة الطلاء (Splat Strike)** is a first-person paint fight against bots, built from scratch in
+Dec 2026 around what kids played most: quick free-for-all matches on the playground. First to 10
+splats (or the most when the two minutes run out) wins, and any podium place (top three) counts as a
+win; teams play 4 v 4 to 20. The bots' sharpness follows how the last matches went (`Kit.dda`, no
+difficulty menu), they fire slower and softer than you, and a gentle aim help sends a nearly-on-target
+shot to the painter. Every blob leaves a splat on the floor or wall, so the arena ends the match
+covered in colour. Three arenas (playground, snow fort, paint factory), pickups (cleaner, rapid
+blaster, giant blobs, paint balloons on `G` or right-click), a start bubble that keeps you safe until
+you move or fire, and coins and levels for colours and hats in the locker. Mouse to aim (click the
+game to capture it, or drag to look where the browser refuses), `WASD` to move, `←` `→` to turn,
+`F` or click to fire, `Space` to jump, `Tab` for the scoreboard, `P`/`Esc` to pause. Old saves keep
+their coins, level, unlocks and settings.
 
 **مطبخ الفسحة (Recess Kitchen)** is a sunlit 3D isometric cooperative school-canteen rush for one or
 two players. Picture order tickets line the top bar (burgers, cheeseburgers, fresh salads, crispy
@@ -294,13 +302,14 @@ uses an elevated overhead chase camera (`↑↓←→` / `WASD` + `Space`/`Shift
 with a smooth framing zoom camera and automatic catch-up warp. Stars and coins unlock 4 kart bodies
 and 6 vibrant paints.
 
-**القلم السحري (Magic Crayon)** is a 2.5D three.js physics puzzle set inside sunny toy dioramas.
-Draw chunky 3D waxy crayon tubes with the mouse — Bridge (`1`), Turbo Boost (`2`), and Spring
-Bounce (`3`) — then press `Space` to launch a smiling 3D toy monster truck over gaps, ramps, crates,
-bumpers and hazards to grab three spinning stars and reach the waving checkered flag. Undo (`Z` or
-right-click) and instant restart (`R`) support experimenting across 21 handcrafted levels in three
-themed worlds (Notebook Desk, Playroom Blocks and low-gravity Space Poster), with adaptive ink and
-gravity assist (`Kit.dda`) and six unlockable 3D monster truck skins.
+**القلم السحري (Magic Crayon)** is a 2D physics puzzle on a page of a notebook. Draw crayon lines
+with the mouse (Bridge `1`, Turbo `2`, Bounce `3`), then press `Space` to send the monster truck to
+the flag, picking up three stars on the way. A crash puts the truck back at the start with the drawing
+kept, so the next try is one key away; `Z` or right-click undoes a line, `R` starts the level over,
+and after two crashes `H` shows the solving lines dotted on the page. 24 levels in three worlds (a
+meadow, a candy valley with spikes and ready-made pads, and the moon with low gravity, fans, moving
+bars and no-crayon zones); `Kit.dda` sets how much ink a level gives, and stars open eight trucks.
+Every level ships with a drawing that solves it, checked in the engine tests.
 
 ## Putting it online (GitHub Pages, free)
 

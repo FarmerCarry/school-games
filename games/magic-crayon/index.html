@@ -1,171 +1,100 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>القلم السحري</title>
-  <link rel="stylesheet" href="../../shared/game.css">
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<title>القلم السحري</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="title">
-  <canvas id="scene" tabindex="0" aria-label="ساحة اللعب ثلاثية الأبعاد للقلم السحري"></canvas>
+<canvas id="game" tabindex="0" aria-label="القلم السحري: ارسم خطوطًا لتصل الشاحنة إلى العلم"></canvas>
+<p id="live" class="sr-only" aria-live="polite"></p>
 
-  <!-- Minimal, vibrant HUD -->
-  <div id="hud" hidden>
-    <div class="hud-top">
-      <div class="hud-left">
-        <button id="btnPause" class="icon-btn" type="button" aria-label="إيقاف مؤقت" title="استراحة (P / Esc)">⏸</button>
-        <button id="btnReset" class="icon-btn" type="button" aria-label="إعادة المرحلة" title="إعادة (R)">↻</button>
-        <div class="stage-pill">
-          <span id="hudStage" dir="ltr">1-1</span>
-          <span class="hud-stars" id="hudStars" aria-label="النجوم">
-            <i class="st">★</i><i class="st">★</i><i class="st">★</i>
-          </span>
-        </div>
-      </div>
-
-      <div class="ink-meter" aria-label="حبر القلم">
-        <span class="ink-ico" aria-hidden="true">🖍️</span>
-        <div class="ink-track">
-          <div id="inkFill" class="ink-fill"></div>
-        </div>
-        <b id="inkPct" dir="ltr">100%</b>
-      </div>
-      <!-- Space reserved top-right for Kit.muteButton() -->
-      <div class="mute-spacer" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div class="bar top">
+    <button type="button" id="btnPause" class="mc-btn round" aria-label="استراحة" title="استراحة (P / Esc)">❚❚</button>
+    <div class="pill"><b id="hLevel" dir="ltr">1-1</b> <span id="hName">الجسر الأول</span></div>
+    <div class="pill stars" id="hStars" aria-label="النجوم"><i>★</i><i>★</i><i>★</i></div>
+    <div class="ink" title="الحبر"><span aria-hidden="true">🖍️</span><div class="track"><i id="inkFill"></i></div></div>
+  </div>
+  <div class="bar bottom">
+    <div class="crayons" id="crayons" role="radiogroup" aria-label="الأقلام">
+      <button type="button" class="cr" data-k="0" role="radio" aria-checked="true" title="جسر (1)"><i class="tip c0"></i><span>جسر</span><kbd>1</kbd></button>
+      <button type="button" class="cr" data-k="1" role="radio" aria-checked="false" title="تيربو (2)"><i class="tip c1"></i><span>تيربو</span><kbd>2</kbd></button>
+      <button type="button" class="cr" data-k="2" role="radio" aria-checked="false" title="نابض (3)"><i class="tip c2"></i><span>نابض</span><kbd>3</kbd></button>
     </div>
+    <button type="button" id="btnUndo" class="mc-btn" title="تراجع (Z أو النقرة اليمنى)">↶ تراجع</button>
+    <button type="button" id="btnClear" class="mc-btn" title="امسح الرسم (R)">🧽 امسح</button>
+    <button type="button" id="btnHint" class="mc-btn yellow" hidden title="تلميح (H)">💡 تلميح</button>
+    <button type="button" id="btnGo" class="mc-btn go" title="انطلق (مسافة)">▶ انطلق!</button>
+  </div>
+  <p id="tip" class="tip-box" hidden></p>
+  <div id="banner" class="banner" hidden></div>
+</div>
 
-    <div id="banner" class="toast" hidden></div>
-    <div id="drawGuide" class="draw-guide" hidden>🖍️ ارسم جسراً هنا!</div>
+<section id="scrTitle" class="screen">
+  <h1 class="logo">القلم <span>السحري</span></h1>
+  <p class="tag">ارسم الجسور والقفزات بأقلامك… وأوصل الشاحنة العملاقة إلى العلم!</p>
+  <button type="button" id="btnPlay" class="mc-btn play">▶ العب</button>
+  <p class="or">أو اضغط <kbd>Enter</kbd> · <span id="tNext">المرحلة 1-1</span></p>
+  <div class="row">
+    <button type="button" id="btnLevels" class="mc-btn">🗺️ المراحل</button>
+    <button type="button" id="btnTrucks" class="mc-btn yellow">🚚 الشاحنات <span id="tTrucks" class="cnt">1/8</span> <i id="truckDot" class="dot" hidden></i></button>
+  </div>
+  <div class="row"><span class="chip">⭐ <b id="tStars">0</b> / 72</span></div>
+</section>
 
-    <div class="hud-dock">
-      <div class="crayon-bar" role="group" aria-label="أنواع الأقلام">
-        <button id="ink0" class="crayon-btn c0 active" type="button" data-crayon="0">
-          <span class="c-dot"></span>
-          <span class="c-lbl">جسر</span>
-          <span class="sg-key mini">1</span>
-        </button>
-        <button id="ink1" class="crayon-btn c1" type="button" data-crayon="1">
-          <span class="c-dot"></span>
-          <span class="c-lbl">تيربو</span>
-          <span class="sg-key mini">2</span>
-        </button>
-        <button id="ink2" class="crayon-btn c2" type="button" data-crayon="2">
-          <span class="c-dot"></span>
-          <span class="c-lbl">نابض</span>
-          <span class="sg-key mini">3</span>
-        </button>
-      </div>
-
-      <button id="btnUndo" class="dock-btn undo" type="button" title="تراجع (Z)">
-        <span>↩</span>
-        <span>تراجع</span>
-        <span class="sg-key mini">Z</span>
-      </button>
-
-      <button id="btnLaunch" class="dock-btn go" type="button">
-        <span id="launchLbl">انطلق!</span>
-        <span class="sg-key mini">مسافة</span>
-      </button>
+<section id="scrPause" class="screen dim" hidden>
+  <div class="card">
+    <h2>استراحة</h2>
+    <p class="sub" id="pLevel"></p>
+    <button type="button" id="btnResume" class="mc-btn play small">▶ أكمل</button>
+    <div class="row">
+      <button type="button" id="btnRestart" class="mc-btn">↻ من جديد</button>
+      <button type="button" id="btnPLevels" class="mc-btn">🗺️ المراحل</button>
+      <button type="button" id="btnMenu" class="mc-btn">🏠 القائمة</button>
     </div>
   </div>
+</section>
 
-  <!-- Minimal Poki-style Title Screen over live 3D diorama -->
-  <section id="scrTitle" class="overlay title-ov" aria-label="القلم السحري">
-    <div class="title-wrap">
-      <div class="title-badge">⭐ <b id="titleStars" dir="ltr">0/63</b></div>
-      <h1 class="game-logo">القلم السحري</h1>
-
-      <button id="btnPlay" class="play-hero" type="button">▶ العب!</button>
-
-      <div class="title-actions">
-        <button id="btnLevels" class="pill-btn" type="button">🗺️ المراحل</button>
-        <button id="btnGarage" class="pill-btn" type="button">🚙 الشاحنات</button>
-      </div>
+<section id="scrWin" class="screen dim" hidden>
+  <div class="card">
+    <h2 id="wTitle">رائع!</h2>
+    <div class="bigstars" id="wStars"><i>★</i><i>★</i><i>★</i></div>
+    <p class="sub" id="wLine"></p>
+    <p id="wNews" class="unlock" hidden></p>
+    <div class="row">
+      <button type="button" id="btnWLevels" class="mc-btn" aria-label="المراحل">🗺️</button>
+      <button type="button" id="btnReplay" class="mc-btn">↻ أعد</button>
+      <button type="button" id="btnNext" class="mc-btn play small">التالي ◀</button>
     </div>
+    <p class="keys"><kbd>Enter</kbd> التالي · <kbd>R</kbd> أعد المرحلة</p>
+  </div>
+</section>
 
-    <div class="keys-line">
-      <span><span dir="ltr"><span class="sg-key">اسحب</span></span> ارسم</span>
-      <span><span dir="ltr"><span class="sg-key">مسافة</span></span> انطلق</span>
-      <span><span dir="ltr"><span class="sg-key">1–3</span></span> الألوان</span>
-      <span><span dir="ltr"><span class="sg-key">Z</span></span> تراجع</span>
-    </div>
-  </section>
+<section id="scrLevels" class="screen dim" hidden>
+  <div class="card wide">
+    <div class="head"><h2>المراحل</h2><button type="button" id="lBack" class="mc-btn round" aria-label="رجوع">→</button></div>
+    <div class="tabs" id="lTabs" role="tablist"></div>
+    <div class="levels" id="lGrid"></div>
+    <p class="sub" id="lNote"></p>
+  </div>
+</section>
 
-  <!-- Pause Overlay -->
-  <section id="scrPause" class="overlay" hidden aria-label="استراحة">
-    <div class="card">
-      <h2 class="card-title">استراحة</h2>
-      <p id="pauseStage" class="card-sub"></p>
-      <div class="card-btns">
-        <button id="btnResume" class="sg-btn good" type="button">متابعة</button>
-        <button id="btnRestart" class="sg-btn" type="button">إعادة</button>
-        <button id="btnMap" class="sg-btn secondary" type="button">المراحل</button>
-        <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
-      </div>
-    </div>
-  </section>
+<section id="scrTrucks" class="screen dim" hidden>
+  <div class="card wide">
+    <div class="head"><h2>الشاحنات</h2><button type="button" id="kBack" class="mc-btn round" aria-label="رجوع">→</button></div>
+    <p class="sub">اجمع النجوم لتفتح شاحنات جديدة! ⭐ <b id="kStars">0</b></p>
+    <div class="grid" id="kGrid"></div>
+  </div>
+</section>
 
-  <!-- Win / Level Clear Overlay -->
-  <section id="scrWin" class="overlay" hidden aria-label="أحسنت!">
-    <div class="card win-card">
-      <div id="winBadge" class="new-best" hidden>رقم جديد! 🎉</div>
-      <h2 id="winTitle" class="card-title">أحسنت!</h2>
-      <div id="winStars" class="big-stars" aria-label="النجوم المكتسبة">
-        <span class="bstar">★</span><span class="bstar">★</span><span class="bstar">★</span>
-      </div>
-      <div id="winUnlock" class="unlock-note" hidden></div>
-      <div class="card-btns">
-        <button id="btnNext" class="sg-btn good" type="button">المرحلة التالية ▶</button>
-        <button id="btnReplay" class="sg-btn" type="button">إعادة</button>
-        <button id="winMap" class="sg-btn secondary" type="button">المراحل</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Level Select Overlay (3 themed worlds x 7 stages) -->
-  <section id="scrLevels" class="overlay" hidden aria-label="المراحل">
-    <div class="card wide-card">
-      <div class="card-head">
-        <h2 class="card-title">المراحل</h2>
-        <button id="levelsBack" class="icon-btn close-btn" type="button" aria-label="إغلاق">✕</button>
-      </div>
-      <div id="worldTabs" class="world-tabs" role="tablist"></div>
-      <div id="levelGrid" class="level-grid"></div>
-    </div>
-  </section>
-
-  <!-- Truck Skins Garage Overlay -->
-  <section id="scrGarage" class="overlay" hidden aria-label="الشاحنات">
-    <div class="card wide-card">
-      <div class="card-head">
-        <h2 class="card-title">🚙 الشاحنات</h2>
-        <span class="garage-stars">⭐ <b id="garageStars" dir="ltr">0</b></span>
-        <button id="garageBack" class="icon-btn close-btn" type="button" aria-label="إغلاق">✕</button>
-      </div>
-      <div id="skinGrid" class="skin-grid"></div>
-    </div>
-  </section>
-
-  <!-- WebGL unavailable fallback -->
-  <section id="scrError" class="overlay" hidden aria-label="تعذر التشغيل">
-    <div class="card">
-      <h2 class="card-title">تعذّر تشغيل العرض ثلاثي الأبعاد</h2>
-      <p class="card-sub">يرجى تفعيل WebGL في المتصفح ثم إعادة المحاولة.</p>
-      <button id="btnErrorReload" class="sg-btn" type="button">أعد المحاولة</button>
-    </div>
-  </section>
-
-  <div id="contextNotice" class="toast" hidden>جاري استعادة الرسوم ثلاثية الأبعاد...</div>
-  <div id="live" class="sr-only" aria-live="polite"></div>
-
-  <script src="../../shared/kit.js"></script>
-  <script src="../../shared/webgl.js"></script>
-  <script src="../../shared/gfx.js"></script>
-  <script src="../../shared/juice.js"></script>
-  <script src="../../lib/three/three.min.js"></script>
-  <script src="engine.js"></script>
-  <script src="art.js"></script>
-  <script src="game.js"></script>
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

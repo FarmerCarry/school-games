@@ -19,7 +19,7 @@ after(async () => {
 });
 
 // The game's Kit.loop is captured so each test drives exact frames; WebGL clears and draws on the
-// game canvas are counted as "GL work". Pointer lock is removed so play uses the drag fallback.
+// game canvas are counted as "GL work". Pointer lock is removed so play uses drag-to-look.
 async function game(t, { viewport = { width: 960, height: 540 }, init } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage(), errors = [];
@@ -28,11 +28,15 @@ async function game(t, { viewport = { width: 960, height: 540 }, init } = {}) {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
     let kit, update, render;
-    const runtime = window.runtime = { gl: 0 };
+    const runtime = window.runtime = { gl: 0, rounds: [], tuts: [] };
     runtime.step = count => { for (let i = 0; i < count; i++) { update(1 / 60); render(1); } };
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {
       kit = value;
       kit.loop = (u, r) => { update = u; render = r; return { stop() {} }; };
+      const { round, end, tutorial } = kit.stats;
+      kit.stats.round = id => { runtime.rounds.push(['round', id]); return round(id); };
+      kit.stats.end = (r, s) => { runtime.rounds.push(['end', r, s]); return end(r, s); };
+      kit.stats.tutorial = s => { runtime.tuts.push(s); return tutorial(s); };
     } });
     for (const type of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
       if (!type) continue;
@@ -49,6 +53,50 @@ async function game(t, { viewport = { width: 960, height: 540 }, init } = {}) {
   return page;
 }
 const glWork = (page, frames) => page.evaluate(n => { runtime.gl = 0; runtime.step(n); return runtime.gl; }, frames);
+const state = page => page.evaluate(() => __game.state);
+
+test('Splat Strike: the title waits for Play, a match counts down, moves, paints and pauses', async t => {
+  const page = await game(t);
+  await page.evaluate(() => runtime.step(30));
+  await page.mouse.click(3, 3);
+  await page.evaluate(() => runtime.step(10));
+  assert.equal((await state(page)).ui, 'title', 'a click on the title does not start a match');
+  assert.ok((await state(page)).demo, 'a paint fight plays behind the title');
+  await page.locator('#playBtn').click();
+  let s = await state(page);
+  assert.deepEqual([s.ui, s.demo, s.mode, s.map, s.countdown], ['play', false, 'ffa', 'playground', 3]);
+  assert.deepEqual(await page.evaluate(() => runtime.rounds), [['round', 'ffa:playground']]);
+  assert.deepEqual(await page.evaluate(() => runtime.tuts), ['start'], 'a first match starts the tips');
+  await page.evaluate(() => { __game.god = true; __game.botsFrozen = true; runtime.step(90); });
+  assert.equal((await state(page)).matchT, 0, 'nothing moves during the countdown');
+  await page.evaluate(() => runtime.step(100));
+  assert.equal((await state(page)).countdown, 0);
+  const before = (await state(page)).player;
+  await page.keyboard.down('KeyW');
+  await page.evaluate(() => runtime.step(30));
+  await page.keyboard.up('KeyW');
+  const moved = (await state(page)).player;
+  assert.ok(Math.hypot(moved.x - before.x, moved.z - before.z) > 1.5, 'W walks forward');
+  // F fires paint; the blobs land and leave splats
+  await page.keyboard.down('KeyF');
+  await page.evaluate(() => runtime.step(40));
+  await page.keyboard.up('KeyF');
+  await page.evaluate(() => runtime.step(90));
+  s = await state(page);
+  assert.ok(s.player.shots >= 3, `fired ${s.player.shots}`);
+  assert.ok(s.decals >= 3, `splats ${s.decals}`);
+  // drag to look (no pointer lock here)
+  const box = await page.locator('#gl').boundingBox();
+  await page.mouse.move(box.x + 400, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 520, box.y + 300, { steps: 4 });
+  await page.mouse.up();
+  assert.ok(Math.abs((await state(page)).player.yaw - s.player.yaw) > 0.1, 'dragging turns you');
+  await page.keyboard.press('KeyP');
+  await page.evaluate(() => runtime.step(2));
+  assert.equal((await state(page)).paused, true);
+  assert.equal(await page.locator('#pause').isVisible(), true);
+});
 
 test('Splat Strike keeps its paused frame, redraws after a resize or from settings, and resumes', async t => {
   const page = await game(t);
@@ -67,6 +115,7 @@ test('Splat Strike keeps its paused frame, redraws after a resize or from settin
   const open = await page.evaluate(() => { const f = __game.perf.frames; runtime.step(10); return __game.perf.frames - f; });
   assert.equal(open, 10);
   await page.evaluate(() => document.getElementById('sBack').click());
+  assert.equal(await page.locator('#pause').isVisible(), true, 'back to the pause panel');
   assert.ok(await glWork(page, 1) > 0);
   assert.equal(await glWork(page, 60), 0, 'back on the pause panel the frame is kept again');
   assert.equal(await page.evaluate(() => __game.state.matchT), matchT, 'the match clock stays frozen');
@@ -76,27 +125,58 @@ test('Splat Strike keeps its paused frame, redraws after a resize or from settin
   assert.ok(await page.evaluate(m => !__game.state.paused && __game.state.matchT > m, matchT));
 });
 
-test('Splat Strike settles the sniper zoom before it keeps the paused frame', async t => {
-  // a fake clock gives each frame 1/60 s, as on a school PC (slow headless frames would hide the bug)
-  const page = await game(t, { init: () => {
-    const now = performance.now.bind(performance);
-    window.clock = null;
-    performance.now = () => window.clock ?? now();
-  } });
-  const view = await page.evaluate(() => {
-    const step = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; runtime.step(1); } };
-    clock = performance.now();
-    __game.save.wpn = 2;
-    __game.start({ skipCountdown: true }); __game.god = true; __game.botsFrozen = true; step(30);
-    document.getElementById('gl').dispatchEvent(new MouseEvent('mousedown', { button: 2 }));
-    step(30);
-    const scoped = SS.G.camera.fov;
-    __game.pause(); step(1);
-    return { scoped, fov: SS.G.camera.fov, zoomK: __game._vm().zoomK, normal: __game.save.set.fov };
+test('Splat Strike: a splat completes the tips, the end reports the round and moves the difficulty', async t => {
+  const page = await game(t);
+  const res = await page.evaluate(() => {
+    __game.start({ skipCountdown: true, seed: 3 }); __game.god = true; __game.botsFrozen = true;
+    const W = __game.world, p = W.player, bot = W.ents[1];
+    const skill = W.skill;
+    // a bot right in front of you, low on paint (a fixed match seed keeps cover out of the way)
+    bot.x = p.x - Math.sin(p.yaw) * 5; bot.z = p.z - Math.cos(p.yaw) * 5; bot.hp = 20; bot.shield = 0;
+    __game.aimAt(0); __game.trigger(true); runtime.step(40); __game.trigger(false);
+    const afterSplat = { kills: p.kills, tuts: runtime.tuts.slice(), feed: document.getElementById('feed').textContent };
+    p.kills = 9; W.ents.slice(1).forEach(e => { e.kills = 0; });
+    __game.endNow(); runtime.step(5);
+    const over = { over: W.over, result: W.result, place: W.place, rounds: runtime.rounds.slice() };
+    for (let i = 0; i < 200 && __game.state.ui !== 'over'; i++) runtime.step(1);
+    __game.start({ skipCountdown: true });
+    return { skill, afterSplat, over, ui: runtime.rounds.length, nextSkill: __game.world.skill, saved: JSON.parse(localStorage.getItem('sg:splat-strike:data')) };
   });
-  assert.ok(view.scoped < 30, `the sniper scope zooms in (fov ${view.scoped})`);
-  assert.equal(view.fov, view.normal, 'the kept paused frame has the normal field of view');
-  assert.equal(view.zoomK, 0, 'and shows the blaster, not a zoomed view without the scope');
+  assert.equal(res.afterSplat.kills, 1);
+  assert.deepEqual(res.afterSplat.tuts, ['start', 'done'], 'the first splat completes the tips');
+  assert.match(res.afterSplat.feed, /أنت/);
+  assert.deepEqual([res.over.over, res.over.result, res.over.place], [true, 'win', 1]);
+  assert.deepEqual(res.over.rounds, [['round', 'ffa:playground'], ['end', 'win', 9]]);
+  assert.ok(res.nextSkill > res.skill, `a win makes the bots sharper (${res.skill} -> ${res.nextSkill})`);
+  assert.deepEqual([res.saved.matches, res.saved.wins, res.saved.coach], [1, 1, false]);
+  assert.ok(res.saved.coins > 0);
+});
+
+test('Splat Strike: team mode, map choice, the Tab scoreboard and a quit back to the menu', async t => {
+  const page = await game(t);
+  await page.locator('#modeSeg [data-v="team"]').click();
+  await page.locator('#mapSeg [data-v="2"]').click();
+  assert.equal(await page.evaluate(() => __game.state.map), 'factory', 'the arena behind the title follows the choice');
+  await page.evaluate(() => { document.activeElement.blur(); runtime.step(2); });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => runtime.step(1));
+  const s = await state(page);
+  assert.deepEqual([s.ui, s.mode, s.map, s.bots.length], ['play', 'team', 'factory', 7]);
+  assert.equal(s.bots.filter(b => b.team === 0).length, 3, 'three mates on your side');
+  await page.evaluate(() => { __game.god = true; __game.botsFrozen = true; runtime.step(200); document.getElementById('gl').focus(); });
+  assert.match(await page.locator('#scorebar').innerText(), /20/);
+  await page.keyboard.down('Tab');
+  await page.evaluate(() => runtime.step(2));
+  assert.equal(await page.locator('#board').isVisible(), true);
+  assert.equal(await page.locator('#board tr').count(), 9);
+  await page.keyboard.up('Tab');
+  await page.evaluate(() => runtime.step(2));
+  assert.equal(await page.locator('#board').isVisible(), false);
+  await page.evaluate(() => { __game.pause(); document.getElementById('pMenuBtn').click(); runtime.step(2); });
+  assert.equal((await state(page)).ui, 'title');
+  assert.deepEqual((await page.evaluate(() => runtime.rounds)).map(r => r[0] + ':' + r[1]), ['round:team:factory', 'end:quit']);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sg:splat-strike:data')));
+  assert.deepEqual([saved.mode, saved.map], ['team', 2], 'the choice is remembered');
 });
 
 test('Splat Strike shows the save warning when a write is refused and its retry saves the same progress', async t => {
@@ -145,85 +225,22 @@ test('Splat Strike results show the experience gained in Arabic with the number 
     return el.textContent;
   });
   assert.match(xp, /^⁦\+\d+⁩ خبرة$/);
-  assert.doesNotMatch(xp, /[A-Za-z]/, 'no English on the results screen');
+  for (const sel of ['#oTitle', '#oSub', '#oList', '.oreward']) assert.doesNotMatch(await page.locator(sel).innerText(), /[A-Za-z]/, `no English in ${sel}`);
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).ui, 'over', 'Enter right away does not skip the results');
+  await page.waitForTimeout(650);
+  await page.keyboard.press('KeyR');
+  await page.evaluate(() => runtime.step(1));
+  assert.equal((await state(page)).ui, 'play', 'R plays again');
 });
 
-test('Splat Strike Wave 2: shortened rules, merged ground, active ally, FFA top-3 win, and 1st-fail drag-look', async t => {
+test('Splat Strike keeps the old save: coins, level, unlocks and settings', async t => {
   const page = await game(t, { init: () => {
-    window.__endCalls = [];
-    HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Denied', 'NotAllowedError'));
+    localStorage.setItem('sg:splat-strike:data', JSON.stringify({ coins: 412, xp: 30, level: 6, ownC: ['pink', 'sky', 'grape'], ownH: ['none', 'cap', 'bow'], ownS: ['dots'],
+      color: 'grape', hat: 'bow', skin: 'dots', wpn: 1, bestSplats: 17, bestStreak: 6, matches: 44, wins: 12, mode: 'ffa', map: 1, diff: 2, set: { sens: 1.6, fov: 88, inv: false, qual: 'high' } }));
   } });
-  const res = await page.evaluate(async () => {
-    const origEnd = Kit.stats.end.bind(Kit.stats);
-    Kit.stats.end = function (outcome, score) { window.__endCalls.push([outcome, score]); return origEnd(outcome, score); };
-    // Team mode: 150s / 20 target, ally bot must not be forced into follow mode
-    __game.start({ mode: 'team', skipCountdown: true });
-    const bots = () => SS.G.ents.filter(e => !e.isPlayer);
-    const teamCfg = { time: SS.G.limit, target: SS.G.target, groundN: SS.G.map.kit.groundData.n,
-      allyFollow: bots().some(b => b.team === 1 && b.bot && b.bot.follow) };
-    // Trigger 1st pointer-lock failure during play: must switch to drag-look immediately without pausing
-    const gl = document.getElementById('gl');
-    gl.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 400, clientY: 250 }));
-    await new Promise(r => setTimeout(r, 20));
-    const afterFail = { paused: __game.state.paused };
-    // FFA mode: 120s / 12 target, finishing 3rd counts as a win
-    __game.start({ mode: 'ffa', skipCountdown: true }); __game.botsFrozen = true;
-    const ffaCfg = { time: SS.G.limit, target: SS.G.target };
-    const fb = bots();
-    fb[0].kills = 10; fb[1].kills = 8; SS.G.player.kills = 5;
-    for (let i = 2; i < fb.length; i++) fb[i].kills = 0;
-    const r = SS.G.results();
-    __game.endNow();
-    runtime.step(5);
-    return { teamCfg, afterFail, ffaCfg, ffaPlace: r.place, ffaWin: r.win, ends: window.__endCalls };
-  });
-  assert.deepEqual(res.teamCfg, { time: 150, target: 20, groundN: 40, allyFollow: false });
-  assert.equal(res.afterFail.paused, false, '1st pointer-lock failure switches to drag-look without pausing');
-  assert.deepEqual(res.ffaCfg, { time: 120, target: 12 });
-  assert.deepEqual([res.ffaPlace, res.ffaWin], [3, 1], 'FFA 3rd place counts as a win');
-  assert.equal(res.ends[res.ends.length - 1][0], 'win');
-});
-
-test('Splat Strike Wave 5: softened d1/d2 bots remain monotonic and tutorial(done) fires on 1st splat or 1st match', async t => {
-  const hook = page => page.evaluate(() => {
-    window.__tuts = [];
-    const orig = Kit.stats.tutorial.bind(Kit.stats);
-    Kit.stats.tutorial = step => { window.__tuts.push(step); return orig(step); };
-  });
-  // 1) Monotonic & softened d1/d2 presets + 1st-splat tutorial completion
-  const p1 = await game(t);
-  await hook(p1);
-  const res1 = await p1.evaluate(() => {
-    const D = SS.BOT_DIFF;
-    __game.start({ mode: 'ffa', diff: 1, skipCountdown: true });
-    __game.god = true; __game.botsFrozen = true;
-    const afterStart = window.__tuts.slice();
-    const bot = SS.G.ents.find(e => e.bot);
-    bot.shield = 0; bot.hp = 1;
-    SS.G.damage(bot, 20, SS.G.player, false, 0, -1, 0);
-    return {
-      diffs: D.map(d => ({ react: d.react, err: d.err, turn: d.turn, dmg: d.dmg, bvb: d.bvb, playerBias: d.playerBias })),
-      afterStart,
-      afterSplat: window.__tuts.slice()
-    };
-  });
-  const [d0, d1, d2] = res1.diffs;
-  assert.ok(d0.dmg < d1.dmg && d1.dmg < d2.dmg && d1.dmg <= 0.65 && d2.dmg <= 0.8, 'softened monotonic dmg: ' + JSON.stringify(res1.diffs));
-  assert.ok(d0.react > d1.react && d1.react > d2.react && d2.react >= 0.42, 'softened monotonic react');
-  assert.ok(d0.err > d1.err && d1.err > d2.err && d2.err >= 0.075, 'softened monotonic aim error');
-  assert.ok(d0.bvb > d1.bvb && d1.bvb > d2.bvb && d2.bvb >= 0.62, 'bots still duel each other actively');
-  assert.deepEqual(res1.afterStart, ['start']);
-  assert.deepEqual(res1.afterSplat, ['start', 'done'], '1st splat completes tutorial');
-
-  // 2) 1st completed match (even with 0 splats) also completes tutorial
-  const p2 = await game(t);
-  await hook(p2);
-  const afterMatch = await p2.evaluate(() => {
-    __game.start({ mode: 'ffa', diff: 0, skipCountdown: true });
-    __game.god = true; __game.botsFrozen = true;
-    __game.endNow();
-    runtime.step(5);
-    return window.__tuts.slice();
-  });
-  assert.deepEqual(afterMatch, ['start', 'done'], '1st completed match completes tutorial without requiring 3 matches');
+  const r = await page.evaluate(() => ({ coins: document.getElementById('tCoins').textContent, level: document.getElementById('tLevel').textContent, map: __game.state.map,
+    color: __game.save.color, hat: __game.save.hat, fov: __game.save.set.fov, records: document.getElementById('records').textContent }));
+  assert.deepEqual([r.coins, r.level, r.map, r.color, r.hat, r.fov], ['412', '6', 'snowfort', 'grape', 'bow', 88]);
+  assert.match(r.records, /17/);
 });

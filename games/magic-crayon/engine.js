@@ -1,1104 +1,436 @@
-/* Magic Crayon 3D (القلم السحري) — Pure deterministic 2D rigid-body physics,
- * 21 handcrafted levels across 3 themed worlds with verified reference solutions,
- * truck skins, and v3 save helpers.
- * Zero DOM, zero Kit, zero Math.random(). UMD export for browser & Node tests. */
-(function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.MagicCrayon = factory();
-}(typeof globalThis !== 'undefined' ? globalThis : window, function () {
+/* القلم السحري — the rules, with no drawing and no page: a monster truck on a sheet of
+ * paper, lines drawn with three crayons (bridge, turbo, bounce), 24 levels in three worlds,
+ * stars, ink, trucks and the save. One rigid truck body with five round colliders (two wheels,
+ * three for the body) against line segments, a few small steps per frame. Every level comes
+ * with a drawing that solves it (the hint, and the tests run it). y points down. UMD. */
+(function (root) {
   'use strict';
+  var MC = {};
+  var M = Math;
+  var W = 32, H = 18, G = 26, STEPS = 4, SR = 0.14;
+  var DRIVE = 7.5, TURBO = 16, BOUNCE_V = 15, MAXV = 32;
+  MC.W = W; MC.H = H; MC.G = G; MC.SR = SR; MC.DRIVE = DRIVE;
 
-  var WORLD_W = 24;
-  var WORLD_H = 13.5;
-  var BASE_GRAVITY = -22;
-  var SUBSTEPS = 4;
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  MC.clamp = clamp;
 
-  // Crayon types
-  var CRAYON_BRIDGE = 0;
-  var CRAYON_BOOST = 1;
-  var CRAYON_BOUNCE = 2;
-
-  var CRAYONS = [
-    { id: 0, key: '1', name: 'جسر', color: '#22b8ff', hex: 0x22b8ff, accent: 0x9ce4ff },
-    { id: 1, key: '2', name: 'تيربو', color: '#ff7b1a', hex: 0xff7b1a, accent: 0xffe047 },
-    { id: 2, key: '3', name: 'نابض', color: '#2de380', hex: 0x2de380, accent: 0xd9ff70 }
+  /* ------------------------------------------------------------ crayons and trucks */
+  MC.CRAYONS = [
+    { id: 0, key: '1', name: 'جسر', color: '#2f80ed', light: '#9cc8ff', tip: 'خط صلب تمشي عليه الشاحنة' },
+    { id: 1, key: '2', name: 'تيربو', color: '#ff7a1a', light: '#ffd08a', tip: 'خط يدفع الشاحنة بسرعة كبيرة' },
+    { id: 2, key: '3', name: 'نابض', color: '#21c063', light: '#a6f0c2', tip: 'خط يقذف الشاحنة إلى الأعلى' }
+  ];
+  MC.TRUCKS = [
+    { id: 0, name: 'الصاروخ الأحمر', body: '#ff3b4e', cab: '#ff8a7a', trim: '#ffd23f', need: 0 },
+    { id: 1, name: 'الموجة الزرقاء', body: '#1e96fc', cab: '#7fd0ff', trim: '#ffffff', need: 4 },
+    { id: 2, name: 'النحلة', body: '#ffc300', cab: '#ffe38a', trim: '#3a2a10', need: 9 },
+    { id: 3, name: 'الضفدع', body: '#38c958', cab: '#a5f0a0', trim: '#ffe14d', need: 15 },
+    { id: 4, name: 'الحلوى', body: '#ff5ca8', cab: '#ffb3d6', trim: '#48e0e7', need: 24 },
+    { id: 5, name: 'المجرّة', body: '#7b4dff', cab: '#b9a3ff', trim: '#2df5ff', need: 34 },
+    { id: 6, name: 'الحمار الوحشي', body: '#f4f4f4', cab: '#ffffff', trim: '#222222', need: 46 },
+    { id: 7, name: 'التنين الذهبي', body: '#e8a800', cab: '#ffd75e', trim: '#c2185b', need: 60 }
+  ];
+  MC.WORLDS = [
+    { id: 0, name: 'مرج الكرّاسة', paper: '#fffdf4', line: '#c9e3ff', ground: '#7ccf62', dirt: '#b9875a', sky: '#e8f7ff', g: 1 },
+    { id: 1, name: 'وادي الحلوى', paper: '#fff6fb', line: '#ffd3e8', ground: '#ff8fc0', dirt: '#b46a9a', sky: '#fff0f8', g: 1 },
+    { id: 2, name: 'سطح القمر', paper: '#f3f1ff', line: '#d9d3ff', ground: '#9aa3c7', dirt: '#626a91', sky: '#1d1b3a', g: 0.62 }
   ];
 
-  // Monster truck constants
-  var WHEEL_X = 0.62;
-  var WHEEL_Y = -0.34;
-  var WHEEL_R = 0.44;
-  var ROOF_Y = 0.28;
-  var ROOF_R = 0.42;
-  var STROKE_R = 0.16;
-  var MIN_SEG_LEN = 0.28;
-  var TRUCK_MASS = 1.0;
-  var TRUCK_INERTIA = 0.42;
-
-  var WORLDS = [
-    { id: 0, name: 'مكتب الكراسة', en: 'Notebook Desk', theme: 'desk', color: '#2fb6ec', gravityMul: 1.0 },
-    { id: 1, name: 'غرفة المكعبات', en: 'Playroom Blocks', theme: 'playroom', color: '#ff6b9d', gravityMul: 1.0 },
-    { id: 2, name: 'ملصق الفضاء', en: 'Space Poster', theme: 'space', color: '#7b5cff', gravityMul: 0.72 }
+  /* ------------------------------------------------------------ levels
+   * g: ground lines [x, y, x, y, ...], filled down to the bottom of the page; a line that
+   * starts with 'c' is a closed block (filled inside). s: spike lines. pads: pre-drawn crayon
+   * lines {k, p}. movers: floating bars {x, y, len, dx, dy, T}. fans: [x, y, w, h, push].
+   * no: rectangles where crayons do not draw. sol: a drawing that wins with all 3 stars.
+   * crayons: how many crayons the level offers (1: bridge, 2: +turbo, 3: +bounce). */
+  var L = [
+    // ---------------- world 1: bridges, then the turbo crayon
+    { name: 'الجسر الأول', crayons: 1, start: [3, 11.4], flag: [28.5, 12],
+      g: [[0, 12, 12, 12], [18, 12, 32, 12]], stars: [[14, 10.6], [16, 10.6], [24, 10.6]],
+      sol: [{ k: 0, p: [11.4, 12, 18.6, 12] }], tip: 'ارسم خطًّا فوق الحفرة ثم اضغط انطلق!' },
+    { name: 'الجسر المائل', crayons: 1, start: [3, 7.4], flag: [28.5, 14],
+      g: [[0, 8, 10, 8], [20, 14, 32, 14]], stars: [[13, 8.7], [17, 11], [24, 12.6]],
+      sol: [{ k: 0, p: [9.4, 8, 14, 10, 20.6, 14] }], tip: 'الخط المائل ينزل بالشاحنة بلطف.' },
+    { name: 'الدرجة', crayons: 1, start: [3, 13.4], flag: [28.5, 9],
+      g: [[0, 14, 14, 14, 14, 9, 32, 9]], stars: [[9, 12.6], [12.6, 10.3], [22, 7.6]],
+      sol: [{ k: 0, p: [6.5, 14, 14.2, 9] }], tip: 'الشاحنة لا تصعد الحائط… ارسم منحدرًا!' },
+    { name: 'الحفرتان', crayons: 1, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 8, 12], [13, 12, 18, 12], [23, 12, 32, 12]], stars: [[10.5, 10.6], [15.5, 10.6], [20.5, 10.6]],
+      sol: [{ k: 0, p: [7.4, 12, 13.6, 12] }, { k: 0, p: [17.4, 12, 23.6, 12] }] },
+    { name: 'الوادي العميق', crayons: 1, start: [3, 9.4], flag: [29, 10],
+      g: [[0, 10, 9, 10, 11, 16, 21, 16, 23, 10, 32, 10]], stars: [[12, 8.6], [16, 8.6], [20, 8.6]],
+      sol: [{ k: 0, p: [8.4, 10, 16, 10, 23.6, 10] }], tip: 'جسر طويل… أو انزل واصعد إن استطعت!' },
+    { name: 'تيربو!', crayons: 2, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 12, 12, 14, 10.8], [22, 12, 32, 12]], stars: [[15.5, 9], [18.5, 9], [25, 10.8]],
+      sol: [{ k: 1, p: [5, 12, 11.8, 12] }], tip: 'خط التيربو البرتقالي يقذف الشاحنة فوق الحفرة!' },
+    { name: 'التلّة العالية', crayons: 2, start: [3, 13.4], flag: [29, 9],
+      g: [[0, 14, 10, 14, 17, 8, 21, 8], [23.5, 9, 32, 9]], stars: [[12, 11], [17.5, 6.3], [22.5, 4.6]],
+      sol: [{ k: 1, p: [4.5, 14, 10, 14] }] },
+    { name: 'القفزة الكبرى', crayons: 2, start: [3, 9.4], flag: [29.5, 13],
+      g: [[0, 10, 9, 10, 11, 9], [21, 13, 32, 13]], stars: [[12.5, 7.6], [15, 8.6], [23, 11.6]],
+      sol: [{ k: 1, p: [4.5, 10, 9, 10] }] },
+    // ---------------- world 2: the bounce crayon, spikes, pads already drawn
+    { name: 'النابض', crayons: 3, start: [3, 11.4], flag: [29, 8.5],
+      g: [[0, 12, 15, 12, 15, 8.5, 32, 8.5]], stars: [[11.5, 8], [14.8, 5.8], [22, 6.8]],
+      sol: [{ k: 2, p: [10.5, 12, 13, 12] }], tip: 'الخط الأخضر يقفز بالشاحنة إلى الأعلى!' },
+    { name: 'حذار الأشواك', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 11, 12, 11, 14, 21, 14, 21, 12, 32, 12]], s: [[11.2, 13.9, 20.8, 13.9]], stars: [[13, 10.6], [16, 10.6], [19, 10.6]],
+      sol: [{ k: 0, p: [10.4, 12, 21.6, 12] }], tip: 'لا تلمس الأشواك الحمراء!' },
+    { name: 'السلّم', crayons: 3, start: [3, 13.4], flag: [29, 5],
+      g: [[0, 14, 12, 14, 12, 10, 20, 10, 20, 6, 32, 6]], stars: [[11, 9], [19, 5.4], [24, 3.4]],
+      sol: [{ k: 2, p: [8.5, 14, 11.6, 14] }, { k: 2, p: [16.5, 10, 19.6, 10] }] },
+    { name: 'بركة الحلوى', crayons: 3, start: [3, 9.4], flag: [29, 10],
+      g: [[0, 10, 8, 10, 8, 16, 21, 16, 21, 10, 32, 10]], s: [[8.2, 15.8, 20.8, 15.8]], stars: [[11.5, 10], [15.9, 8], [19, 7]],
+      pads: [{ k: 2, p: [13.5, 13, 16.5, 13] }],
+      sol: [{ k: 0, p: [7.4, 10, 13.6, 13] }], tip: 'انزل بجسر إلى النابض الأخضر.' },
+    { name: 'النفق', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 10, 12], [22, 12, 32, 12], ['c', 12, 0, 20, 0, 20, 8, 12, 8]], s: [[12.2, 8.1, 19.8, 8.1]], stars: [[12, 10.6], [16, 10.6], [20, 10.6]],
+      sol: [{ k: 0, p: [9.4, 12, 22.6, 12] }], tip: 'السقف فيه أشواك، فلا تقفز عاليًا!' },
+    { name: 'الحائط', crayons: 3, start: [3, 13.4], flag: [29, 14],
+      g: [[0, 14, 32, 14], ['c', 15, 10.5, 17, 10.5, 17, 14, 15, 14]], stars: [[11.5, 9.6], [14.8, 7.6], [24, 12.4]],
+      sol: [{ k: 2, p: [10.5, 14, 13, 14] }] },
+    { name: 'التيربو الجاهز', crayons: 3, start: [3, 11.4], flag: [29.5, 12],
+      g: [[0, 12, 14, 12], [23, 12, 32, 12]], s: [[14.5, 17.6, 22.5, 17.6]], stars: [[16, 9.3], [19, 9.2], [26.5, 10.8]],
+      pads: [{ k: 1, p: [5, 12, 9, 12] }],
+      sol: [{ k: 0, p: [10.5, 12, 14.4, 10.6] }], tip: 'التيربو جاهز… لكن أين المنحدر؟' },
+    { name: 'القفز المزدوج', crayons: 3, start: [3, 13.4], flag: [29.5, 6.5],
+      g: [[0, 14, 14, 14, 14, 10, 23, 10, 23, 6.5, 32, 6.5]], stars: [[11.8, 8.6], [18, 7], [21, 4.6]],
+      sol: [{ k: 2, p: [9.5, 14, 12.5, 14] }, { k: 2, p: [18, 10, 21, 10] }] },
+    // ---------------- world 3: the moon (low gravity), moving bars, fans, no-crayon zones
+    { name: 'قفزة القمر', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 11, 12, 13, 11], [21, 12, 32, 12]], stars: [[15.5, 8.6], [19, 8.3], [25, 10.6]],
+      sol: [{ k: 1, p: [5, 12, 10.8, 12] }], tip: 'الجاذبية خفيفة على القمر، فالقفزات أطول!' },
+    { name: 'المروحة', crayons: 3, start: [3, 13.4], flag: [29, 6],
+      g: [[0, 14, 13, 14], [19, 14, 20, 14, 20, 6.5, 32, 6.5]], fans: [[13, 6, 6, 8, 46]], stars: [[16, 10], [18.8, 5.5], [24, 5.4]],
+      sol: [{ k: 0, p: [12.4, 14, 19.6, 14] }], tip: 'هواء المروحة يرفع الشاحنة. ارسم جسرًا تحته!' },
+    { name: 'لا رسم هنا', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 11, 12], [21, 12, 32, 12]], no: [[13, 0, 6, 18]], stars: [[11.5, 6.6], [15, 6.1], [17.6, 7.8]],
+      sol: [{ k: 2, p: [7.6, 12, 10.6, 12] }, { k: 0, p: [19, 12.2, 21.6, 12] }], tip: 'لا تعمل الأقلام في المنطقة المخططة.' },
+    { name: 'العارضة المتحركة', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 9, 12], [23, 12, 32, 12]], movers: [{ x: 11, y: 12, len: 4, dx: 6, dy: 0, T: 5 }], stars: [[13, 10.6], [16, 10.6], [20, 10.6]],
+      sol: [{ k: 0, p: [8.4, 12, 13, 12] }, { k: 0, p: [17, 12, 23.6, 12] }] },
+    { name: 'برج الفضاء', crayons: 3, start: [3, 13.4], flag: [29, 7],
+      g: [[0, 14, 32, 14], ['c', 20, 7, 32, 7, 32, 14, 20, 14]], stars: [[11.5, 9.8], [17, 6.6], [25, 5.2]],
+      sol: [{ k: 2, p: [10, 14, 13, 14] }, { k: 0, p: [14.5, 9.6, 20.4, 7] }], tip: 'اقفز بالنابض، ثم التقط الشاحنة بمنحدر في الهواء!' },
+    { name: 'حقل الأشواك', crayons: 3, start: [3, 11.4], flag: [29, 12],
+      g: [[0, 12, 8, 12, 8, 16, 24, 16, 24, 12, 32, 12]], s: [[8.2, 15.8, 23.8, 15.8]], no: [[12, 8, 5, 10]], stars: [[10.5, 8.8], [14.5, 9], [21, 10.6]],
+      sol: [{ k: 1, p: [4.5, 12, 8.8, 10.6] }, { k: 0, p: [17.2, 12.6, 24.6, 12] }] },
+    { name: 'الجزيرة الطائرة', crayons: 3, start: [3, 11.4], flag: [29.5, 11],
+      g: [[0, 12, 9, 12], ['c', 14, 8.5, 19, 8.5, 19, 9.5, 14, 9.5], [24, 11, 32, 11]], s: [[9.2, 17.6, 23.8, 17.6]], stars: [[9.5, 6.3], [13.5, 6.3], [22.5, 8]],
+      sol: [{ k: 2, p: [6, 12, 8.8, 12] }, { k: 0, p: [18.6, 8.5, 24.6, 11] }] },
+    { name: 'الرحلة الأخيرة', crayons: 3, start: [3, 9.4], flag: [30, 8],
+      g: [[0, 10, 7, 10], [12, 14, 15, 14], [26, 8.5, 32, 8.5]], s: [[7.2, 17.6, 25.8, 17.6]], fans: [[17, 4, 4, 12, 40]], stars: [[9.5, 9.6], [19.6, 11.6], [24.3, 9.3]],
+      sol: [{ k: 0, p: [6.4, 10, 12.6, 14] }, { k: 0, p: [14.4, 14, 22, 14, 26.6, 8.5] }] }
   ];
-
-  var SKINS = [
-    { id: 0, name: 'البركان الأحمر', body: 0xff3b4e, trim: 0xffd23f, rim: 0xffd23f, cab: 0xff5c6c, accessory: 'antenna', needStars: 0 },
-    { id: 1, name: 'القرش الأزرق', body: 0x1e96fc, trim: 0xffffff, rim: 0x7ae7ff, cab: 0x3db2ff, accessory: 'fin', needStars: 3 },
-    { id: 2, name: 'النمر الذهبي', body: 0xffb703, trim: 0xff5400, rim: 0xfff3b0, cab: 0xffca3a, accessory: 'lights', needStars: 8 },
-    { id: 3, name: 'التنين الأخضر', body: 0x38d353, trim: 0xffe14d, rim: 0x9ef01a, cab: 0x57e36b, accessory: 'spikes', needStars: 15 },
-    { id: 4, name: 'الحلوى الوردية', body: 0xff5ca8, trim: 0x48f0e7, rim: 0xffe66d, cab: 0xff85c0, accessory: 'star', needStars: 24 },
-    { id: 5, name: 'صاروخ المجرّة', body: 0x7b4dff, trim: 0x2df5ff, rim: 0xff6ad5, cab: 0x9970ff, accessory: 'rocket', needStars: 36 }
-  ];
-
-  /* ---------------------------------------------------------------- helpers */
-  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-  function dist2(x1, y1, x2, y2) { var dx = x2 - x1, dy = y2 - y1; return dx * dx + dy * dy; }
-  function dist(x1, y1, x2, y2) { return Math.sqrt(dist2(x1, y1, x2, y2)); }
-
-  function strokeLength(pts) {
-    var total = 0;
-    for (var i = 1; i < pts.length; i++) {
-      total += dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
-    }
-    return total;
-  }
-
-  /* --------------------------------------------------------------- 21 levels
-   * Every level sits cleanly in x ∈ [0..24], y ∈ [0..13.5] (+y is UP).
-   * Platforms: { x, y, w, h, color? } where (x, y) is bottom-left.
-   * Hazards:   { x, y, w, h } — cartoon danger pads/lava blocks.
-   * Bumpers:   { x, y, r } — springy star bumpers.
-   * Crates:    { x, y } — 0.72x0.72 smashable wooden toy boxes (center x, bottom y).
-   * Stars:     [[x, y], [x, y], [x, y]] — 3 golden stars per level.
-   * Solution:  [{ type, pts: [[x, y], ...] }, ...] — verified by Node unit tests! */
-  var LEVELS = [
-    /* ===================== WORLD 1: مكتب الكراسة (Notebook Desk) ===================== */
-    {
-      id: '1-1', world: 0, stage: 1, name: 'الجسر الأول',
-      recCrayon: 0, inkBudget: 12,
-      start: [2.5, 5.8], goal: [20.8, 5.0],
-      platforms: [
-        { x: 0.6, y: 0, w: 6.6, h: 5.0, style: 'book' },
-        { x: 14.8, y: 0, w: 8.6, h: 5.0, style: 'book' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 17.6, y: 5.0 }],
-      stars: [[9.0, 5.9], [11.2, 5.9], [13.4, 5.9]],
-      solution: [
-        { type: 0, pts: [[6.8, 4.95], [10.8, 4.95], [15.2, 4.95]] }
-      ]
-    },
-    {
-      id: '1-2', world: 0, stage: 2, name: 'تلّة المسطرة',
-      recCrayon: 0, inkBudget: 14,
-      start: [2.4, 4.2], goal: [21.0, 6.8],
-      platforms: [
-        { x: 0.5, y: 0, w: 6.5, h: 3.4, style: 'ruler' },
-        { x: 15.6, y: 0, w: 7.9, h: 6.8, style: 'book' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.2, y: 6.8 }],
-      stars: [[9.0, 5.2], [11.6, 6.1], [14.2, 7.1]],
-      solution: [
-        { type: 0, pts: [[6.6, 3.35], [11.2, 5.1], [16.0, 6.8]] }
-      ]
-    },
-    {
-      id: '1-3', world: 0, stage: 3, name: 'جسور الممحاة',
-      recCrayon: 0, inkBudget: 14,
-      start: [2.2, 6.8], goal: [21.2, 4.8],
-      platforms: [
-        { x: 0.4, y: 0, w: 4.8, h: 6.0, style: 'book' },
-        { x: 10.2, y: 0, w: 3.6, h: 5.4, style: 'eraser' },
-        { x: 18.4, y: 0, w: 5.2, h: 4.8, style: 'book' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 12.0, y: 5.4 }],
-      stars: [[7.6, 6.7], [12.0, 6.6], [16.0, 6.0]],
-      solution: [
-        { type: 0, pts: [[4.9, 5.95], [7.6, 5.75], [10.4, 5.4]] },
-        { type: 0, pts: [[13.6, 5.35], [16.0, 5.1], [18.7, 4.8]] }
-      ]
-    },
-    {
-      id: '1-4', world: 0, stage: 4, name: 'انطلاقة التيربو!',
-      recCrayon: 1, inkBudget: 14,
-      start: [2.2, 5.2], goal: [21.2, 4.8],
-      platforms: [
-        { x: 0.4, y: 0, w: 7.4, h: 4.4, style: 'book' },
-        { x: 16.6, y: 0, w: 7.0, h: 4.8, style: 'ruler' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.8, y: 4.8 }],
-      stars: [[10.5, 6.9], [12.8, 7.2], [15.0, 6.7]],
-      solution: [
-        { type: 1, pts: [[4.6, 4.45], [7.8, 4.6], [10.4, 5.8]] }
-      ]
-    },
-    {
-      id: '1-5', world: 0, stage: 5, name: 'جدار الممحاة',
-      recCrayon: 1, inkBudget: 15,
-      start: [2.2, 4.2], goal: [21.2, 4.2],
-      platforms: [
-        { x: 0.4, y: 0, w: 8.2, h: 3.4, style: 'book' },
-        { x: 11.4, y: 0, w: 2.0, h: 6.4, style: 'eraser' },
-        { x: 16.0, y: 0, w: 7.6, h: 4.2, style: 'book' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.4, y: 4.2 }],
-      stars: [[10.0, 7.6], [12.4, 8.2], [14.8, 7.4]],
-      solution: [
-        { type: 1, pts: [[4.8, 3.45], [8.0, 4.6], [10.4, 6.2]] }
-      ]
-    },
-    {
-      id: '1-6', world: 0, stage: 6, name: 'قلم النابض!',
-      recCrayon: 2, inkBudget: 14,
-      start: [2.2, 4.0], goal: [20.6, 7.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 10.2, h: 3.2, style: 'ruler' },
-        { x: 13.3, y: 0, w: 10.3, h: 7.4, style: 'book' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 16.8, y: 7.4 }],
-      stars: [[10.0, 7.2], [11.8, 8.6], [14.8, 8.5]],
-      solution: [
-        { type: 2, pts: [[8.8, 3.35], [11.0, 3.35]] }
-      ]
-    },
-    {
-      id: '1-7', world: 0, stage: 7, name: 'بطولة المكتب',
-      recCrayon: 0, inkBudget: 20,
-      start: [2.0, 4.4], goal: [21.4, 7.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 4.8, h: 3.6, style: 'book' },
-        { x: 9.6, y: 0, w: 4.8, h: 3.6, style: 'ruler' },
-        { x: 17.4, y: 0, w: 6.2, h: 7.4, style: 'book' }
-      ],
-      hazards: [{ x: 5.4, y: 0, w: 4.0, h: 1.2 }],
-      bumpers: [],
-      crates: [{ x: 19.2, y: 7.4 }],
-      stars: [[7.4, 4.7], [14.8, 8.2], [17.0, 8.8]],
-      solution: [
-        { type: 0, pts: [[4.9, 3.6], [7.4, 3.6], [9.9, 3.6]] },
-        { type: 2, pts: [[12.6, 3.75], [14.8, 3.75]] }
-      ]
-    },
-
-    /* ===================== WORLD 2: غرفة المكعبات (Playroom Blocks) ===================== */
-    {
-      id: '2-1', world: 1, stage: 1, name: 'قوس المكعبات',
-      recCrayon: 0, inkBudget: 14,
-      start: [2.2, 5.2], goal: [21.2, 4.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 5.6, h: 4.4, style: 'blockA' },
-        { x: 8.6, y: 7.6, w: 5.4, h: 5.9, style: 'blockB' },
-        { x: 16.0, y: 0, w: 7.6, h: 4.4, style: 'blockC' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.4, y: 4.4 }],
-      stars: [[8.8, 5.4], [11.4, 5.4], [14.0, 5.4]],
-      solution: [
-        { type: 0, pts: [[5.7, 4.4], [11.0, 4.4], [16.3, 4.4]] }
-      ]
-    },
-    {
-      id: '2-2', world: 1, stage: 2, name: 'برج النوابض',
-      recCrayon: 2, inkBudget: 16,
-      start: [2.0, 3.2], goal: [21.0, 8.8],
-      platforms: [
-        { x: 0.4, y: 0, w: 6.4, h: 2.4, style: 'blockA' },
-        { x: 9.2, y: 0, w: 5.2, h: 5.6, style: 'blockB' },
-        { x: 16.8, y: 0, w: 6.8, h: 8.8, style: 'blockC' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.8, y: 8.8 }],
-      stars: [[7.8, 7.2], [11.4, 6.8], [15.4, 10.6]],
-      solution: [
-        { type: 2, pts: [[4.4, 2.55], [7.0, 2.55]] },
-        { type: 2, pts: [[12.4, 5.75], [14.8, 5.75]] }
-      ]
-    },
-    {
-      id: '2-3', world: 1, stage: 3, name: 'حفرة الحمم اللعبة',
-      recCrayon: 1, inkBudget: 15,
-      start: [2.2, 4.6], goal: [21.2, 4.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 6.6, h: 3.8, style: 'blockC' },
-        { x: 16.4, y: 0, w: 7.2, h: 4.4, style: 'blockA' }
-      ],
-      hazards: [{ x: 7.0, y: 0, w: 9.4, h: 1.5 }],
-      bumpers: [],
-      crates: [{ x: 18.6, y: 4.4 }],
-      stars: [[10.0, 6.7], [12.4, 7.1], [14.8, 6.5]],
-      solution: [
-        { type: 1, pts: [[4.2, 3.85], [7.0, 4.2], [9.8, 5.6]] }
-      ]
-    },
-    {
-      id: '2-4', world: 1, stage: 4, name: 'وادي الأفعوانية',
-      recCrayon: 1, inkBudget: 18,
-      start: [2.2, 9.0], goal: [21.2, 7.0],
-      platforms: [
-        { x: 0.4, y: 0, w: 4.4, h: 8.2, style: 'blockB' },
-        { x: 17.6, y: 0, w: 6.0, h: 7.0, style: 'blockA' }
-      ],
-      hazards: [{ x: 4.8, y: 0, w: 12.8, h: 1.2 }],
-      bumpers: [],
-      crates: [{ x: 19.2, y: 7.0 }],
-      stars: [[8.2, 5.8], [11.6, 5.0], [15.4, 6.8]],
-      solution: [
-        { type: 0, pts: [[4.5, 8.15], [7.4, 5.4], [10.4, 4.2]] },
-        { type: 1, pts: [[10.0, 4.2], [13.8, 5.0], [18.0, 7.0]] }
-      ]
-    },
-    {
-      id: '2-5', world: 1, stage: 5, name: 'المرتدّ العجيب',
-      recCrayon: 0, inkBudget: 16,
-      start: [2.2, 5.4], goal: [21.2, 6.2],
-      platforms: [
-        { x: 0.4, y: 0, w: 5.8, h: 4.6, style: 'blockA' },
-        { x: 17.2, y: 0, w: 6.4, h: 6.2, style: 'blockC' }
-      ],
-      hazards: [{ x: 6.2, y: 0, w: 11.0, h: 1.2 }],
-      bumpers: [{ x: 11.4, y: 3.8, r: 0.9 }],
-      crates: [{ x: 19.2, y: 6.2 }],
-      stars: [[8.8, 5.4], [11.6, 6.8], [15.0, 7.8]],
-      solution: [
-        { type: 0, pts: [[5.8, 4.6], [8.8, 4.5], [10.6, 4.3]] }
-      ]
-    },
-    {
-      id: '2-6', world: 1, stage: 6, name: 'النفق السريع',
-      recCrayon: 1, inkBudget: 17,
-      start: [2.0, 4.2], goal: [21.2, 7.6],
-      platforms: [
-        { x: 0.4, y: 0, w: 13.8, h: 3.4, style: 'blockB' },
-        { x: 5.2, y: 6.4, w: 6.4, h: 7.1, style: 'blockC' },
-        { x: 17.6, y: 0, w: 6.0, h: 7.6, style: 'blockA' }
-      ],
-      hazards: [{ x: 14.2, y: 0, w: 3.4, h: 1.3 }],
-      bumpers: [],
-      crates: [{ x: 19.2, y: 7.6 }],
-      stars: [[8.8, 4.5], [14.8, 7.6], [16.8, 8.8]],
-      solution: [
-        { type: 1, pts: [[5.4, 3.52], [11.4, 3.52]] },
-        { type: 2, pts: [[12.2, 3.55], [14.4, 3.55]] }
-      ]
-    },
-    {
-      id: '2-7', world: 1, stage: 7, name: 'استعراض المكعبات',
-      recCrayon: 1, inkBudget: 22,
-      start: [1.8, 4.6], goal: [21.4, 7.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 4.4, h: 3.8, style: 'blockA' },
-        { x: 9.2, y: 0, w: 4.2, h: 4.2, style: 'blockB' },
-        { x: 10.2, y: 7.4, w: 3.0, h: 6.1, style: 'blockC' },
-        { x: 17.8, y: 0, w: 5.8, h: 7.4, style: 'blockA' }
-      ],
-      hazards: [
-        { x: 4.8, y: 0, w: 4.4, h: 1.3 },
-        { x: 13.4, y: 0, w: 4.4, h: 1.3 }
-      ],
-      bumpers: [],
-      crates: [{ x: 19.4, y: 7.4 }],
-      stars: [[7.0, 4.9], [11.4, 5.2], [16.2, 9.2]],
-      solution: [
-        { type: 0, pts: [[4.5, 3.8], [7.0, 4.0], [9.5, 4.2]] },
-        { type: 2, pts: [[12.4, 4.35], [14.8, 4.35]] }
-      ]
-    },
-
-    /* ===================== WORLD 3: ملصق الفضاء (Space Poster — Low Gravity!) ===================== */
-    {
-      id: '3-1', world: 2, stage: 1, name: 'قفزة القمر',
-      recCrayon: 1, inkBudget: 14,
-      start: [2.2, 5.2], goal: [21.0, 5.6],
-      platforms: [
-        { x: 0.4, y: 0, w: 6.4, h: 4.4, style: 'moon' },
-        { x: 15.8, y: 0, w: 7.8, h: 5.6, style: 'moon' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 18.2, y: 5.6 }],
-      stars: [[9.6, 6.8], [12.0, 7.2], [14.4, 7.0]],
-      solution: [
-        { type: 1, pts: [[4.8, 4.45], [7.4, 5.2], [9.4, 6.1]] }
-      ]
-    },
-    {
-      id: '3-2', world: 2, stage: 2, name: 'نيازك السماء',
-      recCrayon: 0, inkBudget: 16,
-      start: [2.0, 6.0], goal: [21.2, 6.2],
-      platforms: [
-        { x: 0.4, y: 3.4, w: 4.6, h: 1.8, style: 'ship' },
-        { x: 9.8, y: 4.0, w: 3.8, h: 1.6, style: 'moon' },
-        { x: 18.0, y: 4.4, w: 5.6, h: 1.8, style: 'ship' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 11.6, y: 5.6 }],
-      stars: [[7.4, 6.4], [11.6, 6.7], [15.8, 6.9]],
-      solution: [
-        { type: 0, pts: [[4.7, 5.15], [7.4, 5.4], [10.1, 5.55]] },
-        { type: 0, pts: [[13.3, 5.55], [15.8, 5.9], [18.3, 6.15]] }
-      ]
-    },
-    {
-      id: '3-3', world: 2, stage: 3, name: 'مذنب التيربو',
-      recCrayon: 1, inkBudget: 16,
-      start: [2.0, 4.8], goal: [21.2, 5.2],
-      platforms: [
-        { x: 0.4, y: 0, w: 6.2, h: 4.0, style: 'ship' },
-        { x: 17.8, y: 0, w: 5.8, h: 5.2, style: 'moon' }
-      ],
-      hazards: [{ x: 6.6, y: 0, w: 11.2, h: 1.3 }],
-      bumpers: [],
-      crates: [{ x: 19.4, y: 5.2 }],
-      stars: [[10.6, 8.2], [13.2, 8.8], [15.8, 8.0]],
-      solution: [
-        { type: 1, pts: [[3.8, 4.05], [6.8, 4.9], [9.4, 6.6]] }
-      ]
-    },
-    {
-      id: '3-4', world: 2, stage: 4, name: 'فوّهة القمر',
-      recCrayon: 2, inkBudget: 16,
-      start: [2.0, 8.2], goal: [21.0, 8.4],
-      platforms: [
-        { x: 0.4, y: 0, w: 4.8, h: 7.4, style: 'moon' },
-        { x: 6.6, y: 0, w: 8.6, h: 2.8, style: 'moon' },
-        { x: 17.2, y: 0, w: 6.4, h: 8.4, style: 'ship' }
-      ],
-      hazards: [], bumpers: [],
-      crates: [{ x: 19.0, y: 8.4 }],
-      stars: [[7.9, 7.1], [12.6, 8.1], [15.5, 10.1]],
-      solution: [
-        { type: 0, pts: [[4.9, 7.35], [7.2, 4.2], [9.8, 2.85]] },
-        { type: 2, pts: [[11.0, 2.95], [14.4, 2.95]] }
-      ]
-    },
-    {
-      id: '3-5', world: 2, stage: 5, name: 'القمر الصناعي',
-      recCrayon: 2, inkBudget: 18,
-      start: [2.0, 4.6], goal: [21.2, 6.6],
-      platforms: [
-        { x: 0.4, y: 0, w: 10.6, h: 3.8, style: 'ship' },
-        { x: 4.8, y: 6.8, w: 5.0, h: 6.7, style: 'ship' },
-        { x: 13.4, y: 0, w: 1.6, h: 5.2, style: 'moon' },
-        { x: 17.4, y: 0, w: 6.2, h: 6.6, style: 'moon' }
-      ],
-      hazards: [{ x: 13.5, y: 5.2, w: 1.4, h: 0.9 }],
-      bumpers: [],
-      crates: [{ x: 19.4, y: 6.6 }],
-      stars: [[7.2, 4.8], [14.4, 10.6], [16.8, 10.4]],
-      solution: [
-        { type: 2, pts: [[9.4, 3.95], [11.8, 3.95]] }
-      ]
-    },
-    {
-      id: '3-6', world: 2, stage: 6, name: 'المدار المزدوج',
-      recCrayon: 2, inkBudget: 18,
-      start: [1.8, 3.8], goal: [21.2, 8.8],
-      platforms: [
-        { x: 0.4, y: 1.4, w: 4.6, h: 1.6, style: 'ship' },
-        { x: 9.0, y: 4.4, w: 4.8, h: 1.6, style: 'moon' },
-        { x: 17.4, y: 7.2, w: 6.2, h: 1.6, style: 'ship' }
-      ],
-      hazards: [{ x: 4.8, y: 0, w: 13.0, h: 1.1 }],
-      bumpers: [],
-      crates: [{ x: 19.2, y: 8.8 }],
-      stars: [[6.8, 9.8], [11.4, 7.6], [15.4, 11.4]],
-      solution: [
-        { type: 2, pts: [[3.2, 3.15], [5.6, 3.15]] },
-        { type: 2, pts: [[11.4, 6.15], [14.0, 6.15]] }
-      ]
-    },
-    {
-      id: '3-7', world: 2, stage: 7, name: 'بطل المجرّة!',
-      recCrayon: 1, inkBudget: 24,
-      start: [1.8, 5.2], goal: [21.4, 8.0],
-      platforms: [
-        { x: 0.4, y: 2.8, w: 4.2, h: 1.6, style: 'ship' },
-        { x: 9.6, y: 4.2, w: 5.0, h: 1.6, style: 'moon' },
-        { x: 18.2, y: 6.4, w: 5.4, h: 1.6, style: 'ship' }
-      ],
-      hazards: [
-        { x: 4.8, y: 0, w: 13.4, h: 1.2 },
-        { x: 15.6, y: 1.2, w: 1.3, h: 3.4 }
-      ],
-      bumpers: [{ x: 7.0, y: 2.6, r: 0.8 }],
-      crates: [{ x: 11.4, y: 5.8 }, { x: 19.6, y: 8.0 }],
-      stars: [[7.2, 5.8], [11.4, 6.8], [16.4, 12.2]],
-      solution: [
-        { type: 0, pts: [[4.3, 4.35], [6.8, 4.9], [9.9, 5.75]] },
-        { type: 2, pts: [[12.6, 5.95], [14.8, 5.95]] }
-      ]
-    }
-  ];
-
-  /* --------------------------------------------------------------- save v3 */
-  function defaultSave() {
-    var stars = [];
-    for (var i = 0; i < LEVELS.length; i++) stars.push(0);
-    return { v: 3, stars: stars, skin: 0, coins: 0, bestLevel: 0 };
-  }
-
-  function loadSave(raw) {
-    var base = defaultSave();
-    if (!raw || typeof raw !== 'object' || raw.v !== 3) return base;
-    if (Array.isArray(raw.stars)) {
-      for (var i = 0; i < base.stars.length; i++) {
-        var s = raw.stars[i] | 0;
-        base.stars[i] = clamp(s, 0, 3);
-      }
-    }
-    base.skin = clamp(raw.skin | 0, 0, SKINS.length - 1);
-    base.coins = Math.max(0, raw.coins | 0);
-    base.bestLevel = clamp(raw.bestLevel | 0, 0, LEVELS.length - 1);
-    if (!isSkinUnlocked(base, base.skin)) base.skin = 0;
-    return base;
-  }
-
-  function totalStars(save) {
-    var sum = 0;
-    for (var i = 0; i < save.stars.length; i++) sum += save.stars[i] | 0;
-    return sum;
-  }
-
-  function isSkinUnlocked(save, skinIdx) {
-    var sk = SKINS[skinIdx];
-    return !!sk && totalStars(save) >= sk.needStars;
-  }
-
-  function isLevelOpen(save, levelIdx) {
-    if (levelIdx <= 0) return true;
-    if (levelIdx >= LEVELS.length) return false;
-    // Sequential unlock: previous level cleared, OR world start unlocked by total stars
-    if ((save.stars[levelIdx - 1] | 0) > 0) return true;
-    var lv = LEVELS[levelIdx];
-    if (lv.stage === 1 && lv.world === 1 && totalStars(save) >= 5) return true;
-    if (lv.stage === 1 && lv.world === 2 && totalStars(save) >= 12) return true;
-    return false;
-  }
-
-  function nextUnfinishedLevel(save) {
-    for (var i = 0; i < LEVELS.length; i++) {
-      if ((save.stars[i] | 0) === 0 && isLevelOpen(save, i)) return i;
-    }
-    return 0;
-  }
-
-  /* ------------------------------------------------------------- simulation */
-  function makeTruck(start) {
-    return {
-      x: start[0],
-      y: start[1],
-      vx: 0,
-      vy: 0,
-      angle: 0,
-      angVel: 0,
-      wheelSpin: 0,
-      rearComp: 0,
-      frontComp: 0,
-      grounded: false,
-      coyote: 0,
-      boostTimer: 0,
-      bounceCd: 0,
-      boostSfxCd: 0,
-      bumperCd: 0,
-      stallTimer: 0,
-      antennaAngle: 0,
-      antennaVel: 0
-    };
-  }
-
-  function createWorld(levelIdx, opts) {
-    opts = opts || {};
-    var idx = clamp(levelIdx | 0, 0, LEVELS.length - 1);
-    var lv = LEVELS[idx];
-    var theme = WORLDS[lv.world];
-    var inkMul = typeof opts.inkMul === 'number' && opts.inkMul > 0 ? opts.inkMul : 1.0;
-    var gravityScale = typeof opts.gravityScale === 'number' && opts.gravityScale > 0 ? opts.gravityScale : 1.0;
-    var tractionBonus = typeof opts.tractionBonus === 'number' && opts.tractionBonus > 0 ? opts.tractionBonus : 1.0;
-
-    var stars = lv.stars.map(function (s, i) {
-      return { id: i, x: s[0], y: s[1], collected: false };
-    });
-    var crates = (lv.crates || []).map(function (c, i) {
-      return { id: i, x: c.x, y: c.y, w: 0.72, h: 0.72, smashed: false };
-    });
-
-    return {
-      levelIdx: idx,
-      level: lv,
-      worldIdx: lv.world,
-      id: lv.id,
-      gravity: BASE_GRAVITY * theme.gravityMul * gravityScale,
-      tractionBonus: tractionBonus,
-      inkBudget: Math.round(lv.inkBudget * inkMul * 10) / 10,
-      inkUsed: 0,
-      crayonType: lv.recCrayon || 0,
-      strokes: [],
-      activeStroke: null,
-      truck: makeTruck(lv.start),
-      stars: stars,
-      starsCollected: 0,
-      crates: crates,
-      cratesSmashed: 0,
-      rolling: false,
-      won: false,
-      crashed: false,
-      crashTimer: 0,
-      crashes: 0,
-      time: 0,
-      runTime: 0,
-      strokesDrawn: 0,
-      events: []
-    };
-  }
-
-  function resetTruck(world, keepStrokes) {
-    world.truck = makeTruck(world.level.start);
-    world.rolling = false;
-    world.won = false;
-    world.crashed = false;
-    world.crashTimer = 0;
-    world.runTime = 0;
-    world.starsCollected = 0;
-    for (var i = 0; i < world.stars.length; i++) world.stars[i].collected = false;
-    world.cratesSmashed = 0;
-    for (var j = 0; j < world.crates.length; j++) world.crates[j].smashed = false;
-    if (!keepStrokes) {
-      world.strokes = [];
-      world.activeStroke = null;
-      world.inkUsed = 0;
-      world.strokesDrawn = 0;
-    }
-    world.events.push({ type: 'reset' });
-  }
-
-  function setCrayon(world, type) {
-    var t = clamp(type | 0, 0, CRAYONS.length - 1);
-    world.crayonType = t;
-    return t;
-  }
-
-  function clampPoint(x, y) {
-    return [clamp(x, 0.2, WORLD_W - 0.2), clamp(y, 0.2, WORLD_H - 0.2)];
-  }
-
-  function insideTruckBody(world, x, y) {
-    var t = world.truck;
-    return dist2(x, y, t.x, t.y + 0.05) < 0.42 * 0.42;
-  }
-
-  function beginStroke(world, type, x, y) {
-    if (world.won || world.crashed) return false;
-    var rem = world.inkBudget - world.inkUsed;
-    if (rem <= 0.15) return false;
-    var p = clampPoint(x, y);
-    if (insideTruckBody(world, p[0], p[1])) return false;
-    var ct = type == null ? world.crayonType : clamp(type | 0, 0, CRAYONS.length - 1);
-    world.activeStroke = {
-      id: ++world.strokesDrawn,
-      type: ct,
-      pts: [p],
-      len: 0
-    };
-    return true;
-  }
-
-  function extendStroke(world, x, y) {
-    var st = world.activeStroke;
-    if (!st) return false;
-    var p = clampPoint(x, y);
-    var last = st.pts[st.pts.length - 1];
-    var d = dist(last[0], last[1], p[0], p[1]);
-    if (d < MIN_SEG_LEN) return false;
-
-    var rem = world.inkBudget - world.inkUsed;
-    if (rem <= 0.05) return false;
-
-    // Subdivide long fast mouse drags into even smooth segments
-    var step = 0.48;
-    var steps = Math.max(1, Math.ceil(d / step));
-    var added = false;
-    for (var s = 1; s <= steps; s++) {
-      rem = world.inkBudget - world.inkUsed;
-      if (rem <= 0.05) break;
-      var frac = s / steps;
-      var nx = last[0] + (p[0] - last[0]) * frac;
-      var ny = last[1] + (p[1] - last[1]) * frac;
-      if (insideTruckBody(world, nx, ny)) break;
-      var prev = st.pts[st.pts.length - 1];
-      var seg = dist(prev[0], prev[1], nx, ny);
-      if (seg < 0.12) continue;
-      if (seg > rem) {
-        var r = rem / seg;
-        nx = prev[0] + (nx - prev[0]) * r;
-        ny = prev[1] + (ny - prev[1]) * r;
-        seg = rem;
-      }
-      st.pts.push([nx, ny]);
-      st.len += seg;
-      world.inkUsed = Math.min(world.inkBudget, world.inkUsed + seg);
-      added = true;
-    }
-    return added;
-  }
-
-  function endStroke(world) {
-    var st = world.activeStroke;
-    world.activeStroke = null;
-    if (!st) return null;
-    if (st.pts.length < 2 || st.len < 0.22) {
-      // Refund negligible accidental tap
-      world.inkUsed = Math.max(0, world.inkUsed - st.len);
-      return null;
-    }
-    world.strokes.push(st);
-    world.events.push({ type: 'stroke', crayon: st.type, len: st.len });
-    return st;
-  }
-
-  function addStroke(world, type, pts) {
-    if (!pts || pts.length < 2) return null;
-    if (!beginStroke(world, type, pts[0][0], pts[0][1])) return null;
-    for (var i = 1; i < pts.length; i++) extendStroke(world, pts[i][0], pts[i][1]);
-    return endStroke(world);
-  }
-
-  function undoStroke(world) {
-    if (world.activeStroke) {
-      world.inkUsed = Math.max(0, world.inkUsed - world.activeStroke.len);
-      world.activeStroke = null;
-      return true;
-    }
-    if (!world.strokes.length) return false;
-    var removed = world.strokes.pop();
-    world.inkUsed = Math.max(0, world.inkUsed - removed.len);
-    world.events.push({ type: 'undo' });
-    return true;
-  }
-
-  function launch(world) {
-    if (world.won) return false;
-    if (world.crashed) {
-      resetTruck(world, true);
-    }
-    if (world.rolling) return false;
-    if (world.activeStroke) endStroke(world);
-    world.rolling = true;
-    world.truck.vx = Math.max(world.truck.vx, 2.2);
-    world.events.push({ type: 'launch' });
-    return true;
-  }
-
-  /* --------------------------------------------------- collision primitives */
-  // Returns { hit, cx, cy, nx, ny, pen } or null
-  function circleVsBox(px, py, r, bx, by, bw, bh) {
-    var x1 = bx + bw, y1 = by + bh;
-    var cx = clamp(px, bx, x1);
-    var cy = clamp(py, by, y1);
-    var dx = px - cx, dy = py - cy;
-    var d2 = dx * dx + dy * dy;
-    if (d2 >= r * r) return null;
-    if (d2 > 1e-9) {
-      var d = Math.sqrt(d2);
-      return { cx: cx, cy: cy, nx: dx / d, ny: dy / d, pen: r - d };
-    }
-    // Center inside box: push along minimum penetration axis
-    var left = px - bx, right = x1 - px, bottom = py - by, top = y1 - py;
-    var m = Math.min(left, right, bottom, top);
-    if (m === top) return { cx: px, cy: y1, nx: 0, ny: 1, pen: r + top };
-    if (m === bottom) return { cx: px, cy: by, nx: 0, ny: -1, pen: r + bottom };
-    if (m === left) return { cx: bx, cy: py, nx: -1, ny: 0, pen: r + left };
-    return { cx: x1, cy: py, nx: 1, ny: 0, pen: r + right };
-  }
-
-  function circleVsSegment(px, py, r, x0, y0, x1, y1, segR) {
-    var sx = x1 - x0, sy = y1 - y0;
-    var len2 = sx * sx + sy * sy;
-    var t = len2 > 1e-9 ? clamp(((px - x0) * sx + (py - y0) * sy) / len2, 0, 1) : 0;
-    var cx = x0 + sx * t;
-    var cy = y0 + sy * t;
-    var dx = px - cx, dy = py - cy;
-    var sumR = r + segR;
-    var d2 = dx * dx + dy * dy;
-    if (d2 >= sumR * sumR) return null;
-    if (d2 > 1e-9) {
-      var d = Math.sqrt(d2);
-      return { cx: cx, cy: cy, nx: dx / d, ny: dy / d, pen: sumR - d };
-    }
-    return { cx: cx, cy: cy, nx: 0, ny: 1, pen: sumR };
-  }
-
-  function allStrokes(world) {
-    if (world.activeStroke && world.activeStroke.pts.length >= 2) {
-      return world.strokes.concat([world.activeStroke]);
-    }
-    return world.strokes;
-  }
-
-  /* --------------------------------------------------------------- physics */
-  function step(world, dt) {
-    if (dt <= 0) return;
-    dt = Math.min(dt, 0.05);
-    world.time += dt;
-
-    var tr = world.truck;
-
-    // Update springy antenna physics even while waiting (cute idle life!)
-    var targetAnt = clamp(-tr.vx * 0.05, -0.55, 0.55);
-    tr.antennaVel += ((targetAnt - tr.antennaAngle) * 45 - tr.antennaVel * 5.2) * dt;
-    tr.antennaAngle = clamp(tr.antennaAngle + tr.antennaVel * dt, -0.85, 0.85);
-
-    if (world.won) {
-      // Celebratory roll-to-stop past the checkered flag
-      tr.vx *= Math.pow(0.08, dt);
-      tr.vy = Math.max(0, tr.vy * Math.pow(0.1, dt));
-      tr.x = clamp(tr.x + tr.vx * dt, 0.5, WORLD_W - 0.6);
-      tr.angle *= Math.pow(0.02, dt);
-      tr.wheelSpin -= tr.vx * dt / WHEEL_R;
-      return;
-    }
-
-    if (world.crashed) {
-      world.crashTimer += dt;
-      if (world.crashTimer >= 0.85) {
-        resetTruck(world, true);
-      }
-      return;
-    }
-
-    if (!world.rolling) return;
-
-    world.runTime += dt;
-    var subDt = dt / SUBSTEPS;
-    var lv = world.level;
-    var strokes = allStrokes(world);
-
-    for (var s = 0; s < SUBSTEPS; s++) {
-      if (world.won || world.crashed) break;
-
-      if (tr.boostTimer > 0) tr.boostTimer = Math.max(0, tr.boostTimer - subDt);
-      if (tr.bounceCd > 0) tr.bounceCd = Math.max(0, tr.bounceCd - subDt);
-      if (tr.boostSfxCd > 0) tr.boostSfxCd = Math.max(0, tr.boostSfxCd - subDt);
-      if (tr.bumperCd > 0) tr.bumperCd = Math.max(0, tr.bumperCd - subDt);
-
-      // Gravity + subtle air drag
-      tr.vy += world.gravity * subDt;
-      tr.vx *= (1 - 0.14 * subDt);
-      tr.vy *= (1 - 0.06 * subDt);
-
-      // Integrate chassis
-      tr.x += tr.vx * subDt;
-      tr.y += tr.vy * subDt;
-      tr.angle += tr.angVel * subDt;
-
-      // Soft uprighting torque & pitch bounds so truck never gets stuck flipped
-      var uprightK = tr.grounded ? 5.5 : 14.0;
-      var dampK = tr.grounded ? 6.5 : 5.0;
-      tr.angVel += (-tr.angle * uprightK - tr.angVel * dampK) * subDt;
-      if (tr.angle > 0.92) { tr.angle = 0.92; if (tr.angVel > 0) tr.angVel = 0; }
-      if (tr.angle < -0.92) { tr.angle = -0.92; if (tr.angVel < 0) tr.angVel = 0; }
-
-      // Left world boundary guard
-      if (tr.x < 0.75) { tr.x = 0.75; if (tr.vx < 0) tr.vx = -tr.vx * 0.3; }
-      // Ceiling world guard
-      if (tr.y > WORLD_H - 0.65) { tr.y = WORLD_H - 0.65; if (tr.vy > 0) tr.vy = 0; }
-
-      var cos = Math.cos(tr.angle), sin = Math.sin(tr.angle);
-      var anyGround = false;
-      var bestSurface = -1; // -1 none, 0 bridge/plat, 1 boost, 2 bounce
-      var gnx = 0, gny = 1;
-      var bounceContact = null;
-      var boostContact = null;
-      var maxRearPen = 0, maxFrontPen = 0;
-
-      // Resolve rear wheel, front wheel, and roof bumper
-      var parts = [
-        { lx: -WHEEL_X, ly: WHEEL_Y, r: WHEEL_R, wheel: 0 },
-        { lx: WHEEL_X, ly: WHEEL_Y, r: WHEEL_R, wheel: 1 },
-        { lx: 0, ly: ROOF_Y, r: ROOF_R, wheel: -1 }
-      ];
-
-      for (var pIdx = 0; pIdx < parts.length; pIdx++) {
-        var part = parts[pIdx];
-        // Recompute current world position of this collider after prior corrections
-        cos = Math.cos(tr.angle); sin = Math.sin(tr.angle);
-        var wx = tr.x + part.lx * cos - part.ly * sin;
-        var wy = tr.y + part.lx * sin + part.ly * cos;
-
-        // Collect deepest contact for this collider across platforms & strokes
-        var best = null;
-        var bestType = 0;
-
-        for (var pi = 0; pi < lv.platforms.length; pi++) {
-          var pl = lv.platforms[pi];
-          var hit = circleVsBox(wx, wy, part.r, pl.x, pl.y, pl.w, pl.h);
-          if (hit && (!best || hit.pen > best.pen)) {
-            best = hit; bestType = 0;
-          }
-        }
-
-        for (var si = 0; si < strokes.length; si++) {
-          var st = strokes[si];
-          var pts = st.pts;
-          for (var ki = 1; ki < pts.length; ki++) {
-            var sh = circleVsSegment(wx, wy, part.r, pts[ki - 1][0], pts[ki - 1][1], pts[ki][0], pts[ki][1], STROKE_R);
-            if (sh && (!best || sh.pen > best.pen)) {
-              best = sh; bestType = st.type;
-            }
-          }
-        }
-
-        if (best) {
-          // Position projection out of collider
-          var push = best.pen * 0.78;
-          tr.x += best.nx * push;
-          tr.y += best.ny * push;
-
-          // Impulse response at contact point
-          var rx = best.cx - tr.x;
-          var ry = best.cy - tr.y;
-          var vpx = tr.vx - tr.angVel * ry;
-          var vpy = tr.vy + tr.angVel * rx;
-          var vn = vpx * best.nx + vpy * best.ny;
-
-          if (vn < 0) {
-            var rn = rx * best.ny - ry * best.nx;
-            var invMass = 1 / TRUCK_MASS + (rn * rn) / TRUCK_INERTIA;
-            var rest = bestType === CRAYON_BOUNCE ? 0.35 : 0.06;
-            var jN = -(1 + rest) * vn / invMass;
-            tr.vx += jN * best.nx / TRUCK_MASS;
-            tr.vy += jN * best.ny / TRUCK_MASS;
-            tr.angVel += (rn * jN * 0.58) / TRUCK_INERTIA;
-
-            if (part.wheel >= 0 && vn < -5.5 && !tr.grounded) {
-              world.events.push({ type: 'land', power: clamp(-vn / 14, 0.2, 1), x: best.cx, y: best.cy });
-            }
-          }
-
-          if (part.wheel === 0 && best.pen > maxRearPen) maxRearPen = best.pen;
-          if (part.wheel === 1 && best.pen > maxFrontPen) maxFrontPen = best.pen;
-
-          if (part.wheel >= 0 && best.ny > 0.22) {
-            anyGround = true;
-            if (bestType > bestSurface) {
-              bestSurface = bestType;
-              gnx = best.nx; gny = best.ny;
-            } else if (bestSurface < 0) {
-              bestSurface = bestType;
-              gnx = best.nx; gny = best.ny;
-            }
-            if (bestType === CRAYON_BOUNCE) bounceContact = best;
-            if (bestType === CRAYON_BOOST) boostContact = best;
-          }
-        }
-      }
-
-      // Smooth visual suspension compression
-      tr.rearComp += (clamp(maxRearPen * 1.6, 0, 0.22) - tr.rearComp) * 0.35;
-      tr.frontComp += (clamp(maxFrontPen * 1.6, 0, 0.22) - tr.frontComp) * 0.35;
-
-      if (anyGround) {
-        tr.grounded = true;
-        tr.coyote = 0.08;
-      } else {
-        tr.coyote = Math.max(0, tr.coyote - subDt);
-        tr.grounded = false;
-      }
-
-      // Special crayon effects & monster-truck motor drive
-      if (bounceContact && tr.bounceCd <= 0) {
-        var lx = clamp(bounceContact.nx * 0.55 + 0.36, 0.22, 0.65);
-        var ly = Math.max(0.76, bounceContact.ny);
-        var lLen = Math.sqrt(lx * lx + ly * ly) || 1;
-        lx /= lLen; ly /= lLen;
-        var launchSpd = 15.2;
-        tr.vx = Math.max(tr.vx * 0.6 + lx * 6.8, 6.8);
-        tr.vy = Math.max(tr.vy * 0.25, ly * launchSpd);
-        tr.angVel = Math.max(tr.angVel, 0.8);
-        tr.bounceCd = 0.24;
-        tr.grounded = false;
-        tr.coyote = 0;
-        world.events.push({ type: 'bounce', x: bounceContact.cx, y: bounceContact.cy });
-      } else if (anyGround || tr.coyote > 0) {
-        // Rightward tangent along surface
-        var tx = gny, ty = -gnx;
-        if (tx < 0) { tx = -tx; ty = -ty; }
-        var tLen = Math.sqrt(tx * tx + ty * ty) || 1;
-        tx /= tLen; ty /= tLen;
-
-        if (boostContact) {
-          tr.boostTimer = Math.max(tr.boostTimer, 0.42);
-          if (tr.boostSfxCd <= 0) {
-            tr.boostSfxCd = 0.24;
-            world.events.push({ type: 'boost', x: boostContact.cx, y: boostContact.cy });
-          }
-        }
-
-        var isBoosting = !!boostContact || tr.boostTimer > 0;
-        var targetSpeed = (isBoosting ? 12.8 : 6.7) * world.tractionBonus;
-        var accel = (boostContact ? 42 : isBoosting ? 24 : 21) * world.tractionBonus;
-
-        var vt = tr.vx * tx + tr.vy * ty;
-        var dv = targetSpeed - vt;
-        if (dv > 0) {
-          var stepDv = Math.min(dv, accel * subDt);
-          tr.vx += tx * stepDv;
-          tr.vy += ty * stepDv;
-        } else if (!isBoosting && vt > targetSpeed + 1.8) {
-          // Gentle coasting deceleration back toward cruise speed
-          var brake = Math.min(vt - targetSpeed, 6.0 * subDt);
-          tr.vx -= tx * brake;
-          tr.vy -= ty * brake;
-        }
-
-        // Gently align truck pitch with slope when grounded
-        var slopeAng = clamp(Math.atan2(ty, tx), -0.82, 0.82);
-        tr.angVel += (slopeAng - tr.angle) * 14 * subDt;
-      }
-
-      // Spin monster truck wheels
-      var driveSpd = anyGround ? Math.max(tr.vx, 2.0) : Math.max(tr.vx * 0.7, 1.5);
-      tr.wheelSpin -= (driveSpd * subDt) / WHEEL_R;
-
-      // Check bouncy star bumpers
-      for (var bi = 0; bi < (lv.bumpers || []).length; bi++) {
-        var bp = lv.bumpers[bi];
-        var bdx = tr.x - bp.x, bdy = tr.y - bp.y;
-        var minD = bp.r + 0.78;
-        var bd2 = bdx * bdx + bdy * bdy;
-        if (bd2 < minD * minD) {
-          var bd = Math.sqrt(bd2) || 0.001;
-          var bnx = bdx / bd, bny = bdy / bd;
-          tr.x = bp.x + bnx * minD;
-          tr.y = bp.y + bny * minD;
-          if (tr.bumperCd <= 0) {
-            tr.vx = Math.max(5.8, bnx * 7.5 + 4.4);
-            tr.vy = Math.max(10.8, bny * 11.4 + 3.2);
-            tr.bumperCd = 0.22;
-            world.events.push({ type: 'bumper', x: bp.x, y: bp.y, idx: bi });
-          }
-        }
-      }
-
-      // Check smashable wooden toy crates
-      for (var ci = 0; ci < world.crates.length; ci++) {
-        var cr = world.crates[ci];
-        if (cr.smashed) continue;
-        var ccx = cr.x, ccy = cr.y + cr.h * 0.5;
-        if (dist2(tr.x, tr.y, ccx, ccy) < 1.15 * 1.15) {
-          cr.smashed = true;
-          world.cratesSmashed++;
-          world.events.push({ type: 'crate', x: ccx, y: ccy, id: cr.id });
-        }
-      }
-
-      // Check collectible stars (generous kid-friendly radius!)
-      for (var ti = 0; ti < world.stars.length; ti++) {
-        var star = world.stars[ti];
-        if (star.collected) continue;
-        if (dist2(tr.x, tr.y, star.x, star.y) < 1.42 * 1.42) {
-          star.collected = true;
-          world.starsCollected++;
-          world.events.push({ type: 'star', x: star.x, y: star.y, count: world.starsCollected, id: star.id });
-        }
-      }
-
-      // Check checkered flag goal!
-      var gx = lv.goal[0], gy = lv.goal[1] + 0.9;
-      if (Math.abs(tr.x - gx) < 1.35 && Math.abs(tr.y - gy) < 1.65) {
-        world.won = true;
-        var earned = Math.max(1, world.starsCollected);
-        world.events.push({ type: 'win', stars: earned, x: gx, y: gy });
-        break;
-      }
-
-      // Check cartoon hazards
-      for (var hi = 0; hi < (lv.hazards || []).length; hi++) {
-        var hz = lv.hazards[hi];
-        var hHit = circleVsBox(tr.x, tr.y - 0.15, 0.62, hz.x, hz.y, hz.w, hz.h);
-        if (hHit) {
-          world.crashed = true;
-          world.crashes++;
-          world.crashTimer = 0;
-          world.events.push({ type: 'crash', reason: 'hazard', x: tr.x, y: tr.y });
-          break;
-        }
-      }
-      if (world.crashed) break;
-
-      // Check fall out of bounds (bottom or far right past flag)
-      if (tr.y < -1.4 || tr.x > WORLD_W + 1.5) {
-        world.crashed = true;
-        world.crashes++;
-        world.crashTimer = 0;
-        world.events.push({ type: 'crash', reason: 'fall', x: tr.x, y: Math.max(0.2, tr.y) });
-        break;
-      }
-    }
-
-    // Detect stall (truck trapped in a pocket for > 2.8s)
-    if (world.rolling && !world.won && !world.crashed) {
-      var spd2 = tr.vx * tr.vx + tr.vy * tr.vy;
-      if (spd2 < 0.18) {
-        tr.stallTimer += dt;
-        if (tr.stallTimer > 2.8) {
-          world.crashed = true;
-          world.crashes++;
-          world.crashTimer = 0;
-          world.events.push({ type: 'crash', reason: 'stall', x: tr.x, y: tr.y });
-        }
-      } else {
-        tr.stallTimer = Math.max(0, tr.stallTimer - dt * 2);
-      }
-    }
-  }
-
-  function consumeEvents(world) {
-    if (!world.events.length) return [];
-    var out = world.events;
-    world.events = [];
+  L.forEach(function (lv, i) {
+    lv.i = i; lv.world = M.floor(i / 8); lv.stage = i % 8 + 1; lv.id = 'w' + (lv.world + 1) + '-' + lv.stage;
+    lv.grav = MC.WORLDS[lv.world].g;
+    lv.s = lv.s || []; lv.pads = lv.pads || []; lv.movers = lv.movers || []; lv.fans = lv.fans || []; lv.no = lv.no || [];
+    lv.refInk = 0;
+    lv.sol.forEach(function (st) { lv.refInk += polyLen(st.p); });
+  });
+  MC.LEVELS = L;
+  MC.PER_WORLD = 8;
+
+  function polyLen(p) { var s = 0; for (var i = 2; i < p.length; i += 2) s += M.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; }
+  MC.polyLen = polyLen;
+  // The ink a level gives: the solving drawing and some room, more for children who need it.
+  MC.INK = [1.9, 1.7, 1.55, 1.45, 1.35];
+  MC.inkFor = function (lv, tier) { return M.ceil(lv.refInk * MC.INK[clamp(tier | 0, 0, 4)] + 3); };
+
+  /* ------------------------------------------------------------ a world */
+  // Static segments: [x1, y1, x2, y2, kind] with kind 'g' ground, 's' spike, 0/1/2 crayon.
+  function segsOf(p, kind, closed, out) {
+    for (var i = 2; i < p.length; i += 2) out.push({ x1: p[i - 2], y1: p[i - 1], x2: p[i], y2: p[i + 1], k: kind });
+    if (closed && p.length > 4) out.push({ x1: p[p.length - 2], y1: p[p.length - 1], x2: p[0], y2: p[1], k: kind });
     return out;
   }
+  MC.create = function (lv) {
+    var w = { lv: lv, t: 0, go: false, goT: 0, segs: [], strokes: [], ink: 0, ev: [],
+      stars: lv.stars.map(function (s) { return { x: s[0], y: s[1], got: false }; }), got: 0,
+      movers: lv.movers.map(function (m) { return { m: m, x1: m.x, y1: m.y, x2: m.x + m.len, y2: m.y, vx: 0, vy: 0 }; }),
+      truck: null, done: false, crash: '', stillT: 0, flipT: 0, boost: 0, air: 0, maxAir: 0, landT: 0, contacts: 0 };
+    lv.g.forEach(function (p) {
+      if (p[0] === 'c') return segsOf(p.slice(1), 'g', true, w.segs);
+      // ground is filled down to the bottom of the page: its two ends are walls
+      var n = p.length;
+      segsOf([p[0], H + 6].concat(p, [p[n - 2], H + 6]), 'g', false, w.segs);
+    });
+    lv.s.forEach(function (p) { segsOf(p, 's', false, w.segs); });
+    lv.pads.forEach(function (pd) { segsOf(pd.p, pd.k, false, w.segs); });
+    MC.reset(w);
+    return w;
+  };
+  // Truck colliders in its own frame: two wheels, then the body and the cab.
+  var COL = [{ x: -0.78, y: 0.42, r: 0.44, wheel: true }, { x: 0.78, y: 0.42, r: 0.44, wheel: true },
+    { x: -0.6, y: -0.12, r: 0.4 }, { x: 0.6, y: -0.12, r: 0.4 }, { x: 0.05, y: -0.55, r: 0.36, cab: true }];
+  MC.COL = COL;
+  var MASS = 1, INERT = 0.55;
+  // The truck goes back to the start; the drawing stays.
+  MC.reset = function (w) {
+    var s = w.lv.start;
+    w.truck = { x: s[0], y: s[1], a: 0, vx: 0, vy: 0, va: 0, spin: 0 };
+    w.go = false; w.goT = 0; w.done = false; w.crash = ''; w.bestX = s[0]; w.progT = 0; w.stillT = 0; w.flipT = 0; w.boost = 0; w.air = 0; w.maxAir = 0;
+    w.stars.forEach(function (st) { st.got = false; }); w.got = 0;
+    w.t = 0; w.ev.length = 0;
+    moveMovers(w, 0);
+  };
+  MC.go = function (w) { if (!w.go && !w.done && !w.crash) { w.go = true; w.goT = 0; w.ev.push({ type: 'go' }); return true; } return false; };
 
-  function starsForWin(world) {
-    return world.won ? Math.max(1, world.starsCollected) : 0;
+  /* ------------------------------------------------------------ drawing */
+  function inRect(x, y, r) { return x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]; }
+  // Can a crayon draw at (x, y)? Not off the page, not in a no-crayon zone, not on the truck.
+  MC.canDraw = function (w, x, y) {
+    if (x < 0.2 || x > W - 0.2 || y < 0.2 || y > H - 0.2) return false;
+    for (var i = 0; i < w.lv.no.length; i++) if (inRect(x, y, w.lv.no[i])) return false;
+    var tr = w.truck;
+    if (M.hypot(x - tr.x, y - tr.y) < 1.7) return false;
+    return true;
+  };
+  // A finished line: thinned out, cut where it may not draw, and limited by the ink left.
+  // Returns the pieces added (each a flat [x, y, ...] list), or [] when nothing could be drawn.
+  MC.addStroke = function (w, k, raw, budget) {
+    var pieces = [], cur = [], left = budget == null ? Infinity : budget - w.ink, lx = null, ly = null;
+    // fill in long jumps between points, so a cut only takes away the bit that may not draw
+    var pts = raw.slice(0, 2);
+    for (var r = 2; r < raw.length; r += 2) {
+      var ax = raw[r - 2], ay = raw[r - 1], bx = raw[r], by = raw[r + 1], n = M.ceil(M.hypot(bx - ax, by - ay) / 0.3);
+      for (var q = 1; q <= n; q++) pts.push(ax + (bx - ax) * q / n, ay + (by - ay) * q / n);
+    }
+    function cut() { if (cur.length >= 4) pieces.push(cur); cur = []; lx = ly = null; }
+    for (var i = 0; i < pts.length; i += 2) {
+      var x = pts[i], y = pts[i + 1];
+      if (!MC.canDraw(w, x, y)) { cut(); continue; }
+      if (lx !== null) {
+        var d = M.hypot(x - lx, y - ly);
+        if (d < 0.3 && i < pts.length - 2) continue;
+        if (d > left) { if (left > 0.3) { var f = left / d; cur.push(lx + (x - lx) * f, ly + (y - ly) * f); left = 0; } cut(); break; }
+        left -= d;
+      }
+      cur.push(x, y); lx = x; ly = y;
+    }
+    cut();
+    var added = [];
+    pieces.forEach(function (p) {
+      var len = polyLen(p);
+      if (len < 0.25) return;
+      var st = { k: k, p: p, len: len, from: w.segs.length };
+      segsOf(p, k, false, w.segs);
+      st.to = w.segs.length;
+      w.strokes.push(st); w.ink += len; added.push(p);
+    });
+    return added;
+  };
+  MC.undo = function (w) {
+    var st = w.strokes.pop();
+    if (!st) return false;
+    w.segs.splice(st.from, st.to - st.from);
+    w.ink = M.max(0, w.ink - st.len);
+    return true;
+  };
+  MC.clear = function (w) { while (MC.undo(w)) { /* every line */ } w.ink = 0; };
+
+  /* ------------------------------------------------------------ physics */
+  function moveMovers(w, t) {
+    for (var i = 0; i < w.movers.length; i++) {
+      var o = w.movers[i], m = o.m, ph = (t / m.T) * M.PI * 2, s = 0.5 - 0.5 * M.cos(ph), ds = 0.5 * M.sin(ph) * M.PI * 2 / m.T;
+      o.x1 = m.x + m.dx * s; o.y1 = m.y + m.dy * s; o.x2 = o.x1 + m.len; o.y2 = o.y1;
+      o.vx = m.dx * ds; o.vy = m.dy * ds;
+    }
+  }
+  MC.moverAt = function (m, t) { var s = 0.5 - 0.5 * M.cos((t / m.T) * M.PI * 2); return { x: m.x + m.dx * s, y: m.y + m.dy * s }; };
+  // The closest point of segment s to (px, py): [qx, qy, t].
+  function closest(s, px, py) {
+    var dx = s.x2 - s.x1, dy = s.y2 - s.y1, l2 = dx * dx + dy * dy, t = l2 ? ((px - s.x1) * dx + (py - s.y1) * dy) / l2 : 0;
+    t = clamp(t, 0, 1);
+    return [s.x1 + dx * t, s.y1 + dy * t];
+  }
+  MC.closest = closest;
+  function world(tr, c) { var co = M.cos(tr.a), si = M.sin(tr.a); return [tr.x + c.x * co - c.y * si, tr.y + c.x * si + c.y * co]; }
+  MC.colliderAt = world;
+  var FWD = [0, 0];
+
+  function contact(w, tr, c, s, svx, svy, h, info) {
+    var p = world(tr, c), q = closest(s, p[0], p[1]), dx = p[0] - q[0], dy = p[1] - q[1], d = M.hypot(dx, dy), rr = c.r + (s.k === 'g' || s.k === 's' ? 0 : SR);
+    if (d >= rr || d < 1e-6) return false;
+    if (s.k === 's') { info.spike = true; return true; }
+    var nx = dx / d, ny = dy / d, depth = rr - d;
+    // a crayon line or bar is one-sided only by its ends: push out and stop the fall
+    tr.x += nx * depth * 0.9; tr.y += ny * depth * 0.9;
+    var rx = (c.wheel ? p[0] : q[0] + nx * 0) - tr.x, ry = (c.wheel ? p[1] : q[1]) - tr.y;
+    // velocity of the touching point, relative to the line under it
+    var cx = q[0] - tr.x, cy = q[1] - tr.y;
+    var vx = tr.vx - tr.va * cy - svx, vy = tr.vy + tr.va * cx - svy, vn = vx * nx + vy * ny;
+    var cn = cx * ny - cy * nx, kn = 1 / MASS + cn * cn / INERT, jn = 0;
+    if (vn < 0) {
+      var e = s.k === 2 ? 0.2 : 0.05;
+      jn = -(1 + e) * vn / kn;
+      tr.vx += jn * nx / MASS; tr.vy += jn * ny / MASS; tr.va += cn * jn / INERT;
+    }
+    if (s.k === 2) {
+      // a bounce line throws the truck off its face (not off its rounded ends), and on forward
+      var fx = -(s.y2 - s.y1), fy = s.x2 - s.x1, fl = M.hypot(fx, fy) || 1;
+      fx /= fl; fy /= fl;
+      if (fx * nx + fy * ny < 0) { fx = -fx; fy = -fy; }
+      if (fy < -0.3) {
+        var out = tr.vx * fx + tr.vy * fy, want = BOUNCE_V * M.sqrt(w.lv.grav);
+        if (out < want) { tr.vx += fx * (want - out); tr.vy += fy * (want - out); info.bounce = true; }
+        var fw = M.cos(tr.a) >= 0 ? 1 : -1;
+        if (tr.vx * fw < DRIVE) tr.vx = fw * DRIVE;
+      }
+    }
+    // along the line: wheels drive (or brake), the body slides
+    var tx = -ny, ty = nx;
+    if (tx * FWD[0] + ty * FWD[1] < 0) { tx = -tx; ty = -ty; }
+    var vt = vx * tx + vy * ty, target, mu;
+    if (c.wheel) {
+      // the wheel pushes at the truck's middle, so a hard start does not flip it over
+      var kt = 1 / MASS;
+      var drive = w.go && !w.done ? (w.boost > 0 ? TURBO : DRIVE) : 0;
+      if (s.k === 1 && w.go) { w.boost = 0.75; info.turbo = true; drive = TURBO; }
+      var steep = ny > -0.35; // a wall or a ceiling: the wheel cannot climb it
+      target = steep ? vt : drive;
+      mu = w.go ? 1.3 : 2;
+      var lim = mu * M.max(jn, MASS * G * w.lv.grav * h * 0.5), jt = clamp((target - vt) / kt, -lim, lim);
+      if (!w.go) jt = clamp(-vt / kt, -lim, lim);
+      tr.vx += jt * tx / MASS; tr.vy += jt * ty / MASS;
+      info.wheels++;
+      if (ny < -0.35) info.ground++;
+    } else {
+      var kt2 = 1 / MASS + (cx * ty - cy * tx) * (cx * ty - cy * tx) / INERT, lim2 = 0.5 * M.max(jn, 0), jt2 = clamp(-vt / kt2, -lim2, lim2);
+      tr.vx += jt2 * tx / MASS; tr.vy += jt2 * ty / MASS; tr.va += (cx * ty - cy * tx) * jt2 / INERT;
+      info.body++;
+      if (c.cab) info.cab = true;
+    }
+    return true;
   }
 
-  return {
-    WORLD_W: WORLD_W,
-    WORLD_H: WORLD_H,
-    CRAYON_BRIDGE: CRAYON_BRIDGE,
-    CRAYON_BOOST: CRAYON_BOOST,
-    CRAYON_BOUNCE: CRAYON_BOUNCE,
-    CRAYONS: CRAYONS,
-    WORLDS: WORLDS,
-    SKINS: SKINS,
-    LEVELS: LEVELS,
-    WHEEL_X: WHEEL_X,
-    WHEEL_Y: WHEEL_Y,
-    WHEEL_R: WHEEL_R,
-    STROKE_R: STROKE_R,
-    defaultSave: defaultSave,
-    loadSave: loadSave,
-    totalStars: totalStars,
-    isSkinUnlocked: isSkinUnlocked,
-    isLevelOpen: isLevelOpen,
-    nextUnfinishedLevel: nextUnfinishedLevel,
-    createWorld: createWorld,
-    resetTruck: resetTruck,
-    setCrayon: setCrayon,
-    beginStroke: beginStroke,
-    extendStroke: extendStroke,
-    endStroke: endStroke,
-    addStroke: addStroke,
-    undoStroke: undoStroke,
-    launch: launch,
-    step: step,
-    consumeEvents: consumeEvents,
-    starsForWin: starsForWin,
-    strokeLength: strokeLength
+  function substep(w, h) {
+    var tr = w.truck, lv = w.lv, gr = G * lv.grav;
+    tr.vy += gr * h;
+    for (var f = 0; f < lv.fans.length; f++) {
+      var fa = lv.fans[f];
+      if (inRect(tr.x, tr.y, fa)) tr.vy -= fa[4] * lv.grav * h;
+    }
+    tr.va *= 1 - 0.6 * h;
+    var sp = M.hypot(tr.vx, tr.vy);
+    if (sp > MAXV) { tr.vx *= MAXV / sp; tr.vy *= MAXV / sp; }
+    tr.x += tr.vx * h; tr.y += tr.vy * h; tr.a += tr.va * h;
+    FWD[0] = M.cos(tr.a); FWD[1] = M.sin(tr.a);
+    var info = { wheels: 0, ground: 0, body: 0, cab: false, spike: false, bounce: false, turbo: false };
+    for (var it = 0; it < 2; it++) {
+      for (var ci = 0; ci < COL.length; ci++) {
+        var c = COL[ci], p = world(tr, c), reach = c.r + SR + 0.05;
+        for (var si = 0; si < w.segs.length; si++) {
+          var s = w.segs[si];
+          if (p[0] + reach < M.min(s.x1, s.x2) || p[0] - reach > M.max(s.x1, s.x2) || p[1] + reach < M.min(s.y1, s.y2) || p[1] - reach > M.max(s.y1, s.y2)) continue;
+          contact(w, tr, c, s, 0, 0, h, info);
+        }
+        for (var mi = 0; mi < w.movers.length; mi++) {
+          var mo = w.movers[mi];
+          contact(w, tr, c, { x1: mo.x1, y1: mo.y1, x2: mo.x2, y2: mo.y2, k: 0 }, mo.vx, mo.vy, h, info);
+        }
+      }
+    }
+    // in the air (or up on one wheel) the truck turns gently back level, like a cat
+    if (info.wheels < 2 * 2 && !info.cab) {
+      var a = M.atan2(M.sin(tr.a), M.cos(tr.a));
+      tr.va += (-a * 7 - tr.va * 2.2) * h;
+    }
+    return info;
+  }
+
+  // One frame (dt seconds). Events in w.ev: go, star, turbo, bounce, land, crash, win.
+  MC.step = function (w, dt) {
+    if (w.done || w.crash) { w.t += dt; return; }
+    var h = dt / STEPS, tr = w.truck, info, any = { wheels: 0, ground: 0, body: 0, cab: false, spike: false, bounce: false, turbo: false };
+    for (var i = 0; i < STEPS; i++) {
+      w.t += h;
+      if (w.go) w.goT += h;
+      moveMovers(w, w.goT);
+      info = substep(w, h);
+      any.wheels += info.wheels; any.ground += info.ground; any.body += info.body;
+      any.cab = any.cab || info.cab; any.spike = any.spike || info.spike; any.bounce = any.bounce || info.bounce; any.turbo = any.turbo || info.turbo;
+      if (w.boost > 0) w.boost -= h;
+    }
+    w.contacts = any.wheels;
+    if (any.turbo && !w.turboOn) w.ev.push({ type: 'turbo' });
+    w.turboOn = any.turbo;
+    if (any.bounce) w.ev.push({ type: 'bounce' });
+    if (any.ground) {
+      if (w.air > 0.45) w.ev.push({ type: 'land', air: w.air });
+      w.air = 0;
+    } else if (w.go) { w.air += dt; if (w.air > w.maxAir) w.maxAir = w.air; }
+    // stars
+    for (var s = 0; s < w.stars.length; s++) {
+      var st = w.stars[s];
+      if (!st.got && M.hypot(st.x - tr.x, st.y - tr.y) < 1.25) { st.got = true; w.got++; w.ev.push({ type: 'star', i: s, x: st.x, y: st.y }); }
+    }
+    if (!w.go) return;
+    var up = M.cos(tr.a);
+    if (any.spike) return crash(w, 'spike');
+    if (tr.y > H + 2 || tr.x < -3 || tr.x > W + 3) return crash(w, 'fall');
+    if (up < -0.2 && (any.body || any.cab)) { w.flipT += dt; if (w.flipT > 0.5) return crash(w, 'flip'); } else w.flipT = 0;
+    if (M.hypot(tr.vx, tr.vy) < 0.5 && w.goT > 1) { w.stillT += dt; if (w.stillT > 2.2) return crash(w, 'stuck'); } else w.stillT = 0;
+    // no headway for a while (bobbing in a fan, rocking in a hole): try again
+    if (tr.x > w.bestX + 0.5) { w.bestX = tr.x; w.progT = 0; } else if ((w.progT += dt) > 4) return crash(w, 'stuck');
+    if (w.goT > 40) return crash(w, 'stuck');
+    var fl = w.lv.flag;
+    if (M.abs(tr.x - fl[0]) < 1.3 && tr.y > fl[1] - 3.5 && tr.y < fl[1] + 0.6) { w.done = true; w.ev.push({ type: 'win', stars: w.got }); }
   };
-}));
+  function crash(w, why) { w.crash = why; w.ev.push({ type: 'crash', why: why }); }
+
+  // Runs a drawing from the start: { win, stars, t, crash } (the tests and the level check).
+  MC.run = function (lv, strokes, maxT) {
+    var w = MC.create(lv);
+    strokes.forEach(function (st) { MC.addStroke(w, st.k, st.p, null); });
+    MC.go(w);
+    var dt = 1 / 60, t = 0;
+    maxT = maxT || 30;
+    while (t < maxT && !w.done && !w.crash) { MC.step(w, dt); t += dt; }
+    return { win: w.done, stars: w.got, t: t, crash: w.crash, ink: w.ink, w: w };
+  };
+
+  /* ------------------------------------------------------------ saves */
+  // v4: stars per level, the truck, the coach. A v3 save (21 levels, 7 a world) carries its
+  // stars to the same world and stage and keeps its truck.
+  MC.newSave = function () { return { v: 4, stars: L.map(function () { return 0; }), truck: 0, coach: true, wins: 0, crayon: 0, seenTrucks: 1 }; };
+  MC.loadSave = function (raw) {
+    var s = MC.newSave();
+    if (!raw || typeof raw !== 'object') return s;
+    if (raw.v === 4) {
+      if (Array.isArray(raw.stars)) for (var i = 0; i < L.length; i++) s.stars[i] = clamp(raw.stars[i] | 0, 0, 3);
+      s.truck = clamp(raw.truck | 0, 0, MC.TRUCKS.length - 1);
+      s.coach = raw.coach !== false;
+      s.wins = M.max(0, raw.wins | 0);
+      s.crayon = clamp(raw.crayon | 0, 0, 2);
+      s.seenTrucks = clamp(raw.seenTrucks | 0, 1, MC.TRUCKS.length);
+    } else if (raw.v === 3) {
+      if (Array.isArray(raw.stars)) for (var j = 0; j < 21; j++) {
+        var n = clamp(raw.stars[j] | 0, 0, 3);
+        if (n) s.stars[M.floor(j / 7) * 8 + (j % 7)] = n;
+      }
+      s.truck = clamp(raw.skin | 0, 0, 5);
+      s.coach = !MC.total(s);
+    } else return s;
+    if (!MC.truckOpen(s, s.truck)) s.truck = 0;
+    return s;
+  };
+  MC.total = function (s) { var n = 0; for (var i = 0; i < s.stars.length; i++) n += s.stars[i] | 0; return n; };
+  MC.truckOpen = function (s, i) { var t = MC.TRUCKS[i]; return !!t && MC.total(s) >= t.need; };
+  // A level is open when the one before it is beaten; a world opens with enough stars too.
+  MC.WORLD_NEED = [0, 10, 24];
+  MC.isOpen = function (s, i) {
+    if (i <= 0) return true;
+    if (i >= L.length) return false;
+    if (s.stars[i - 1] > 0) return true;
+    return i % 8 === 0 && MC.total(s) >= MC.WORLD_NEED[i / 8];
+  };
+  MC.next = function (s) {
+    for (var i = 0; i < L.length; i++) if (!s.stars[i] && MC.isOpen(s, i)) return i;
+    for (var j = 0; j < L.length; j++) if (s.stars[j] < 3 && MC.isOpen(s, j)) return j;
+    return 0;
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = MC;
+  else root.MagicCrayon = MC;
+})(this);

@@ -167,20 +167,10 @@ export const scenarios = {
         'candy-rope: Retry must restore a fresh round before pause');
     }
   }),
-  // The first WebGL frame (and a blocked store) can stall the title past a 5 s
-  // click, and a 220 ms ArrowUp can be released before that frame reads it.
-  // Wait until the play loop has actually stepped, then hold Up until the hop
-  // lands on a higher row. The eagle's autoRow moves by itself and does not count.
-  'road-hopper': defaults([async page => {
-    await requireState(page, `!!${g} && !!document.getElementById('btnPlay')`, 'road-hopper: title ready', 20000);
-    await clickControl(page, '#btnPlay', { timeout: 20000 });
-    await page.evaluate(() => { window.sgRoadFrames = window.__game.frames; });
-  }], `${g}.state === 'play'`, `${g}.player()`, hold('ArrowUp'), '#btnPause', `${g}.state === 'paused'`, '#btnRestart', `${g}.score === 0`, {
-    // autoRow stays put until the first hop, so a new frame is the ready signal.
-    settle: `${g}.state === 'play' && ${g}.frames > window.sgRoadFrames`, settleTimeout: 20000,
-    inputSnapshot: `${g}.player().row`,
-    inputSeen: `${g}.player().row > sgInput.before`,
-    retryHold: true
+  // Holding ↑ (or W, Space) hops forward row by row; the hawk only comes after 5 s idle.
+  'road-hopper': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.t,${g}.state.row,${g}.state.x]`, hold('ArrowUp'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.score === 0`, {
+    inputSnapshot: `${g}.state.row`,
+    inputSeen: `${g}.state.row > sgInput.before`
   }),
   'troll-level': defaults(['#btn-play'], `${g}.mode === 'play'`, `${g}.player`, hold('ArrowRight'), '#btn-pause', `${g}.mode === 'pause'`, '#btn-restart', `${g}.mode === 'play'`),
   // Chaos Island (Treasure Drop Dash): zero-title live island boot; ArrowRight launches scramble & walks right.
@@ -238,7 +228,7 @@ export const scenarios = {
   'desk-karts': defaults([], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.worldTime,${g}.state.p1Dist,${g}.state.lane,${g}.state.karts]`, hold('ArrowRight'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1Dist === 0 && ${g}.state.time === 0 && ${g}.state.lane === 0`),
   // Magic Crayon 3D: a first visit opens Notebook Desk 1-1 with the toy monster truck waiting on its pad.
   // Only the child's drag draws 3D crayon tubes, and Space launches the monster truck.
-  'magic-crayon': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.time,${g}.state.rolling,${g}.state.inkUsed,${g}.state.truck]`, hold('Space'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.inkUsed === 0 && !${g}.state.rolling && ${g}.state.strokes === 0`),
+  'magic-crayon': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === 'w1-1'`, `[${g}.state.time,${g}.state.rolling,${g}.state.inkUsed,${g}.state.truck]`, hold('Space'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.inkUsed === 0 && !${g}.state.rolling && ${g}.state.strokes === 0`),
   // Robo Swarm: the foam blaster fires by itself. Only the child's keys move the hero.
   'robo-swarm': defaults([], `${g}.state === 'play' && !${g}.paused`, `[${g}.px,${g}.t]`, hold('ArrowRight'), '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.t < 0.5`),
   // Balloon Blast: critters walk only when the child holds a direction. Zero-title boot launches straight into live play.
@@ -249,7 +239,9 @@ export const scenarios = {
   'pancake-flip': defaults([], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'paper-glider': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.score,${g}.state.actions]`, hold('ArrowUp', 260), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.score === 0`, { inputSnapshot: `${g}.state.actions`, inputSeen: `${g}.state.actions > sgInput.before` }),
   'free-kick': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.aimX,${g}.state.shots,${g}.state.charging,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots,${g}.state.charging]`, inputSeen: `${g}.state.charging === true || ${g}.state.shots > sgInput.before[0]` }),
-  'penalty-cup': defaults(['#btnPlay'], `${g}.state.screen === 'play'`, `[${g}.state.time,${g}.state.turnRole,${g}.state.phase,${g}.state.shots,${g}.state.charging,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots,${g}.state.charging]`, inputSeen: `${g}.state.charging === true || ${g}.state.shots > sgInput.before[0]` })
+  // Penalty Cup opens with the first cup match; the first turn is the child's shot, taken with
+  // Space (or a click) while the power ring turns.
+  'penalty-cup': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.phase === 'aim'`, `[${g}.state.time,${g}.state.turnRole,${g}.state.phase,${g}.state.shots,${g}.state.actions]`, hold('Space', 220), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.actions === 0 && ${g}.state.shots === 0 && ${g}.state.score === 0`, { inputSnapshot: `[${g}.state.shots]`, inputSeen: `${g}.state.shots > sgInput.before[0]` })
 };
 for (const slug of ['tic-tac-toe']) scenarios[slug] = {
   start: [click('#localButton')], active: `document.getElementById('boardApp').dataset.mode === 'local' && document.getElementById('gameBoard').dataset.winner === '0' && document.getElementById('gameBoard').dataset.draw !== 'true'`,
