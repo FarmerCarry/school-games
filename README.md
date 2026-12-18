@@ -66,7 +66,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | دمج 2048 | 2048 | 1 | ألغاز |
 | جزيرة الفوضى | Chaos Island (3D tropical island disaster survival) | 1-2 | لاعبان، أركيد |
 | حبل الحلوى | Munch Rope | 1 | ألغاز |
-| القلم السحري | Magic Crayon (2.5D 3D toy diorama: draw crayon bridges, boost & bounce tracks for a monster truck) | 1 | ألغاز، أركيد |
+| القلم السحري | Magic Crayon (draw crayon bridges, turbo and bounce lines on a notebook page for a monster truck) | 1 | ألغاز، أركيد |
 | عبور الطريق | Road Hopper | 1 | أركيد |
 | المراحل الماكرة | Sneaky Levels | 1 | أركيد |
 | معركة الهلام | Blob Battle | 1 | تحدي الروبوتات |
@@ -294,13 +294,14 @@ uses an elevated overhead chase camera (`↑↓←→` / `WASD` + `Space`/`Shift
 with a smooth framing zoom camera and automatic catch-up warp. Stars and coins unlock 4 kart bodies
 and 6 vibrant paints.
 
-**القلم السحري (Magic Crayon)** is a 2.5D three.js physics puzzle set inside sunny toy dioramas.
-Draw chunky 3D waxy crayon tubes with the mouse — Bridge (`1`), Turbo Boost (`2`), and Spring
-Bounce (`3`) — then press `Space` to launch a smiling 3D toy monster truck over gaps, ramps, crates,
-bumpers and hazards to grab three spinning stars and reach the waving checkered flag. Undo (`Z` or
-right-click) and instant restart (`R`) support experimenting across 21 handcrafted levels in three
-themed worlds (Notebook Desk, Playroom Blocks and low-gravity Space Poster), with adaptive ink and
-gravity assist (`Kit.dda`) and six unlockable 3D monster truck skins.
+**القلم السحري (Magic Crayon)** is a 2D physics puzzle on a page of a notebook. Draw crayon lines
+with the mouse (Bridge `1`, Turbo `2`, Bounce `3`), then press `Space` to send the monster truck to
+the flag, picking up three stars on the way. A crash puts the truck back at the start with the drawing
+kept, so the next try is one key away; `Z` or right-click undoes a line, `R` starts the level over,
+and after two crashes `H` shows the solving lines dotted on the page. 24 levels in three worlds (a
+meadow, a candy valley with spikes and ready-made pads, and the moon with low gravity, fans, moving
+bars and no-crayon zones); `Kit.dda` sets how much ink a level gives, and stars open eight trucks.
+Every level ships with a drawing that solves it, checked in the engine tests.
 
 ## Putting it online (GitHub Pages, free)
 

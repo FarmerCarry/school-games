@@ -228,7 +228,7 @@ export const scenarios = {
   'desk-karts': defaults([], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.worldTime,${g}.state.p1Dist,${g}.state.lane,${g}.state.karts]`, hold('ArrowRight'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.p1Dist === 0 && ${g}.state.time === 0 && ${g}.state.lane === 0`),
   // Magic Crayon 3D: a first visit opens Notebook Desk 1-1 with the toy monster truck waiting on its pad.
   // Only the child's drag draws 3D crayon tubes, and Space launches the monster truck.
-  'magic-crayon': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === '1-1'`, `[${g}.state.time,${g}.state.rolling,${g}.state.inkUsed,${g}.state.truck]`, hold('Space'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.inkUsed === 0 && !${g}.state.rolling && ${g}.state.strokes === 0`),
+  'magic-crayon': defaults(['#btnPlay'], `${g}.state.screen === 'play' && ${g}.state.id === 'w1-1'`, `[${g}.state.time,${g}.state.rolling,${g}.state.inkUsed,${g}.state.truck]`, hold('Space'), '#btnPause', `${g}.state.screen === 'pause'`, '#btnRestart', `${g}.state.screen === 'play' && ${g}.state.inkUsed === 0 && !${g}.state.rolling && ${g}.state.strokes === 0`),
   // Robo Swarm: the foam blaster fires by itself. Only the child's keys move the hero.
   'robo-swarm': defaults([], `${g}.state === 'play' && !${g}.paused`, `[${g}.px,${g}.t]`, hold('ArrowRight'), '#btnPause', `${g}.state === 'pause'`, '#btnRestart', `${g}.t < 0.5`),
   // Balloon Blast: critters walk only when the child holds a direction. Zero-title boot launches straight into live play.

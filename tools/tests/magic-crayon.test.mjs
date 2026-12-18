@@ -1,329 +1,203 @@
-// Magic Crayon 3D (القلم السحري) browser integration tests in Chromium:
-// Minimal Arabic title over live 3D diorama, immediate 1-1 start & ghost coach,
-// mouse drag 3D crayon drawing on z=0 plane, 1/2/3 crayons (bridge/boost/bounce),
-// Z/right-click undo, Space launch -> 3 stars + crate smash + win overlay -> Enter advances,
-// 3-world level select (21 levels), truck skins garage & star unlocks,
-// Pause freeze (#btnPause, KeyP, Escape, blur) + Restart, Kit.saveStatus quota retry,
-// reduced motion suppression, and 1100x620 viewport fit with zero overlap.
+// القلم السحري in real Chromium: Enter opens 1-1 with its coach; a bridge drawn with the mouse
+// carries the truck to the flag with all three stars; Enter plays the next level; a crash puts
+// the truck back with the drawing kept and two crashes offer the hint; crayon keys, undo by Z
+// and right-click, R; pause, restart and the menu; the level map and the trucks; old saves and
+// a full disk; no errors.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
+import { openGame, step, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
-let browser, server;
+const env = {};
+before(async () => { env.server = await startTestServer(root); env.browser = await launchChromium(); });
+after(async () => { await env.browser?.close(); await env.server?.close(); });
+const KEY = 'sg:magic-crayon:save';
+const st = page => page.evaluate(() => __game.state);
+const open = (t, opts = {}) => openGame(t, env, 'magic-crayon', { failKey: KEY, ...opts });
 
-before(async () => {
-  server = await startTestServer(root);
-  browser = await launchChromium();
-});
-after(async () => {
-  await browser?.close();
-  await server?.close();
-});
-
-const SAVE = (starsList = [], extra = {}) => ({
-  v: 3,
-  stars: Array.from({ length: 21 }, (_, i) => starsList[i] || 0),
-  skin: 0,
-  coins: 0,
-  bestLevel: starsList.length,
-  ...extra
-});
-
-async function openGame(t, { save, dda = 0.35, reducedMotion = 'reduce', size = [1280, 720] } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion });
-  const errors = [], requests = [];
-  ctx.on('page', page => {
-    page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  });
-  ctx.on('request', r => { if (!r.url().startsWith(server.origin + '/')) requests.push(r.url()); });
-  t.after(async () => {
-    await ctx.close();
-    assert.deepEqual(errors, [], 'zero console/page errors');
-    assert.deepEqual(requests, [], 'zero external network requests');
-  });
-
-  await ctx.addInitScript(({ save, dda }) => {
-    if (location.protocol !== 'http:') return;
-    if (!sessionStorage.getItem('mc-seeded')) {
-      sessionStorage.setItem('mc-seeded', '1');
-      if (save !== undefined) {
-        localStorage.setItem('sg:magic-crayon:save', typeof save === 'string' ? save : JSON.stringify(save));
-      }
-    }
-    let kit;
-    const mc = window.mc = { results: [], failSave: false };
-    Object.defineProperty(window, 'Kit', {
-      configurable: true,
-      get: () => kit,
-      set(value) {
-        kit = value;
-        kit.loop = (update, render) => {
-          mc.step = (n = 1) => { for (let i = 0; i < n; i++) { update(1 / 60); render(0); } };
-          mc.run = (n = 1) => { for (let i = 0; i < n; i++) update(1 / 60); render(0); };
-          return { stop() {} };
-        };
-        const make = kit.dda;
-        kit.dda = (slug, opts) => {
-          const control = make.call(kit, slug, Object.assign({}, opts, { start: dda }));
-          const origResult = control.result;
-          control.result = outcome => { mc.results.push(outcome); return origResult.call(control, outcome); };
-          return control;
-        };
-      }
-    });
-    const origSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key) {
-      if (key === 'sg:magic-crayon:save' && window.mc && window.mc.failSave) {
-        throw new DOMException('Full storage fixture', 'QuotaExceededError');
-      }
-      return origSet.apply(this, arguments);
-    };
-  }, { save, dda });
-
-  const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/magic-crayon/`, { timeout: 90000 });
-  await page.waitForFunction(() => window.__game && window.mc && window.mc.step, null, { timeout: 30000 });
-  return page;
-}
-
-const state = page => page.evaluate(() => __game.state);
-const step = (page, n = 1) => page.evaluate(n => mc.step(n), n);
-const run = (page, n = 1) => page.evaluate(n => mc.run(n), n);
-const stored = page => page.evaluate(() => {
-  const raw = localStorage.getItem('sg:magic-crayon:save');
-  return raw ? JSON.parse(raw) : null;
-});
-const toPage = (page, wx, wy) => page.evaluate(([x, y]) => __game.point(x, y, 0), [wx, wy]);
-
-async function dragWorld(page, pts) {
-  const sp = [];
-  for (const [wx, wy] of pts) sp.push(await toPage(page, wx, wy));
-  await page.mouse.move(sp[0].x, sp[0].y);
-  await page.mouse.down();
-  await step(page);
-  for (let i = 1; i < sp.length; i++) {
-    await page.mouse.move(sp[i].x, sp[i].y, { steps: 8 });
-    await step(page, 2);
+// Draws a line with the mouse through world points [x, y, x, y, ...].
+async function draw(page, pts, button = 'left') {
+  const at = (x, y) => page.evaluate(([x, y]) => __game.toScreen(x, y), [x, y]);
+  let p = await at(pts[0], pts[1]);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down({ button });
+  for (let i = 2; i < pts.length; i += 2) {
+    const a = await at(pts[i - 2], pts[i - 1]), b = await at(pts[i], pts[i + 1]);
+    for (let k = 1; k <= 8; k++) await page.mouse.move(a.x + (b.x - a.x) * k / 8, a.y + (b.y - a.y) * k / 8);
   }
-  await page.mouse.up();
-  await step(page);
+  await page.mouse.up({ button });
+  await step(page, 1);
 }
 
-test('minimal Arabic title opens 1-1 immediately with waiting truck & ghost coach', async t => {
-  const page = await openGame(t);
-  await step(page, 10);
-  assert.equal((await state(page)).screen, 'title');
-  assert.equal(await page.locator('.game-logo').textContent(), 'القلم السحري');
-  assert.equal(await page.locator('#titleStars').textContent(), '0/63');
-
-  await page.locator('#btnPlay').click();
-  await step(page, 4);
-  const s = await state(page);
-  assert.equal(s.screen, 'play');
-  assert.equal(s.id, '1-1');
-  assert.equal(s.rolling, false);
-  assert.equal(s.strokes, 0);
-  assert.equal(s.inkUsed, 0);
-  assert.equal(s.coach, true, 'ghost coach appears on 1-1 before first stroke');
-});
-
-test('mouse crayon bridge on 1-1, Space launch, 3 stars, crate smash, win overlay & Enter -> 1-2', async t => {
-  const page = await openGame(t, { reducedMotion: 'no-preference' });
-  await page.locator('#btnPlay').click();
-  await step(page, 2);
-
-  await dragWorld(page, [[6.7, 4.95], [10.8, 4.95], [15.3, 4.95]]);
-  let s = await state(page);
+test('Enter opens 1-1 with its coach; a bridge drawn with the mouse wins with three stars; Enter plays 1-2', async t => {
+  const page = await open(t);
+  assert.equal((await st(page)).screen, 'title');
+  await step(page, 30);
+  await tap(page, 'Enter');
+  let s = await st(page);
+  assert.deepEqual([s.screen, s.id, s.rolling, s.strokes], ['play', 'w1-1', false, 0]);
+  assert.deepEqual(await log(page), ['round:w1-1']);
+  assert.deepEqual(await page.evaluate(() => h.tutorial), ['start']);
+  assert.match(await page.textContent('#tip'), /ارسم/, 'the coach says what to do');
+  assert.equal(await page.isVisible('#crayons'), false, 'one crayon on the first levels');
+  await step(page, 60);
+  assert.equal((await st(page)).rolling, false, 'the truck waits for Go');
+  await draw(page, [11.2, 11.9, 18.8, 11.9]);
+  s = await st(page);
   assert.equal(s.strokes, 1);
-  assert.ok(s.inkUsed > 6 && s.inkUsed < s.inkBudget);
-  assert.equal(s.rolling, false);
-
-  await page.keyboard.press('Space');
-  await step(page, 2);
-  assert.equal((await state(page)).rolling, true);
-
-  await run(page, 300);
-  s = await state(page);
-  assert.equal(s.won, true);
-  assert.equal(s.starsCollected, 3);
-  assert.equal(s.cratesSmashed, 1);
-  assert.equal(s.screen, 'win');
-  assert.equal(await page.locator('#winStars .bstar.on').count(), 3);
-  assert.equal(await page.locator('#winUnlock').isVisible(), true, '3 stars unlocks second truck skin');
-
-  const sv = await stored(page);
-  assert.equal(sv.v, 3);
-  assert.equal(sv.stars[0], 3);
-  assert.equal((await page.evaluate(() => mc.results.length)) >= 1, true);
-
-  await page.keyboard.press('Enter');
-  await step(page, 2);
-  s = await state(page);
-  assert.equal(s.screen, 'play');
-  assert.equal(s.id, '1-2');
+  assert.ok(s.inkUsed > 6 && s.inkUsed < 9, 'ink used: ' + s.inkUsed);
+  assert.ok(await page.evaluate(() => document.getElementById('inkFill').style.width !== '100%'));
+  await tap(page, 'Space');
+  assert.equal((await st(page)).rolling, true);
+  await stepUntil(page, () => __game.state.screen === 'win', 900, 10);
+  s = await st(page);
+  assert.deepEqual([s.done, s.got], [true, 3]);
+  assert.deepEqual(await log(page), ['round:w1-1', 'win']);
+  assert.deepEqual(await page.evaluate(() => h.tutorial), ['start', 'done']);
+  assert.equal(await page.locator('#wStars i.on').count(), 3);
+  assert.equal((await stored(page, KEY)).stars[0], 3);
+  await tap(page, 'Enter');
+  s = await st(page);
+  assert.deepEqual([s.screen, s.id, s.strokes], ['play', 'w1-2', 0]);
+  assert.deepEqual(await log(page), ['round:w1-1', 'win', 'round:w1-2']);
 });
 
-test('1/2/3 switch crayons, Z and right-click undo, R restarts, and bounce crayon clears 1-6', async t => {
-  const page = await openGame(t, { save: SAVE([3, 3, 3, 3, 3]) });
-  await page.locator('#btnPlay').click();
-  await step(page, 2);
-  assert.equal((await state(page)).id, '1-6');
-  assert.equal((await state(page)).crayonType, 2, '1-6 starts on bounce crayon');
-
-  await page.keyboard.press('Digit1');
-  await step(page);
-  assert.equal((await state(page)).crayonType, 0);
-  await page.keyboard.press('Digit2');
-  await step(page);
-  assert.equal((await state(page)).crayonType, 1);
-  await page.locator('#ink2').click();
-  await step(page);
-  assert.equal((await state(page)).crayonType, 2);
-
-  // Draw two lines, undo one with Z, undo second with right-click
-  await dragWorld(page, [[4.5, 4.2], [7.0, 4.2]]);
-  await dragWorld(page, [[8.6, 3.35], [11.0, 3.35]]);
-  assert.equal((await state(page)).strokes, 2);
-
-  await page.keyboard.press('KeyZ');
-  await step(page);
-  assert.equal((await state(page)).strokes, 1);
-
-  const pt = await toPage(page, 12, 8);
-  await page.mouse.click(pt.x, pt.y, { button: 'right' });
-  await step(page);
-  assert.equal((await state(page)).strokes, 0);
-  assert.equal((await state(page)).inkUsed, 0);
-
-  // Draw spring pad on 1-6, launch and win!
-  await dragWorld(page, [[8.8, 3.35], [11.0, 3.35]]);
-  await page.locator('#btnLaunch').click();
-  await run(page, 260);
-  assert.equal((await state(page)).won, true);
-
-  // KeyR on win replays same stage cleanly
-  await page.keyboard.press('KeyR');
-  await step(page, 2);
-  const s = await state(page);
-  assert.equal(s.screen, 'play');
-  assert.equal(s.id, '1-6');
-  assert.equal(s.strokes, 0);
-  assert.equal(s.rolling, false);
+test('a crash puts the truck back with the drawing kept; two crashes offer the hint; Space stops a run', async t => {
+  const page = await open(t);
+  await tap(page, 'Enter');
+  await draw(page, [11.2, 11.9, 13.5, 11.9]);
+  await tap(page, 'Space');
+  await stepUntil(page, () => __game.state.crash === 'fall', 600, 10);
+  assert.equal(await page.isVisible('#banner'), true);
+  await stepUntil(page, () => !__game.state.rolling, 120, 5);
+  let s = await st(page);
+  assert.deepEqual([s.screen, s.strokes, s.crashes, s.crash], ['play', 1, 1, '']);
+  assert.ok(s.truck[0] < 4, 'back at the start');
+  assert.equal(await page.isVisible('#btnHint'), false);
+  await tap(page, 'Space');
+  await stepUntil(page, () => __game.state.crashes === 2, 600, 10);
+  assert.equal(await page.isVisible('#btnHint'), true, 'two crashes: the hint is offered');
+  await tap(page, 'KeyH');
+  assert.equal((await st(page)).hint, true);
+  assert.deepEqual(await page.evaluate(() => h.results), [0, 0], 'each crash tells Kit.dda');
+  // Space while driving brings the truck straight back
+  await stepUntil(page, () => !__game.state.rolling, 120, 5);
+  await tap(page, 'Space');
+  await step(page, 20);
+  await tap(page, 'Space');
+  s = await st(page);
+  assert.deepEqual([s.rolling, s.strokes], [false, 1]);
+  assert.deepEqual(await log(page), ['round:w1-1'], 'crashes do not end the round');
 });
 
-test('Pause (#btnPause, KeyP, Escape, blur) freezes simulation; #btnRestart resets stage', async t => {
-  const page = await openGame(t);
-  await page.locator('#btnPlay').click();
-  await step(page, 2);
-  await dragWorld(page, [[6.8, 4.95], [12.0, 4.95]]);
-  await page.keyboard.press('Space');
-  await step(page, 18);
-
-  const snap = () => page.evaluate(() => JSON.stringify([__game.state.time, __game.state.truck, __game.state.inkUsed]));
-  for (const how of ['button', 'KeyP', 'Escape', 'blur']) {
-    if (how === 'button') await page.locator('#btnPause').click();
-    else if (how === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-    else await page.keyboard.press(how);
-    await step(page);
-    assert.equal((await state(page)).screen, 'pause', how);
-    const frozen = await snap();
-    await run(page, 45);
-    assert.equal(await snap(), frozen, how + ' freezes physics completely');
-
-    if (how === 'KeyP') await page.keyboard.press('KeyP');
-    else await page.locator('#btnResume').click();
-    await step(page, 4);
-    assert.equal((await state(page)).screen, 'play');
-    assert.notEqual(await snap(), frozen, how + ' resumes cleanly');
-  }
-
-  await page.locator('#btnPause').click();
-  await step(page);
-  await page.locator('#btnRestart').click();
-  await step(page, 2);
-  const s = await state(page);
-  assert.equal(s.screen, 'play');
-  assert.equal(s.strokes, 0);
-  assert.equal(s.inkUsed, 0);
-  assert.equal(s.rolling, false);
+test('crayon keys, undo by Z and right-click, Clear, and R starts the level over', async t => {
+  const save = { v: 4, stars: [3, 3, 3, 3, 3, ...Array(19).fill(0)], truck: 0, coach: false };
+  const page = await open(t, { storage: { [KEY]: save } });
+  await tap(page, 'Enter');
+  let s = await st(page);
+  assert.equal(s.id, 'w1-6', 'Play goes to the first level not yet won');
+  assert.equal(await page.isVisible('#crayons'), true);
+  assert.equal(await page.isVisible('.cr[data-k="2"]'), false, 'the bounce crayon comes later');
+  await tap(page, 'Digit2');
+  assert.equal((await st(page)).crayon, 1);
+  await tap(page, 'Digit3');
+  assert.equal((await st(page)).crayon, 1, 'no third crayon here');
+  await page.click('.cr[data-k="0"]');
+  assert.equal((await st(page)).crayon, 0);
+  await draw(page, [6, 8, 9, 8]);
+  await draw(page, [6, 6, 9, 6]);
+  await draw(page, [6, 4, 9, 4]);
+  assert.equal((await st(page)).strokes, 3);
+  await tap(page, 'KeyZ');
+  assert.equal((await st(page)).strokes, 2);
+  const p = await page.evaluate(() => __game.toScreen(16, 6));
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await step(page, 1);
+  assert.equal((await st(page)).strokes, 1);
+  await page.click('#btnClear');
+  assert.deepEqual([(await st(page)).strokes, (await st(page)).inkUsed], [0, 0]);
+  await draw(page, [6, 8, 9, 8]);
+  await tap(page, 'KeyR');
+  s = await st(page);
+  assert.deepEqual([s.id, s.strokes], ['w1-6', 0]);
+  assert.deepEqual(await log(page), ['round:w1-6', 'quit', 'round:w1-6']);
 });
 
-test('3-world level select, truck skins garage, mute/KeyM, and Kit.saveStatus quota retry', async t => {
-  const page = await openGame(t, { save: SAVE([3, 3, 3, 3]) }); // 12 stars -> unlocks World 2 & 3 and skins 0..2
-  assert.equal(await page.locator('#titleStars').textContent(), '12/63');
-
-  // Garage equips unlocked Golden Tiger skin (index 2, needs 8 stars)
-  await page.locator('#btnGarage').click();
-  await step(page);
-  assert.equal((await state(page)).screen, 'garage');
-  await page.locator('#skinGrid .skin-card').nth(2).click();
-  await step(page);
-  assert.equal((await state(page)).skin, 2);
-  assert.equal((await stored(page)).skin, 2);
-  await page.keyboard.press('Escape');
-  await step(page);
-  assert.equal((await state(page)).screen, 'title');
-
-  // Level select switches to World 3 (Space Poster) and opens 3-1
-  await page.locator('#btnLevels').click();
-  await step(page);
-  assert.equal(await page.locator('#worldTabs .wtab').count(), 3);
-  await page.locator('#worldTabs .wtab').nth(2).click();
-  await step(page);
-  await page.locator('#levelGrid .lvl-btn').first().click();
-  await step(page, 2);
-  assert.equal((await state(page)).id, '3-1');
-  assert.equal((await state(page)).world, 2);
-
-  // Mute button & KeyM toggle audio
-  await page.locator('.sg-mute').click();
-  assert.equal(await page.evaluate(() => Kit.audio.muted), true);
-  await page.keyboard.press('KeyM');
-  assert.equal(await page.evaluate(() => Kit.audio.muted), false);
-
-  // QuotaExceededError warns & Retry saves cleanly
-  await page.evaluate(() => { mc.failSave = true; });
-  await page.keyboard.press('Digit2');
-  await step(page);
-  await dragWorld(page, [[4.8, 4.45], [7.4, 5.2], [9.4, 6.1]]);
-  await page.keyboard.press('Space');
-  await run(page, 320);
-  assert.equal((await state(page)).won, true);
-
-  const status = page.locator('.sg-save-status');
-  assert.equal(await status.getAttribute('data-state'), 'failed');
-  await page.evaluate(() => { mc.failSave = false; });
-  await status.locator('button').click();
-  assert.equal(await status.getAttribute('data-state'), 'saved');
-  assert.equal((await stored(page)).stars[14], 3);
+test('P, Esc and the button pause; the truck freezes; Resume; Restart; the menu ends the round', async t => {
+  const page = await open(t);
+  await tap(page, 'Enter');
+  await page.evaluate(() => __game.solve());
+  await tap(page, 'Space');
+  await step(page, 30);
+  await tap(page, 'KeyP');
+  let s = await st(page);
+  assert.equal(s.screen, 'pause');
+  await step(page, 60);
+  assert.deepEqual((await st(page)).truck, s.truck, 'nothing moves in a pause');
+  await tap(page, 'Escape');
+  assert.equal((await st(page)).screen, 'play');
+  await page.click('#btnPause');
+  assert.equal((await st(page)).screen, 'pause');
+  await page.click('#btnResume');
+  await tap(page, 'Escape');
+  await page.click('#btnRestart');
+  s = await st(page);
+  assert.deepEqual([s.screen, s.strokes, s.rolling], ['play', 0, false]);
+  await tap(page, 'KeyP');
+  await page.click('#btnMenu');
+  assert.equal((await st(page)).screen, 'title');
+  assert.deepEqual(await log(page), ['round:w1-1', 'quit', 'round:w1-1', 'quit']);
 });
 
-test('reduced motion suppresses shake & particles; [1100, 620] viewport fits with zero HUD overlap', async t => {
-  const page = await openGame(t, { reducedMotion: 'reduce', size: [1100, 620] });
-  for (const sel of ['.game-logo', '#btnPlay', '#btnLevels', '#btnGarage', '.keys-line']) {
-    const b = await page.locator(sel).boundingBox();
-    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1100 && b.y + b.height <= 620, `${sel} fits in 1100x620`);
-  }
+test('the level map opens won levels and the next; trucks open with stars and the truck is kept', async t => {
+  const page = await open(t);
+  await page.click('#btnLevels');
+  assert.equal((await st(page)).screen, 'levels');
+  assert.equal(await page.locator('#lGrid .lv:not([disabled])').count(), 1, 'only 1-1 at first');
+  await page.click('#lBack');
+  await page.evaluate(() => __game.give(15));
+  await page.click('#btnLevels');
+  assert.equal(await page.locator('#lGrid .lv:not([disabled])').count(), 6);
+  await page.locator('#lTabs .tab').nth(1).click();
+  assert.equal(await page.locator('#lGrid .lv:not([disabled])').count(), 1, '15 stars open world 2');
+  await page.locator('#lGrid .lv').first().click();
+  assert.equal((await st(page)).id, 'w2-1');
+  await tap(page, 'Escape');
+  await page.click('#btnMenu');
+  assert.equal(await page.isVisible('#truckDot'), true, 'new trucks to look at');
+  await page.click('#btnTrucks');
+  assert.equal(await page.locator('#kGrid .tk.locked').count(), 4);
+  await page.locator('#kGrid .tk').nth(3).click();
+  assert.equal((await stored(page, KEY)).truck, 3);
+  await page.locator('#kGrid .tk').nth(7).click();
+  assert.equal((await stored(page, KEY)).truck, 3, 'a locked truck stays locked');
+  await page.click('#kBack');
+  assert.equal(await page.isVisible('#truckDot'), false);
+});
 
-  await page.locator('#btnPlay').click();
-  await step(page, 2);
-  const muteBox = await page.locator('.sg-mute').boundingBox();
-  const inkBox = await page.locator('.ink-meter').boundingBox();
-  const dockBox = await page.locator('.hud-dock').boundingBox();
-  assert.ok(inkBox.x + inkBox.width < muteBox.x, 'ink meter clears mute button');
-  assert.ok(dockBox.y + dockBox.height <= 620, 'bottom dock fits inside 620px height');
-
-  await dragWorld(page, [[6.8, 4.95], [10.8, 4.95], [15.2, 4.95]]);
-  await page.keyboard.press('Space');
-  await run(page, 260);
-  const s = await state(page);
-  assert.equal(s.won, true);
-  assert.equal(s.particles, 0, 'no particles in reduced motion');
-  assert.equal(s.shake, 0, 'no screen shake in reduced motion');
+test('an old save keeps its stars and truck; a full disk warns and Retry saves; reload keeps the stars', async t => {
+  const old = { v: 3, stars: [3, 2, 1, 3, 3, 3, 3, 1], skin: 1, coins: 30, bestLevel: 7 };
+  const page = await open(t, { storage: { [KEY]: old } });
+  let s = await st(page);
+  assert.equal(s.total, 19);
+  assert.equal(await page.textContent('#tStars'), '19');
+  await page.evaluate(() => { h.failSave = true; });
+  await tap(page, 'Enter');
+  assert.equal((await st(page)).id, 'w1-8', 'the first old level not won');
+  await page.evaluate(() => __game.solve());
+  await tap(page, 'Space');
+  await stepUntil(page, () => __game.state.screen === 'win', 900, 10);
+  assert.equal(await page.isVisible('.sg-save-status'), true, 'a full disk is shown');
+  await page.evaluate(() => { h.failSave = false; });
+  await page.click('.sg-save-status button');
+  const saved = await stored(page, KEY);
+  assert.deepEqual([saved.v, saved.stars[7], saved.stars[8], saved.truck], [4, 3, 1, 1]);
+  await page.reload();
+  await page.waitForFunction(() => window.__game);
+  assert.equal((await st(page)).total, 22);
 });

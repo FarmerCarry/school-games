@@ -1,790 +1,439 @@
-/* Magic Crayon 3D (القلم السحري) — UI controller, Kit integration, controls,
- * ghost coach, DDA adaptive assist, sound effects (Kit.juice), and window.__game hook. */
+/* القلم السحري — screens, drawing with the pointer, the camera shake and pops, hints, the
+ * level map, the trucks and saves, around the rules (engine.js) and the drawing (art.js).
+ * One level played is one Kit.stats round: it ends 'win' at the flag (with its stars) or
+ * 'quit' when the child leaves it or starts it over. Each crash is a Kit.track miss. */
 (function () {
   'use strict';
-  var MC = window.MagicCrayon;
-  var J = Kit.juice;
-  function $(id) { return document.getElementById(id); }
+  var Kit = window.Kit, MC = window.MagicCrayon, A = MC.art, J = Kit.juice, M = Math, U = A.U;
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('game');
+  var view = Kit.fit(canvas, A.W, A.H, { maxDpr: 1.5 });
+  var g = view.ctx;
+  var fx = Kit.particles(), shake = Kit.shake({ decay: 5 });
+  Kit.muteButton();
+  var L = MC.LEVELS;
 
-  var canvas = $('scene');
-  var body = document.body;
-
-  /* --------------------------------------------------------------- save v3 */
+  /* ------------------------------------------------------------ saves */
   var store = Kit.store('magic-crayon');
-  var saveStatus = Kit.saveStatus({ retry: persistSave });
   var save = MC.loadSave(store.get('save', null));
-
-  function persistSave() {
-    if (store.set('save', save) === false) {
-      saveStatus.failed();
-      return false;
-    }
-    saveStatus.saved();
-    return true;
-  }
-
-  /* ------------------------------------------------------------ Kit.dda */
+  var saveUI = Kit.saveStatus({ retry: function () { persist(); } });
+  function persist() { if (store.set('save', save) === false) { saveUI.failed(); return false; } saveUI.saved(); return true; }
   var dda = Kit.dda('magic-crayon', { id: 'main', target: 0.72, tiers: 5 });
 
-  function currentDdaOpts() {
-    return {
-      inkMul: dda.value(1.42, 0.98),
-      gravityScale: dda.value(0.92, 1.02),
-      tractionBonus: dda.value(1.08, 1.0)
-    };
+  /* ------------------------------------------------------------ state */
+  var screen = 'title', back = 'title';
+  var G = { li: 0, w: null, page: null, budget: 99, crayon: 0, draw: null, open: false, crashes: 0, hint: false,
+    spin: 0, squash: 0, t: 0, resetT: 0, winT: 0, tip: '', tipT: 0, tab: 0, frames: 0, tries: 0 };
+  var demo = { w: null, page: null, t: 0, spin: 0, wait: 0 };
+  var SCREENS = { title: 'scrTitle', pause: 'scrPause', win: 'scrWin', levels: 'scrLevels', trucks: 'scrTrucks' };
+  function setScreen(s) {
+    screen = s;
+    for (var k in SCREENS) $(SCREENS[k]).hidden = k !== s;
+    $('hud').hidden = !(s === 'play' || s === 'pause' || s === 'win');
+    document.body.dataset.screen = s;
+    if (s === 'title') paintTitle();
+    if (s === 'play' && document.hasFocus()) { try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } }
+  }
+  function say(t) { $('live').textContent = t; }
+  function truckModel() { return MC.TRUCKS[save.truck] || MC.TRUCKS[0]; }
+  function newTrucks() { return MC.TRUCKS.filter(function (t, i) { return MC.truckOpen(save, i); }).length; }
+  function paintTitle() {
+    var n = MC.next(save);
+    $('tStars').textContent = MC.total(save);
+    $('tNext').textContent = 'المرحلة ' + L[n].id.slice(1);
+    $('tTrucks').textContent = newTrucks() + '/' + MC.TRUCKS.length;
+    $('truckDot').hidden = !(newTrucks() > save.seenTrucks);
   }
 
-  /* ---------------------------------------------------------------- state */
-  var screen = 'title'; // 'title' | 'play' | 'pause' | 'win' | 'levels' | 'garage' | 'error'
-  var returnScreen = 'title';
-  var levelIdx = 0;
-  var selectedWorldTab = 0;
-  var world = MC.createWorld(0);
-  var view = null;
-  var loop = null;
-  var failed = false;
-  var live = false;
-  var queuedAction = null;
-  var contextLost = false;
-  var dirty = true;
-  var lastRenderMs = 0;
-
-  // Pointer & drawing state
-  var pointer = { x: MC.WORLD_W / 2, y: MC.WORLD_H / 2, visible: false, drawing: false, pointerId: null };
-  var drawFxCd = 0;
-  var coachSeen = false;
-  var tutorialStarted = false;
-  var tutorialDone = false;
-  var roundOpen = false;
-  var winDelay = 0;
-  var pendingWin = null;
-  var bannerTimer = 0;
-  var guideNudgeT = 0;
-  var lastHudInk = -1;
-  var lastHudStars = -1;
-  var lastHudRolling = null;
-  var lastHudCrayon = -1;
-
-  function say(text) { $('live').textContent = text; }
-
-  function showToast(text, dur) {
-    var el = $('banner');
-    el.textContent = text;
-    el.hidden = false;
-    bannerTimer = dur || 1.5;
-  }
-
-  function focusCanvas() {
-    try { canvas.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-  }
-
-  /* ------------------------------------------------------------ screens */
-  var OVERLAYS = {
-    title: 'scrTitle',
-    pause: 'scrPause',
-    win: 'scrWin',
-    levels: 'scrLevels',
-    garage: 'scrGarage',
-    error: 'scrError'
-  };
-
-  function setScreen(next) {
-    screen = next;
-    body.dataset.screen = next;
-    for (var k in OVERLAYS) $(OVERLAYS[k]).hidden = k !== next;
-    $('hud').hidden = !(next === 'play' || next === 'pause' || next === 'win');
-    dirty = true;
-    if (document.activeElement && document.activeElement !== canvas && document.activeElement.blur) {
-      document.activeElement.blur();
-    }
-    if (next === 'play') focusCanvas();
-  }
-
-  function closeRoundIfOpen(reason) {
-    if (roundOpen) {
-      roundOpen = false;
-      Kit.stats.end(reason || 'quit');
-    }
-  }
-
-  function setupTitleShowcase() {
-    // Load level 1-1 with a cheerful sample bridge so the live 3D title diorama pops!
-    world = MC.createWorld(0);
-    MC.addStroke(world, MC.CRAYON_BRIDGE, [[6.8, 4.95], [10.8, 5.2], [15.2, 4.95]]);
-    if (view) {
-      view.clearParticles();
-      view.loadLevel(world);
-      view.applySkin(save.skin);
-    }
-    $('titleStars').textContent = MC.totalStars(save) + '/' + (MC.LEVELS.length * 3);
-    setScreen('title');
-  }
-
-  function startLevel(idx) {
-    if (!live) { queuedAction = function () { startLevel(idx); }; return; }
-    closeRoundIfOpen('quit');
-    levelIdx = Math.max(0, Math.min(MC.LEVELS.length - 1, idx | 0));
-    world = MC.createWorld(levelIdx, currentDdaOpts());
-    pendingWin = null;
-    winDelay = 0;
-    pointer.drawing = false;
-    pointer.pointerId = null;
-
-    var lv = world.level;
-    var rid = 'w' + (lv.world + 1) + '-' + lv.stage;
-    Kit.stats.round(rid);
-    roundOpen = true;
-
-    if (levelIdx === 0 && !tutorialStarted) {
-      tutorialStarted = true;
-      Kit.stats.tutorial('start');
-    }
-
-    if (view) {
-      view.clearParticles();
-      view.loadLevel(world);
-      view.applySkin(save.skin);
-    }
-
-    lastHudInk = -1;
-    lastHudStars = -1;
-    lastHudRolling = null;
-    lastHudCrayon = -1;
-    guideNudgeT = 0;
-    syncHud();
+  /* ------------------------------------------------------------ a level */
+  function openLevel(i) {
+    closeRound();
+    G.li = i; var lv = L[i];
+    G.w = MC.create(lv);
+    G.page = A.page(lv);
+    G.budget = MC.inkFor(lv, dda.tier - 1);
+    G.crayon = M.min(save.crayon, lv.crayons - 1);
+    G.draw = null; G.crashes = 0; G.hint = false; G.resetT = 0; G.winT = 0; G.tries = 0;
+    G.open = true;
+    fx.clear();
+    if (i === 0 && save.coach) Kit.stats.tutorial('start');
+    Kit.stats.round(lv.id);
+    Kit.track.tier(dda.tier);
+    Kit.keys.reset();
+    paintHud();
     setScreen('play');
-    showToast(lv.name, 1.8);
-    say(lv.name);
+    tip(lv.tip || '', 6);
+    say('المرحلة ' + lv.id.slice(1) + ': ' + lv.name);
   }
-
-  function restartLevel() {
-    if (!live) return;
-    J.tap();
-    startLevel(levelIdx);
+  function closeRound() { if (G.open) { G.open = false; Kit.stats.end('quit'); } }
+  function restartLevel() { J.back(); openLevel(G.li); }
+  function paintHud() {
+    var lv = L[G.li], w = G.w;
+    $('hLevel').textContent = lv.id.slice(1);
+    $('hName').textContent = lv.name;
+    var st = $('hStars').children;
+    for (var i = 0; i < 3; i++) st[i].className = w && i < w.got ? 'on' : '';
+    var crs = $('crayons').children;
+    for (var k = 0; k < 3; k++) { crs[k].hidden = k >= lv.crayons; crs[k].setAttribute('aria-checked', String(k === G.crayon)); }
+    $('crayons').hidden = lv.crayons < 2;
+    paintInk();
+    var going = w && w.go;
+    $('btnGo').textContent = going ? '■ قف' : '▶ انطلق!';
+    $('btnGo').classList.toggle('stop', !!going);
+    $('btnGo').classList.toggle('wiggle', !going && w && w.strokes.length > 0 && G.tries === 0);
+    $('btnUndo').disabled = !(w && w.strokes.length);
+    $('btnClear').disabled = !(w && w.strokes.length);
+    $('btnHint').hidden = G.crashes < 2 && !G.hint;
+    $('btnHint').classList.toggle('glow', !G.hint && G.crashes >= 2);
   }
-
-  function pauseGame() {
-    if (screen !== 'play') return;
-    if (world.activeStroke) MC.endStroke(world);
-    pointer.drawing = false;
-    pointer.pointerId = null;
-    $('pauseStage').textContent = world.level.id + ' · ' + world.level.name;
-    setScreen('pause');
+  function paintInk() {
+    var left = M.max(0, 1 - G.w.ink / G.budget);
+    $('inkFill').style.width = (left * 100).toFixed(1) + '%';
+    $('inkFill').parentNode.parentNode.classList.toggle('low', left < 0.2);
   }
-
-  function resumeGame() {
-    if (screen !== 'pause') return;
+  function tip(text, secs) {
+    G.tip = text; G.tipT = text ? secs || 4 : 0;
+    $('tip').hidden = !text; $('tip').textContent = text;
+  }
+  function banner(text, small) {
+    var b = $('banner');
+    b.innerHTML = text + (small ? '<small>' + small + '</small>' : '');
+    b.hidden = false; G.bannerT = 1.2;
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+  }
+  function pickCrayon(k) {
+    if (k >= L[G.li].crayons || k === G.crayon) return;
+    G.crayon = k; save.crayon = k;
     J.select();
-    setScreen('play');
+    paintHud();
+    say('قلم ' + MC.CRAYONS[k].name + ': ' + MC.CRAYONS[k].tip);
   }
-
-  function goHome() {
+  function go() {
+    var w = G.w;
+    if (screen !== 'play' || G.winT) return;
+    if (w.go) { stopTruck(); return; }
+    if (w.crash) return;
+    if (MC.go(w)) {
+      G.tries++;
+      J.whoosh(0.9);
+      tip('');
+      paintHud();
+      say('انطلقت الشاحنة!');
+    }
+  }
+  // Space while driving: the truck goes back to the start at once, the drawing stays.
+  function stopTruck() {
+    MC.reset(G.w); G.resetT = 0;
     J.back();
-    closeRoundIfOpen('quit');
-    setupTitleShowcase();
+    paintHud();
+  }
+  function undo() {
+    if (!G.w.strokes.length || screen !== 'play') return;
+    MC.undo(G.w); J.back(); paintHud();
+  }
+  function clearDrawing() {
+    if (!G.w.strokes.length) return;
+    MC.clear(G.w); MC.reset(G.w); J.back(); paintHud();
+  }
+  function showHint() {
+    if (G.hint) return;
+    G.hint = true; J.chime(1);
+    tip('💡 ارسم فوق الخطوط المنقّطة!', 5);
+    paintHud();
   }
 
-  /* --------------------------------------------------------------- HUD */
-  function syncHud() {
-    var lv = world.level;
-    $('hudStage').textContent = lv.id;
-
-    if (lastHudStars !== world.starsCollected) {
-      lastHudStars = world.starsCollected;
-      var nodes = $('hudStars').children;
-      for (var i = 0; i < nodes.length; i++) {
-        nodes[i].classList.toggle('on', i < world.starsCollected);
-      }
+  /* ------------------------------------------------------------ events of a run */
+  var WHY = { spike: 'أوه! الأشواك 🌵', fall: 'سقطت الشاحنة! 💨', flip: 'انقلبت الشاحنة! 🙃', stuck: 'علقت الشاحنة! 🧱' };
+  function handle(w) {
+    for (var i = 0; i < w.ev.length; i++) {
+      var e = w.ev[i], tr = w.truck;
+      if (e.type === 'star') {
+        J.coin(); Kit.track.hit();
+        fx.burst(e.x * U, e.y * U, { count: 18, colors: ['#ffd23f', '#fff3a8', '#ff9f1a'], speed: 260, life: 0.7, gravity: 300 });
+        pop('⭐', e.x, e.y);
+        paintHud();
+      } else if (e.type === 'turbo') {
+        J.whoosh(1.2); shake.add(4);
+        fx.burst(tr.x * U - 30, tr.y * U + 10, { count: 10, colors: ['#ff7a1a', '#ffd08a'], speed: 180, life: 0.4, gravity: -60 });
+      } else if (e.type === 'bounce') {
+        J.jump(1); G.squash = 1;
+        fx.burst(tr.x * U, tr.y * U + 20, { count: 10, colors: ['#21c063', '#a6f0c2'], speed: 200, life: 0.45 });
+      } else if (e.type === 'land') {
+        J.land(M.min(1, e.air)); G.squash = M.min(1, e.air); shake.add(M.min(8, e.air * 6));
+        fx.burst(tr.x * U, tr.y * U + 24, { count: 8, color: '#c9b79a', speed: 120, life: 0.4, gravity: 200 });
+      } else if (e.type === 'crash') {
+        G.crashes++;
+        Kit.track.miss(); dda.result(0);
+        J.impact(0.8); shake.add(10);
+        fx.burst(tr.x * U, tr.y * U, { count: 26, colors: ['#ff3b4e', '#ffd23f', '#555'], speed: 320, life: 0.8 });
+        banner(WHY[e.why] || 'أوه!', 'سنحاول مرة أخرى…');
+        G.resetT = 1.1;
+        if (G.crashes === 2 && !G.hint) tip('💡 هل تريد تلميحًا؟ اضغط زر التلميح أو H', 5);
+        paintHud();
+        say(WHY[e.why] || 'اصطدمت');
+      } else if (e.type === 'win') win(e.stars);
     }
-
-    var pct = world.inkBudget > 0 ? Math.max(0, Math.round(((world.inkBudget - world.inkUsed) / world.inkBudget) * 100)) : 0;
-    if (lastHudInk !== pct || lastHudCrayon !== world.crayonType) {
-      lastHudInk = pct;
-      var fill = $('inkFill');
-      fill.style.width = pct + '%';
-      fill.className = 'ink-fill c' + world.crayonType + (pct <= 18 ? ' low' : '');
-      $('inkPct').textContent = pct + '%';
-    }
-
-    if (lastHudCrayon !== world.crayonType) {
-      lastHudCrayon = world.crayonType;
-      for (var c = 0; c < 3; c++) {
-        var btn = $('ink' + c);
-        btn.classList.toggle('active', world.crayonType === c);
-        btn.classList.toggle('rec', lv.recCrayon === c && world.strokes.length === 0);
-      }
-    }
-
-    if (lastHudRolling !== world.rolling) {
-      lastHudRolling = world.rolling;
-      var go = $('btnLaunch');
-      go.classList.toggle('rolling', world.rolling);
-      go.classList.toggle('pulse', !world.rolling && world.strokes.length > 0);
-      $('launchLbl').textContent = world.rolling ? 'منطلق!' : 'انطلق!';
-    } else {
-      $('btnLaunch').classList.toggle('pulse', !world.rolling && world.strokes.length > 0);
-    }
+    w.ev.length = 0;
+  }
+  function pop(text, x, y) {
+    var el = document.createElement('div');
+    el.className = 'mc-pop'; el.textContent = text;
+    var r = canvas.getBoundingClientRect();
+    el.style.cssText = 'position:fixed;z-index:3;pointer-events:none;font-size:34px;left:' + (r.left + x * U * view.scale) + 'px;top:' + (r.top + y * U * view.scale) + 'px;transform:translate(-50%,-50%);transition:transform .7s ease-out,opacity .7s;';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.style.transform = 'translate(-50%,-180%) scale(1.4)'; el.style.opacity = '0'; });
+    setTimeout(function () { el.remove(); }, 750);
+  }
+  function win(stars) {
+    var lv = L[G.li], before = save.stars[G.li], trucksBefore = newTrucks();
+    G.open = false;
+    Kit.stats.end('win', stars);
+    Kit.track.hit(); dda.result(1);
+    if (G.li === 0 && save.coach) { save.coach = false; Kit.stats.tutorial('done'); }
+    save.stars[G.li] = M.max(before, stars);
+    save.wins++;
+    persist();
+    J.levelUp();
+    fx.burst(lv.flag[0] * U, (lv.flag[1] - 2) * U, { count: 40, colors: ['#ff3b4e', '#ffd23f', '#2f80ed', '#21c063', '#ff5ca8'], speed: 380, life: 1.1, gravity: 260 });
+    G.winT = 0.9;
+    // the card follows a beat later
+    var wst = $('wStars').children;
+    for (var i = 0; i < 3; i++) wst[i].className = i < stars ? 'on' : '';
+    $('wTitle').textContent = stars === 3 ? 'ممتاز!' : stars ? 'رائع!' : 'وصلت!';
+    var line = stars === 3 ? 'جمعت كل النجوم!' : 'اجمع النجوم الثلاث في رحلة واحدة!';
+    if (before === 3 && stars < 3) line = 'نجومك الثلاث محفوظة.';
+    $('wLine').textContent = line;
+    var news = [], after = newTrucks();
+    if (after > trucksBefore) news.push('🚚 شاحنة جديدة: «' + MC.TRUCKS[after - 1].name + '»!');
+    var nx = G.li + 1;
+    if (nx < L.length && nx % 8 === 0 && !before) news.push('🌍 عالم جديد: ' + MC.WORLDS[nx / 8].name + '!');
+    $('wNews').hidden = !news.length; $('wNews').textContent = news.join(' ');
+    $('btnNext').hidden = G.li >= L.length - 1 || !MC.isOpen(save, G.li + 1);
+    say('وصلت إلى العلم! النجوم: ' + stars);
+  }
+  function next() {
+    if (G.li + 1 < L.length && MC.isOpen(save, G.li + 1)) { J.select(); openLevel(G.li + 1); }
+    else { J.select(); showLevels(); }
   }
 
-  /* ------------------------------------------------------ level select UI */
-  function buildWorldTabs() {
-    var box = $('worldTabs');
-    box.innerHTML = '';
-    MC.WORLDS.forEach(function (w, i) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'wtab' + (i === selectedWorldTab ? ' active' : '');
-      btn.textContent = w.name;
-      btn.addEventListener('click', function () {
-        J.tap();
-        selectedWorldTab = i;
-        renderLevelSelect();
-      });
-      box.appendChild(btn);
-    });
+  /* ------------------------------------------------------------ drawing with the pointer */
+  function toWorld(e) { var p = view.toLogical(e.clientX, e.clientY); return { x: p.x / U, y: p.y / U }; }
+  var lastScribble = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    if (screen !== 'play' || G.winT) return;
+    if (e.button === 2) { undo(); return; }
+    if (e.button !== 0) return;
+    var p = toWorld(e);
+    if (G.w.ink >= G.budget - 0.3) { J.error(); banner('نفد الحبر! 🖍️', 'تراجع أو امسح لترسم من جديد'); return; }
+    if (!MC.canDraw(G.w, p.x, p.y)) { J.error(); return; }
+    G.draw = [p.x, p.y]; G.drawLen = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* old browsers */ }
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!G.draw) return;
+    var p = toWorld(e), n = G.draw.length, d = M.hypot(p.x - G.draw[n - 2], p.y - G.draw[n - 1]);
+    if (d < 0.12) return;
+    if (G.w.ink + G.drawLen + d > G.budget) return;
+    G.draw.push(p.x, p.y); G.drawLen += d;
+    var now = performance.now();
+    if (now - lastScribble > 70) { lastScribble = now; Kit.audio.noise({ dur: 0.05, vol: 0.05, filter: 1800 + M.random() * 900 }); }
+  });
+  function endDraw() {
+    if (!G.draw) return;
+    var pts = G.draw; G.draw = null;
+    if (pts.length < 4) { tip('اسحب لترسم خطًّا! 🖍️', 3); return; }
+    var added = MC.addStroke(G.w, G.crayon, pts, G.budget);
+    if (added.length) {
+      J.pop(0.9);
+      if (G.li === 0 && !G.w.go && G.tries === 0) tip('ممتاز! الآن اضغط ▶ انطلق! أو المسافة', 5);
+    } else J.error();
+    paintHud();
   }
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  function renderLevelSelect() {
-    var tabs = $('worldTabs').children;
-    for (var t = 0; t < tabs.length; t++) tabs[t].classList.toggle('active', t === selectedWorldTab);
-    var grid = $('levelGrid');
-    grid.innerHTML = '';
-    var nextOpen = MC.nextUnfinishedLevel(save);
-    MC.LEVELS.forEach(function (lv, idx) {
-      if (lv.world !== selectedWorldTab) return;
-      var open = MC.isLevelOpen(save, idx);
-      var st = save.stars[idx] | 0;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lvl-btn' + (open ? '' : ' locked') + (st > 0 ? ' done' : '') + (idx === nextOpen && open ? ' next' : '');
-      btn.dataset.level = String(idx);
-      var starHtml = '';
-      for (var k = 0; k < 3; k++) starHtml += k < st ? '<b>★</b>' : '★';
-      btn.innerHTML = '<span dir="ltr">' + lv.id + '</span><span class="lvl-stars">' + (open ? starHtml : '🔒') + '</span>';
-      btn.disabled = !open;
-      btn.addEventListener('click', function () {
-        if (!open) { J.error(); return; }
-        J.select();
-        startLevel(idx);
-      });
-      grid.appendChild(btn);
-    });
-  }
+  /* ------------------------------------------------------------ keys */
+  window.addEventListener('keydown', function (e) {
+    var c = e.code;
+    if (!Kit.isGameKeyEvent(e) && c !== 'KeyZ' && c !== 'KeyH') return;
+    if (screen === 'title') {
+      if ((c === 'Enter' || c === 'Space') && !e.repeat) { e.preventDefault(); playNext(); }
+    } else if (screen === 'play') {
+      if (c === 'Space' || c === 'Enter') { e.preventDefault(); if (!e.repeat) go(); }
+      else if (c === 'Digit1' || c === 'Numpad1') pickCrayon(0);
+      else if (c === 'Digit2' || c === 'Numpad2') pickCrayon(1);
+      else if (c === 'Digit3' || c === 'Numpad3') pickCrayon(2);
+      else if (c === 'KeyZ' && !e.repeat) undo();
+      else if (c === 'KeyR' && !e.repeat) restartLevel();
+      else if (c === 'KeyH' && !e.repeat && G.crashes >= 2) showHint();
+      else if ((c === 'KeyP' || c === 'Escape') && !e.repeat) pause();
+    } else if (screen === 'pause') {
+      if ((c === 'KeyP' || c === 'Escape') && !e.repeat) { e.preventDefault(); resume(); }
+    } else if (screen === 'win' && G.winT <= 0 && !e.repeat) {
+      if (c === 'Enter' || c === 'Space') { e.preventDefault(); next(); }
+      else if (c === 'KeyR') restartLevel();
+    } else if ((screen === 'levels' || screen === 'trucks') && c === 'Escape') { e.preventDefault(); goBack(); }
+  });
 
-  function openLevels(from) {
-    J.select();
-    returnScreen = from || screen;
-    if (screen === 'play' || screen === 'pause') closeRoundIfOpen('quit');
-    selectedWorldTab = MC.LEVELS[levelIdx].world;
-    renderLevelSelect();
+  /* ------------------------------------------------------------ menus */
+  function playNext() { J.select(); openLevel(MC.next(save)); }
+  function pause() { if (screen !== 'play') return; G.draw = null; $('pLevel').textContent = L[G.li].id.slice(1) + ' · ' + L[G.li].name; setScreen('pause'); say('استراحة'); }
+  function resume() { if (screen === 'pause') { J.select(); setScreen('play'); } }
+  function toMenu() { closeRound(); J.back(); setScreen('title'); }
+  function goBack() { J.back(); if (back === 'pause') setScreen('pause'); else if (back === 'win') setScreen('win'); else setScreen('title'); }
+  function showLevels() {
+    back = screen === 'pause' || screen === 'win' ? screen : 'title';
+    G.tab = G.w && screen !== 'title' ? L[G.li].world : M.floor(MC.next(save) / 8);
+    paintLevels();
     setScreen('levels');
   }
-
-  /* ------------------------------------------------------------ garage UI */
-  function renderGarage() {
-    var total = MC.totalStars(save);
-    $('garageStars').textContent = String(total);
-    var grid = $('skinGrid');
-    grid.innerHTML = '';
-    MC.SKINS.forEach(function (sk, idx) {
-      var unlocked = MC.isSkinUnlocked(save, idx);
-      var eq = save.skin === idx;
-      var card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'skin-card' + (eq ? ' equipped' : '') + (unlocked ? '' : ' locked');
-      card.dataset.skin = String(idx);
-      var bodyHex = '#' + sk.body.toString(16).padStart(6, '0');
-      var trimHex = '#' + sk.trim.toString(16).padStart(6, '0');
-      card.innerHTML =
-        '<div class="skin-swatch" style="background:' + bodyHex + '"><div class="skin-stripe" style="background:' + trimHex + '"></div></div>' +
-        '<span>' + sk.name + '</span>' +
-        '<span class="skin-req">' + (eq ? '✓ مختارة' : unlocked ? 'جاهزة' : '🔒 ' + sk.needStars + ' ⭐') + '</span>';
-      card.addEventListener('click', function () {
-        if (!unlocked) { J.error(); return; }
-        J.select();
-        save.skin = idx;
-        if (view) view.applySkin(idx);
-        persistSave();
-        renderGarage();
+  function paintLevels() {
+    var tabs = $('lTabs'); tabs.innerHTML = '';
+    MC.WORLDS.forEach(function (wd, i) {
+      var b = document.createElement('button'), open = MC.isOpen(save, i * 8);
+      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === G.tab));
+      b.textContent = (open ? '' : '🔒 ') + wd.name;
+      b.addEventListener('click', function () { G.tab = i; J.tap(); paintLevels(); });
+      tabs.appendChild(b);
+    });
+    var grid = $('lGrid'); grid.innerHTML = '';
+    var nx = MC.next(save);
+    for (var j = 0; j < 8; j++) (function (i) {
+      var lv = L[i], b = document.createElement('button'), open = MC.isOpen(save, i), n = save.stars[i];
+      b.type = 'button'; b.className = 'lv' + (i === nx ? ' next' : ''); b.disabled = !open;
+      b.innerHTML = '<b dir="ltr">' + (open ? lv.id.slice(1) : '🔒') + '</b><small>' + lv.name + '</small><span class="st">' + '★★★'.slice(0, n) + '<s>' + '★★★'.slice(n) + '</s></span>';
+      b.setAttribute('aria-label', 'المرحلة ' + lv.id.slice(1) + ' ' + lv.name + (open ? '، النجوم ' + n : '، مقفلة'));
+      b.addEventListener('click', function () { if (!open) { J.error(); return; } J.select(); openLevel(i); });
+      grid.appendChild(b);
+    })(G.tab * 8 + j);
+    var need = MC.WORLD_NEED[G.tab];
+    $('lNote').textContent = MC.isOpen(save, G.tab * 8) ? 'نجومك: ' + MC.total(save) + ' ⭐' : 'افتح هذا العالم بإنهاء العالم السابق أو بجمع ' + need + ' ⭐ (معك ' + MC.total(save) + ')';
+  }
+  function showTrucks() {
+    back = 'title';
+    save.seenTrucks = newTrucks(); persist();
+    $('kStars').textContent = MC.total(save);
+    var grid = $('kGrid'); grid.innerHTML = '';
+    MC.TRUCKS.forEach(function (t, i) {
+      var open = MC.truckOpen(save, i), b = document.createElement('button');
+      b.type = 'button'; b.className = 'tk' + (i === save.truck ? ' on' : '') + (open ? '' : ' locked');
+      var cv = document.createElement('canvas'); cv.width = 240; cv.height = 160;
+      b.appendChild(cv);
+      var name = document.createElement('span'); name.textContent = t.name; b.appendChild(name);
+      var sm = document.createElement('small'); sm.textContent = open ? (i === save.truck ? 'مختارة ✓' : 'اختر') : '🔒 ' + t.need + ' ⭐'; b.appendChild(sm);
+      A.preview(cv.getContext('2d'), t, 240, 160);
+      b.addEventListener('click', function () {
+        if (!open) { J.error(); return; }
+        save.truck = i; persist(); J.select(); showTrucks();
       });
-      grid.appendChild(card);
+      grid.appendChild(b);
     });
+    setScreen('trucks');
   }
 
-  function openGarage(from) {
-    J.select();
-    returnScreen = from || screen;
-    renderGarage();
-    setScreen('garage');
-  }
-
-  /* --------------------------------------------------------------- win UI */
-  function showWinScreen(info) {
-    var stars = info.stars;
-    var oldBest = save.stars[levelIdx] | 0;
-    var prevTotal = MC.totalStars(save);
-    var isNewBest = stars > oldBest;
-    if (isNewBest) save.stars[levelIdx] = stars;
-    if (levelIdx + 1 > save.bestLevel && levelIdx + 1 < MC.LEVELS.length) {
-      save.bestLevel = levelIdx + 1;
-    }
-    var newTotal = MC.totalStars(save);
-    persistSave();
-
-    // Check if a new truck skin just unlocked!
-    var unlockedSkin = null;
-    for (var i = 0; i < MC.SKINS.length; i++) {
-      if (MC.SKINS[i].needStars > prevTotal && MC.SKINS[i].needStars <= newTotal) {
-        unlockedSkin = MC.SKINS[i];
-      }
-    }
-
-    $('winBadge').hidden = !isNewBest;
-    $('winTitle').textContent = stars === 3 ? 'مذهل!' : stars === 2 ? 'رائع!' : 'أحسنت!';
-    var starEls = $('winStars').children;
-    for (var s = 0; s < starEls.length; s++) {
-      starEls[s].classList.toggle('on', s < stars);
-    }
-
-    var unlockEl = $('winUnlock');
-    if (unlockedSkin) {
-      unlockEl.textContent = '🎉 شاحنة جديدة: ' + unlockedSkin.name + '!';
-      unlockEl.hidden = false;
-    } else {
-      unlockEl.hidden = true;
-    }
-
-    var hasNext = levelIdx + 1 < MC.LEVELS.length;
-    $('btnNext').textContent = hasNext ? 'المرحلة التالية ▶' : 'العب من البداية ▶';
-    setScreen('win');
-    J.levelUp();
-  }
-
-  /* -------------------------------------------------- gameplay actions */
-  function pickCrayon(type) {
-    if (screen !== 'play') return;
-    MC.setCrayon(world, type);
-    J.tap();
-    syncHud();
-    dirty = true;
-  }
-
-  function doUndo() {
-    if (screen !== 'play') return;
-    if (MC.undoStroke(world)) {
-      J.back();
-      if (view) view.syncStrokes(world, false);
-      syncHud();
-      dirty = true;
-    }
-  }
-
-  function doLaunch() {
-    if (screen !== 'play') return;
-    var noBridge = levelIdx === 0 && world.strokes.length === 0;
-    if (MC.launch(world)) {
-      J.whoosh(0.8);
-      if (noBridge) guideNudgeT = 1.6;
-      if (levelIdx === 0 && world.strokes.length > 0 && !tutorialDone) {
-        tutorialDone = true;
-        Kit.stats.tutorial('done');
-      }
-      syncHud();
-      dirty = true;
-    }
-  }
-
-  /* ----------------------------------------------------- pointer drawing */
-  function updatePointer(e) {
-    if (!view) return;
-    var p = view.unproject(e.clientX, e.clientY);
-    pointer.x = p.x;
-    pointer.y = p.y;
-  }
-
-  canvas.addEventListener('pointerdown', function (e) {
-    if (screen !== 'play' || !view) return;
-    focusCanvas();
-    if (e.button === 2) {
-      e.preventDefault();
-      doUndo();
-      return;
-    }
-    if (e.button !== 0) return;
-    updatePointer(e);
-    pointer.visible = true;
-    if (MC.beginStroke(world, world.crayonType, pointer.x, pointer.y)) {
-      pointer.drawing = true;
-      pointer.pointerId = e.pointerId;
-      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      J.tap();
-      syncHud();
-      dirty = true;
-    } else if (world.inkUsed >= world.inkBudget - 0.15) {
-      J.error();
-      showToast('نفد الحبر! اضغط Z للتراجع', 1.2);
-    }
+  function on(id, fn) { $(id).addEventListener('click', fn); }
+  on('btnPlay', playNext);
+  on('btnLevels', function () { J.select(); showLevels(); });
+  on('btnTrucks', function () { J.select(); showTrucks(); });
+  on('btnPause', pause);
+  on('btnResume', resume);
+  on('btnRestart', restartLevel);
+  on('btnPLevels', function () { J.select(); showLevels(); });
+  on('btnMenu', toMenu);
+  on('btnGo', function () { go(); try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); } });
+  on('btnUndo', undo);
+  on('btnClear', clearDrawing);
+  on('btnHint', showHint);
+  on('btnNext', next);
+  on('btnReplay', restartLevel);
+  on('btnWLevels', function () { J.select(); showLevels(); });
+  on('lBack', goBack);
+  on('kBack', goBack);
+  $('crayons').addEventListener('click', function (e) {
+    var b = e.target.closest('.cr');
+    if (b) { pickCrayon(+b.dataset.k); try { canvas.focus({ preventScroll: true }); } catch (err) { canvas.focus(); } }
   });
 
-  canvas.addEventListener('pointermove', function (e) {
-    if (!view) return;
-    updatePointer(e);
-    if (screen === 'play') pointer.visible = true;
-    if (pointer.drawing && screen === 'play') {
-      if (MC.extendStroke(world, pointer.x, pointer.y)) {
-        if (drawFxCd <= 0) {
-          drawFxCd = 0.06;
-          var cr = MC.CRAYONS[world.crayonType];
-          view.burst(pointer.x, pointer.y, {
-            count: 2, colors: [cr.hex, cr.accent], speed: 2.2, up: 0.6, life: 0.3, size: 0.55, gravity: -6
-          });
-        }
-        syncHud();
-        dirty = true;
-      }
-    }
-  });
-
-  function finishPointerDraw(e) {
-    if (!pointer.drawing) return;
-    if (e && pointer.pointerId != null && e.pointerId !== pointer.pointerId) return;
-    pointer.drawing = false;
-    pointer.pointerId = null;
-    MC.endStroke(world);
-    syncHud();
-    dirty = true;
-  }
-
-  canvas.addEventListener('pointerup', finishPointerDraw);
-  canvas.addEventListener('pointercancel', finishPointerDraw);
-  canvas.addEventListener('pointerleave', function () {
-    if (!pointer.drawing) pointer.visible = false;
-  });
-
-  /* ------------------------------------------------------------ keyboard */
-  function handleKeys() {
-    var K = Kit.keys;
-    if (screen === 'title') {
-      if (K.anyPressed(['Space', 'Enter'])) {
-        J.select();
-        startLevel(MC.nextUnfinishedLevel(save));
-      }
-      return;
-    }
-    if (screen === 'pause') {
-      if (K.anyPressed(['KeyP', 'Escape'])) resumeGame();
-      else if (K.pressed('KeyR')) restartLevel();
-      return;
-    }
-    if (screen === 'win') {
-      if (K.anyPressed(['Space', 'Enter'])) {
-        J.select();
-        startLevel(levelIdx + 1 < MC.LEVELS.length ? levelIdx + 1 : 0);
-      } else if (K.pressed('KeyR')) {
-        restartLevel();
-      } else if (K.pressed('Escape')) {
-        openLevels('title');
-      }
-      return;
-    }
-    if (screen === 'levels' || screen === 'garage') {
-      if (K.pressed('Escape')) {
-        J.back();
-        setScreen(returnScreen === 'play' ? 'play' : 'title');
-      }
-      return;
-    }
-    if (screen !== 'play') return;
-
-    if (K.anyPressed(['KeyP', 'Escape'])) { pauseGame(); return; }
-    if (K.pressed('Digit1')) pickCrayon(0);
-    else if (K.pressed('Digit2')) pickCrayon(1);
-    else if (K.pressed('Digit3')) pickCrayon(2);
-    if (K.pressed('KeyZ')) doUndo();
-    if (K.pressed('KeyR')) restartLevel();
-    if (K.pressed('Space')) doLaunch();
-  }
-
-  /* -------------------------------------------------------- simulation step */
-  function processWorldEvents(events) {
-    for (var i = 0; i < events.length; i++) {
-      var ev = events[i];
-      if (ev.type === 'star') {
-        Kit.track.hit();
-        J.star(ev.count);
-        if (view) view.burst(ev.x, ev.y, { count: 14, colors: [0xffd22b, 0xfff59e, 0xffffff], speed: 6.2, up: 3.0, life: 0.75, size: 1.15 });
-      } else if (ev.type === 'crate') {
-        Kit.track.hit();
-        J.impact(0.65);
-        if (view) {
-          view.addShake(0.65);
-          view.burst(ev.x, ev.y, { count: 16, colors: [0xd99043, 0x9c5922, 0xffd23f], speed: 6.8, up: 3.5, life: 0.72, size: 1.05 });
-        }
-      } else if (ev.type === 'boost') {
-        J.whoosh(0.95);
-        if (view) {
-          view.addShake(0.35);
-          view.burst(ev.x, ev.y, { count: 10, colors: [0xff7b1a, 0xffe047, 0xffffff], speed: 5.5, up: 2.0, life: 0.45, size: 0.95 });
-        }
-      } else if (ev.type === 'bounce') {
-        J.jump(0.9);
-        if (view) {
-          view.addShake(0.45);
-          view.burst(ev.x, ev.y, { count: 14, colors: [0x2de380, 0xd9ff70, 0xffffff], speed: 6.0, up: 4.0, life: 0.55, size: 1.0 });
-        }
-      } else if (ev.type === 'bumper') {
-        J.pop(0.9);
-        if (view) {
-          view.popBumper(ev.idx);
-          view.addShake(0.55);
-          view.burst(ev.x, ev.y, { count: 14, colors: [0xff4fa3, 0xffd23f, 0xffffff], speed: 6.5, up: 3.2, life: 0.6, size: 1.05 });
-        }
-      } else if (ev.type === 'land') {
-        J.land(ev.power);
-        if (view) view.burst(ev.x, ev.y, { count: 5, colors: [0xfff4d6, 0xd9c2a3], speed: 2.6, up: 1.2, life: 0.35, size: 0.65 });
-      } else if (ev.type === 'crash') {
-        Kit.track.miss();
-        dda.result(0);
-        J.fail();
-        if (view) {
-          view.addShake(0.85);
-          view.burst(ev.x, ev.y, { count: 22, colors: [0xff477e, 0xffd23f, 0x22b8ff, 0xffffff], speed: 7.5, up: 4.5, life: 0.78, size: 1.15 });
-        }
-        showToast('أعد المحاولة!', 0.9);
-      } else if (ev.type === 'win') {
-        Kit.track.hit();
-        dda.result(0.5 + (ev.stars / 3) * 0.5);
-        if (roundOpen) {
-          roundOpen = false;
-          Kit.stats.end('win', ev.stars);
-        }
-        J.chime(ev.stars);
-        if (view) {
-          view.burst(ev.x, ev.y, { count: 44, colors: [0xff477e, 0xffd23f, 0x22b8ff, 0x2de380, 0xffffff], speed: 9.2, up: 6.2, life: 1.25, size: 1.25 });
-        }
-        pendingWin = ev;
-        winDelay = 0.75;
-      } else if (ev.type === 'reset') {
-        syncHud();
-      }
-    }
-  }
-
+  /* ------------------------------------------------------------ the loop */
   function update(dt) {
-    handleKeys();
+    G.frames++;
+    if (screen === 'title' || screen === 'levels' || screen === 'trucks') return updateDemo(dt);
+    // a pause freezes everything; the win card keeps the flag and the confetti going
+    if (screen !== 'play' && screen !== 'win') return;
+    G.t += dt;
+    shake.update(dt); fx.update(dt);
+    if (G.bannerT > 0 && (G.bannerT -= dt) <= 0) $('banner').hidden = true;
+    G.squash = M.max(0, G.squash - dt * 4);
+    if (screen !== 'play') return;
+    var w = G.w;
+    if (G.tipT > 0 && (G.tipT -= dt) <= 0) tip('');
+    MC.step(w, dt);
+    handle(w);
+    var tr = w.truck;
+    G.spin += (tr.vx * M.cos(tr.a) + tr.vy * M.sin(tr.a)) * dt / 0.44;
+    if (G.resetT > 0 && (G.resetT -= dt) <= 0) { MC.reset(w); paintHud(); }
+    if (G.winT > 0 && (G.winT -= dt) <= 0) { G.winT = 0; setScreen('win'); }
     Kit.keys.endFrame();
-
-    if (drawFxCd > 0) drawFxCd = Math.max(0, drawFxCd - dt);
-    if (guideNudgeT > 0 && screen !== 'pause') guideNudgeT = Math.max(0, guideNudgeT - dt);
-    if (bannerTimer > 0 && screen !== 'pause') {
-      bannerTimer -= dt;
-      if (bannerTimer <= 0) $('banner').hidden = true;
-    }
-
-    if (screen === 'play') {
-      if (world.rolling) Kit.stats.busy();
-      MC.step(world, dt);
-      var events = MC.consumeEvents(world);
-      if (events.length) {
-        processWorldEvents(events);
-        syncHud();
-      }
-      if (pendingWin) {
-        winDelay -= dt;
-        if (winDelay <= 0) {
-          var info = pendingWin;
-          pendingWin = null;
-          showWinScreen(info);
-        }
-      }
-      dirty = true;
-    } else if (screen !== 'pause') {
-      dirty = true;
-    }
   }
-
+  function updateDemo(dt) {
+    demo.t += dt;
+    if (!demo.w) { demo.w = MC.create(L[0]); demo.page = A.page(L[0]); L[0].sol.forEach(function (s) { MC.addStroke(demo.w, s.k, s.p, null); }); demo.wait = 1; }
+    var w = demo.w;
+    if (demo.wait > 0) { if ((demo.wait -= dt) <= 0) MC.go(w); }
+    MC.step(w, dt);
+    w.ev.length = 0;
+    demo.spin += w.truck.vx * dt / 0.44;
+    if (w.done || w.crash) { demo.hold = (demo.hold || 0) + dt; if (demo.hold > 1.2) { demo.hold = 0; MC.reset(w); demo.wait = 0.8; } }
+    Kit.keys.endFrame();
+  }
   function render() {
-    if (!view || contextLost) return;
-    if (screen === 'pause' && !dirty) return;
-    var now = performance.now();
-    if (!view.mayDraw(now, screen === 'play')) return;
-    var dt = lastRenderMs ? Math.min(0.05, (now - lastRenderMs) / 1000) : 1 / 60;
-    lastRenderMs = now;
-
-    var showCoach = screen === 'play' && !world.won && world.strokes.length === 0 && !pointer.drawing &&
-      ((levelIdx === 0 && (!world.rolling || guideNudgeT > 0)) || (!world.rolling && world.crashes >= 2));
-    if (showCoach) coachSeen = true;
-
-    var guideEl = $('drawGuide');
-    var showGuideLabel = showCoach && levelIdx === 0 && !world.crashed;
-    guideEl.hidden = !showGuideLabel;
-    if (showGuideLabel) {
-      var gp = view.project(11.0, 2.7, 0);
-      guideEl.style.left = Math.round(gp.x) + 'px';
-      guideEl.style.top = Math.round(gp.y) + 'px';
-      guideEl.classList.toggle('nudge', guideNudgeT > 0);
+    var playing = screen === 'play' || screen === 'pause' || screen === 'win';
+    var w = playing ? G.w : demo.w, page = playing ? G.page : demo.page;
+    if (!w) return;
+    var lv = w.lv, t = playing ? G.t : demo.t;
+    g.save();
+    g.drawImage(page, 0, 0);
+    if (shake.x || shake.y) g.translate(shake.x, shake.y);
+    A.fans(g, lv, t);
+    if (playing && G.hint) A.ghost(g, lv.sol, t);
+    for (var i = 0; i < w.strokes.length; i++) A.stroke(g, w.strokes[i].k, w.strokes[i].p);
+    if (playing && G.draw && G.draw.length >= 4) A.stroke(g, G.crayon, G.draw, 0.75);
+    A.movers(g, w);
+    A.stars(g, w, t);
+    A.flag(g, lv, t, w.done);
+    if (!w.crash || G.resetT > 0.6) A.truck(g, w.truck, playing ? truckModel() : MC.TRUCKS[0], playing ? G.spin : demo.spin, G.squash);
+    // where the truck is about to go: a little arrow before the start
+    if (playing && !w.go && !w.crash && !G.winT) {
+      var tr = w.truck, bob = M.sin(t * 5) * 4;
+      g.fillStyle = '#ff7a1a'; g.beginPath();
+      g.moveTo(tr.x * U + 58 + bob, tr.y * U - 10); g.lineTo(tr.x * U + 78 + bob, tr.y * U); g.lineTo(tr.x * U + 58 + bob, tr.y * U + 10); g.closePath(); g.fill();
     }
-
-    view.update({
-      mode: screen,
-      dt: screen === 'pause' ? 0 : dt,
-      world: world,
-      pointer: pointer,
-      showCoach: showCoach,
-      guideNudge: guideNudgeT > 0
-    });
-    view.render();
-    dirty = false;
+    fx.draw(g);
+    g.restore();
   }
 
-  function layout() {
-    if (view) view.resize(window.innerWidth, window.innerHeight);
-    dirty = true;
-  }
+  Kit.lifecycle({ pause: function () { if (screen === 'play') pause(); }, reset: function () { G.draw = null; } });
+  window.addEventListener('pagehide', function () { persist(); });
+  Kit.loop(update, render, { paused: function () { return screen !== 'play'; } });
+  setScreen('title');
 
-  /* -------------------------------------------------------- UI bindings */
-  $('btnPlay').addEventListener('click', function () {
-    J.select();
-    startLevel(MC.nextUnfinishedLevel(save));
-  });
-  $('btnLevels').addEventListener('click', function () { openLevels('title'); });
-  $('btnGarage').addEventListener('click', function () { openGarage('title'); });
-  $('btnPause').addEventListener('click', function () { J.tap(); pauseGame(); });
-  $('btnReset').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); restartLevel(); });
-  $('btnUndo').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); doUndo(); focusCanvas(); });
-  $('btnLaunch').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); doLaunch(); focusCanvas(); });
-  $('ink0').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); pickCrayon(0); focusCanvas(); });
-  $('ink1').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); pickCrayon(1); focusCanvas(); });
-  $('ink2').addEventListener('click', function (e) { if (e.detail > 0) this.blur(); pickCrayon(2); focusCanvas(); });
-
-  $('btnResume').addEventListener('click', resumeGame);
-  $('btnRestart').addEventListener('click', restartLevel);
-  $('btnMap').addEventListener('click', function () { openLevels('pause'); });
-  $('btnHome').addEventListener('click', goHome);
-
-  $('btnNext').addEventListener('click', function () {
-    J.select();
-    startLevel(levelIdx + 1 < MC.LEVELS.length ? levelIdx + 1 : 0);
-  });
-  $('btnReplay').addEventListener('click', restartLevel);
-  $('winMap').addEventListener('click', function () { openLevels('title'); });
-
-  $('levelsBack').addEventListener('click', function () {
-    J.back();
-    setScreen(returnScreen === 'play' ? 'play' : 'title');
-  });
-  $('garageBack').addEventListener('click', function () {
-    J.back();
-    setScreen(returnScreen === 'play' ? 'play' : 'title');
-  });
-  $('btnErrorReload').addEventListener('click', function () { window.location.reload(); });
-
-  /* --------------------------------------------------- debug / test hook */
-  function snapshot() {
-    var tr = world.truck;
-    return {
-      screen: screen,
-      paused: screen === 'pause',
-      level: levelIdx,
-      id: world.id,
-      world: world.worldIdx,
-      time: Math.round(world.time * 1000) / 1000,
-      rolling: world.rolling,
-      won: world.won,
-      crashed: world.crashed,
-      crayonType: world.crayonType,
-      inkUsed: Math.round(world.inkUsed * 1000) / 1000,
-      inkBudget: world.inkBudget,
-      strokes: world.strokes.length,
-      starsCollected: world.starsCollected,
-      cratesSmashed: world.cratesSmashed,
-      totalStars: MC.totalStars(save),
-      skin: save.skin,
-      coach: coachSeen,
-      particles: view ? view.particleCount() : 0,
-      shake: view ? Math.round(view.shakeAmount() * 1000) / 1000 : 0,
-      truck: {
-        x: Math.round(tr.x * 1000) / 1000,
-        y: Math.round(tr.y * 1000) / 1000,
-        vx: Math.round(tr.vx * 1000) / 1000,
-        vy: Math.round(tr.vy * 1000) / 1000,
-        angle: Math.round(tr.angle * 1000) / 1000
-      }
-    };
-  }
-
-  /* --------------------------------------------------------------- init */
-  Kit.muteButton();
-  Kit.lifecycle({
-    pause: pauseGame,
-    reset: function () {
-      if (world && world.activeStroke) MC.endStroke(world);
-      pointer.drawing = false;
-      pointer.pointerId = null;
-    }
-  });
-  Kit.motion.onChange(function (r) {
-    if (view) {
-      view.calm = r;
-      if (r) view.clearParticles();
-    }
-    dirty = true;
-  });
-
-  window.addEventListener('resize', layout);
-  window.addEventListener('pageshow', function () { dirty = true; });
-  Kit.webgl.watchContext(canvas, {
-    notice: 'contextNotice',
-    onLost: function () { contextLost = true; pauseGame(); },
-    onRestored: function () { contextLost = false; dirty = true; layout(); }
-  });
-
-  function failInit(err) {
-    if (failed) return;
-    failed = true;
-    live = false;
-    if (loop) loop.stop();
-    setScreen('error');
-    Kit.fail(err);
-  }
-
-  function goLive() {
-    window.__game = {
-      get state() { return snapshot(); },
-      get save() { return JSON.parse(JSON.stringify(save)); },
-      get world() { return world; },
-      point: function (wx, wy, wz) { return view ? view.project(wx, wy, wz || 0) : { x: 0, y: 0 }; }
-    };
-    loop = Kit.loop(update, render);
-    live = true;
-    Kit.ready();
-    if (queuedAction) {
-      var fn = queuedAction;
-      queuedAction = null;
-      fn();
-    }
-  }
-
-  var gfx = Kit.gfx('magic-crayon', { apply: function () { if (view) { view.applyGfx(); layout(); } } });
-  function start3D() {
-    try {
-      view = MC.createView(canvas, { gfx: gfx });
-      view.calm = Kit.motion.reduced();
-      layout();
-      setupTitleShowcase();
-      view.update({ mode: 'title', dt: 0, world: world, pointer: pointer, showCoach: false });
-      view.render();
-      view.whenDrawn(function () { if (!failed) goLive(); }, 8000);
-    } catch (err) {
-      failInit(err);
-    }
-  }
-
-  try {
-    buildWorldTabs();
-    setupTitleShowcase();
-    Kit.webgl.boot(start3D, { guard: function () { return !failed; }, onError: failInit, fallbackMs: 100 });
-  } catch (err) {
-    failInit(err);
-  }
+  // Test hooks.
+  window.__game = {
+    get state() {
+      var w = G.w, tr = w && w.truck;
+      return { screen: screen, id: w ? w.lv.id : '', level: G.li, time: G.t, rolling: !!(w && w.go), strokes: w ? w.strokes.length : 0,
+        inkUsed: w ? +w.ink.toFixed(2) : 0, budget: G.budget, crayon: G.crayon, got: w ? w.got : 0, crash: w ? w.crash : '', done: !!(w && w.done),
+        crashes: G.crashes, hint: G.hint, truck: tr ? [+tr.x.toFixed(2), +tr.y.toFixed(2)] : null, total: MC.total(save), frames: G.frames };
+    },
+    get save() { return JSON.parse(JSON.stringify(save)); },
+    world: function () { return G.w; },
+    open: function (i) { openLevel(i); },
+    // draws a level's solving lines as if the child had drawn them
+    solve: function () { L[G.li].sol.forEach(function (s) { MC.addStroke(G.w, s.k, s.p, null); }); paintHud(); },
+    toScreen: function (x, y) { var r = canvas.getBoundingClientRect(); return { x: r.left + x * U * view.scale, y: r.top + y * U * view.scale }; },
+    give: function (stars) { for (var i = 0; i < L.length && stars > 0; i++) { var n = M.min(3, stars); save.stars[i] = n; stars -= n; } persist(); paintTitle(); }
+  };
+  Kit.ready();
 })();

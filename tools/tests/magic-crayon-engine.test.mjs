@@ -1,192 +1,157 @@
-// Unit tests for القلم السحري (Magic Crayon 3D) — games/magic-crayon/engine.js
-// Verifies pure deterministic 2D monster-truck physics, crayon mechanics (bridge/boost/bounce),
-// ink budget & undo, save schema v3, AND proves EVERY handcrafted level is deterministically
-// solvable with its reference solution strokes!
+// القلم السحري rules in Node: every level's drawing wins with all three stars and an empty page
+// does not; crayon lines (bridge, turbo, bounce) do what they say; drawing is cut where it may
+// not go and stops when the ink runs out; undo; crashes; the moving bar waits for the truck;
+// saves (v4 and old v3) and what opens when.
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(import.meta.url);
-const MC = require(path.join(repo, 'games/magic-crayon/engine.js'));
+const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../games/magic-crayon/engine.js');
+const MC = require(file);
+const L = MC.LEVELS;
 
-function simulate(world, maxSeconds = 12) {
-  const frames = Math.ceil(maxSeconds * 60);
-  const events = [];
-  for (let f = 0; f < frames; f++) {
-    MC.step(world, 1 / 60);
-    events.push(...MC.consumeEvents(world));
-    if (world.won || world.crashed) break;
-  }
-  return events;
-}
-
-test('catalog structure: 21 handcrafted levels across 3 themed worlds & 6 truck skins', () => {
-  assert.equal(MC.WORLDS.length, 3);
-  assert.equal(MC.LEVELS.length, 21);
-  assert.equal(MC.SKINS.length, 6);
-  assert.equal(MC.CRAYONS.length, 3);
-
-  const ids = new Set();
-  for (let i = 0; i < MC.LEVELS.length; i++) {
-    const lv = MC.LEVELS[i];
-    assert.ok(!ids.has(lv.id), `duplicate level id ${lv.id}`);
-    ids.add(lv.id);
-    assert.equal(lv.stars.length, 3, `${lv.id} must have 3 stars`);
-    assert.ok(Array.isArray(lv.solution) && lv.solution.length >= 1, `${lv.id} needs reference solution`);
-    assert.ok(lv.inkBudget > 0, `${lv.id} needs positive inkBudget`);
-  }
+test('the engine is pure: no page, no randomness, no Kit', () => {
+  const src = readFileSync(file, 'utf8');
+  for (const word of ['Math.random', 'document.', 'window.', 'Kit.']) assert.equal(src.includes(word), false, word);
 });
 
-test('EVERY level is deterministically solvable to the flag with 3 stars within ink budget', () => {
-  for (let i = 0; i < MC.LEVELS.length; i++) {
-    const lv = MC.LEVELS[i];
-    const w = MC.createWorld(i);
+test('24 levels in three worlds of 8, ids w1-1 to w3-8, the moon lighter', () => {
+  assert.equal(L.length, 24);
+  assert.deepEqual([L[0].id, L[7].id, L[8].id, L[23].id], ['w1-1', 'w1-8', 'w2-1', 'w3-8']);
+  assert.ok(L.slice(16).every(lv => lv.grav < 1) && L.slice(0, 16).every(lv => lv.grav === 1));
+  for (const lv of L) {
+    assert.equal(lv.stars.length, 3, lv.id);
+    assert.ok(lv.sol.every(s => s.k < lv.crayons), lv.id + ' solves with the crayons it offers');
+  }
+  assert.ok(L.slice(0, 5).every(lv => lv.crayons === 1), 'the first levels teach the bridge alone');
+});
 
-    for (const s of lv.solution) {
-      const added = MC.addStroke(w, s.type, s.pts);
-      assert.ok(added, `${lv.id}: failed to draw reference stroke`);
-    }
-
-    assert.ok(w.inkUsed <= w.inkBudget + 1e-6, `${lv.id}: solution used ${w.inkUsed.toFixed(2)} > budget ${w.inkBudget}`);
-    assert.equal(MC.launch(w), true, `${lv.id}: launch failed`);
-
-    simulate(w, 12);
-
-    assert.equal(w.crashed, false, `${lv.id} (${lv.name}): truck crashed at (${w.truck.x.toFixed(2)}, ${w.truck.y.toFixed(2)})`);
-    assert.equal(w.won, true, `${lv.id} (${lv.name}): truck did not reach flag; ended at (${w.truck.x.toFixed(2)}, ${w.truck.y.toFixed(2)})`);
-    assert.equal(w.starsCollected, 3, `${lv.id} (${lv.name}): reference solution collected ${w.starsCollected}/3 stars`);
-    assert.equal(MC.starsForWin(w), 3);
+test('every level: its drawing wins with all three stars; an empty page does not win', () => {
+  for (const lv of L) {
+    const r = MC.run(lv, lv.sol, 30);
+    assert.equal(r.win, true, lv.id + ' solution: ' + r.crash);
+    assert.equal(r.stars, 3, lv.id + ' stars');
+    assert.ok(r.t < 8, lv.id + ' a run is short');
+    assert.ok(r.ink <= MC.inkFor(lv, 4), lv.id + ' even the tightest ink fits the drawing');
+    const none = MC.run(lv, [], 45);
+    assert.equal(none.win, false, lv.id + ' needs a drawing');
+    assert.ok(none.crash, lv.id + ' an empty page ends in a crash, not a wait');
   }
 });
 
-test('every level also solves cleanly under easy and hard DDA parameters', () => {
-  for (const opts of [
-    { inkMul: 1.45, gravityScale: 0.92, tractionBonus: 1.1 },
-    { inkMul: 0.98, gravityScale: 1.03, tractionBonus: 1.0 }
-  ]) {
-    for (let i = 0; i < MC.LEVELS.length; i++) {
-      const lv = MC.LEVELS[i];
-      const w = MC.createWorld(i, opts);
-      for (const s of lv.solution) MC.addStroke(w, s.type, s.pts);
-      MC.launch(w);
-      simulate(w, 12);
-      assert.equal(w.won, true, `${lv.id} failed under DDA opts ${JSON.stringify(opts)}: truck at (${w.truck.x.toFixed(2)}, ${w.truck.y.toFixed(2)})`);
-    }
-  }
+test('bridge, turbo and bounce lines', () => {
+  const lv = L[0];
+  // a bridge over the gap carries the truck; turbo makes it fast; bounce throws it up
+  const flat = MC.run(lv, [{ k: 0, p: [11.4, 12, 18.6, 12] }]);
+  assert.equal(flat.win, true);
+  const w = MC.create(lv);
+  MC.addStroke(w, 1, [5, 12, 11, 12]);
+  MC.addStroke(w, 0, [11.4, 12, 18.6, 12]);
+  MC.go(w);
+  let top = 0, turbo = false;
+  for (let i = 0; i < 120; i++) { MC.step(w, 1 / 60); top = Math.max(top, w.truck.vx); turbo ||= w.ev.some(e => e.type === 'turbo'); w.ev.length = 0; }
+  assert.ok(turbo && top > 12, 'turbo speeds the truck up: ' + top);
+  const b = MC.create(lv);
+  MC.addStroke(b, 2, [6, 12, 9, 12]);
+  MC.go(b);
+  let high = 99, bounce = false;
+  for (let i = 0; i < 90; i++) { MC.step(b, 1 / 60); high = Math.min(high, b.truck.y); bounce ||= b.ev.some(e => e.type === 'bounce'); b.ev.length = 0; }
+  assert.ok(bounce && high < 9, 'a bounce line throws the truck up: ' + high);
 });
 
-test('launching with zero strokes does NOT accidentally win any level', () => {
-  for (let i = 0; i < MC.LEVELS.length; i++) {
-    const w = MC.createWorld(i);
-    MC.launch(w);
-    simulate(w, 10);
-    assert.equal(w.won, false, `${w.id} must require drawing crayon lines to win`);
-  }
-});
-
-test('boost crayon accelerates truck significantly faster than bridge crayon', () => {
-  const wBridge = MC.createWorld(0);
-  MC.addStroke(wBridge, MC.CRAYON_BRIDGE, [[6.8, 4.95], [14.5, 4.95]]);
-  MC.launch(wBridge);
-  for (let f = 0; f < 110; f++) MC.step(wBridge, 1 / 60);
-
-  const wBoost = MC.createWorld(0);
-  MC.addStroke(wBoost, MC.CRAYON_BOOST, [[6.8, 4.95], [14.5, 4.95]]);
-  MC.launch(wBoost);
-  for (let f = 0; f < 110; f++) MC.step(wBoost, 1 / 60);
-
-  assert.ok(wBoost.truck.x > wBridge.truck.x + 2.5, `boost (${wBoost.truck.x.toFixed(2)}) should far outrun bridge (${wBridge.truck.x.toFixed(2)})`);
-});
-
-test('bounce crayon launches truck high into the air and emits bounce event', () => {
-  const w = MC.createWorld(5); // 1-6 has flat runway leading into bounce
-  MC.addStroke(w, MC.CRAYON_BOUNCE, [[6.8, 3.35], [10.0, 3.35]]);
-  MC.launch(w);
-  let maxY = w.truck.y;
-  let bounced = false;
-  for (let f = 0; f < 160; f++) {
-    MC.step(w, 1 / 60);
-    for (const ev of MC.consumeEvents(w)) if (ev.type === 'bounce') bounced = true;
-    if (w.truck.y > maxY) maxY = w.truck.y;
-  }
-  assert.equal(bounced, true, 'must emit bounce event');
-  assert.ok(maxY > 7.5, `expected high bounce > 7.5, got ${maxY.toFixed(2)}`);
-});
-
-test('ink budget clamps strokes and undo refunds exact ink', () => {
-  const w = MC.createWorld(0);
-  MC.addStroke(w, MC.CRAYON_BRIDGE, [[6.5, 4.9], [10.5, 4.9]]);
-  const used1 = w.inkUsed;
-  assert.ok(used1 > 3.5 && used1 < 4.5);
-
-  // Oversized stroke gets clamped cleanly at inkBudget
-  MC.addStroke(w, MC.CRAYON_BOOST, [[10.5, 6.0], [23.0, 6.0], [23.0, 12.0]]);
-  assert.ok(w.inkUsed <= w.inkBudget + 1e-6);
-  assert.equal(w.strokes.length, 2);
-
-  // Undo refunds second stroke
-  assert.equal(MC.undoStroke(w), true);
+test('drawing: cut near the truck and in no-crayon zones; the ink runs out; undo and clear', () => {
+  const lv = L[18]; // a no-crayon zone from x 13 to 19
+  const w = MC.create(lv);
+  assert.equal(MC.canDraw(w, w.truck.x + 0.5, w.truck.y), false, 'not on the truck');
+  assert.equal(MC.canDraw(w, 15, 10), false, 'not in the striped zone');
+  assert.equal(MC.canDraw(w, 10, 10), true);
+  const pieces = MC.addStroke(w, 0, [10, 10, 22, 10]);
+  assert.equal(pieces.length, 2, 'a line across the zone is cut in two');
+  assert.ok(pieces[0].at(-2) > 12 && pieces[0].at(-2) <= 13 && pieces[1][0] >= 19 && pieces[1][0] < 20, JSON.stringify(pieces.map(p => [p[0], p.at(-2)])));
+  assert.ok(w.ink > 4.5 && w.ink < 6.1, 'only the drawn parts use ink: ' + w.ink);
+  const before = w.segs.length;
+  assert.equal(MC.undo(w), true);
   assert.equal(w.strokes.length, 1);
-  assert.ok(Math.abs(w.inkUsed - used1) < 1e-4);
-
-  // Undo refunds first stroke back to 0
-  assert.equal(MC.undoStroke(w), true);
-  assert.equal(w.strokes.length, 0);
-  assert.ok(w.inkUsed < 1e-4);
-  assert.equal(MC.undoStroke(w), false);
+  assert.ok(w.segs.length < before);
+  MC.clear(w);
+  assert.deepEqual([w.strokes.length, w.ink], [0, 0]);
+  // the ink budget stops a long line
+  const v = MC.create(L[0]);
+  MC.addStroke(v, 0, [6, 6, 26, 6], 5);
+  assert.ok(v.ink > 4.6 && v.ink <= 5, 'stops at the budget: ' + v.ink);
+  assert.deepEqual(MC.addStroke(v, 0, [6, 8, 9, 8], 5), [], 'nothing more once it is spent');
+  assert.equal(MC.inkFor(L[0], 0) > MC.inkFor(L[0], 4), true, 'children who need it get more ink');
 });
 
-test('simulation is 100% deterministic across repeated runs', () => {
-  const runOnce = () => {
-    const w = MC.createWorld(10);
-    for (const s of MC.LEVELS[10].solution) MC.addStroke(w, s.type, s.pts);
-    MC.launch(w);
-    simulate(w, 10);
-    return { x: w.truck.x, y: w.truck.y, angle: w.truck.angle, won: w.won, stars: w.starsCollected, runTime: w.runTime };
-  };
-  assert.deepEqual(runOnce(), runOnce());
+test('crashes: spikes, falling, a truck that goes nowhere; reset keeps the drawing', () => {
+  const spikes = MC.run(L[9], []);
+  assert.equal(spikes.crash, 'spike');
+  const fall = MC.run(L[0], []);
+  assert.equal(fall.crash, 'fall');
+  const stuck = MC.run(L[2], []);
+  assert.equal(stuck.crash, 'stuck');
+  const w = MC.create(L[0]);
+  MC.addStroke(w, 0, [11.4, 12, 14, 12]);
+  MC.go(w);
+  for (let i = 0; i < 600 && !w.crash; i++) MC.step(w, 1 / 60);
+  assert.equal(w.crash, 'fall');
+  MC.reset(w);
+  assert.deepEqual([w.crash, w.go, w.strokes.length, w.got], ['', false, 1, 0]);
+  assert.deepEqual([w.truck.x, w.truck.y], L[0].start);
 });
 
-test('crash auto-resets truck after delay while preserving drawn lines', () => {
-  const w = MC.createWorld(6); // 1-7 has hazard pit
-  MC.addStroke(w, MC.CRAYON_BRIDGE, [[12.0, 9.0], [15.0, 9.0]]); // unhelpful stroke
-  MC.launch(w);
-  simulate(w, 5);
-  assert.equal(w.crashed, true);
-  assert.equal(w.strokes.length, 1);
-
-  for (let f = 0; f < 60; f++) MC.step(w, 1 / 60);
-  assert.equal(w.crashed, false);
-  assert.equal(w.rolling, false);
-  assert.equal(w.strokes.length, 1, 'auto-reset keeps drawn lines so player can tweak');
-  assert.equal(w.truck.x, MC.LEVELS[6].start[0]);
+test('the truck waits until Go; the moving bar starts with it', () => {
+  const lv = L[19];
+  const w = MC.create(lv);
+  const x0 = w.truck.x, bar = w.movers[0].x1;
+  for (let i = 0; i < 120; i++) MC.step(w, 1 / 60);
+  assert.ok(Math.abs(w.truck.x - x0) < 0.05, 'no Go: the truck stays');
+  assert.equal(w.movers[0].x1, bar, 'and the bar waits');
+  assert.equal(MC.go(w), true);
+  assert.equal(MC.go(w), false);
+  for (let i = 0; i < 60; i++) MC.step(w, 1 / 60);
+  assert.ok(w.truck.x > x0 + 4 && w.movers[0].x1 > bar);
 });
 
-test('save schema v3 migrates/resets old saves gracefully and tracks unlocks', () => {
-  const fresh = MC.loadSave(null);
-  assert.equal(fresh.v, 3);
-  assert.equal(fresh.stars.length, 21);
-  assert.equal(MC.totalStars(fresh), 0);
-  assert.equal(MC.isLevelOpen(fresh, 0), true);
-  assert.equal(MC.isLevelOpen(fresh, 1), false);
-  assert.equal(MC.isSkinUnlocked(fresh, 0), true);
-  assert.equal(MC.isSkinUnlocked(fresh, 1), false);
+test('saves: v4 round trip; an old v3 save keeps its stars (7 a world) and truck; damage is ignored', () => {
+  const s = MC.newSave();
+  assert.deepEqual([s.v, s.stars.length, s.truck, s.coach], [4, 24, 0, true]);
+  s.stars[0] = 3; s.stars[1] = 2; s.truck = 1; s.coach = false;
+  assert.deepEqual(MC.loadSave(JSON.parse(JSON.stringify(s))), s);
+  const old = { v: 3, stars: [3, 3, 2, 1, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 2], skin: 2, coins: 40, bestLevel: 8 };
+  const v = MC.loadSave(old);
+  assert.deepEqual(v.stars.slice(0, 9), [3, 3, 2, 1, 0, 0, 0, 0, 3]);
+  assert.equal(v.stars[9], 1);
+  assert.equal(v.stars[16], 2, 'old world 3, stage 1 is new 3-1');
+  assert.equal(MC.total(v), 15);
+  assert.equal(v.truck, 2, 'the old truck when its stars allow it');
+  assert.equal(v.coach, false);
+  assert.deepEqual(MC.loadSave({ v: 4, stars: 'x', truck: 99 }).truck, 0);
+  assert.deepEqual(MC.loadSave(null), MC.newSave());
+  assert.deepEqual(MC.loadSave({ v: 9 }), MC.newSave());
+});
 
-  // Old v2 save resets cleanly
-  const fromOld = MC.loadSave({ v: 2, coins: 99, lv: [{ s: 3 }] });
-  assert.equal(fromOld.v, 3);
-  assert.equal(MC.totalStars(fromOld), 0);
-
-  // Earning 5 stars unlocks skin 1 & World 2 stage 1 (index 7)
-  fresh.stars[0] = 3;
-  fresh.stars[1] = 2;
-  const loaded = MC.loadSave(fresh);
-  assert.equal(MC.totalStars(loaded), 5);
-  assert.equal(MC.isSkinUnlocked(loaded, 1), true);
-  assert.equal(MC.isLevelOpen(loaded, 2), true);
-  assert.equal(MC.isLevelOpen(loaded, 7), true);
-  assert.equal(MC.nextUnfinishedLevel(loaded), 2);
+test('what opens: the next level after a win, a world by stars too, trucks by stars', () => {
+  const s = MC.newSave();
+  assert.equal(MC.isOpen(s, 0), true);
+  assert.equal(MC.isOpen(s, 1), false);
+  assert.equal(MC.next(s), 0);
+  s.stars[0] = 1;
+  assert.equal(MC.isOpen(s, 1), true);
+  assert.equal(MC.next(s), 1);
+  assert.equal(MC.isOpen(s, 8), false);
+  for (let i = 0; i < 4; i++) s.stars[i] = 3;
+  s.stars[4] = 0;
+  assert.equal(MC.total(s), 12);
+  assert.equal(MC.isOpen(s, 8), true, '10 stars open world 2');
+  assert.equal(MC.isOpen(s, 9), false);
+  assert.equal(MC.truckOpen(s, 2), true);
+  assert.equal(MC.truckOpen(s, 3), false);
+  s.stars.fill(3);
+  assert.equal(MC.next(s), 0, 'all done: back to the start');
+  assert.equal(MC.truckOpen(s, 7), true);
 });
