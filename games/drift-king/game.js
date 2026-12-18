@@ -168,8 +168,7 @@
     else if (G.mode === 'garage' && c === 'Escape') setMode('title');
   });
   canvas.addEventListener('pointerdown', function () {
-    if (G.mode === 'title') start();
-    else if (G.mode === 'over' && G.overT > 0.45) start();
+    if (G.mode === 'over' && G.overT > 0.45) start();
   });
 
   /* ------------------------------------------------------------ feel */

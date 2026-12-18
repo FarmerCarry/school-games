@@ -135,10 +135,15 @@ test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap acr
   let warmup, final;
   for (let r = 1; r <= 10; r++) {
     if (r % 2 === 1) {
-      await page.evaluate(() => {
+      const end = await page.evaluate(() => {
         for (let i = 0; i < 600 && window.__game.mode !== 'over'; i++) window.__game.debug.stepN(1);
+        const g = window.__game, c = g.car;
+        return { mode: g.mode, car: c.state, progress: c.progress, focus: document.hasFocus(), visibility: document.visibilityState };
       });
-      await page.waitForFunction(() => window.__game.mode === 'over', null, { timeout: 7000 });
+      await page.waitForFunction(() => window.__game.mode === 'over', null, { timeout: 7000 }).catch(async error => {
+        const now = await page.evaluate(() => ({ mode: window.__game.mode, car: window.__game.car.state }));
+        throw new Error(`drift-king run ${r} did not end: after 600 frames ${JSON.stringify(end)}, now ${JSON.stringify(now)}`, { cause: error });
+      });
       await clickControl(page, '#btnAgain');
     } else {
       await clickControl(page, '#btnPause');
