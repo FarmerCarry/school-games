@@ -131,7 +131,7 @@ test('tic-tac-toe keeps bounded DOM, listeners, timers, and JS heap across 10 re
 test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap across 10 real UI restarts', async t => {
   const { page, cdp } = await openTrackedPage(t, 'drift-king');
   await clickControl(page, '#btnPlay');
-  await page.waitForFunction(() => window.__game?.mode === 'play', null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__game?.mode === 'play', null, { timeout: 5000, polling: 50 });
   let warmup, final;
   for (let r = 1; r <= 10; r++) {
     if (r % 2 === 1) {
@@ -140,17 +140,18 @@ test('drift-king keeps bounded DOM, canvases, timers, listeners, and JS heap acr
         const g = window.__game, c = g.car;
         return { mode: g.mode, car: c.state, progress: c.progress, focus: document.hasFocus(), visibility: document.visibilityState };
       });
-      await page.waitForFunction(() => window.__game.mode === 'over', null, { timeout: 7000 }).catch(async error => {
+      // poll on a timer: a still Game Over screen draws no frames to poll on
+      if (end.mode !== 'over') await page.waitForFunction(() => window.__game.mode === 'over', null, { timeout: 7000, polling: 50 }).catch(async error => {
         const now = await page.evaluate(() => ({ mode: window.__game.mode, car: window.__game.car.state }));
         throw new Error(`drift-king run ${r} did not end: after 600 frames ${JSON.stringify(end)}, now ${JSON.stringify(now)}`, { cause: error });
       });
       await clickControl(page, '#btnAgain');
     } else {
       await clickControl(page, '#btnPause');
-      await page.waitForFunction(() => window.__game.mode === 'paused', null, { timeout: 5000 });
+      await page.waitForFunction(() => window.__game.mode === 'paused', null, { timeout: 5000, polling: 50 });
       await clickControl(page, '#btnRestart');
     }
-    await page.waitForFunction(() => window.__game.mode === 'play', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__game.mode === 'play', null, { timeout: 5000, polling: 50 });
     if (r === 2) warmup = await measure(page, cdp);
     if (r === 10) final = await measure(page, cdp);
   }
