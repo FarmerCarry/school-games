@@ -15,16 +15,17 @@
 
   <section id="scrTitle" class="screen" aria-label="حديقة الكلمات">
     <h1 class="logo">حديقة <span>الكلمات</span></h1>
-    <p class="tag">أكمل الكلمة بالحرف الناقص... فتنبت زهرة! 🌷</p>
+    <p class="tag">التقط الحرف الناقص من الفقاعات... فتنبت زهرة! 🌷</p>
     <div class="langs">
       <button type="button" data-lang="ar" class="wg-btn lang"><span class="glyph">أ ب ت</span><b>عربي</b><small id="nextAr">المرحلة 1-1</small></button>
       <button type="button" data-lang="en" class="wg-btn lang en"><span class="glyph" dir="ltr">a b c</span><b dir="ltr">English</b><small id="nextEn">المرحلة 1-1</small></button>
     </div>
     <div class="row">
       <button type="button" id="btnMap" class="wg-btn light">🗺 المراحل</button>
+      <button type="button" id="btnRush" class="wg-btn pink">⏱ سباق الحروف <b id="rushBest">عربي</b></button>
       <span class="chip flowers" aria-label="أزهار حديقتي">🌷 <b id="titleFlowers" dir="ltr">0</b></span>
     </div>
-    <p class="howto">🖱 انقر على الفقاعة · ⌨ أو اضغط الحرف نفسه</p>
+    <p class="howto">🖱 انقر على الفقاعة · ⌨ أو اضغط الحرف نفسه · أسرع = نقاط أكثر</p>
   </section>
 
   <section id="scrMap" class="screen dim" aria-label="المراحل" hidden>
@@ -32,6 +33,7 @@
       <div class="head">
         <button type="button" id="mapBack" class="wg-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button>
         <div class="tabs"><button type="button" id="mapAr" class="wg-btn tab">عربي</button><button type="button" id="mapEn" class="wg-btn tab" dir="ltr">English</button></div>
+        <button type="button" id="mapRush" class="wg-btn pink small">⏱ سباق الحروف <b id="mapRushBest">عربي</b></button>
         <span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span>
       </div>
       <div id="worlds" class="worlds"></div>
@@ -55,7 +57,8 @@
       <p id="resSub" class="sub"></p>
       <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
       <div class="chips">
-        <span class="chip"><small>الوقت</small><b id="resTime" dir="ltr">0</b></span>
+        <span class="chip"><small>نقاط</small><b id="resScore" dir="ltr">0</b></span>
+        <span class="chip"><small id="resTimeLabel">الوقت</small><b id="resTime" dir="ltr">0</b></span>
         <span class="chip"><small>أخطاء</small><b id="resErr" dir="ltr">0</b></span>
         <span class="chip"><small>أزهار</small><b id="resFlowers" dir="ltr">+0</b></span>
       </div>

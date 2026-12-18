@@ -92,3 +92,6 @@ html, body { background: #1c2250; }
 .lvl-btn:disabled { background: #e6e9f3; cursor: default; filter: grayscale(.6); box-shadow: 0 2px 0 #1c2250; }
 .lvl-btn.next { background: #8ce99a; outline: 4px solid #5cc94a; outline-offset: 2px; }
 @media (max-height: 460px) { .wg-btn.lang { padding: 4px 18px; min-width: 130px; } .world .lv { gap: 4px; } .lvl-btn { font-size: 14px; } }
+.wg-btn.small { padding: 4px 16px; font-size: clamp(15px, 1.7vw, 19px); box-shadow: 0 3px 0 #1c2250; }
+.list .head { gap: 8px; }
+.stars[hidden] { display: none; }
