@@ -41,7 +41,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | برج السندويش | Sandwich Tower (one-button sandwich stacker that a giant face eats + 2-player race) | 1-2 | أركيد، لاعبان |
 | حديقة البونك | Bonk Garden (goofy whack-a-mole with a squeaky hammer) | 1 | أركيد، تحديات |
 | نطّة السحاب | Cloud Hop (a bouncy marshmallow climbs the sky from cloud to cloud) | 1 | أركيد، تحديات |
-| عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
+| عاصفة الكرات | Ball Storm (brick breaker where a full storm meter turns every ball into three) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
 | حديقة الكلمات | Word Garden (pick or type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
 | ضربة الطلاء | Splat Strike (3D paint fight vs bots, first to 10 splats) | 1 | تصويب، تحدي الروبوتات |
@@ -194,22 +194,23 @@ critters). Stars unlock seven more silly hammers, each with its own sound (a rub
 baguette, a giant spoon, a feather pillow, a fish, an inflatable hammer and a golden one). `Kit.dda`
 sets how long critters stay up, how often they pop and how many are up at once. P or Esc pauses.
 
-**عاصفة الكرات (Ball Storm)** is a goofy brick breaker where one ball becomes hundreds. Move a
+**عاصفة الكرات (Ball Storm)** is a goofy brick breaker where one ball becomes a storm. Move a
 googly-eyed jelly paddle with the mouse or ← → / A D, and launch the ball with a click or Space (it
-also serves by itself after a few seconds). Each level is a picture made of smiling jelly bricks: a
-smiley, an ice cream, a burger, a cat, a rocket, a ringed planet, a UFO, a fish, an octopus, a crab,
-a giant face… Tough bricks need two or three hits, steel never breaks, TNT pops its neighbours and
-gems always drop a capsule. Catch **×3** and every ball splits into three, +10 sprays ten more, and
-×2 rings copy every ball that flies through them, up to a screen-filling storm of 500 balls. Other
-capsules give a giant paddle, fireballs, slow motion, a sticky paddle or a bubble shield. Each level
-has three lives; its stars are for the win, for losing no life and for a quick clear. Level 1's
-bubble floor never pops, so nobody loses it. 15 levels in three worlds (candy land, space, the deep
-sea) plus «بلا نهاية», an endless mode that opens after level 5: brick rows keep sliding down, and
-the round ends when they reach the line above the paddle or the last of three lives is lost. Stars
-unlock six balls and four paddles (a tennis ball, an eyeball, a donut, a banana, a skateboard, a
-long cat…). `Kit.dda` sets the ball speed, paddle width, how often capsules drop and how strongly
-they drift to the paddle («بلا نهاية» has its own, which also sets how fast the rows slide). P or
-Esc pauses.
+also serves by itself after three seconds). Each level is a picture made of smiling jelly bricks (a
+cupcake, a lollipop, a rocket, Saturn, an alien, a whale, a treasure chest…). Popping bricks and
+catching the ball charge the storm meter; when it is full, a click or Space turns every ball in play
+into three. Rings sway under most pictures and copy each ball that flies through them once, gems
+always drop a capsule (×3, +8 balls, a giant paddle, fireballs, slow motion or one more bubble),
+tough bricks need two hits, steel never breaks and TNT pops its neighbours. There are no lives: the
+last ball left bounces off the bubble floor a few times, and the try is lost only when the bubbles
+are gone and it falls. When three bricks are left the balls lean toward them, so the end is never a
+long hunt. Stars are for clearing the picture, for beating its time and for using at most one
+bubble. 18 levels in three worlds of six (candy land, space, the deep sea) plus «بلا نهاية», which
+opens at 8 stars: rows slide down faster and faster, extra balls fade after a few seconds, and the
+round ends when the rows reach the bottom or the last ball falls. Stars unlock five more balls and
+four more paddles. `Kit.dda` sets the ball speed, paddle width, how often capsules drop and one more
+bubble for players who find it hard. Saves from the first version keep every star (its 15 levels
+are the first five of each world). P or Esc pauses; R restarts.
 
 **نطّة السحاب (Cloud Hop)** is a bouncy sky climber. Marshy the marshmallow bounces by himself every
 time he lands on top of a cloud; children steer him left and right with ← → or A/D, or by moving the
