@@ -36,10 +36,10 @@ window.CATEGORIES = [
 // Key labels: arrows and letters as printed on the keyboard; 'مسافة' = Space,
 // 'انقر' = click, 'الفأرة' = mouse, 'اسحب' = drag.
 window.GAMES = [
-  { slug: 'tic-tac-toe', roundMinutes: [1, 3], inputStyle: 'pointer', title: 'إكس أو', en: 'Tic Tac Toe', cats: ['two-player', 'puzzle'], players: '1-2', color: '#b688ff',
-    blurb: 'كأس إكس أو! اهزم 6 أبطال مضحكين من الكتكوت النعسان إلى الملك تاج على لوحات كلاسيكية ومتلاشية وكبيرة، أو تحدَّ صديقك!',
-    tip: 'من يفز بـ 3 جولات يربح المباراة. اجمع النجوم لتفتح أشكالًا جديدة للعلامات، وفي اللوحة المتلاشية تختفي أقدم علامة لك!',
-    controls: [{ keys: ['الفأرة'], action: 'اختر مربعًا فارغًا' }, { keys: ['←', '↑', '→', '↓', 'Enter'], action: 'اختر مربعًا ثم العب' }, { keys: ['R'], action: 'جولة جديدة' }, { keys: ['P', 'Esc'], action: 'استراحة' }] },
+  { slug: 'tic-tac-toe', roundMinutes: [1, 2], inputStyle: 'pointer', title: 'إكس أو', en: 'Tic Tac Toe', cats: ['two-player', 'puzzle'], players: '1-2', color: '#b688ff',
+    blurb: 'رحلة إكس أو! تغلّب على 12 خصمًا مضحكًا في الشاطئ والغابة والبركان، على لوحات كلاسيكية ومتلاشية وكبيرة وسحرية، أو تحدَّ صديقك!',
+    tip: 'من يفز بجولتين يربح المباراة. في اللوحة السحرية ⭐ تعطيك دورًا إضافيًا و💣 تمسح علامات الخصم المجاورة. جرّب تحدي السرعة ⚡ من الخريطة!',
+    controls: [{ keys: ['الفأرة'], action: 'اختر مربعًا فارغًا' }, { keys: ['←', '↑', '→', '↓', 'Enter'], action: 'اختر مربعًا ثم العب' }, { keys: ['1', '9'], action: 'العب مربعًا برقمه' }, { keys: ['R'], action: 'الجولة التالية' }, { keys: ['P', 'Esc'], action: 'استراحة' }] },
   { slug: 'splat-strike', roundMinutes: [1, 2], inputStyle: 'mixed', title: 'ضربة الطلاء', en: 'Splat Strike', cats: ['shooter', 'battle'], players: '1', color: '#ff3d8b', hot: 5,
     blurb: 'معركة طلاء ثلاثية الأبعاد! لطّخ 10 لاعبين قبل الجميع، أو كن على المنصة!',
     controls: [{ keys: ['W', 'A', 'S', 'D'], action: 'تحرّك' }, { keys: ['الفأرة'], action: 'صوّب' }, { keys: ['انقر', 'F'], action: 'أطلق الطلاء' }, { keys: ['G'], action: 'بالون طلاء' }, { keys: ['مسافة'], action: 'قفز' }],
