@@ -69,6 +69,7 @@ export const SHARED_TESTS = new Set([
   'shared-kit.test.mjs',
   'shared-webgl.test.mjs',
   'snake-arena-engine.test.mjs',
+  'splat-strike-engine.test.mjs',
   'steady-hand-engine.test.mjs',
   'tank-splat-engine.test.mjs',
   'telemetry-rules.test.mjs',

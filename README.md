@@ -44,7 +44,7 @@ nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`]
 | عاصفة الكرات | Ball Storm (brick breaker where one ball becomes hundreds) | 1 | أركيد |
 | بينبول الضفدع | Frog Pinball (swamp-party pinball with a ball-gulping giant frog) | 1 | أركيد |
 | حديقة الكلمات | Word Garden (pick or type the missing letter, Arabic + English) | 1 | ألغاز، تحديات |
-| ضربة الطلاء | Splat Strike (3D paint-blaster arena vs bots) | 1 | تصويب، تحدي الروبوتات |
+| ضربة الطلاء | Splat Strike (3D paint fight vs bots, first to 10 splats) | 1 | تصويب، تحدي الروبوتات |
 | عدّاء السكة | Rail Rush | 1 | جري |
 | الديناصور ثلاثي الأبعاد | Dino 3D (smooth low-poly 3D dinosaur journey) | 1 | جري، أركيد |
 | منحدر النيون | Neon Slope | 1 | جري، أركيد |
@@ -269,11 +269,18 @@ fireflies on the way are a bonus, and stars unlock six spark colours. `Kit.dda` 
 width, the speed of the moving parts and the lantern spacing; a bot test plays every level. A new
 class period at a shared PC starts again from 1-1 without erasing the stars.
 
-**ضربة الطلاء (shooter)** is a first-person arena game in the style of Krunker / Shell Shockers,
-made school-friendly: toy paint blasters, cute round "splat buddies", and paint splats instead of
-anything violent. Free-for-all or 5 v 5 teams against bots (easy / normal / hard) on three maps,
-with coins to unlock colours and hats. Click the game to capture the mouse; Esc gives it back
-and pauses.
+**ضربة الطلاء (Splat Strike)** is a first-person paint fight against bots, built from scratch in
+Dec 2026 around what kids played most: quick free-for-all matches on the playground. First to 10
+splats (or the most when the two minutes run out) wins, and any podium place (top three) counts as a
+win; teams play 4 v 4 to 20. The bots' sharpness follows how the last matches went (`Kit.dda`, no
+difficulty menu), they fire slower and softer than you, and a gentle aim help sends a nearly-on-target
+shot to the painter. Every blob leaves a splat on the floor or wall, so the arena ends the match
+covered in colour. Three arenas (playground, snow fort, paint factory), pickups (cleaner, rapid
+blaster, giant blobs, paint balloons on `G` or right-click), a start bubble that keeps you safe until
+you move or fire, and coins and levels for colours and hats in the locker. Mouse to aim (click the
+game to capture it, or drag to look where the browser refuses), `WASD` to move, `←` `→` to turn,
+`F` or click to fire, `Space` to jump, `Tab` for the scoreboard, `P`/`Esc` to pause. Old saves keep
+their coins, level, unlocks and settings.
 
 **مطبخ الفسحة (Recess Kitchen)** is a sunlit 3D isometric cooperative school-canteen rush for one or
 two players. Picture order tickets line the top bar (burgers, cheeseburgers, fresh salads, crispy
