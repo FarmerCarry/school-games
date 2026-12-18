@@ -233,7 +233,7 @@
     magic: '✨ السحرية: ⭐ تعطيك دورًا إضافيًا، و💣 تمسح علامات الخصم المجاورة'
   };
   // The squares stay from round to round while the board keeps its size: a new round only clears
-  // them (paint), so replaying never piles up thrown-away buttons and focus stays where it was.
+  // them (paint), so replaying never piles up thrown-away buttons.
   function buildBoard() {
     var n = round.size, html = '';
     if (boardEl.children.length !== n * n || boardEl.dataset.size !== String(n)) {
