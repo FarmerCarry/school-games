@@ -1,424 +1,325 @@
-/*
- * المراحل الماكرة — the drawing (Canvas 2D, 1280 x 720 logical px): five world looks, the
- * tiles baked once per level, the moving parts each frame, the hero and its outfits, the
- * cheeky door, speech bubbles, and the marks that a trick already seen leaves behind.
- */
-(function () {
+/* المراحل الماكرة — the drawing: the four worlds, the tiles, the tricks (and the marks a seen trick
+ * leaves), the prankster troll and the hero with its nine looks. Canvas 2D only, 1280 x 720. */
+(function (root) {
   'use strict';
-  var SL = window.SL, T = SL.T, W = SL.W, H = SL.H, TAU = Math.PI * 2;
-  var INK = '#1c1a3a';
-  var THEMES = {
-    garden: { sky: ['#7cc8ff', '#d8f3ff'], far: '#9edc86', far2: '#7cc86a', top: '#5fd35a', top2: '#8be26f', body: '#b9774a', body2: '#a0623a', plank: '#d9944f', spike: '#e9eef7', text: INK },
-    candy: { sky: ['#ffb8dc', '#fff0f8'], far: '#ffa3cf', far2: '#ff8cc2', top: '#fff7fb', top2: '#ffd6ea', body: '#a8643c', body2: '#93522e', plank: '#ff6fb5', spike: '#f6f6ff', text: INK },
-    cave: { sky: ['#1e1440', '#4a2f7c'], far: '#35235f', far2: '#2a1b4e', top: '#a98cff', top2: '#c9b6ff', body: '#4f3e86', body2: '#45357a', plank: '#7fe7ff', spike: '#c9f3ff', text: '#ffffff' },
-    factory: { sky: ['#ffcf96', '#fff1dc'], far: '#d1bea6', far2: '#bba68d', top: '#ffb547', top2: '#ffd27a', body: '#8c94a3', body2: '#7b8393', plank: '#ffcf4a', spike: '#eef2f8', text: INK },
-    moon: { sky: ['#081233', '#22336e'], far: '#2b3b6e', far2: '#1f2c57', top: '#d7dded', top2: '#f0f3fa', body: '#8b94ad', body2: '#7c859f', plank: '#4dc3ff', spike: '#e8f1ff', text: '#ffffff' }
-  };
-  var A = { THEMES: THEMES, INK: INK };
-  A.theme = function (lv) { return THEMES[SL.WORLDS[lv.world].theme] || THEMES.garden; };
+  var SL = root.SL, T = SL.T, W = SL.W, H = SL.H, COLS = SL.COLS, ROWS = SL.ROWS, M = Math;
+  var A = root.SLArt = {};
 
-  function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
-  function hash(x, y) { var h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); }
-  A.rr = rr;
-
-  /* ------------------------------------------------------------ the sky and far scenery */
-  function sky(c, th, theme) {
-    var g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]);
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    var i, x, y;
-    if (theme === 'garden') {
-      c.fillStyle = '#ffffffcc';
-      [[180, 110, 1], [560, 70, 0.8], [930, 130, 1.1], [1160, 60, 0.7]].forEach(function (k) { cloud(c, k[0], k[1], k[2]); });
-      hills(c, th.far, 470, 90, 0.004, 1); hills(c, th.far2, 520, 70, 0.006, 2);
-    } else if (theme === 'candy') {
-      c.fillStyle = '#ffffffb0';
-      [[240, 90, 0.9], [760, 120, 1], [1100, 70, 0.8]].forEach(function (k) { cloud(c, k[0], k[1], k[2]); });
-      for (i = 0; i < 7; i++) lolly(c, 90 + i * 190, 430 + (i % 2) * 40, 26 + (i % 3) * 6, ['#ff6fb5', '#ffd23f', '#7fd0ff', '#9be15d'][i % 4]);
-      hills(c, th.far, 540, 50, 0.005, 3);
-    } else if (theme === 'cave') {
-      for (i = 0; i < 40; i++) { x = hash(i, 1) * W; y = hash(i, 2) * H * 0.9; c.fillStyle = 'rgba(201,182,255,' + (0.15 + hash(i, 3) * 0.35) + ')'; c.beginPath(); c.arc(x, y, 1 + hash(i, 4) * 2.2, 0, TAU); c.fill(); }
-      c.fillStyle = th.far;
-      for (i = 0; i < 14; i++) { x = i * 96 + hash(i, 5) * 40; var hh = 60 + hash(i, 6) * 120; c.beginPath(); c.moveTo(x - 30, 0); c.lineTo(x + 30, 0); c.lineTo(x, hh); c.closePath(); c.fill(); }
-      for (i = 0; i < 9; i++) crystal(c, 60 + i * 150 + hash(i, 7) * 50, 560 - hash(i, 8) * 40, 18 + hash(i, 9) * 16, '#8f6bff55');
-      hills(c, th.far2, 600, 40, 0.007, 4);
-    } else if (theme === 'factory') {
-      for (i = 0; i < 6; i++) gear(c, 110 + i * 220, 200 + (i % 2) * 140, 50 + (i % 3) * 18, th.far, i * 0.4);
-      c.fillStyle = th.far2; c.fillRect(0, 470, W, 250);
-      c.fillStyle = '#ffffff22'; for (i = 0; i < 16; i++) c.fillRect(i * 84, 470, 6, 250);
-    } else if (theme === 'moon') {
-      for (i = 0; i < 90; i++) { x = hash(i, 11) * W; y = hash(i, 12) * H; c.fillStyle = 'rgba(255,255,255,' + (0.25 + hash(i, 13) * 0.75) + ')'; c.fillRect(x, y, 1.5 + hash(i, 14) * 1.5, 1.5 + hash(i, 14) * 1.5); }
-      // the Earth, far away
-      c.fillStyle = '#3f8cff'; c.beginPath(); c.arc(1110, 120, 48, 0, TAU); c.fill();
-      c.fillStyle = '#5fd35a'; c.beginPath(); c.ellipse(1095, 108, 18, 12, 0.5, 0, TAU); c.fill(); c.beginPath(); c.ellipse(1128, 140, 14, 9, -0.3, 0, TAU); c.fill();
-      c.strokeStyle = '#ffffff55'; c.lineWidth = 3; c.beginPath(); c.arc(1110, 120, 52, 0, TAU); c.stroke();
-      hills(c, th.far, 600, 50, 0.005, 5);
-    }
-  }
-  function cloud(c, x, y, s) { c.beginPath(); c.arc(x, y, 26 * s, 0, TAU); c.arc(x + 30 * s, y - 12 * s, 32 * s, 0, TAU); c.arc(x + 64 * s, y, 24 * s, 0, TAU); c.rect(x, y - 4 * s, 64 * s, 28 * s); c.fill(); }
-  function hills(c, col, base, amp, freq, seed) {
-    c.fillStyle = col; c.beginPath(); c.moveTo(0, H);
-    for (var x = 0; x <= W; x += 16) c.lineTo(x, base - amp * (0.6 + 0.4 * Math.sin(x * freq + seed) * Math.sin(x * freq * 0.37 + seed * 2)));
-    c.lineTo(W, H); c.closePath(); c.fill();
-  }
-  function lolly(c, x, y, r, col) {
-    c.fillStyle = '#ffffff99'; c.fillRect(x - 3, y, 6, 140);
-    c.fillStyle = col; c.globalAlpha = 0.55; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-    c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, r * 0.55, 0.3, 5.6); c.stroke(); c.globalAlpha = 1;
-  }
-  function crystal(c, x, y, s, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s * 2.4); c.lineTo(x + s, y - s * 0.6); c.lineTo(x + s * 0.6, y); c.lineTo(x - s * 0.6, y); c.lineTo(x - s, y - s * 0.6); c.closePath(); c.fill(); }
-  function gear(c, x, y, r, col, a) {
-    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col;
+  function rr(c, x, y, w, h, r) {
     c.beginPath();
-    for (var i = 0; i < 20; i++) { var ang = i / 20 * TAU, rad = i % 2 ? r : r * 1.18; c.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad); }
-    c.closePath(); c.fill();
-    c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, r * 0.38, 0, TAU); c.fill();
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  A.rr = rr;
+  function world(def) { return SL.WORLDS[def.world] || SL.WORLDS[0]; }
+
+  /* ------------------------------------------------------------ the sky and the still tiles */
+  function sky(c, wd, wi) {
+    var g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, wd.sky[0]); g.addColorStop(1, wd.sky[1]);
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.save();
+    if (wi === 0) {          // clouds and far hills
+      c.fillStyle = '#ffffffb0';
+      [[180, 110, 1], [620, 70, 0.8], [1050, 130, 1.1]].forEach(function (k) { cloud(c, k[0], k[1], k[2]); });
+      c.fillStyle = '#9ee6a0'; c.beginPath(); c.moveTo(0, 560);
+      for (var x = 0; x <= W; x += 80) c.lineTo(x, 520 + 30 * M.sin(x / 140));
+      c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    } else if (wi === 1) {   // candy stripes and lollipops
+      c.globalAlpha = 0.25;
+      for (var s = -H; s < W; s += 90) { c.fillStyle = s % 180 ? '#ffffff' : '#ff9fd2'; c.beginPath(); c.moveTo(s, 0); c.lineTo(s + 45, 0); c.lineTo(s + 45 + H, H); c.lineTo(s + H, H); c.fill(); }
+      c.globalAlpha = 1;
+      [[160, 300], [1100, 260], [640, 200]].forEach(function (p) {
+        c.fillStyle = '#ffffff80'; c.fillRect(p[0] - 3, p[1], 6, 200);
+        c.fillStyle = '#ff7ac0aa'; c.beginPath(); c.arc(p[0], p[1], 34, 0, 7); c.fill();
+        c.strokeStyle = '#fff8'; c.lineWidth = 6; c.beginPath(); c.arc(p[0], p[1], 20, 0.5, 5); c.stroke();
+      });
+    } else if (wi === 2) {   // a cave with stars of ice
+      c.fillStyle = '#ffffff22';
+      for (var i = 0; i < 40; i++) { var px = (i * 331) % W, py = (i * 197) % 420; c.beginPath(); c.arc(px, py, 2 + (i % 3), 0, 7); c.fill(); }
+      c.fillStyle = '#9fd8ff40';
+      for (var k = 0; k < W; k += 70) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + 35, 60 + (k % 3) * 25); c.lineTo(k + 70, 0); c.fill(); }
+    } else {                 // castle bricks and banners
+      c.strokeStyle = '#ffffff12'; c.lineWidth = 2;
+      for (var by = 0; by < H; by += 36) for (var bx = (by / 36) % 2 ? -40 : 0; bx < W; bx += 80) c.strokeRect(bx, by, 80, 36);
+      [[200, '#ff5d73'], [1080, '#ffd84d']].forEach(function (b) {
+        c.fillStyle = b[1]; c.beginPath(); c.moveTo(b[0] - 40, 60); c.lineTo(b[0] + 40, 60); c.lineTo(b[0] + 40, 200); c.lineTo(b[0], 170); c.lineTo(b[0] - 40, 200); c.fill();
+        c.fillStyle = '#0005'; c.font = '900 40px sans-serif'; c.textAlign = 'center'; c.fillText('😈', b[0], 135);
+      });
+    }
     c.restore();
   }
-
-  /* ------------------------------------------------------------ tiles */
-  // One ground tile; `open` says which sides face air: drawn with an outline there and a
-  // grassy (frosted, crystal...) top when the tile above is open.
-  function ground(c, x, y, th, up, down, left, right, kx, ky) {
-    c.fillStyle = th.body; c.fillRect(x, y, T, T);
-    c.fillStyle = th.body2;
-    if (hash(kx, ky) > 0.45) c.fillRect(x + 8 + hash(ky, kx) * 16, y + 14 + hash(kx + 3, ky) * 14, 8, 6);
-    if (hash(kx + 7, ky) > 0.6) c.fillRect(x + 4 + hash(kx, ky + 5) * 24, y + 6 + hash(kx + 1, ky + 2) * 24, 5, 5);
-    if (up) {
-      c.fillStyle = th.top; c.fillRect(x, y, T, 11);
-      c.beginPath(); for (var i = 0; i < 4; i++) c.arc(x + 5 + i * 10, y + 11, 5, 0, Math.PI); c.fill();
-      c.fillStyle = th.top2; c.fillRect(x, y + 2, T, 3);
-    }
-    c.strokeStyle = INK; c.lineWidth = 3; c.lineCap = 'round';
-    c.beginPath();
-    if (up) { c.moveTo(x, y + 1.5); c.lineTo(x + T, y + 1.5); }
-    if (down) { c.moveTo(x, y + T - 1.5); c.lineTo(x + T, y + T - 1.5); }
-    if (left) { c.moveTo(x + 1.5, y); c.lineTo(x + 1.5, y + T); }
-    if (right) { c.moveTo(x + T - 1.5, y); c.lineTo(x + T - 1.5, y + T); }
-    c.stroke();
+  function cloud(c, x, y, s) {
+    c.beginPath(); c.arc(x, y, 34 * s, 0, 7); c.arc(x + 40 * s, y - 14 * s, 42 * s, 0, 7); c.arc(x + 86 * s, y, 32 * s, 0, 7); c.fill();
   }
-  A.ground = ground;
-  function spike(c, x, y, dir, th) {
-    c.save(); c.translate(x + T / 2, y + T / 2);
-    c.rotate(dir === '^' ? 0 : dir === 'v' ? Math.PI : dir === '<' ? -Math.PI / 2 : Math.PI / 2);
-    c.fillStyle = th.spike; c.strokeStyle = INK; c.lineWidth = 2.5; c.lineJoin = 'round';
-    for (var k = 0; k < 2; k++) {
-      var bx = -T / 2 + 2 + k * 18;
-      c.beginPath(); c.moveTo(bx, T / 2); c.lineTo(bx + 9, -2); c.lineTo(bx + 18, T / 2); c.closePath(); c.fill(); c.stroke();
-      c.strokeStyle = '#ffffffaa'; c.lineWidth = 2; c.beginPath(); c.moveTo(bx + 7, 6); c.lineTo(bx + 9, 1); c.stroke();
-      c.strokeStyle = INK; c.lineWidth = 2.5;
+  // one ground tile; the top row gets the world's grass / icing / snow / stone
+  function ground(c, x, y, wd, top, wi) {
+    c.fillStyle = wd.ground; c.fillRect(x, y, T, T);
+    c.fillStyle = '#0000001a';
+    c.fillRect(x + ((x / T) % 2 ? 6 : 20), y + 14, 8, 6); c.fillRect(x + ((x / T) % 2 ? 24 : 8), y + 28, 6, 5);
+    if (top) {
+      c.fillStyle = wd.top; c.fillRect(x, y, T, 11);
+      c.beginPath();
+      for (var k = 0; k <= 4; k++) c.arc(x + k * 10, y + 11, 5, 0, M.PI);
+      c.fill();
+      if (wi === 1) { c.fillStyle = ['#ff5d73', '#4dd2ff', '#ffd84d'][(x / T) % 3]; c.fillRect(x + 12, y + 3, 6, 3); }
     }
+  }
+  function ice(c, x, y, top) {
+    var g = c.createLinearGradient(x, y, x, y + T);
+    g.addColorStop(0, '#e9fbff'); g.addColorStop(1, '#8fd3f5');
+    c.fillStyle = g; c.fillRect(x, y, T, T);
+    c.strokeStyle = '#ffffffaa'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x + 8, y + (top ? 10 : 6)); c.lineTo(x + 20, y + 6); c.stroke();
+  }
+  function oneway(c, x, y, wd) {
+    c.fillStyle = wd.color; rr(c, x + 1, y, T - 2, 12, 6); c.fill();
+    c.fillStyle = '#ffffff66'; c.fillRect(x + 6, y + 2, T - 12, 3);
+  }
+  function spike(c, x, y, dir, col) {
+    c.save(); c.translate(x + T / 2, y + T / 2);
+    c.rotate(dir === '^' ? 0 : dir === 'v' ? M.PI : dir === '<' ? -M.PI / 2 : M.PI / 2);
+    c.fillStyle = col || '#e8ecf5'; c.strokeStyle = '#5a6078'; c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(-18, 20); c.lineTo(-9, -2); c.lineTo(0, 20); c.lineTo(9, -2); c.lineTo(18, 20); c.closePath();
+    c.fill(); c.stroke();
     c.restore();
   }
   A.spike = spike;
-  function plank(c, x, y, th) {
-    c.fillStyle = th.plank; rr(c, x + 1, y + 1, T - 2, 12, 5); c.fill();
-    c.fillStyle = '#ffffff66'; c.fillRect(x + 6, y + 3, T - 12, 3);
-    c.strokeStyle = INK; c.lineWidth = 2.5; rr(c, x + 1, y + 1, T - 2, 12, 5); c.stroke();
-  }
-  A.plank = plank;
-
-  // Everything that never moves, drawn once per level (the fake ground looks just like ground).
-  A.bake = function (c, st) {
-    var lv = st.def, th = A.theme(lv), p = st.p, theme = SL.WORLDS[lv.world].theme;
-    sky(c, th, theme);
-    var solid = function (x, y) { var t = SL.tileAt(st, x, y); return x < 0 || x >= SL.COLS || y >= SL.ROWS ? true : t === 1 || t === 2; };
-    for (var y = 0; y < SL.ROWS; y++) for (var x = 0; x < SL.COLS; x++) {
-      var t = p.tiles[y * SL.COLS + x];
-      if (t === 1 || t === 2) ground(c, x * T, y * T, th, y > 0 && !solid(x, y - 1), !solid(x, y + 1), !solid(x - 1, y), !solid(x + 1, y), x, y);
-      else if (t === 3) plank(c, x * T, y * T, th);
-      else if (typeof t === 'string') spike(c, x * T, y * T, t, th);
+  // the still level: drawn once per level (and again after a resize)
+  A.bake = function (c, def) {
+    var p = SL.parse(def), wd = world(def), wi = def.world;
+    sky(c, wd, wi);
+    for (var r = 0; r < ROWS; r++) for (var cc = 0; cc < COLS; cc++) {
+      var t = p.tiles[r * COLS + cc], x = cc * T, y = r * T;
+      var above = r > 0 ? p.tiles[(r - 1) * COLS + cc] : 0, topOpen = !(above === 1 || above === 2 || above === 4);
+      if (t === 1 || t === 2) ground(c, x, y, wd, topOpen, wi);   // fake ground looks just like ground
+      else if (t === 4) ice(c, x, y, topOpen);
+      else if (t === 3) oneway(c, x, y, wd);
     }
+    p.spikes.forEach(function (s) { spike(c, s.c * T, s.r * T, s.dir); });
   };
-
-  /* ------------------------------------------------------------ marks of tricks already seen */
-  // For each group: which tricks touch it (fall, show, move...), so a seen trick can be marked.
-  A.marks = function (lv) {
-    if (lv._marks) return lv._marks;
-    var m = {};
-    (lv.tricks || []).forEach(function (tr, i) {
-      ['fall', 'show', 'hide'].forEach(function (k) { if (typeof tr[k] === 'string') tr[k].split('').forEach(function (id) { (m[id] = m[id] || []).push({ k: k, i: i }); }); });
-      ['move', 'place'].forEach(function (k) {
-        if (!tr[k]) return;
-        (typeof tr[k][0] === 'string' ? [tr[k]] : tr[k]).forEach(function (q) { (m[q[0]] = m[q[0]] || []).push({ k: 'move', i: i }); });
-      });
-    });
-    lv._marks = m;
-    return m;
-  };
-  function seenKind(st, g) {
-    var list = A.marks(st.def)[g.id] || [];
-    for (var i = 0; i < list.length; i++) if (st.seen['t' + list[i].i] || st.seen[g.id]) return list[i].k;
-    return null;
-  }
-  function dashed(c, x, y, w, h, col) {
-    c.save(); c.setLineDash([6, 6]); c.strokeStyle = col; c.lineWidth = 3; rr(c, x + 3, y + 3, w - 6, h - 6, 6); c.stroke(); c.restore();
-  }
 
   /* ------------------------------------------------------------ the moving parts */
-  A.groups = function (c, st, t, th) {
-    for (var i = 0; i < st.groups.length; i++) {
-      var g = st.groups[i];
-      if (g.gone) continue;
-      var sx = g.shakeT > 0 ? Math.sin(t * 90 + i) * 2.5 : 0, k, tx, ty;
-      var seen = seenKind(st, g);
-      if (g.hidden || (g.ghost && !g.revealed)) {
-        // not there (yet): what a seen trick gives away
-        if (!seen && !(g.ghost && st.seen[g.id])) continue;
-        for (k = 0; k < g.tiles.length; k++) {
-          tx = g.tiles[k][0] * T + g.ox; ty = g.tiles[k][1] * T + g.oy;
-          if (g.kind === 'spike') tips(c, tx, ty, g.dir, th);
-          else if (g.kind === 'saw') { c.fillStyle = '#00000033'; c.beginPath(); c.ellipse(tx + T / 2, ty + T - 3, 14, 4, 0, 0, TAU); c.fill(); }
-          else dashed(c, tx, ty, T, g.kind === 'oneway' ? 16 : T, th.text === '#ffffff' ? '#ffffffaa' : '#1c1a3a88');
-        }
-        continue;
-      }
-      for (k = 0; k < g.tiles.length; k++) {
-        tx = g.tiles[k][0] * T + g.ox + sx; ty = g.tiles[k][1] * T + g.oy;
-        if (g.kind === 'spike') spike(c, tx, ty, g.dir, th);
-        else if (g.kind === 'saw') saw(c, tx + T / 2, ty + T / 2, t * 9 + i);
-        else if (g.kind === 'oneway') plank(c, tx, ty, th);
-        else if (g.kind === 'spring') spring(c, tx, ty, 0, th);
-        else {
-          var gx = g.tiles[k][0], gy = g.tiles[k][1];
-          ground(c, tx, ty, th, !inGroup(g, gx, gy - 1), !inGroup(g, gx, gy + 1), !inGroup(g, gx - 1, gy), !inGroup(g, gx + 1, gy), gx, gy);
-          if (seen === 'fall' || (seen === 'move' && g.fall < 0)) cracks(c, tx, ty, gx, gy);
-        }
-      }
-      // a block that shakes is about to go: a warning mark above it
-      if (g.shakeT > 0 && g.kind !== 'spike') { c.fillStyle = '#ff4b4b'; c.font = '700 26px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillText('!', g.bx + g.ox + g.bw / 2, g.by + g.oy - 8); }
-    }
-  };
-  function inGroup(g, x, y) { for (var i = 0; i < g.tiles.length; i++) if (g.tiles[i][0] === x && g.tiles[i][1] === y) return true; return false; }
-  function cracks(c, x, y, kx, ky) {
-    c.strokeStyle = INK; c.lineWidth = 2; c.lineCap = 'round';
-    var a = hash(kx, ky);
-    c.beginPath(); c.moveTo(x + 8 + a * 10, y + 4); c.lineTo(x + 16 + a * 6, y + 16); c.lineTo(x + 10 + a * 8, y + 24); c.lineTo(x + 20, y + 36);
-    c.moveTo(x + 16 + a * 6, y + 16); c.lineTo(x + 30, y + 20); c.stroke();
+  function groupCell(c, g, x, y, wd, wi) {
+    if (g.kind === 'spike') return spike(c, x, y, g.dir, '#ffd0dc');
+    if (g.kind === 'spring') return springAt(c, x, y, 0);
+    if (g.kind === 'oneway') return oneway(c, x, y, wd);
+    if (g.kind === 'ice') return ice(c, x, y, true);
+    ground(c, x, y, wd, true, wi);
   }
-  function tips(c, x, y, dir, th) {
-    c.save(); c.translate(x + T / 2, y + T / 2);
-    c.rotate(dir === '^' ? 0 : dir === 'v' ? Math.PI : dir === '<' ? -Math.PI / 2 : Math.PI / 2);
-    c.fillStyle = th.spike; c.strokeStyle = INK; c.lineWidth = 2;
-    for (var k = 0; k < 2; k++) { var bx = -T / 2 + 2 + k * 18; c.beginPath(); c.moveTo(bx + 3, T / 2); c.lineTo(bx + 9, T / 2 - 7); c.lineTo(bx + 15, T / 2); c.closePath(); c.fill(); c.stroke(); }
-    c.restore();
-  }
-  function saw(c, x, y, a) {
-    c.save(); c.translate(x, y); c.rotate(a);
-    c.fillStyle = '#dfe5ee'; c.strokeStyle = INK; c.lineWidth = 2.5;
-    c.beginPath();
-    for (var i = 0; i < 16; i++) { var ang = i / 16 * TAU, rad = i % 2 ? 14 : 20; c.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad); }
-    c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#ff5d5d'; c.beginPath(); c.arc(0, 0, 6, 0, TAU); c.fill(); c.stroke();
-    c.restore();
-  }
-  A.saw = saw;
-  function spring(c, x, y, squash, th) {
+  function springAt(c, x, y, squash) {
     var h = 14 - squash * 6;
-    c.strokeStyle = INK; c.lineWidth = 2.5;
-    c.fillStyle = '#9aa3b5'; rr(c, x + 6, y + T - 5, T - 12, 5, 2); c.fill(); c.stroke();
-    c.strokeStyle = '#5b6275'; c.lineWidth = 3; c.beginPath();
-    for (var i = 0; i <= 4; i++) c.lineTo(x + (i % 2 ? 26 : 14), y + T - 5 - i * (h - 4) / 4);
-    c.stroke();
-    c.fillStyle = '#ff5d5d'; c.strokeStyle = INK; c.lineWidth = 2.5; rr(c, x + 4, y + T - h - 7, T - 8, 7, 3); c.fill(); c.stroke();
-    c.fillStyle = '#ffffff88'; c.fillRect(x + 8, y + T - h - 6, T - 20, 2);
-  }
-  A.spring = spring;
-
-  A.things = function (c, st, t, th, fx) {
-    var p = st.p, i;
-    for (i = 0; i < p.springs.length; i++) { var sp = p.springs[i]; spring(c, sp.x - 4, sp.y - T + 14, (fx.spring[i] || 0), th); }
-    for (i = 0; i < p.buttons.length; i++) {
-      var b = p.buttons[i], on = st.pressed[i];
-      c.fillStyle = '#9aa3b5'; c.strokeStyle = INK; c.lineWidth = 2.5; rr(c, b.x - 2, b.y + 4, b.w + 4, 6, 2); c.fill(); c.stroke();
-      c.fillStyle = on ? '#5fd35a' : '#ff4b4b'; rr(c, b.x + 4, on ? b.y + 1 : b.y - 6, b.w - 8, on ? 4 : 11, 4); c.fill(); c.stroke();
-    }
-    for (i = 0; i < p.pads.length; i++) {
-      var pd = p.pads[i], cx = pd.x + pd.w / 2, cy = pd.y + pd.h / 2, pulse = 1 + Math.sin(t * 5 + i) * 0.08;
-      c.fillStyle = '#4dc3ff44'; c.beginPath(); c.arc(cx, cy, 22 * pulse, 0, TAU); c.fill();
-      c.fillStyle = '#4dc3ff'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.arc(cx, cy, 15, 0, TAU); c.fill(); c.stroke();
-      // the arrow shows where you will fall
-      var d = st.grav > 0 ? -1 : 1;
-      c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(cx, cy + d * 10); c.lineTo(cx + 8, cy - d * 2); c.lineTo(cx + 3, cy - d * 2); c.lineTo(cx + 3, cy - d * 9); c.lineTo(cx - 3, cy - d * 9); c.lineTo(cx - 3, cy - d * 2); c.lineTo(cx - 8, cy - d * 2); c.closePath(); c.fill();
-    }
-    for (i = 0; i < p.flags.length; i++) flag(c, p.flags[i], st.flagsOn[i], t, SL.WORLDS[st.def.world].color, flippedAt(st, p.flags[i].cx, Math.floor(p.flags[i].y / T)));
-    if (st.coinAt && !st.coin) coin(c, st.coinAt.x, st.coinAt.y + Math.sin(t * 3) * 3, t);
-    for (i = 0; i < st.fakes.length; i++) {
-      var f = st.fakes[i];
-      if (!f.gone) door(c, f.x, f.y, { t: t, look: st.x - f.x, seen: st.seen['E' + i], flip: flippedAt(st, Math.floor(f.x / T), Math.floor(f.y / T) + 1) });
-    }
-  };
-  // a thing hangs from the ceiling when the tile below it is open and the one above is ground
-  function flippedAt(st, cx, cy) { return SL.tileAt(st, cx, cy - 1) === 1 && SL.tileAt(st, cx, cy + 1) !== 1; }
-  A.flippedAt = flippedAt;
-  function flag(c, f, on, t, col, flip) {
-    c.save();
-    if (flip) { c.translate(0, f.y * 2 + T); c.scale(1, -1); }
-    var x = f.x + 12, y0 = f.y + T, y1 = f.y - 20;
-    c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
-    c.strokeStyle = '#d9dce8'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
-    var wave = Math.sin(t * 6) * 3, top = on ? y1 : y0 - 26;
-    c.fillStyle = on ? col : '#c4c8d8'; c.strokeStyle = INK; c.lineWidth = 2.5;
-    c.beginPath(); c.moveTo(x + 2, top); c.quadraticCurveTo(x + 18, top + 4 + wave, x + 30, top + 10 + wave); c.lineTo(x + 2, top + 22); c.closePath(); c.fill(); c.stroke();
-    if (on) { c.fillStyle = '#fff'; c.font = '700 13px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✓', x + 13, top + 11); }
-    c.restore();
-  }
-  function coin(c, x, y, t) {
-    var s = Math.abs(Math.cos(t * 2.4)) * 0.75 + 0.25;
-    c.fillStyle = '#ffe14d44'; c.beginPath(); c.arc(x, y, 22, 0, TAU); c.fill();
-    c.save(); c.translate(x, y); c.scale(s, 1);
-    c.fillStyle = '#ffd23f'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, 15, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = '#fff6b0'; star(c, 0, 0, 8); c.fill();
-    c.restore();
-  }
-  A.coin = coin;
-  function star(c, x, y, r) {
+    c.fillStyle = '#5a6078'; c.fillRect(x + 6, y + T - 4, T - 12, 4);
+    c.strokeStyle = '#ffb627'; c.lineWidth = 4;
     c.beginPath();
-    for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
-    c.closePath();
+    for (var k = 0; k <= 3; k++) c.lineTo(x + (k % 2 ? 12 : 28), y + T - 4 - k * h / 3);
+    c.stroke();
+    c.fillStyle = '#ff5d73'; rr(c, x + 4, y + T - 8 - h, T - 8, 7, 3); c.fill();
   }
-  A.star = star;
-
-  /* ------------------------------------------------------------ the door (a cheeky one) */
-  // o: { t, look (where the player is, dx), run (legs), talk, seen (a fake already found), flip }
-  function door(c, x, y, o) {
+  function cracks(c, x, y) {
+    c.strokeStyle = '#2a1608'; c.lineWidth = 2.5; c.globalAlpha = 0.75;
+    c.beginPath(); c.moveTo(x + 6, y + 4); c.lineTo(x + 16, y + 16); c.lineTo(x + 12, y + 26); c.lineTo(x + 22, y + 36);
+    c.moveTo(x + 16, y + 16); c.lineTo(x + 30, y + 12); c.stroke();
+    c.globalAlpha = 1;
+  }
+  function dashed(c, x, y, col) {
+    c.save(); c.setLineDash([6, 5]); c.strokeStyle = col || '#ff3355'; c.lineWidth = 3;
+    c.strokeRect(x + 3, y + 3, T - 6, T - 6); c.restore();
+  }
+  function warn(c, x, y, t) {
+    c.save(); c.globalAlpha = 0.65 + 0.35 * M.sin(t * 6);
+    c.fillStyle = '#ff3355'; c.font = '900 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('!', x + T / 2, y + T / 2 + 4); c.restore();
+  }
+  // which groups a seen trick drops, shows or moves: those get a mark from then on
+  function marks(w) {
+    var m = {};
+    (w.def.tricks || []).forEach(function (tr, i) {
+      if (!w.seen[i]) return;
+      (tr.act || []).forEach(function (a) { if (a[0] === 'fall' || a[0] === 'show' || a[0] === 'move') String(a[1]).split('').forEach(function (id) { m[id] = a[0]; }); });
+    });
+    return m;
+  }
+  A.door = function (c, x, y, t, fake, bite) {
     c.save();
-    if (o.flip) { c.translate(0, y * 2 + 2 * T); c.scale(1, -1); }
-    var bob = o.run ? Math.abs(Math.sin(o.t * 20)) * -4 : 0;
-    y += bob;
-    if (o.run) {
-      c.strokeStyle = INK; c.lineWidth = 4; c.lineCap = 'round';
-      var s = Math.sin(o.t * 20) * 6;
-      c.beginPath(); c.moveTo(x + 12, y + 2 * T - 2); c.lineTo(x + 12 + s, y + 2 * T + 8); c.moveTo(x + 28, y + 2 * T - 2); c.lineTo(x + 28 - s, y + 2 * T + 8); c.stroke();
+    c.fillStyle = '#00000030'; rr(c, x - 2, y + 4, T + 4, 2 * T - 2, 10); c.fill();
+    c.fillStyle = '#8a4f24'; rr(c, x - 2, y, T + 4, 2 * T, 10); c.fill();
+    c.fillStyle = fake && bite ? '#a43a4a' : '#ffcf4d'; rr(c, x + 3, y + 5, T - 6, 2 * T - 5, 7); c.fill();
+    c.fillStyle = '#ffffff55'; c.fillRect(x + 8, y + 10, 5, 2 * T - 20);
+    c.fillStyle = '#8a4f24'; c.beginPath(); c.arc(x + T - 11, y + T + 4, 4, 0, 7); c.fill();
+    if (fake && bite) {   // a fake door, found out: it has teeth
+      c.fillStyle = '#fff';
+      for (var k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x + 4 + k * 8, y + 30); c.lineTo(x + 8 + k * 8, y + 42); c.lineTo(x + 12 + k * 8, y + 30); c.fill(); }
+      c.fillStyle = '#111'; c.beginPath(); c.arc(x + 13, y + 20, 3.5, 0, 7); c.arc(x + 27, y + 20, 3.5, 0, 7); c.fill();
+    } else if (!fake) {
+      c.globalAlpha = 0.5 + 0.3 * M.sin(t * 4);
+      c.fillStyle = '#fff'; c.font = '700 18px sans-serif'; c.textAlign = 'center'; c.fillText('★', x + T / 2, y + 30);
     }
-    c.fillStyle = '#7a4a2a'; c.strokeStyle = INK; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(x + 1, y + 2 * T); c.lineTo(x + 1, y + 18); c.arc(x + T / 2, y + 18, T / 2 - 1, Math.PI, 0); c.lineTo(x + T - 1, y + 2 * T); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#b06d3e'; c.beginPath(); c.moveTo(x + 6, y + 2 * T); c.lineTo(x + 6, y + 20); c.arc(x + T / 2, y + 20, T / 2 - 6, Math.PI, 0); c.lineTo(x + T - 6, y + 2 * T); c.closePath(); c.fill();
-    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x + T - 11, y + 50, 3.5, 0, TAU); c.fill(); c.stroke();
-    if (o.seen) { c.fillStyle = '#ff4b4b'; c.font = '700 22px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✗', x + T / 2, y + 64); }
-    // a face: it watches you
-    var lx = Math.max(-2.5, Math.min(2.5, (o.look || 0) / 60));
-    c.fillStyle = '#fff'; c.lineWidth = 2;
-    c.beginPath(); c.ellipse(x + 13, y + 22, 5.5, 6.5, 0, 0, TAU); c.fill(); c.stroke();
-    c.beginPath(); c.ellipse(x + 27, y + 22, 5.5, 6.5, 0, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = INK; c.beginPath(); c.arc(x + 13 + lx, y + 23, 2.6, 0, TAU); c.arc(x + 27 + lx, y + 23, 2.6, 0, TAU); c.fill();
-    c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath();
-    if (o.talk) { c.fillStyle = '#4a1a2a'; c.ellipse(x + 20, y + 35, 5, 4 + Math.abs(Math.sin(o.t * 14)) * 3, 0, 0, TAU); c.fill(); }
-    else { c.arc(x + 20, y + 30, 7, 0.2 * Math.PI, 0.8 * Math.PI); c.stroke(); }
     c.restore();
+  };
+  function flag(c, x, y, up, wd) {
+    c.fillStyle = '#5a6078'; c.fillRect(x + 17, y - T + 6, 5, 2 * T - 6);
+    c.fillStyle = up ? '#ffd84d' : '#ffffffaa';
+    var fy = up ? y - T + 8 : y + 4;
+    c.beginPath(); c.moveTo(x + 22, fy); c.lineTo(x + 40, fy + 9); c.lineTo(x + 22, fy + 18); c.fill();
   }
-  A.door = door;
-  A.doorGhost = function (c, x, y, flip, col) {
-    c.save();
-    if (flip) { c.translate(0, y * 2 + 2 * T); c.scale(1, -1); }
-    c.setLineDash([6, 6]); c.strokeStyle = col; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(x + 2, y + 2 * T); c.lineTo(x + 2, y + 18); c.arc(x + T / 2, y + 18, T / 2 - 2, Math.PI, 0); c.lineTo(x + T - 2, y + 2 * T); c.stroke();
+  function button(c, x, y, pressed, t) {
+    c.fillStyle = '#5a6078'; rr(c, x + 4, y + T - 8, T - 8, 8, 3); c.fill();
+    c.fillStyle = pressed ? '#3fbf62' : '#ff3355';
+    var h = pressed ? 4 : 10 + M.sin(t * 5);
+    rr(c, x + 9, y + T - 8 - h, T - 18, h + 2, 4); c.fill();
+    if (!pressed) { c.fillStyle = '#fff'; c.font = '700 15px sans-serif'; c.textAlign = 'center'; c.fillText('🪣', x + T / 2, y + T - 22); }
+  }
+
+  /* ------------------------------------------------------------ the troll */
+  // mood: idle | laugh | angry | wet | sad
+  A.troll = function (c, x, y, mood, t, opts) {
+    opts = opts || {};
+    c.save(); c.translate(x, y);
+    var bob = mood === 'laugh' ? M.sin(t * 30) * 3 : M.sin(t * 2.5) * 2;
+    if (!opts.bare) { c.fillStyle = '#ffffffcc'; cloud(c, -46, 10, 0.55); }
+    c.translate(0, bob);
+    // legs swinging over the cloud
+    c.strokeStyle = '#3c8a3a'; c.lineWidth = 6; c.lineCap = 'round';
+    var sw = M.sin(t * 4) * 6;
+    c.beginPath(); c.moveTo(-8, -6); c.lineTo(-10 + sw, 10); c.moveTo(8, -6); c.lineTo(10 - sw, 10); c.stroke();
+    // body and head
+    c.fillStyle = mood === 'angry' ? '#e0574a' : '#5fc05a';
+    c.beginPath(); c.ellipse(0, -22, 22, 20, 0, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(0, -50, 24, 21, 0, 0, 7); c.fill();
+    // ears
+    c.beginPath(); c.moveTo(-20, -56); c.lineTo(-38, -66); c.lineTo(-18, -46); c.moveTo(20, -56); c.lineTo(38, -66); c.lineTo(18, -46); c.fill();
+    // hat
+    c.fillStyle = '#7a3cff'; c.beginPath(); c.moveTo(-16, -66); c.lineTo(4, -98); c.lineTo(16, -66); c.fill();
+    c.fillStyle = '#ffd84d'; c.beginPath(); c.arc(4, -98, 5, 0, 7); c.fill();
+    // face
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-9, -54, 7, 0, 7); c.arc(9, -54, 7, 0, 7); c.fill();
+    c.fillStyle = '#222';
+    var look = opts.look || 0;
+    c.beginPath(); c.arc(-9 + look * 2.5, -53, 3.2, 0, 7); c.arc(9 + look * 2.5, -53, 3.2, 0, 7); c.fill();
+    c.strokeStyle = '#222'; c.lineWidth = 3;
+    if (mood === 'angry') { c.beginPath(); c.moveTo(-16, -64); c.lineTo(-4, -60); c.moveTo(16, -64); c.lineTo(4, -60); c.stroke(); }
+    if (mood === 'laugh') {
+      c.fillStyle = '#7a1f2b'; c.beginPath(); c.ellipse(0, -40, 11, 8, 0, 0, M.PI); c.fill();
+      c.fillStyle = '#fff'; c.fillRect(-8, -40, 16, 3);
+    } else if (mood === 'angry' || mood === 'sad' || mood === 'wet') {
+      c.beginPath(); c.arc(0, -34, 8, M.PI + 0.4, -0.4); c.stroke();
+    } else {
+      c.beginPath(); c.arc(2, -44, 9, 0.2, M.PI - 0.6); c.stroke();   // a sly grin
+    }
+    if (mood === 'wet') {
+      c.fillStyle = '#4dd2ff';
+      for (var k = 0; k < 6; k++) { var dx = -24 + k * 10, dy = -80 + ((t * 120 + k * 23) % 90); c.beginPath(); c.ellipse(dx, dy, 3, 5, 0, 0, 7); c.fill(); }
+      c.fillStyle = '#8a8fa8'; rr(c, -18, -118, 36, 22, 5); c.fill();   // the bucket on his head
+    }
     c.restore();
   };
 
   /* ------------------------------------------------------------ the hero */
   var SKIN = {
-    blob: { body: '#ffffff', cheek: '#ffb3c7' }, party: { body: '#ffe8a3', cheek: '#ff9fb5' },
-    shades: { body: '#9fe3ff', cheek: '#ff9fb5' }, cat: { body: '#ffd9a0', cheek: '#ff9f9f' },
-    ninja: { body: '#3b3b55', cheek: '#ff7a8a' }, crown: { body: '#ffffff', cheek: '#ffb3c7' },
-    alien: { body: '#8dff8a', cheek: '#4fd14c' }, astro: { body: '#ffffff', cheek: '#ffb3c7' },
-    gold: { body: '#ffd23f', cheek: '#ff9f5a' }
+    blob: { body: '#ff8a3d' }, party: { body: '#ff5d9e' }, shades: { body: '#4dd2ff' }, cat: { body: '#ffb84d' },
+    ninja: { body: '#3b3f58' }, crown: { body: '#a77bff' }, alien: { body: '#7ee05a' }, astro: { body: '#ffffff' }, gold: { body: '#ffd84d' }
   };
-  A.SKIN = SKIN;
-  // h: { x, y (the hitbox), face, vx, vy, grav, ground, squash, t, dead, skin, blink, cheer }
+  // h: { x, y (top-left of the 26 x 34 box), face, vx, vy, ground, t, skin, dead }
   A.hero = function (c, h) {
-    var sk = SKIN[h.skin] || SKIN.blob, cx = h.x + SL.PW / 2, by = h.y + SL.PH;
+    var sk = SKIN[h.skin] || SKIN.blob, PW = SL.PW, PH = SL.PH;
+    var sq = h.ground ? 1 + M.min(0.08, M.abs(h.vx) / 4000) : 1 - M.max(-0.12, M.min(0.12, h.vy / 6000));
     c.save();
-    if (h.grav < 0) { c.translate(0, h.y * 2 + SL.PH); c.scale(1, -1); }
-    var st = Math.max(-0.22, Math.min(0.25, -h.vy * h.grav / 2600)) + (h.squash || 0);
-    var sx = 1 - st * 0.6, sy = 1 + st;
-    if (h.cheer) { sy *= 1 + Math.abs(Math.sin(h.t * 12)) * 0.08; }
-    c.translate(cx, by); c.scale(sx, sy);
-    var w = 34, hh = 38;
-    // shadow-ish outline body
-    c.fillStyle = sk.body; c.strokeStyle = INK; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(-w / 2, -6); c.quadraticCurveTo(-w / 2, -hh, 0, -hh); c.quadraticCurveTo(w / 2, -hh, w / 2, -6); c.quadraticCurveTo(w / 2, 0, w / 2 - 6, 0); c.lineTo(-w / 2 + 6, 0); c.quadraticCurveTo(-w / 2, 0, -w / 2, -6); c.closePath();
-    c.fill(); c.stroke();
-    if (h.skin === 'gold') { c.fillStyle = '#ffffffaa'; c.beginPath(); c.ellipse(-7, -hh + 9, 5, 3, -0.5, 0, TAU); c.fill(); }
+    c.translate(h.x + PW / 2, h.y + PH);
+    c.scale(1 / sq, sq);
+    if (h.dead) c.rotate(M.sin(h.t * 40) * 0.3);
+    var run = h.ground && M.abs(h.vx) > 20 ? M.sin(h.t * 18) : 0;
+    c.fillStyle = '#00000030'; c.beginPath(); c.ellipse(0, -1, 14, 3, 0, 0, 7); c.fill();
+    c.fillStyle = sk.body; c.strokeStyle = '#00000040'; c.lineWidth = 2;
     // feet
-    var step = h.ground && Math.abs(h.vx) > 30 ? Math.sin(h.t * 22) * 3 : 0;
-    c.fillStyle = INK; c.beginPath(); c.ellipse(-8 + step, 0, 6, 3.5, 0, 0, TAU); c.ellipse(8 - step, 0, 6, 3.5, 0, 0, TAU); c.fill();
-    // face
-    var f = h.face || 1, ex = f * 4, ey = -24;
+    c.beginPath(); c.ellipse(-6 + run * 3, -3, 6, 4, 0, 0, 7); c.ellipse(6 - run * 3, -3, 6, 4, 0, 0, 7); c.fill();
+    // body
+    rr(c, -14, -PH, 28, PH - 3, 13); c.fill(); c.stroke();
+    c.fillStyle = '#ffffff40'; c.beginPath(); c.ellipse(-6, -PH + 9, 5, 7, -0.4, 0, 7); c.fill();
+    if (h.skin === 'astro') { c.strokeStyle = '#9fd8ff'; c.lineWidth = 3; rr(c, -11, -PH + 4, 22, 16, 7); c.stroke(); }
+    if (h.skin === 'ninja') { c.fillStyle = '#e0574a'; c.fillRect(-14, -PH + 9, 28, 6); c.fillRect(h.face > 0 ? -20 : 14, -PH + 9, 6, 3); }
+    // eyes
+    var ex = h.face * 3;
     if (h.dead) {
-      c.strokeStyle = INK; c.lineWidth = 3;
-      [[-7, ey], [7, ey]].forEach(function (e) { c.beginPath(); c.moveTo(e[0] + ex - 4, e[1] - 4); c.lineTo(e[0] + ex + 4, e[1] + 4); c.moveTo(e[0] + ex + 4, e[1] - 4); c.lineTo(e[0] + ex - 4, e[1] + 4); c.stroke(); });
-    } else if (h.blink) {
-      c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(-11 + ex, ey); c.lineTo(-3 + ex, ey); c.moveTo(3 + ex, ey); c.lineTo(11 + ex, ey); c.stroke();
+      c.strokeStyle = '#222'; c.lineWidth = 2.5;
+      [-6, 6].forEach(function (e) { c.beginPath(); c.moveTo(e - 3 + ex, -PH + 9); c.lineTo(e + 3 + ex, -PH + 15); c.moveTo(e + 3 + ex, -PH + 9); c.lineTo(e - 3 + ex, -PH + 15); c.stroke(); });
+    } else if (h.skin === 'shades') {
+      c.fillStyle = '#111'; rr(c, -12 + ex, -PH + 8, 24, 8, 3); c.fill();
     } else {
-      c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 2;
-      c.beginPath(); c.ellipse(-7 + ex, ey, 5.5, 7, 0, 0, TAU); c.fill(); c.stroke();
-      c.beginPath(); c.ellipse(7 + ex, ey, 5.5, 7, 0, 0, TAU); c.fill(); c.stroke();
-      var py = h.ground ? 1 : (h.vy * h.grav < 0 ? -2 : 2);
-      c.fillStyle = INK; c.beginPath(); c.arc(-7 + ex + f * 2, ey + py, 2.8, 0, TAU); c.arc(7 + ex + f * 2, ey + py, 2.8, 0, TAU); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(-5 + ex, -PH + 12, 5, 0, 7); c.arc(5 + ex, -PH + 12, 5, 0, 7); c.fill();
+      c.fillStyle = '#222'; c.beginPath(); c.arc(-5 + ex + h.face * 1.5, -PH + 12, 2.4, 0, 7); c.arc(5 + ex + h.face * 1.5, -PH + 12, 2.4, 0, 7); c.fill();
     }
-    c.fillStyle = sk.cheek; c.globalAlpha = 0.7; c.beginPath(); c.ellipse(-13 + ex, -14, 3.5, 2.2, 0, 0, TAU); c.ellipse(13 + ex, -14, 3.5, 2.2, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
-    c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath();
-    if (h.cheer || (!h.ground && !h.dead)) { c.fillStyle = '#4a1a2a'; c.ellipse(ex, -12, 4, 3.5, 0, 0, TAU); c.fill(); }
-    else if (h.dead) { c.arc(ex, -9, 4, 1.1 * Math.PI, 1.9 * Math.PI); c.stroke(); }
-    else { c.arc(ex, -15, 4.5, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); }
-    accessory(c, h.skin, f, hh, h.t);
+    // mouth
+    c.strokeStyle = '#222'; c.lineWidth = 2;
+    c.beginPath(); if (h.dead) c.arc(ex, -PH + 24, 4, M.PI, 0); else c.arc(ex, -PH + 19, 4, 0.2, M.PI - 0.2); c.stroke();
+    // hats and extras
+    if (h.skin === 'party') { c.fillStyle = '#ffd84d'; c.beginPath(); c.moveTo(-8, -PH + 1); c.lineTo(0, -PH - 16); c.lineTo(8, -PH + 1); c.fill(); }
+    if (h.skin === 'crown' || h.skin === 'gold') { c.fillStyle = h.skin === 'gold' ? '#fff3b0' : '#ffd84d'; c.beginPath(); c.moveTo(-10, -PH + 2); c.lineTo(-10, -PH - 8); c.lineTo(-5, -PH - 3); c.lineTo(0, -PH - 10); c.lineTo(5, -PH - 3); c.lineTo(10, -PH - 8); c.lineTo(10, -PH + 2); c.fill(); }
+    if (h.skin === 'cat') { c.fillStyle = sk.body; c.beginPath(); c.moveTo(-13, -PH + 6); c.lineTo(-10, -PH - 8); c.lineTo(-3, -PH + 2); c.moveTo(13, -PH + 6); c.lineTo(10, -PH - 8); c.lineTo(3, -PH + 2); c.fill(); }
+    if (h.skin === 'alien') { c.strokeStyle = '#3c8a3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(-4, -PH); c.lineTo(-8, -PH - 10); c.moveTo(4, -PH); c.lineTo(8, -PH - 10); c.stroke(); c.fillStyle = '#ffd84d'; c.beginPath(); c.arc(-8, -PH - 11, 3, 0, 7); c.arc(8, -PH - 11, 3, 0, 7); c.fill(); }
     c.restore();
   };
-  function accessory(c, skin, f, hh, t) {
-    c.strokeStyle = INK; c.lineWidth = 2.5;
-    if (skin === 'party') {
-      c.fillStyle = '#ff6fb5'; c.beginPath(); c.moveTo(-8, -hh + 3); c.lineTo(2, -hh - 20); c.lineTo(10, -hh + 3); c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(2, -hh - 21, 4, 0, TAU); c.fill(); c.stroke();
-    } else if (skin === 'shades') {
-      c.fillStyle = INK; rr(c, -14 + f * 4, -30, 12, 8, 3); c.fill(); rr(c, 2 + f * 4, -30, 12, 8, 3); c.fill();
-      c.beginPath(); c.moveTo(-2 + f * 4, -27); c.lineTo(2 + f * 4, -27); c.stroke();
-    } else if (skin === 'cat') {
-      c.fillStyle = '#ffd9a0';
-      [-1, 1].forEach(function (s) { c.beginPath(); c.moveTo(s * 6, -hh + 4); c.lineTo(s * 14, -hh - 10); c.lineTo(s * 16, -hh + 9); c.closePath(); c.fill(); c.stroke(); });
-      c.beginPath(); c.moveTo(-20, -16); c.lineTo(-12, -15); c.moveTo(20, -16); c.lineTo(12, -15); c.stroke();
-    } else if (skin === 'ninja') {
-      c.fillStyle = '#ff4b4b'; c.fillRect(-17, -33, 34, 6); c.strokeRect(-17, -33, 34, 6);
-      c.beginPath(); c.moveTo(-f * 17, -30); c.lineTo(-f * 27, -36 + Math.sin(t * 9) * 3); c.moveTo(-f * 17, -30); c.lineTo(-f * 26, -25 + Math.sin(t * 9 + 1) * 3); c.stroke();
-    } else if (skin === 'crown') {
-      c.fillStyle = '#ffd23f'; c.beginPath(); c.moveTo(-11, -hh + 4); c.lineTo(-11, -hh - 10); c.lineTo(-5, -hh - 3); c.lineTo(0, -hh - 13); c.lineTo(5, -hh - 3); c.lineTo(11, -hh - 10); c.lineTo(11, -hh + 4); c.closePath(); c.fill(); c.stroke();
-    } else if (skin === 'alien') {
-      [-1, 1].forEach(function (s) { c.beginPath(); c.moveTo(s * 6, -hh + 2); c.lineTo(s * 11, -hh - 12); c.stroke(); c.fillStyle = '#ff6fb5'; c.beginPath(); c.arc(s * 11, -hh - 14, 4, 0, TAU); c.fill(); c.stroke(); });
-    } else if (skin === 'astro') {
-      c.fillStyle = '#bfe9ff55'; c.beginPath(); c.arc(0, -21, 21, 0, TAU); c.fill(); c.stroke();
-      c.fillStyle = '#ffffffaa'; c.beginPath(); c.ellipse(-9, -31, 5, 3, -0.6, 0, TAU); c.fill();
-    } else if (skin === 'gold') {
-      c.fillStyle = '#fff6b0'; star(c, 12, -hh - 4 + Math.sin(t * 4) * 2, 5); c.fill();
+
+  /* ------------------------------------------------------------ a whole frame */
+  // o: { t, skin, peek (the glasses show every trick), troll: { mood }, hideHero }
+  A.frame = function (c, w, o) {
+    var def = w.def, p = w.p, wd = world(def), wi = def.world, t = o.t, i, j;
+    var mk = marks(w);
+    // fake ground found out (or seen through the glasses)
+    for (i = 0; i < p.tiles.length; i++) if (p.tiles[i] === 2 && (w.floorSeen[i] || o.peek)) {
+      var fx = (i % COLS) * T, fy = M.floor(i / COLS) * T;
+      c.fillStyle = '#00000055'; c.fillRect(fx, fy, T, T); dashed(c, fx, fy, '#ffd84d');
     }
+    // groups
+    w.groups.forEach(function (g) {
+      if (g.gone) return;
+      var vis = g.on && (!g.ghost || o.peek);
+      var jit = g.drop && g.shake > 0 ? M.sin(t * 90) * 2.5 : 0;
+      g.cells.forEach(function (cell) {
+        var x = cell[0] * T + g.ox + jit, y = cell[1] * T + g.oy;
+        if (vis) {
+          c.save();
+          if (g.ghost || (g.o.ghost && w.revealed[g.id])) c.globalAlpha = g.ghost ? 0.45 : 0.8;
+          if (g.pop < 1 && g.kind === 'spike') { c.translate(x + T / 2, y + T); c.scale(1, g.pop); c.translate(-x - T / 2, -y - T); }
+          groupCell(c, g, x, y, wd, wi);
+          c.restore();
+          if (mk[g.id] === 'fall' || (o.peek && willFall(def, g.id))) cracks(c, x, y);
+          if (g.o.ghost && w.revealed[g.id]) { c.fillStyle = '#ffffffaa'; c.fillRect(x + 6, y + 6, 4, 4); c.fillRect(x + 28, y + 24, 3, 3); }
+        } else if (!g.on && (mk[g.id] === 'show' || o.peek)) {
+          dashed(c, x, y); warn(c, x, y, t);
+        } else if (g.ghost && o.peek) dashed(c, x, y, '#ffffff');
+      });
+    });
+    // springs
+    p.springs.forEach(function (s) { springAt(c, s.c * T, s.r * T, 0); });
+    // flags and the button
+    p.flags.forEach(function (f, k) { flag(c, f.c * T, f.r * T, k <= w.cp, wd); });
+    if (p.button) button(c, p.button.c * T, p.button.r * T, w.pranked, t);
+    // fake doors (teeth once one bit you, or through the glasses) and the real one
+    p.fakes.forEach(function (f, k) { A.door(c, f.c * T, (f.r - 1) * T, t, true, w.fakeSeen[k] || o.peek); });
+    A.door(c, w.door.x, w.door.y, t, false, false);
+    // where a seen trick will send the door
+    if (o.peek) (def.tricks || []).forEach(function (tr) {
+      (tr.act || []).forEach(function (a) {
+        if (a[0] !== 'door') return;
+        c.save(); c.globalAlpha = 0.35; c.setLineDash([6, 6]); c.strokeStyle = '#ffd84d'; c.lineWidth = 3;
+        c.strokeRect(a[1] * T, (a[2] - 1) * T, T, 2 * T); c.restore();
+      });
+    });
+    // the troll on his perch, looking at the hero
+    if (def.troll) {
+      var tx = def.troll[0] * T + T / 2, ty = def.troll[1] * T + T;
+      A.troll(c, tx, ty, o.troll ? o.troll.mood : 'idle', t, { look: M.sign(w.pl.x - tx) });
+    }
+    // the hero (gone through the door once a level is won)
+    if (!o.hideHero) A.hero(c, { x: w.pl.x, y: w.pl.y, face: w.pl.face, vx: w.pl.vx, vy: w.pl.vy, ground: w.pl.ground, t: t, skin: o.skin, dead: w.phase === 'dead' });
+    if (o.peek) {
+      c.save(); c.fillStyle = '#7a3cff22'; c.fillRect(0, 0, W, H);
+      c.strokeStyle = '#7a3cff'; c.lineWidth = 10; c.strokeRect(5, 5, W - 10, H - 10); c.restore();
+    }
+  };
+  function willFall(def, id) {
+    return (def.tricks || []).some(function (tr) { return (tr.act || []).some(function (a) { return a[0] === 'fall' && String(a[1]).indexOf(id) >= 0; }); });
   }
-
-  /* ------------------------------------------------------------ talk */
-  A.bubble = function (c, x, y, text, k, down) {
-    c.save();
-    c.font = '700 21px Fredoka, sans-serif';
-    var w = Math.min(420, c.measureText(text).width + 30), h = 40, s = Math.min(1, k * 5);
-    var bx = Math.max(10, Math.min(W - w - 10, x - w / 2)), by = down ? y + 16 : y - h - 16;
-    by = Math.max(8, Math.min(H - h - 8, by));
-    c.translate(x, y); c.scale(s, s); c.translate(-x, -y);
-    c.fillStyle = '#ffffff'; c.strokeStyle = INK; c.lineWidth = 3;
-    rr(c, bx, by, w, h, 18); c.fill(); c.stroke();
-    var tx = Math.max(bx + 18, Math.min(bx + w - 18, x));
-    c.beginPath();
-    if (down) { c.moveTo(tx - 8, by + 1); c.lineTo(tx, by - 12); c.lineTo(tx + 8, by + 1); }
-    else { c.moveTo(tx - 8, by + h - 1); c.lineTo(tx, by + h + 12); c.lineTo(tx + 8, by + h - 1); }
-    c.fill(); c.stroke();
-    c.fillStyle = '#ffffff'; c.fillRect(tx - 7, down ? by : by + h - 4, 14, 5);
-    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(text, bx + w / 2, by + h / 2 + 1, w - 20);
-    c.restore();
-  };
-  A.pill = function (c, x, y, text, bg, fg, size, align) {
-    c.font = '700 ' + (size || 22) + 'px Fredoka, sans-serif';
-    var w = c.measureText(text).width + 30, h = (size || 22) + 18, x0 = align === 'right' ? x - w : align === 'left' ? x : x - w / 2;
-    c.fillStyle = bg; rr(c, x0, y - h / 2, w, h, h / 2); c.fill();
-    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x0 + w / 2, y + 1);
-    return w;
-  };
-
-  window.SLArt = A;
-})();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,33 +9,41 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-mode="title">
-<canvas id="cv" tabindex="0" aria-label="المراحل الماكرة: امشِ بالسهمين واقفز بالسهم للأعلى أو المسافة، ووصّل البطل إلى الباب."></canvas>
+<canvas id="cv" tabindex="0" aria-label="المراحل الماكرة: امشِ بالسهمين واقفز بالسهم للأعلى أو المسافة، واحذر خدع الترول في طريقك إلى الباب."></canvas>
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="ui">
-  <button type="button" id="btn-pause" class="sl-btn round hud" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
-  <button type="button" id="btnSkipHud" class="sl-btn skip-hud" title="تخطَّ المرحلة (S)" hidden>عالق؟ تخطَّ المرحلة ⏭</button>
+  <div id="hud" hidden>
+    <button type="button" id="btn-pause" class="sl-btn round" aria-label="استراحة" title="استراحة (Esc)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+    <button type="button" id="btn-retry" class="sl-btn round light" aria-label="من البداية" title="من البداية (R)">↻</button>
+  </div>
+  <button type="button" id="btn-skip-hud" class="sl-btn skip-hud" title="تخطَّ المرحلة (K)" hidden>عالق؟ تخطَّ المرحلة ⏭</button>
 
   <div id="touch" hidden>
-    <button type="button" id="t-left" class="tbtn" aria-label="يسار">◀</button>
-    <button type="button" id="t-right" class="tbtn" aria-label="يمين">▶</button>
-    <button type="button" id="t-jump" class="tbtn jump" aria-label="قفز">⤒</button>
+    <div class="pad">
+      <button type="button" id="t-left" class="tbtn" aria-label="يسار">◀</button>
+      <button type="button" id="t-right" class="tbtn" aria-label="يمين">▶</button>
+    </div>
+    <div class="pad">
+      <button type="button" id="t-peek" class="tbtn peek" aria-label="نظّارة كشف الخدع" hidden>👓</button>
+      <button type="button" id="t-jump" class="tbtn jump" aria-label="قفز">⤒</button>
+    </div>
   </div>
 
   <section id="scr-title" class="screen" aria-label="المراحل الماكرة">
     <h1 class="logo">المراحل <span>الماكرة</span></h1>
-    <p class="tag">كل مرحلة فيها خدعة صغيرة... هل تكشفها وتصل إلى الباب؟ 🚪</p>
-    <button type="button" id="btn-play" class="sl-btn play" aria-label="العب" title="العب (Enter)">▶ العب <small id="play-label">1-1</small></button>
-    <button type="button" id="btnResumeLevel" class="sl-btn light" hidden></button>
+    <p class="tag">الترول خبّأ مقلبًا في كل مرحلة 😈 اكشفه، وصل إلى الباب... وردّ له المقلب بدلو ماء! 🪣</p>
+    <button type="button" id="btn-play" class="sl-btn play" title="العب (Enter)">▶ العب <small id="play-label">1-1</small></button>
+    <button type="button" id="btn-resume-level" class="sl-btn light" hidden></button>
     <div class="row">
       <button type="button" id="btn-levels" class="sl-btn light">🗺 المراحل <b id="t-stars" dir="ltr">0⭐</b></button>
       <button type="button" id="btn-skins" class="sl-btn pink">🙂 الشخصيات <i id="skins-new" class="dot" hidden></i></button>
     </div>
-    <p class="howto"><span class="sg-key">←</span> <span class="sg-key">→</span> مشي · <span class="sg-key">↑</span> أو <span class="sg-key">مسافة</span> قفز · <span class="sg-key">Esc</span> استراحة</p>
+    <p class="howto"><span class="sg-key">←</span> <span class="sg-key">→</span> مشي · <span class="sg-key">↑</span> أو <span class="sg-key">مسافة</span> قفز · <span class="sg-key">↓</span> نظّارة · <span class="sg-key">R</span> من جديد · <span class="sg-key">Esc</span> استراحة</p>
   </section>
 
   <section id="scr-select" class="screen dim" aria-label="المراحل" hidden>
     <div class="card list">
-      <div class="head"><button type="button" id="btn-sel-back" class="sl-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>المراحل</h2><span class="chip"><b id="s-stars" dir="ltr">0</b></span></div>
+      <div class="head"><button type="button" id="btn-sel-back" class="sl-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>المراحل</h2><span class="chip"><b id="s-stars" dir="ltr">0</b><small>⭐</small></span></div>
       <div id="worlds" class="worlds"></div>
     </div>
   </section>
@@ -64,17 +72,17 @@
   <section id="scr-win" class="screen dim" aria-label="النتيجة" hidden>
     <div class="card">
       <p class="sub" id="w-lvl"></p>
-      <h2 id="w-title">أحسنت!</h2>
+      <h2 id="w-title">وصلت!</h2>
       <div id="w-stars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
       <ul class="why">
-        <li id="w-r1">وصلت إلى الباب</li>
-        <li id="w-r2">أخذت النجمة الذهبية</li>
-        <li id="w-r3">خُدعت 3 مرات أو أقل (😵 <b id="w-deaths">0</b>)</li>
+        <li id="w-r1" class="ok">وصلت إلى الباب 🚪</li>
+        <li id="w-r2">خُدعت <b id="w-few">3</b> مرات أو أقل (😵 <b id="w-deaths">0</b>)</li>
+        <li id="w-r3">رددت المقلب للترول 🪣</li>
       </ul>
       <p id="w-news" class="news" hidden></p>
       <div class="row">
-        <button type="button" id="btn-w-levels" class="sl-btn light" aria-label="المراحل">🗺</button>
-        <button type="button" id="btn-replay" class="sl-btn">↻ مرة أخرى</button>
+        <button type="button" id="btn-w-levels" class="sl-btn light" aria-label="المراحل" title="المراحل (Esc)">🗺</button>
+        <button type="button" id="btn-replay" class="sl-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
         <button type="button" id="btn-next" class="sl-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>
     </div>
@@ -82,11 +90,12 @@
 
   <section id="scr-end" class="screen dim" aria-label="النهاية" hidden>
     <div class="card">
-      <h2>أنت ملك المقالب! 👑</h2>
-      <p class="sub">كشفت كل خدع المراحل الماكرة الثلاثين!</p>
+      <h2>هزمت الترول! 👑</h2>
+      <p class="sub">كشفت كل خدع المراحل الماكرة الأربع والعشرين!</p>
       <div class="chips">
         <span class="chip"><small>النجوم</small><b id="e-stars" dir="ltr">0</b></span>
-        <span class="chip"><small>كل المقالب</small><b id="e-deaths" dir="ltr">0</b></span>
+        <span class="chip"><small>مقالب وقعت فيها</small><b id="e-deaths" dir="ltr">0</b></span>
+        <span class="chip"><small>دلاء على الترول</small><b id="e-pranks" dir="ltr">0</b></span>
       </div>
       <p class="sub">عُد واجمع 3 نجوم في كل مرحلة لتفتح كل الشخصيات!</p>
       <div class="row">

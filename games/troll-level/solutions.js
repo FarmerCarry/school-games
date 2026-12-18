@@ -1,37 +1,50 @@
-/* المراحل الماكرة — one recorded solution per level (60 Hz frames: L, R, J held; N = none),
- * found by verify.js's solver. Each wins with the star coin (verify.js checks them all). */
+/*
+ * المراحل الماكرة — one recorded run per level that wins without falling for a single trick, and
+ * one that also presses the prank button on the way. Each run is "frames keys" steps of 60 Hz
+ * input (r right, l left, j jump; no letters: nothing held). verify.js replays them through the
+ * rules; the game's own tests use them too.
+ */
 (function (root) {
   'use strict';
-  root.SL.SOLUTIONS = {
-    '1-1': 'R24 RJ6 R18 RJ18 R60 RJ12 R48 RJ12 R24',
-    '1-2': 'R18 RJ12 R24 RJ12 R12 RJ18 R42 RJ6 R24 RJ6 R54',
-    '1-3': 'R24 RJ12 R24 RJ12 R54 RJ6 R6 L12 RJ6 LJ6 R6 L6 R6 L6 RJ12 R102',
-    '1-4': 'R6 RJ6 R24 RJ6 R18 RJ18 R12 N6 J12 RJ6 R36 RJ6 J6 R6 N18 L6 RJ12 R12 RJ12 R48',
-    '1-5': 'R6 RJ6 R24 RJ12 R12 RJ18 R24 RJ6 R18 RJ18 R90',
-    '1-6': 'R12 RJ6 R18 RJ18 R18 RJ12 R18 RJ6 R12 RJ12 R6 RJ18 R24 RJ12 R18',
-    '2-1': 'R6 RJ12 R54 N18 RJ6 R60 RJ12 R12 N6 RJ6 N12 R6 N6 L6 LJ6 N6 L6 N6 R84',
-    '2-2': 'R30 RJ12 R30 RJ12 R30 RJ12 R30 RJ12 R12 J6 RJ6 L24 LJ12 L18 R6',
-    '2-3': 'R6 RJ6 R24 RJ6 R18 RJ12 R6 RJ12 R18 RJ6 R48 RJ12 R60',
-    '2-4': 'R18 RJ12 R24 RJ6 R18 RJ18 R24 RJ6 R18 RJ6 R12 RJ12 R72',
-    '2-5': 'R24 RJ6 R78 RJ12 R24 RJ6 R60',
-    '2-6': 'R12 N12 R24 RJ12 R30 RJ6 R18 RJ12 R18 RJ6 R24 RJ18 R18 RJ6 R36',
-    '3-1': 'R6 RJ12 R30 RJ12 R12 L6 R12 J12 R6 N6 RJ6 J12 N6 L6 N6 R12 RJ12 R24 RJ12 R12 RJ6 R48',
-    '3-2': 'R12 RJ6 R18 RJ6 R18 RJ6 R18 RJ18 R18 RJ12 R24 RJ12 R12 RJ18 R36',
-    '3-3': 'R30 RJ12 R24 RJ12 R18 L6 N6 R6 RJ12 R30 RJ12 R18 N6 J6 N30 R6 RJ12 R36',
-    '3-4': 'R12 RJ6 R18 RJ18 L12 R6 J12 N24 J12 N24 J6 N18 J18 N24 J6 N18 RJ18 R12 L6 R24 J6 N6 L6 R18 J6 RJ6 N6 L18 LJ6 R6 N6 R30 N6 R6 RJ12 R78',
-    '3-5': 'R24 RJ6 R12 RJ6 N6 R6 L6 N12 R6 RJ12 N6 R6 N6 RJ18 L6 R6 N6 RJ6 R18 RJ6 R54 RJ6 R30',
-    '3-6': 'R6 RJ6 R24 RJ6 N6 L6 N18 J6 N18 R12 RJ12 R24 RJ12 R60 RJ12 R18 N6 R6 L12 N12 R18 N6 LJ6 RJ6 N12 LJ12 L12 LJ18 L18 LJ18 L6 LJ18 L24 LJ12 L60 R6',
-    '4-1': 'R24 RJ12 R24 RJ12 R102 RJ6 R54',
-    '4-2': 'R30 RJ12 R36 RJ6 R18 RJ18 R24 RJ6 R18 N6 L6 R18 RJ6 R18 J12 RJ6 R78',
-    '4-3': 'R12 RJ12 R30 RJ6 R18 RJ18 R18 RJ18 R24 RJ6 R18 J6 RJ12 R6 N6 L24 N18 R36 RJ6 R36 RJ6',
-    '4-4': 'R12 RJ12 R24 RJ12 R12 RJ18 R18 RJ6 R30 RJ6 R18 RJ6 R72',
-    '4-5': 'R30 RJ12 R24 RJ12 R24 RJ6 R18 RJ18 R24 RJ6 R18 RJ18 R18',
-    '4-6': 'R6 RJ6 R24 RJ6 R18 RJ18 R24 J6 RJ6 R42 RJ6 R18 RJ6 R18 RJ12 R24 RJ6 R36',
-    '5-1': 'R12 RJ6 R18 RJ6 R30 RJ6 R18 RJ12 R18 RJ6 R12 RJ18 R24 RJ6 R54',
-    '5-2': 'R12 RJ6 R24 N6 L6 N24 RJ12 R12 N6 R6 L6 RJ6 LJ6 N6 R24 RJ6 R12 N6 J6 L6 R12 L12 R24 RJ6 R6 N6 R6 LJ6 N12 J6 N12 R12 RJ12 N6 R6 N6 J6 RJ6 R24',
-    '5-3': 'R24 RJ6 R18 RJ18 R66 RJ12 R24 RJ12 R6 N6 R6 N6 J6 R6 L18 N6 R48',
-    '5-4': 'R6 RJ6 R18 RJ12 R54 RJ6 R12 RJ6 R12 RJ6 R12 RJ6 R12 RJ6 R18 RJ12 R12',
-    '5-5': 'R30 RJ6 R24 RJ6 R54 RJ6 R48 N12 L12 LJ6 R6 N12 R18 RJ6 R36',
-    '5-6': 'R30 RJ12 R24 RJ6 R18 RJ18 R24 RJ6 R48 RJ6 R18 RJ6 R24 N6 L6 R6'
+  var SL = root.SL = root.SL || {};
+  SL.RUNS = [
+    ['108r 6 12rj 18r 6rj 36r 12rj 30r', '6r 12rj 90r 6 12rj 18r 6rj 36r 12rj 30r'],
+    ['96r 6rj 66r 6rj 48r', '6r 6lj 6 6lj 12rj 90r 6rj 66r 6rj 48r'],
+    ['96r 6rj 66r 6j 54r', '6r 12rj 18r 18rj 18r 18rj 48r 6lj 12rj 30r 6l 6 6j 6rj 54r'],
+    ['96r 6l 6r 6rj 114r 6rj 18r', '6r 18rj 24r 12rj 18r 6rj 12j 6lj 6l 6r 18lj 6l 126r 6rj 18r'],
+    ['126r 6j 6 6j 6 18rj 30r 6rj 30r', '6r 12rj 18r 18rj 18r 18rj 18r 18rj 18r 18rj 18r 6lj 12rj 18r 6rj 6lj 6rj 18r 24l 24r'],
+    ['30r 6rj 6l 6lj 6r 12rj 18r 6j 12rj 18r 6rj 18r 6rj 12r 6rj 6r 6rj 12lj 6 6j 24r 6rj 36r', '6r 18rj 24r 6rj 18r 12rj 6j 6lj 18 12rj 6j 6rj 6r 18lj 12l 18r 6 6lj 6r 12rj 6r 6j 6r 6rj 6j 6r 6rj 12lj 6j 6 18r 6 6rj 12r 12rj 12r'],
+    ['30r 250 14rj 12r 150 20rj 60r', '30r 250 14rj 12r 42 14j 16 12r 120 20l 209 25rj 50r'],
+    ['6r 18rj 24r 18rj 6 6lj 12r 6rj 6r 6rj 6j 6l 6rj 6r 24rj 18r 18rj 6j 6l 6lj 18rj 12r 6lj 6rj 30r', '6r 12rj 18r 18rj 18r 12rj 6r 6 6rj 6r 12j 6lj 12l 6 18rj 30r 18rj 12r 18rj 12r 12j 36r'],
+    ['54r 6l 6rj 54r 6 6j 54r 6 6j 84r', '6r 18rj 24r 6j 6lj 6rj 12r 12rj 18r 6 6lj 18rj 18r 24rj 18r 12rj 60r'],
+    ['123r 331 34r 105 20rj 45r', '8r 16rj 6r 30 101r 293 34r 105 20rj 45r'],
+    ['216r 6l 6lj 6l 18lj 132l 6lj 30l 6 18r 6rj 6 12r 12rj 6j 6rj 24r', '216r 6l 6lj 6l 18lj 132l 6lj 30l 6 18r 6rj 6 12r 12rj 6j 6rj 24r'],
+    ['36r 18rj 12r 6rj 12r 6lj 6rj 36r 6rj 18r 6lj 6 6r 6rj 18r 6 6lj 6rj 18r', '6r 6rj 18r 24rj 12r 6rj 12r 6l 6j 6rj 36r 6rj 18r 6lj 6j 6r 6rj 18r 6 6l 6rj 18r'],
+    ['6r 6rj 18r 12rj 54r 6lj 18 6r 6rj 66r 6rj 54r', '6r 12rj 72r 6lj 6l 78r 6rj 60r'],
+    ['6r 6rj 78r 6j 6rj 18r 6rj 12r 6 6rj 18r 18rj 24r', '6r 12rj 18r 6rj 6j 12 6rj 6 6j 12lj 6l 6 24r 6 6l 12rj 30r 6j 24r 6 12rj 30r'],
+    ['6r 6rj 42r 6rj 18r 12rj 156r', '6r 18rj 24r 18rj 6r 6l 6rj 6j 6l 18rj 156r'],
+    ['6r 18rj 24r 6j 18l 66r 18rj 24r 12rj 6r 6 6l 6r 6 6lj 36r', '6l 6lj 6j 12l 6 18rj 90r 24rj 18r 12rj 12r 6lj 6 6r 6lj 36r'],
+    ['6r 6rj 12r 6lj 6r 6rj 30r 6rj 30r 6rj 42r 6rj 36r 6rj 42r', '6r 18rj 12r 24rj 18r 12rj 48r 6rj 36r 6rj 42r'],
+    ['6r 6rj 30r 6rj 36r 12rj 6r 6 18r 6rj 18r 6j 12rj 36r', '6l 6lj 6j 12l 6r 6rj 60r 6rj 36r 6 12rj 6r 6 6r 6j 6rj 18r 18rj 36r'],
+    ['6r 18rj 12r 12 6j 12rj 24r 6rj 6r 6rj 12r 6rj 6r 6rj 12r 12rj 12lj 6 6lj 18rj 78r', '6r 18rj 12r 12 6j 12rj 24r 6rj 6r 6rj 12r 6rj 6r 6rj 12r 12rj 12lj 6 6lj 18rj 78r'],
+    ['192r 6rj 36r', '6r 12rj 18r 18rj 6r 12 12rj 6 6rj 12lj 6 108r 6rj 36r'],
+    ['42r 6rj 48r 6rj 36r 6rj 48r 6rj 36r 6rj 48r 6rj 36r 6 6j 6r 6rj 6r 6rj 54r', '6r 12rj 18r 12rj 24r 6rj 18r 6rj 18r 12rj 36r 6rj 18r 6rj 18r 12rj 24r 6rj 18r 24rj 18r 12rj 18r 6rj 6r 6lj 6 6lj 6r 6lj 6j 6rj 90r 6 6r'],
+    ['66r 6rj 6r 12lj 6r 6rj 6r 6lj 6 6r 6rj 78r 6rj 12r 6lj 6r 6 6r 6rj 6r 6l 6r', '6r 12rj 18r 24rj 102r 6rj 6r 6lj 6l 18r 6j 12r 6 6lj 18r'],
+    ['6r 12rj 18r 12rj 6r 6lj 6r 12rj 12r 6j 6r 6rj 6lj 6j 6lj 6 6rj 42r 12rj 18r', '6l 6lj 6j 12l 6 18r 6rj 12r 6 6lj 6r 12rj 18r 12rj 12r 6rj 6r 6rj 6lj 6j 6lj 6 6rj 42r 12rj 12r'],
+    ['24r 6j 96r 6rj 24r 6rj 36r 6rj 36r 6 6j 6r 6 6l 6lj 6 6lj 12rj 12r', '6r 18rj 18r 6rj 48r 6l 6 6r 6rj 36r 6rj 36r 6rj 36r 6lj 6r 12l 6j 6l 6lj 12rj 12r']
+
+  ];
+  // "30r 12rj 6" -> one { r, l, j } per frame
+  SL.unpack = function (run) {
+    var out = [];
+    String(run).split(' ').forEach(function (part) {
+      if (!part) return;
+      var m = /^(\d+)([rlj]*)$/.exec(part);
+      if (!m) throw new Error('bad run step ' + part);
+      var keys = { r: m[2].indexOf('r') >= 0, l: m[2].indexOf('l') >= 0, j: m[2].indexOf('j') >= 0 };
+      for (var i = 0; i < +m[1]; i++) out.push(keys);
+    });
+    return out;
   };
-})(typeof window !== 'undefined' ? window : this);
+  if (typeof module !== 'undefined' && module.exports) module.exports = SL.RUNS;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

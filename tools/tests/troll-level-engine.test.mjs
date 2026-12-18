@@ -1,7 +1,7 @@
-// المراحل الماكرة rules: 30 levels in 5 worlds, each won with the star coin by its recorded
-// solution at every difficulty while holding right (or right and jump) never wins, deaths
-// counted by what caused them, the flag that brings the player back with every trick reset,
-// gravity pads, the stars, and the save (old fields, a broken save, skins, worlds, skips).
+// المراحل الماكرة rules: 24 levels in 4 worlds, each won by its recorded run without a death and
+// with the prank, while holding right never wins; what kills (spikes, pits, fake doors, crushers),
+// the flag that brings the hero back with every trick armed again but remembered, ghost platforms,
+// the three stars, and the save (the 30-level save and the first one, broken saves, skins, skips).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -18,180 +18,189 @@ function load() {
   return ctx.SL;
 }
 const SL = load();
-// values made in the vm (another realm) compared as plain data
 const plain = v => JSON.parse(JSON.stringify(v));
 const byId = id => SL.LEVELS.find(l => l.id === id);
-// Runs inputs (a solution string) and returns the state and every event.
-function run(def, input, { dial = 0.5, extra = 0 } = {}) {
-  const st = SL.create(def, dial), events = [];
-  const frames = SL.parseInput(input), none = { l: false, r: false, j: false };
-  for (let f = 0; f < frames.length + extra; f++) {
-    SL.step(st, frames[f] || none);
-    events.push(...st.ev.map(e => ({ ...e, f })));
-    st.ev.length = 0;
+// Plays frames ({ l, r, j }) and returns the world and every event with its frame.
+function play(def, frames, { limit = 3600, after = 0 } = {}) {
+  const w = SL.create(def), events = [];
+  for (let f = 0; f < limit && w.phase !== 'won'; f++) {
+    const inp = f < frames.length ? frames[f] : (after ? frames[frames.length - 1] : {});
+    if (f >= frames.length && !after) break;
+    SL.step(w, inp).forEach(e => events.push({ ...e, f }));
   }
-  return { st, events };
+  return { w, events };
+}
+const hold = (keys, n) => Array.from({ length: n }, () => keys);
+// a small test level: ground along row 15 (minus gaps), then single tiles
+function room(put, { gaps = [], tricks = [], groups = {} } = {}) {
+  const g = Array.from({ length: SL.ROWS }, (_, r) => Array.from({ length: SL.COLS }, (_, c) => r >= 15 && !gaps.includes(c) ? '#' : '.'));
+  put.forEach(([ch, c, r]) => { g[r][c] = ch; });
+  return { name: 'test', world: 0, map: g.map(r => r.join('')), tricks, groups, troll: [5, 3], hint: 'x' };
 }
 
-test('30 levels in 5 worlds of 6, every map the size of the screen with one start and one door', () => {
-  assert.equal(SL.WORLDS.length, 5);
-  assert.equal(SL.LEVELS.length, 30);
-  assert.equal(SL.PER, 6);
-  const ids = new Set();
+test('24 levels in 4 worlds of 6: named 1-1 .. 4-6, screen-sized maps with one start and one door', () => {
+  assert.equal(SL.WORLDS.length, 4);
+  assert.equal(SL.LEVELS.length, 24);
   SL.LEVELS.forEach((lv, i) => {
     assert.equal(lv.id, `${Math.floor(i / 6) + 1}-${i % 6 + 1}`);
-    assert.ok(!ids.has(lv.id)); ids.add(lv.id);
     assert.equal(lv.world, Math.floor(i / 6));
-    assert.ok(lv.name && lv.hint, lv.id + ' has a name and a hint');
-    assert.equal(lv.map.length, SL.ROWS, lv.id + ' rows');
+    assert.ok(lv.name && lv.hint && lv.troll, lv.id + ' has a name, a hint and a troll spot');
+    assert.equal(lv.map.length, SL.ROWS);
     lv.map.forEach((row, y) => assert.equal(row.length, SL.COLS, `${lv.id} row ${y}`));
     const all = lv.map.join('');
     assert.equal(all.split('P').length - 1, 1, lv.id + ' one start');
     assert.equal(all.split('D').length - 1, 1, lv.id + ' one door');
-    assert.equal(all.split('C').length - 1, 1, lv.id + ' one star coin');
-    const p = SL.parse(lv);
-    assert.ok(p.start && p.door, lv.id + ' parses');
+    assert.equal(all.split('B').length - 1, 1, lv.id + ' one prank button');
+    assert.ok(lv.tricks.length >= 1, lv.id + ' has a trick');
   });
-  SL.WORLDS.forEach(w => assert.ok(w.name && w.theme && w.color && w.idea));
+  SL.WORLDS.forEach(w => assert.ok(w.name && w.color && w.sky.length === 2 && w.ground && w.top));
 });
 
-test('every level is won with the star coin by its solution at every difficulty; holding right never wins', () => {
-  for (const lv of SL.LEVELS) {
-    const sol = SL.SOLUTIONS[lv.id];
-    assert.ok(sol, lv.id + ' has a solution');
-    for (const dial of [0, 0.5, 1]) {
-      const r = SL.simulate(lv, sol, { dial });
-      assert.equal(r.result, 'win', `${lv.id} at ${dial}: ${JSON.stringify(r)}`);
-      assert.equal(r.coin, true, `${lv.id} at ${dial} takes the coin`);
-    }
-    for (const naive of ['R900', 'RJ900']) assert.notEqual(SL.simulate(lv, naive, { dial: 0 }).result, 'win', `${lv.id}: ${naive} is not enough`);
-  }
+test('every level is won by its recorded run without a death, and with the prank; holding right never wins', () => {
+  SL.LEVELS.forEach((lv, i) => {
+    const door = play(lv, SL.unpack(SL.RUNS[i][0]), { after: 0 });
+    assert.equal(door.w.phase, 'won', lv.id + ' door run wins');
+    assert.equal(door.w.deaths, 0, lv.id + ' door run falls for nothing');
+    assert.ok(SL.starsFor(door.w) >= 2, lv.id + ' door run: the door and few tricks');
+    const prank = play(lv, SL.unpack(SL.RUNS[i][1]));
+    assert.ok(prank.w.phase === 'won' && prank.w.pranked && prank.w.deaths === 0, lv.id + ' prank run');
+    assert.equal(SL.starsFor(prank.w), 3);
+    assert.ok(prank.events.some(e => e.t === 'prank'));
+    const right = play(lv, hold({ r: true }, 60 * 25));
+    assert.notEqual(right.w.phase, 'won', lv.id + ' is not won by holding right');
+    const both = play(lv, hold({ r: true, j: true }, 60 * 25));
+    assert.notEqual(both.w.phase, 'won', lv.id + ' is not won by holding right and jump');
+  });
 });
 
-test('levels are short: every solution takes under 25 seconds', () => {
-  for (const lv of SL.LEVELS) {
-    const r = SL.simulate(lv, SL.SOLUTIONS[lv.id], { dial: 0.5 });
-    assert.ok(r.seconds < 25, `${lv.id} takes ${r.seconds} s`);
-  }
+test('the runs meet every kind of trick: doors that run, falling and hidden things, ghosts, springs, flags', () => {
+  const seen = new Set();
+  SL.LEVELS.forEach((lv, i) => SL.RUNS[i].forEach(run => play(lv, SL.unpack(run)).events.forEach(e => seen.add(e.t))));
+  for (const t of ['jump', 'land', 'bonk', 'trick', 'say', 'door', 'drop', 'thud', 'reveal', 'fake-floor', 'flag', 'spring', 'prank', 'win']) assert.ok(seen.has(t), t);
+  const causes = new Set();
+  SL.LEVELS.forEach(lv => play(lv, hold({ r: true }, 60 * 25)).events.forEach(e => { if (e.t === 'die') causes.add(e.by); }));
+  assert.deepEqual([...causes].sort(), ['crush', 'fake', 'pit', 'spike']);
 });
 
-test('a trick death is counted by its cause and the same cause twice is told apart', () => {
+test('the same keys always play the same way', () => {
+  const lv = byId('4-3'), frames = SL.unpack(SL.RUNS[20][1]);
+  const a = play(lv, frames), b = play(lv, frames);
+  assert.deepEqual(plain(a.w.pl), plain(b.w.pl));
+  assert.equal(a.events.length, b.events.length);
+  assert.equal(a.w.t, b.w.t);
+});
+
+test('a fake door bites and is remembered; a death costs a moment and starts again from the start', () => {
+  const lv = room([['P', 2, 14], ['E', 6, 14], ['D', 14, 14]]);
+  const { w, events } = play(lv, hold({ r: true }, 60));
+  const die = events.find(e => e.t === 'die');
+  assert.equal(die.by, 'fake');
+  assert.equal(w.fakeSeen[0], true);
+  assert.equal(w.phase, 'dead');
+  for (let f = 0; f < 40; f++) SL.step(w, {});
+  assert.equal(w.phase, 'play');
+  assert.equal(w.deaths, 1);
+  assert.equal(w.pl.x, 2 * SL.T + (SL.T - SL.PW) / 2);
+  assert.equal(w.fakeSeen[0], true, 'the bite marks stay');
+  // the real door wins (jump over the fake one)
+  const ok = play(lv, [...hold({ r: true }, 6), ...hold({ r: true, j: true }, 20), ...hold({ r: true }, 80)]);
+  assert.equal(ok.w.phase, 'won');
+  assert.equal(ok.w.deaths, 0);
+});
+
+test('a flag brings the hero back there with tricks armed again; a seen trick stays seen; pits and spikes kill', () => {
+  const lv = room([['P', 2, 14], ['F', 5, 14], ['a', 10, 14], ['D', 25, 14]], {
+    groups: { a: { kind: 'spike', dir: '^', hidden: true } },
+    tricks: [{ when: { x: [8, 9] }, act: [['show', 'a']], say: 'boo' }]
+  });
+  const w = SL.create(lv), events = [];
+  for (let f = 0; f < 300 && w.phase === 'play'; f++) events.push(...SL.step(w, { r: true }));
+  assert.ok(events.some(e => e.t === 'flag' && e.i === 0));
+  assert.ok(events.some(e => e.t === 'say' && e.text === 'boo'));
+  assert.equal(events.find(e => e.t === 'die').by, 'spike');
+  for (let f = 0; f < 40; f++) SL.step(w, {});
+  assert.equal(w.cp, 0);
+  assert.equal(w.pl.x, 5 * SL.T + (SL.T - SL.PW) / 2, 'back at the flag');
+  assert.equal(w.g.a.on, false, 'the trick is armed again');
+  assert.equal(w.seen[0], true, 'and still marked as seen');
+  const pit = room([['P', 2, 14], ['D', 25, 14]], { gaps: [8, 9, 10] });
+  assert.equal(play(pit, hold({ r: true }, 200)).events.find(e => e.t === 'die').by, 'pit');
+});
+
+test('a ghost platform is solid before it is seen, and stays seen once bumped', () => {
   const lv = byId('1-3');
-  const { st, events } = run(lv, 'R80 N60 R80', { extra: 40 });
-  const deaths = events.filter(e => e.type === 'die');
-  assert.ok(deaths.length >= 2, 'two deaths');
-  assert.equal(deaths[0].src, 's');
-  assert.equal(deaths[0].n, 1);
-  assert.equal(deaths[1].src, 's');
-  assert.equal(deaths[1].n, 2);
-  assert.equal(st.deaths, deaths.length);
-  assert.ok(events.some(e => e.type === 'respawn'));
-  assert.ok(st.seen.s, 'the hidden spikes are marked as seen');
+  const { w, events } = play(lv, SL.unpack(SL.RUNS[2][0]));
+  assert.equal(w.phase, 'won');
+  assert.ok(events.some(e => e.t === 'reveal' && e.id === 'a'));
+  assert.equal(w.revealed.a, true);
+  SL.reset(w);
+  assert.equal(w.g.a.ghost, false, 'a revealed ghost stays visible after a reset');
 });
 
-test('a flag brings the player back there with every trick reset; the star coin stays taken', () => {
-  const lv = SL.LEVELS.find(l => l.map.join('').includes('F') && (l.tricks || []).length);
-  const frames = SL.parseInput(SL.SOLUTIONS[lv.id]);
-  const st = SL.create(lv, 0.5);
-  let flagAt = -1;
-  for (let f = 0; f < frames.length && flagAt < 0; f++) {
-    SL.step(st, frames[f]);
-    if (st.ev.some(e => e.type === 'flag')) flagAt = f;
-    st.ev.length = 0;
+test('stars: the door, few tricks fallen for (dda may allow more), and the prank', () => {
+  const w = SL.create(byId('1-1'));
+  assert.equal(SL.starsFor(w), 0, 'nothing before the door');
+  w.phase = 'won';
+  w.deaths = 0; assert.equal(SL.starsFor(w), 2);
+  w.deaths = SL.FEW + 1; assert.equal(SL.starsFor(w), 1);
+  assert.equal(SL.starsFor(w, SL.FEW + 1), 2, 'a kinder limit');
+  w.pranked = true; assert.equal(SL.starsFor(w), 2);
+  w.deaths = 0; assert.equal(SL.starsFor(w), 3);
+});
+
+test('saves: fresh, broken, the 30-level save (first 24 levels and every character it had), skins, skips', () => {
+  const fresh = SL.loadSave(null);
+  assert.equal(fresh.v, 3);
+  assert.equal(fresh.stars.length, 24);
+  assert.equal(fresh.skin, 'blob');
+  assert.equal(SL.unlocked(fresh), 0);
+  assert.equal(SL.nextUp(fresh), 0);
+  for (const bad of ['x', 7, [], { stars: 'no', skin: 'dragon', kept: 'all', deaths: -3 }]) {
+    const s = SL.loadSave(bad);
+    assert.equal(s.skin, 'blob');
+    assert.equal(SL.totalStars(s), 0);
+    assert.equal(s.deaths, 0);
   }
-  assert.ok(flagAt >= 0, lv.id + ' reaches its flag');
-  const cp = { ...st.cp };
-  const coin = st.coin;
-  st.y = SL.H + 100; // into the pit
-  SL.step(st, { l: false, r: false, j: false });
-  assert.ok(st.ev.some(e => e.type === 'die' && e.cause === 'fall'));
-  st.ev.length = 0;
-  for (let i = 0; i < 60 && st.dead > 0; i++) SL.step(st, { l: false, r: false, j: false });
-  assert.equal(st.dead, 0);
-  assert.equal(st.x, cp.x);
-  assert.equal(st.y, cp.y);
-  assert.ok(st.fired.every(f => !f), 'the tricks wait again');
-  assert.equal(st.coin, coin);
-  assert.equal(st.deaths, 1);
-  // Restart begins at the start again (the deaths stay)
-  SL.restart(st);
-  const start = SL.parse(lv).start;
-  assert.equal(st.x, start.x);
-  assert.equal(st.cp, null);
-  assert.equal(st.deaths, 1);
-});
-
-test('the gravity pads of world 5 flip the player onto the ceiling', () => {
-  const lv = byId('5-1');
-  const frames = SL.parseInput(SL.SOLUTIONS[lv.id]);
-  const st = SL.create(lv, 0.5);
-  const gravs = new Set();
-  for (const f of frames) { SL.step(st, f); gravs.add(st.grav); st.ev.length = 0; if (st.won) break; }
-  assert.ok(gravs.has(-1) && gravs.has(1), 'both ways up');
-});
-
-test('stars: one for the door, one for the star coin, one for 3 deaths or fewer; god mode does not die', () => {
-  const st = SL.create(byId('1-1'), 0.5);
-  assert.equal(SL.stars(st), 2);
-  st.coin = true; assert.equal(SL.stars(st), 3);
-  st.deaths = 4; assert.equal(SL.stars(st), 2);
-  st.coin = false; assert.equal(SL.stars(st), 1);
-  const g = SL.create(byId('1-3'), 0.5, { god: true });
-  for (const f of SL.parseInput('R120')) SL.step(g, f);
-  assert.equal(g.deaths, 0);
-});
-
-test('parseInput reads held keys and frame counts', () => {
-  const f = plain(SL.parseInput('R2 RJ1 N1 L1 junk'));
-  assert.equal(f.length, 5);
-  assert.deepEqual(f[0], { l: false, r: true, j: false });
-  assert.deepEqual(f[2], { l: false, r: true, j: true });
-  assert.deepEqual(f[3], { l: false, r: false, j: false });
-  assert.deepEqual(f[4], { l: true, r: false, j: false });
-});
-
-test('saves: a broken save is cleaned, skins open by stars or are kept from the old game', () => {
-  const blank = SL.loadSave(null);
-  assert.equal(blank.v, 2);
-  assert.equal(blank.stars.length, 30);
-  assert.equal(blank.skin, 'blob');
-  assert.equal(SL.unlocked(blank), 0);
-  const junk = plain(SL.loadSave({ stars: [9, -2, 'x', 2.7], skipped: [true, true, false, true], skin: 'ninja', best: [-1, 3], coach: 1, deaths: 'lots', kept: ['cat', 'nope'] }));
-  assert.deepEqual(junk.stars.slice(0, 4), [3, 0, 0, 2]);
-  assert.deepEqual(junk.skipped.slice(0, 4), [false, true, false, false], 'a won level is not also skipped');
-  assert.deepEqual(junk.best.slice(0, 2), [null, 3]);
-  assert.equal(junk.skin, 'blob', 'a locked skin is not worn');
-  assert.equal(junk.coach, true);
-  assert.equal(junk.deaths, 0);
-  assert.deepEqual(junk.kept, ['cat']);
-  assert.equal(SL.skinOpen(junk, 'cat'), true, 'kept from the old game');
-  assert.equal(SL.skinOpen(junk, 'party'), false, '5 stars < 6');
-  assert.equal(SL.unlocked(junk), 4);
-});
-
-test('a win records the best and says when a skin or a world opens; a skip opens the next level', () => {
+  // the 30-level game: 30 levels of 3 stars = 90, so every character stays open
+  const old = SL.loadSave({ v: 2, stars: Array(30).fill(3), skin: 'gold', deaths: 12, pranks: 0 });
+  assert.equal(SL.totalStars(old), 72, 'the first 24 levels keep their stars');
+  assert.ok(old.kept.includes('gold') && old.kept.includes('astro'));
+  assert.equal(old.skin, 'gold');
+  assert.equal(old.deaths, 12);
+  const few = SL.loadSave({ v: 2, stars: [3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3], skin: 'shades' });
+  assert.equal(SL.totalStars(few), 6);
+  assert.ok(few.kept.includes('shades'), '15 old stars had opened the cool one');
+  assert.equal(few.skin, 'shades');
+  assert.ok(SL.skinOpen(few, 'party') && SL.skinOpen(few, 'shades') && !SL.skinOpen(few, 'cat'));
+  // the first version passed through the game: characters kept by name
+  const v1 = SL.loadSave({ kept: ['blob', 'party', 'cat'], skin: 'cat', coach: true, deaths: 4 });
+  assert.equal(v1.skin, 'cat');
+  assert.equal(v1.coach, true);
+  // record: first win, a new character, a new world
   const s = SL.loadSave(null);
-  let news = SL.record(s, 0, { stars: 3, coin: true, deaths: 0 });
+  for (let i = 0; i < 5; i++) SL.record(s, i, 1, 2);
+  let news = SL.record(s, 5, 3, 0);
   assert.equal(news.first, true);
-  assert.equal(news.skin, null);
-  for (let i = 1; i < 5; i++) SL.record(s, i, { stars: 1, coin: false, deaths: 5 });
-  assert.equal(SL.totalStars(s), 7);
-  assert.equal(SL.skinOpen(s, 'party'), true);
-  news = SL.record(s, 5, { stars: 3, coin: true, deaths: 1 });
   assert.equal(news.world, 1, 'world 2 opens');
-  assert.equal(SL.unlocked(s), 6);
-  news = SL.record(s, 0, { stars: 1, coin: false, deaths: 9 });
-  assert.equal(news.first, false);
+  assert.equal(news.skin.id, 'party', '8 stars open the party hat');
+  news = SL.record(s, 5, 2, 4);
   assert.equal(news.better, false);
-  assert.equal(s.stars[0], 3);
-  assert.equal(s.best[0], 0);
-  SL.skip(s, 6, 7);
-  assert.equal(s.skipped[6], true);
+  assert.equal(s.stars[5], 3);
+  assert.equal(s.best[5], 0);
+  // skipping a level opens the next one and leaves the skipped one starless
+  SL.skip(s, 6);
   assert.equal(SL.unlocked(s), 7);
-  SL.skip(s, 0, 1);
-  assert.equal(s.skipped[0], false, 'a won level is never marked skipped');
-  // a skin crossed by a win is news
-  const t = SL.loadSave({ stars: [3, 2] });
-  news = SL.record(t, 2, { stars: 1, coin: false, deaths: 9 });
-  assert.equal(news.skin, 'party');
+  assert.equal(SL.nextUp(s), 7);
+  const again = SL.loadSave(plain(s));
+  assert.deepEqual(plain(again.skips), [6]);
+  assert.equal(SL.unlocked(again), 7);
+  SL.record(s, 23, 1, 9);
+  assert.equal(s.done, true);
+});
+
+test('the rules stay away from the page, the clock and chance', () => {
+  for (const f of ['engine.js', 'levels.js']) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const word of ['Math.random', 'document.', 'window.', 'Kit.', 'Date.']) assert.ok(!src.includes(word), `${f} uses ${word}`);
+  }
 });
