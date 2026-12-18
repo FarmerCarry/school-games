@@ -12,10 +12,11 @@
 <canvas id="game" tabindex="0" aria-label="برج السندويش"></canvas>
 <div id="ui">
   <button type="button" id="btnPause" class="st-btn round hud-pause" aria-label="استراحة" title="استراحة (P / Esc)" hidden>⏸</button>
+  <p id="banner" class="banner" role="status" hidden></p>
 
   <section id="scrTitle" class="screen title" aria-label="برج السندويش">
     <h1 class="logo"><span class="l1">برج</span> <span class="l2">السندويش</span></h1>
-    <p class="tag">كدّس أطول سندويش… ثم يأتي الفم العملاق: نام نام!</p>
+    <p class="tag">زحمة الغداء! كدّس السندويش بسرعة… والوحش الجائع يأكله: نام نام!</p>
     <button type="button" id="btnPlay" class="st-btn play" aria-label="العب">▶ <span id="playLabel">المرحلة 1</span></button>
     <div class="modes">
       <button type="button" id="btnLevels" class="st-btn wide">🗺 المراحل <b id="titleStars" dir="ltr">0⭐</b></button>
@@ -23,7 +24,7 @@
       <button type="button" id="btnDuo" class="st-btn wide duo">👫 سباق لاعبين</button>
       <button type="button" id="btnEaters" class="st-btn wide eat">😋 الآكلون <i id="eatersNew" class="dot" hidden></i></button>
     </div>
-    <p class="howto"><span dir="ltr"><span class="sg-key">مسافة</span></span> أو <b>انقر</b> = أسقط القطعة · الظل الأخضر = <b>مثالي!</b></p>
+    <p class="howto"><span class="sg-key">مسافة</span> أو <b>انقر</b> = أسقط القطعة · الظل <b class="green">الأخضر</b> = مثالي!</p>
   </section>
 
   <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
@@ -32,7 +33,7 @@
       <button type="button" id="btnResume" class="st-btn go">تابع ▶</button>
       <div class="row">
         <button type="button" id="btnRestart" class="st-btn">↻ من جديد</button>
-        <button type="button" id="btnHome" class="st-btn light">🏠 البداية</button>
+        <button type="button" id="btnHome" class="st-btn light">🏠 خروج</button>
       </div>
     </div>
   </section>
@@ -44,12 +45,13 @@
       <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
       <div class="chips">
         <span class="chip"><small>النقاط</small><b id="resScore" dir="ltr">0</b></span>
-        <span class="chip"><small>الطول</small><b id="resHeight" dir="ltr">0</b></span>
+        <span class="chip"><small id="resHeightLabel">السندويشات</small><b id="resHeight" dir="ltr">0</b></span>
         <span class="chip"><small>مثالي</small><b id="resPerf" dir="ltr">0</b></span>
       </div>
       <p id="resNews" class="news" hidden></p>
+      <p id="resTip" class="tip" hidden></p>
       <div class="row">
-        <button type="button" id="btnMenu" class="st-btn light">🏠</button>
+        <button type="button" id="btnMenu" class="st-btn light" aria-label="القائمة">🏠</button>
         <button type="button" id="btnAgain" class="st-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
         <button type="button" id="btnNext" class="st-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>
@@ -66,7 +68,7 @@
   <section id="scrEaters" class="screen dim" aria-label="الآكلون" hidden>
     <div class="card list">
       <div class="head"><button type="button" id="eatersBack" class="st-btn round light" aria-label="رجوع">→</button><h2>الآكلون</h2><span class="chip"><b id="eatersStars" dir="ltr">0⭐</b></span></div>
-      <p class="sub">اجمع النجوم لتفتح أفواهًا جديدة تأكل سندويشك!</p>
+      <p class="sub">اجمع النجوم لتفتح أفواهًا جديدة تأكل سندويشك! أكلوا حتى الآن <b id="fedCount" dir="ltr">0</b> 🥪</p>
       <div id="eaters" class="eaters"></div>
     </div>
   </section>

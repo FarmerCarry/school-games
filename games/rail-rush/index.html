@@ -9,39 +9,43 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-mode="title">
-<canvas id="gl" tabindex="0" aria-label="عدّاء السكة. غيّر المسار بالأسهم، اقفز بالسهم العلوي وانزلق بالسفلي."></canvas>
+<canvas id="gl" tabindex="0" aria-label="عدّاء السكة. غيّر المسار بالسهمين، اقفز بالسهم العلوي أو المسافة، وانزلق بالسهم السفلي."></canvas>
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="ui">
   <div id="flash"></div>
+  <div id="rushGlow"></div>
   <div id="hud" hidden>
     <div class="hud-top">
-      <div id="hearts" class="hearts" aria-label="القلوب"></div>
       <div class="route">
         <div id="routeName" class="route-name">الحيّ · 1-1</div>
-        <div class="prog"><i id="progFill"></i><b id="progRunner">🏃</b><span class="station">🚉</span></div>
+        <div id="prog" class="prog"><i id="progFill"></i><b id="progRunner">🏃</b><span class="station">🚉</span></div>
+        <div id="scoreBox" class="score" hidden><b id="score" dir="ltr">0</b> <small>نقطة</small> · <b id="metres" dir="ltr">0</b> <small>م</small></div>
       </div>
       <div class="chips">
+        <span class="chip combo" id="comboBox" hidden><b id="combo" dir="ltr">×2</b></span>
         <span class="chip" id="ticketBox" dir="ltr"><span id="tickets"></span></span>
         <span class="chip coin"><b id="coins" dir="ltr">0</b> 🪙</span>
+        <span class="chip shield" id="shieldBox" hidden>🛡</span>
       </div>
     </div>
-    <div id="powers" class="powers"></div>
+    <div id="rush" class="rush" aria-hidden="true"><span>🚀</span><div class="bar"><i id="rushFill"></i></div></div>
     <div id="warn" class="warn" hidden>🚆 قطار قادم!</div>
     <div id="hint" class="hint" hidden></div>
     <div id="pop" class="pop"></div>
+    <div id="pop2" class="pop small"></div>
   </div>
   <button type="button" id="pauseBtn" class="rr-btn round hudbtn" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
 
   <section id="title" class="screen">
     <h1 class="logo">عدّاء <span>السكة</span></h1>
-    <p class="tag">اركض إلى المحطة: اقفز، انزلق، وغيّر المسار... واجمع التذاكر الذهبية! 🎫</p>
+    <p class="tag">اركض إلى المحطة، اجمع العملات واحدة بعد واحدة، واملأ عدّاد الصاروخ لتطير فوق القطارات! 🚀</p>
     <button type="button" id="playBtn" class="rr-btn play" title="العب (Enter)">▶ <span id="playLabel">الطريق 1-1</span></button>
     <div class="row">
       <button type="button" id="mapBtn" class="rr-btn light">🗺 الطرق <b id="titleStars" dir="ltr">0⭐</b></button>
-      <button type="button" id="endlessBtn" class="rr-btn blue">♾ بلا نهاية <b id="titleBest" dir="ltr">0</b></button>
+      <button type="button" id="endlessBtn" class="rr-btn blue">⚡ سباق بلا نهاية <b id="titleBest" dir="ltr">0</b></button>
       <button type="button" id="skinBtn" class="rr-btn light">👕 الملابس <i id="skinNew" class="dot" hidden></i></button>
     </div>
-    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> المسار · <span class="sg-key">↑</span> قفز · <span class="sg-key">↓</span> انزلاق · أو اسحب بالفأرة</p>
+    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> المسار · <span class="sg-key">↑</span> قفز · <span class="sg-key">↓</span> انزلاق · أو اسحب بالإصبع</p>
   </section>
 
   <section id="map" class="screen dim" hidden>
@@ -65,7 +69,7 @@
       <button type="button" id="resumeBtn" class="rr-btn go">تابع ▶</button>
       <div class="row">
         <button type="button" id="restartBtn" class="rr-btn">↻ من جديد</button>
-        <button type="button" id="menuBtn" class="rr-btn light">🗺 الطرق</button>
+        <button type="button" id="menuBtn" class="rr-btn light">🏠 خروج</button>
       </div>
     </div>
   </section>
@@ -82,8 +86,8 @@
       </div>
       <p id="overNews" class="news" hidden></p>
       <div class="row">
-        <button type="button" id="overMap" class="rr-btn light" aria-label="الطرق">🗺</button>
-        <button type="button" id="againBtn" class="rr-btn">↻ مرة أخرى</button>
+        <button type="button" id="overMap" class="rr-btn light" aria-label="القائمة">🗺</button>
+        <button type="button" id="againBtn" class="rr-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
         <button type="button" id="nextBtn" class="rr-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>
     </div>

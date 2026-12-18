@@ -1,264 +1,288 @@
-// عدّاء السكة rules: jump barriers, slide under bars, change lane round blocks and trains,
-// run up a ramp onto a roof, trains that come the other way, three hearts (a hit steps the
-// runner aside), three golden tickets on every route, stars, the endless run, every route
-// finishable by a simple player, and saves.
+// عدّاء السكة rules: 15 routes in 5 towns that a path-following player always finishes without
+// a bump, three golden tickets on each that can all be taken, lanes, jumps over barriers,
+// slides under bars, crates, trains (front, side, a ramp to the roof, trains that come the
+// other way), a bump that trips the runner and steps it aside (never a game over on a route),
+// coin combos, close dodges and last-moment jumps, the rocket handcar rush, stars, the endless
+// run with its shield, and saves.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const RR = require('../../games/rail-rush/engine.js');
+const DT = 1 / 60;
 
-// A run with no rows of its own: the test lays out what stands on the track.
-function bare(items = [], def = RR.ROUTES[0]) {
+// A path follower: moves to the lane of the next row, jumps and slides when the row says so.
+// With tickets, it turns off for a golden ticket that lies before the next row.
+function bot(st, tickets) {
+  const r = RR.nextRow(st);
+  let lane = r.p;
+  if (tickets) for (const t of st.b.tickets) if (!t.gone && !t.lifted && t.z0 > st.dist - 1 && t.z0 - st.dist < 14 && r.z > t.z0) lane = t.lane;
+  if (st.rush > 0) for (const t of st.b.tickets) if (!t.gone && t.lifted && t.z0 > st.dist && t.z0 - st.dist < 20) lane = t.lane;
+  if (st.lane !== lane) RR.move(st, lane - st.lane);
+  const dz = r.z - st.dist;
+  if (r.act === 'jump' && !st.air && dz > st.speed * 0.13 && dz < st.speed * 0.3) RR.jump(st);
+  if (r.act === 'slide' && st.slide <= 0.05 && dz > 0 && dz < st.speed * 0.4) RR.duck(st);
+}
+function play(st, { tickets = false, max = 150 } = {}) {
+  let t = 0;
+  const ev = [];
+  while (!st.done && !st.over && t < max) { bot(st, tickets); RR.step(st, DT); ev.push(...st.ev); st.ev.length = 0; t += DT; }
+  return { t, ev };
+}
+// A run on the first route with nothing on the track: the test lays out what stands there.
+function empty(def = RR.ROUTES[0]) {
   const st = RR.create(def, 0.3, 1);
   st.items.length = 0;
-  for (const it of items) st.items.push(Object.assign({ z1: it.z0 + (it.k === 'train' ? (it.cars || 1) * RR.CAR : 0.5), cars: 1, move: 0 }, it));
-  st.items.sort((a, b) => a.z0 - b.z0);
-  st.b.items = st.items;
+  st.meter = -1e9;
   return st;
 }
-function run(st, seconds, each) {
-  const evs = [];
-  for (let f = 0; f < seconds * 60 && !st.done && !st.over; f++) { if (each) each(st); RR.step(st, 1 / 60); evs.push(...st.ev); st.ev.length = 0; }
-  return evs;
-}
-const until = (st, z) => { for (let f = 0; f < 60 * 400 && st.dist < z; f++) { RR.step(st, 1 / 60); st.ev.length = 0; } };
+const steps = (st, n, each) => { const ev = []; for (let i = 0; i < n; i++) { if (each) each(st); RR.step(st, DT); ev.push(...st.ev); st.ev.length = 0; } return ev; };
+const ahead = (st, k, m = 12, lane = st.lane, extra = {}) => {
+  const z0 = st.dist + m, it = { k, lane, z0, z1: z0 + (RR.DEPTH[k] || 0.5), ...extra };
+  st.items.push(it);
+  st.items.sort((a, b) => a.z0 - b.z0);
+  return it;
+};
+const train = (st, lane, m, cars = 2, extra = {}) => ahead(st, 'train', m, lane, { z1: st.dist + m + cars * RR.CAR, cars, ramp: false, move: 0, run: 0, ...extra });
 
-// A simple player: looks a little ahead, jumps barriers, slides under bars, changes lane
-// round blocks and trains (or keeps to a lane with a ramp), and minds oncoming trains.
-function bot(st) {
-  const z = st.dist, look = st.speed * 0.6 + 3;
-  const rampAhead = lane => st.items.some(it => it.k === 'ramp' && it.lane === lane && !it.gone && it.z1 > z && it.z0 < z + look + 8);
-  const danger = lane => {
-    for (let i = st.next; i < st.items.length; i++) {
-      const it = st.items[i];
-      if (it.z0 > z + look + 30) break;
-      if (it.gone || it.lane !== lane) continue;
-      if (it.k === 'train' && it.rolling) return it;
-      if (it.z0 > z + look + 6) continue;
-      if (['barrier', 'bar', 'block', 'train'].includes(it.k) && it.z1 > z - 0.5 && it.z0 < z + look) {
-        if (it.k === 'train' && !it.move && ((st.y >= RR.TRAIN_H - 0.3 && st.lane === lane) || rampAhead(lane))) continue;
-        return it;
-      }
-    }
-    return null;
-  };
-  const d = danger(st.lane);
-  if (!d) return;
-  if (d.k === 'barrier' && d.z0 - z < st.speed * 0.32 + 0.5) { RR.jump(st); return; }
-  if (d.k === 'bar' && d.z0 - z < st.speed * 0.3 + 0.5) { if (st.slide <= 0.1) RR.duck(st); return; }
-  if (d.k === 'block' || d.k === 'train') {
-    const order = [-1, 0, 1].filter(l => l !== st.lane).sort((a, b) => Math.abs(a - st.lane) - Math.abs(b - st.lane));
-    for (const to of order) if (!danger(to)) { RR.move(st, Math.sign(to - st.lane)); return; }
-    for (const to of order) { const dd = danger(to); if (dd && (dd.k === 'barrier' || dd.k === 'bar')) { RR.move(st, Math.sign(to - st.lane)); return; } }
-  }
-}
-
-test('twelve routes in four towns, short at first, each the same for the same seed', () => {
-  assert.equal(RR.COUNT, 12);
-  assert.equal(RR.TOWNS.length, 4);
-  assert.ok(RR.ROUTES[0].len <= 360, 'the first route takes well under a minute');
-  for (let i = 1; i < RR.COUNT; i++) if (i % RR.PER) assert.ok(RR.ROUTES[i].len > RR.ROUTES[i - 1].len, 'routes grow longer in a town');
-  assert.ok(RR.ROUTES[RR.COUNT - 1].len > RR.ROUTES[RR.PER - 1].len, 'the big city is the longest');
-  const a = RR.build(RR.ROUTES[4], 0.3, 7).items.map(it => it.k + it.lane + it.z0.toFixed(2));
-  const b = RR.build(RR.ROUTES[4], 0.3, 7).items.map(it => it.k + it.lane + it.z0.toFixed(2));
-  assert.deepEqual(a, b);
-  assert.notDeepEqual(a, RR.build(RR.ROUTES[4], 0.3, 8).items.map(it => it.k + it.lane + it.z0.toFixed(2)));
-  // the first town brings things in one at a time: no trains on 1-1, no bars before 1-3
-  const kinds = i => new Set(RR.build(RR.ROUTES[i], 0.3, 3).items.map(it => it.k));
-  assert.equal(kinds(0).has('train'), false);
-  assert.equal(kinds(1).has('bar'), false);
-  assert.ok(kinds(3).has('ramp'), 'the harbour brings ramps');
+test('the rules file stays pure: no clock, no randomness, no page', () => {
+  const src = fs.readFileSync(new URL('../../games/rail-rush/engine.js', import.meta.url), 'utf8');
+  for (const word of ['Math.random', 'Date', 'document.', 'window.', 'Kit.', 'setTimeout', 'performance']) assert.equal(src.includes(word), false, word);
 });
 
-test('every route holds three golden tickets and starts with time to get going', () => {
-  for (const dial of [0, 0.3, 0.8, 1]) for (let seed = 1; seed <= 25; seed++) RR.ROUTES.forEach((def, i) => {
-    const items = RR.build(def, dial, seed).items;
-    assert.equal(items.filter(it => it.k === 'ticket').length, 3, `route ${i + 1} seed ${seed}`);
-    const first = items.find(it => ['barrier', 'bar', 'block', 'train'].includes(it.k));
-    assert.ok(first.z0 >= 40, 'the first obstacle stands at least 40 m out');
-    assert.ok(items.every(it => !def.len || it.z0 < def.len), 'nothing stands past the station');
-  });
+test('15 routes in 5 towns of 3, each built the same for the same seed', () => {
+  assert.equal(RR.COUNT, 15);
+  assert.equal(RR.TOWNS.length, 5);
+  RR.TOWNS.forEach((t, ti) => { assert.equal(t.routes.length, 3); t.routes.forEach(r => assert.equal(r.town, ti)); });
+  const a = RR.build(RR.ROUTES[9], 0.5, 9), b = RR.build(RR.ROUTES[9], 0.5, 9), c = RR.build(RR.ROUTES[9], 0.5, 10);
+  assert.deepEqual(a.items, b.items);
+  assert.deepEqual(a.rows, b.rows);
+  assert.notDeepEqual(a.rows, c.rows);
+  assert.ok(RR.ROUTES[14].speed[1] > RR.ROUTES[0].speed[1]);
+  for (let i = 1; i < a.items.length; i++) assert.ok(a.items[i].z0 >= a.items[i - 1].z0, 'items in order');
 });
 
-test('jump over a barrier, slide under a bar; running into either costs a heart', () => {
-  let st = bare([{ k: 'barrier', lane: 0, z0: 30 }]);
-  run(st, 6, s => { if (s.dist > 30 - s.speed * 0.32 && !s.air && s.dist < 30) RR.jump(s); });
-  assert.equal(st.hits, 0, 'jumped over');
-  st = bare([{ k: 'barrier', lane: 0, z0: 30 }]);
-  let evs = run(st, 6);
-  assert.equal(st.hits, 1);
-  assert.equal(st.hearts, RR.HEARTS - 1);
-  assert.ok(evs.some(e => e.type === 'hit' && e.k === 'barrier'));
-  st = bare([{ k: 'bar', lane: 0, z0: 30 }]);
-  run(st, 6, s => { if (s.dist > 30 - s.speed * 0.3 && s.slide <= 0 && s.dist < 30) RR.duck(s); });
-  assert.equal(st.hits, 0, 'slid under');
-  st = bare([{ k: 'bar', lane: 0, z0: 30 }]);
-  run(st, 6);
-  assert.equal(st.hits, 1);
-  // a jump over a bar hits it too: the bar is for sliding
-  st = bare([{ k: 'bar', lane: 0, z0: 30 }]);
-  run(st, 6, s => { if (s.dist > 29 && s.dist < 30 && !s.air) RR.jump(s); });
-  assert.equal(st.hits, 1);
-});
-
-test('a hit gives a moment to recover: no second hit, a slower runner, a step aside from a train', () => {
-  const st = bare([{ k: 'train', lane: 0, z0: 30, cars: 2 }, { k: 'barrier', lane: 0, z0: 31 }]);
-  const evs = run(st, 4);
-  const hit = evs.find(e => e.type === 'hit');
-  assert.equal(hit.k, 'train');
-  assert.notEqual(st.lane, 0, 'stepped aside to a free lane');
-  assert.equal(st.hits, 1, 'the barrier behind it did not count');
-  assert.equal(st.over, false);
-});
-
-test('three hits end the run; a shield takes one; the god flag takes none', () => {
-  let st = bare([30, 80, 130].map(z => ({ k: 'barrier', lane: 0, z0: z })));
-  let evs = run(st, 30);
-  assert.equal(st.over, true);
-  assert.equal(st.hearts, 0);
-  assert.ok(evs.some(e => e.type === 'over'));
-  st = bare([{ k: 'shield', lane: 0, z0: 20, y: 1 }, { k: 'barrier', lane: 0, z0: 40 }]);
-  evs = run(st, 8);
-  assert.ok(evs.some(e => e.type === 'power' && e.k === 'shield'));
-  assert.ok(evs.some(e => e.type === 'shield'));
-  assert.equal(st.hits, 0);
-  st = bare([30, 80, 130].map(z => ({ k: 'barrier', lane: 0, z0: z })));
-  st.god = true;
-  run(st, 30);
-  assert.equal(st.hits, 0);
-});
-
-test('change lane round a block; a train beside the runner blocks a lane change', () => {
-  let st = bare([{ k: 'block', lane: 0, z0: 30 }]);
-  run(st, 0.5);
-  assert.equal(RR.move(st, 1), true);
-  run(st, 6);
-  assert.equal(st.hits, 0);
-  st = bare([{ k: 'train', lane: 1, z0: 10, cars: 3 }]);
-  until(st, 20);
-  st.ev.length = 0;
-  assert.equal(RR.move(st, 1), false);
-  assert.equal(st.ev[0].type, 'bump');
-  assert.equal(st.lane, 0);
-  assert.equal(RR.move(st, -1), true);
-  st.ev.length = 0;
-  assert.equal(RR.move(st, -1), false, 'no lane past the edge');
-  assert.equal(st.ev[0].type, 'edge');
-});
-
-test('a ramp carries the runner up onto the roof of a train and off its far end', () => {
-  const st = bare([{ k: 'ramp', lane: 0, z0: 30 - RR.RAMP, z1: 30 }, { k: 'train', lane: 0, z0: 30, cars: 2 }]);
-  until(st, 31);
-  assert.ok(st.y > RR.TRAIN_H - 0.2, 'on the roof');
-  run(st, 1.5);
-  assert.equal(st.hits, 0);
-  until(st, 30 + 2 * RR.CAR + 6);
-  assert.ok(st.y < 0.01, 'back on the track');
-  assert.equal(st.hits, 0);
-});
-
-test('a train coming the other way starts rolling when the runner is near and hits even from the side', () => {
-  const st = bare([{ k: 'train', lane: 0, z0: 120, cars: 2, move: 6.5 }]);
-  run(st, 1);
-  assert.equal(st.items[0].rolling, undefined, 'it waits while far away');
-  const z = st.items[0].z0;
-  until(st, 60);
-  assert.equal(st.items[0].rolling, true);
-  assert.ok(st.items[0].z0 < z, 'it rolls towards the runner');
-  run(st, 6);
-  assert.equal(st.hits, 1);
-  const safe = bare([{ k: 'train', lane: 0, z0: 120, cars: 2, move: 6.5 }]);
-  until(safe, 60);
-  RR.move(safe, 1);
-  run(safe, 8);
-  assert.equal(safe.hits, 0, 'a lane change dodges it');
-});
-
-test('coins, tickets and a magnet that pulls coins from the next lane', () => {
-  const st = bare([{ k: 'coin', lane: 0, z0: 20, y: 0.9 }, { k: 'ticket', lane: 0, z0: 25, y: 1 }, { k: 'magnet', lane: 0, z0: 30, y: 1 },
-    { k: 'coin', lane: 1, z0: 50, y: 0.9 }, { k: 'coin', lane: -1, z0: 52, y: 0.9 }, { k: 'coin', lane: 1, z0: 200, y: 0.9 }]);
-  const evs = run(st, 8);
-  assert.equal(st.tickets, 1);
-  assert.ok(evs.some(e => e.type === 'power' && e.k === 'magnet'));
-  assert.equal(st.coins, 3, 'the magnet pulled both side coins; the last one came after it ran out');
-});
-
-test('the station gives a star, one more for at most one hit and one for all three tickets', () => {
-  const st = bare([], RR.ROUTES[0]);
-  const evs = run(st, 60);
-  const fin = evs.find(e => e.type === 'finish');
-  assert.ok(st.done);
-  assert.equal(fin.stars, 2);
-  assert.equal(RR.stars({ hits: 2, tickets: 3 }), 2);
-  assert.equal(RR.stars({ hits: 1, tickets: 3 }), 3);
-  assert.equal(RR.stars({ hits: 5, tickets: 0 }), 1);
-});
-
-test('speed grows along a route, a little more for a strong player', () => {
-  const slow = bare([], RR.ROUTES[2]), fast = RR.create(RR.ROUTES[2], 1, 1);
-  fast.items.length = 0;
-  run(slow, 2);
-  const early = slow.speed;
-  until(slow, RR.ROUTES[2].len - 10);
-  assert.ok(slow.speed > early + 1);
-  run(fast, 2);
-  assert.ok(fast.speed > early);
-});
-
-test('the endless run keeps building track ahead and gets faster', () => {
-  const st = RR.create(RR.ENDLESS, 0.3, 5);
-  st.god = true;
-  const s0 = st.speed;
-  until(st, 2000);
-  assert.ok(st.items.some(it => it.z0 > 2100), 'track ahead');
-  assert.ok(st.speed > s0 + 4);
-  assert.equal(st.done, false);
-});
-
-test('a simple player reaches the station on every route, at either end of the difficulty dial', () => {
-  for (const dial of [0.3, 0.8]) RR.ROUTES.forEach((def, i) => {
-    let hits = 0;
-    for (let seed = 1; seed <= 5; seed++) {
+test('a player who follows the path reaches every station without a bump, at every difficulty', () => {
+  const out = [];
+  RR.ROUTES.forEach((def, i) => {
+    for (const dial of [0, 0.5, 1]) for (let seed = 1; seed <= 4; seed++) {
       const st = RR.create(def, dial, seed);
-      for (let f = 0; f < 60 * 200 && !st.done && !st.over; f++) { bot(st); RR.step(st, 1 / 60); st.ev.length = 0; }
-      assert.ok(st.done, `route ${i + 1} dial ${dial} seed ${seed}: ${st.over ? 'out of hearts' : 'stuck'} at ${st.dist.toFixed(0)} m`);
-      hits += st.hits;
+      const { t } = play(st);
+      if (!st.done || st.hits) out.push(`route ${i + 1} dial ${dial} seed ${seed}: done ${st.done}, hits ${st.hits} at ${Math.round(st.dist)} m`);
+      // a route takes well under a minute
+      if (dial === 0.5 && seed === 1) assert.ok(t > 25 && t < 62, `route ${i + 1} took ${t.toFixed(1)} s`);
     }
-    assert.ok(hits / 5 <= 1, `route ${i + 1}: ${hits / 5} hits a run`);
   });
+  assert.deepEqual(out, []);
 });
 
-test('saves: junk is ignored, the old coins are kept, skins open with stars, the endless run opens after town 1', () => {
-  const blank = RR.loadSave(null);
-  assert.equal(blank.v, 2);
-  assert.equal(blank.stars.length, RR.COUNT);
-  assert.equal(RR.loadSave({ coins: 512, best: 4000, tutorialDone: true }).coins, 512);
-  assert.equal(RR.loadSave({ coins: 512, best: 4000, tutorialDone: true }).coach, true);
-  assert.equal(RR.loadSave({ coins: 512 }).best, 0, 'the old score was not metres');
-  const junk = RR.loadSave({ v: 2, stars: [9, -1, 'x', 2], skin: 'gold', best: -5, coins: 1e12 });
-  assert.deepEqual(junk.stars.slice(0, 4), [0, 0, 0, 2]);
-  assert.equal(junk.skin, 'orange', 'gold needs 34 stars');
-  assert.equal(junk.best, 0);
+test('three golden tickets on every route, all of them within reach', () => {
+  const out = [];
+  RR.ROUTES.forEach((def, i) => {
+    for (const dial of [0, 1]) for (let seed = 1; seed <= 4; seed++) {
+      const st = RR.create(def, dial, seed);
+      if (st.b.tickets.length !== 3) { out.push(`route ${i + 1}: ${st.b.tickets.length} tickets`); continue; }
+      play(st, { tickets: true });
+      if (!st.done || st.tickets !== 3 || st.hits) out.push(`route ${i + 1} dial ${dial} seed ${seed}: tickets ${st.tickets}, hits ${st.hits}`);
+      else assert.equal(RR.stars(st), 3);
+    }
+  });
+  assert.deepEqual(out, []);
+});
+
+test('lanes: three of them, a nudge at the edge, the runner glides across', () => {
+  const st = empty();
+  assert.equal(st.lane, 1);
+  RR.move(st, -1);
+  assert.equal(st.lane, 0);
+  RR.move(st, -1);
+  assert.deepEqual(st.ev.map(e => e.type), ['lane', 'edge']);
+  steps(st, 2);
+  assert.ok(st.x > RR.laneX(0) && st.x < 0, 'on the way');
+  steps(st, 20);
+  assert.equal(st.x, RR.laneX(0));
+  assert.equal(RR.laneOf(st.x), 0);
+});
+
+test('a barrier is jumped, a bar is slid under, a crate is never jumped', () => {
+  const jump = empty(), low = ahead(jump, 'low', 10);
+  const ev = steps(jump, 90, st => { if (!st.air && low.z0 - st.dist < st.speed * 0.2) RR.jump(st); });
+  assert.equal(jump.hits, 0);
+  assert.ok(ev.some(e => e.type === 'perfect' && e.what === 'jump'), 'a jump at the last moment is perfect');
+  const stay = empty(); ahead(stay, 'low', 10);
+  assert.ok(steps(stay, 90).some(e => e.type === 'bump' && e.k === 'low'));
+  const slide = empty(), bar = ahead(slide, 'bar', 10);
+  const ev2 = steps(slide, 90, st => { if (st.slide <= 0 && bar.z0 - st.dist < st.speed * 0.2 && bar.z0 > st.dist) RR.duck(st); });
+  assert.equal(slide.hits, 0);
+  assert.ok(ev2.some(e => e.type === 'perfect' && e.what === 'slide'));
+  const hop = empty(), bar2 = ahead(hop, 'bar', 10);
+  assert.ok(steps(hop, 90, st => { if (!st.air && bar2.z0 - st.dist < st.speed * 0.2) RR.jump(st); }).some(e => e.type === 'bump' && e.k === 'bar'), 'a jump does not clear a bar');
+  const crate = empty(), c = ahead(crate, 'block', 10);
+  assert.ok(steps(crate, 90, st => { if (!st.air && c.z0 - st.dist < st.speed * 0.2) RR.jump(st); }).some(e => e.type === 'bump' && e.k === 'block'));
+  // pressing down in the air drops fast and slides on landing
+  const drop = empty();
+  RR.jump(drop); steps(drop, 6); RR.duck(drop);
+  steps(drop, 20);
+  assert.equal(drop.air, false);
+  assert.ok(drop.slide > 0);
+});
+
+test('a bump on a route trips the runner, throws it onto a train it ran into, and never ends the run', () => {
+  const st = empty();
+  train(st, 1, 10, 3);
+  let onRoof = false;
+  const ev = steps(st, 100, s => { if (s.roof) onRoof = true; });
+  const bump = ev.find(e => e.type === 'bump');
+  assert.equal(bump.k, 'train');
+  assert.equal(bump.roof, true);
+  assert.equal(st.hits, 1);
+  assert.equal(st.over, false);
+  assert.equal(st.lane, 1, 'a bump never changes the lane by itself');
+  assert.equal(st.combo, 0);
+  steps(st, 120, s => { if (s.roof) onRoof = true; });
+  assert.ok(onRoof, 'it lands on the roof');
+  assert.equal(st.hits, 1, 'no second bump on the same train');
+  // a crate is knocked over
+  const c = empty(), crate = ahead(c, 'block', 8);
+  steps(c, 100);
+  assert.equal(crate.gone, true);
+  // moving into a train's side bumps too, and puts the runner back in its lane
+  const side = empty();
+  train(side, 0, 2, 3);
+  steps(side, 20);
+  RR.move(side, -1);
+  assert.ok(steps(side, 30).some(e => e.type === 'bump' && e.side));
+  assert.equal(side.lane, 1);
+});
+
+test('a ramp leads up onto the roof; the runner drops off the end; an oncoming train rolls, then stops', () => {
+  const st = empty();
+  const tr = train(st, 1, 14, 2, { ramp: true });
+  tr.z0 += RR.RAMP; tr.z1 += RR.RAMP;
+  st.items.sort((a, b) => a.z0 - b.z0);
+  let roofSeen = false;
+  const ev = steps(st, 420, s => { if (s.roof) roofSeen = true; });
+  assert.ok(roofSeen);
+  assert.ok(ev.some(e => e.type === 'roof'));
+  assert.equal(st.hits, 0);
+  assert.equal(st.y, 0, 'back down on the track');
+  const on = empty(), z0 = on.dist + 90;
+  const oc = train(on, 0, 90, 2, { move: 6.5, run: 28, trig: z0 - 70 });
+  const ev2 = steps(on, 200);
+  assert.equal(ev2.some(e => e.type === 'horn'), true);
+  steps(on, 600);
+  assert.equal(RR.trainZ(oc, on.t), 28, 'it rolls 28 m at most');
+  assert.equal(on.hits, 0);
+});
+
+test('coins in a row build a combo and a multiplier; a close dodge adds three', () => {
+  const st = empty();
+  for (let k = 0; k < 40; k++) st.items.push({ k: 'coin', lane: 1, z0: st.dist + 4 + k * 2.4, z1: st.dist + 4 + k * 2.4, y: 0.9 });
+  st.items.sort((a, b) => a.z0 - b.z0);
+  steps(st, 800);
+  assert.equal(st.coins, 40);
+  assert.equal(st.combo, 40);
+  assert.equal(RR.mult(14), 1);
+  assert.equal(RR.mult(15), 2);
+  assert.equal(RR.mult(500), 5);
+  assert.ok(RR.score(st) > Math.floor(st.dist) + 40);
+  const dodge = empty(), crate = ahead(dodge, 'block', 12);
+  const ev = steps(dodge, 90, s => { if (s.lane === 1 && crate.z0 - s.dist < s.speed * 0.3) RR.move(s, 1); });
+  assert.equal(dodge.hits, 0);
+  assert.ok(ev.some(e => e.type === 'close'));
+  assert.equal(dodge.combo, 3);
+});
+
+test('a full rush meter launches the rocket handcar: up on the sky rail, coins there, no bumps, then back down', () => {
+  const st = empty();
+  st.meter = RR.RUSH_FULL - 1;
+  st.items.push({ k: 'coin', lane: 1, z0: st.dist + 3, z1: st.dist + 3, y: 0.9 });
+  for (const l of [0, 1, 2]) ahead(st, 'block', 30, l);
+  st.items.sort((a, b) => a.z0 - b.z0);
+  let ev = steps(st, 30);
+  assert.ok(ev.some(e => e.type === 'rush'));
+  assert.ok(st.rush > 0);
+  assert.ok(st.sky.filter(c => !c.gone).length > 15, 'a trail of coins on the sky rail');
+  ev = steps(st, 60);
+  assert.ok(st.y > RR.SKY - 0.3);
+  assert.equal(st.hits, 0, 'crates pass under');
+  ev = steps(st, 60 * RR.RUSH_T);
+  assert.ok(ev.some(e => e.type === 'rushEnd'));
+  assert.ok(st.coins > 10, 'it picked up sky coins');
+  steps(st, 60);
+  assert.equal(st.y, 0);
+  assert.equal(st.air, false);
+});
+
+test('stars: one for the station, one for at most one bump, one for the three tickets', () => {
+  const st = RR.create(RR.ROUTES[0], 0.3, 1);
+  assert.equal(RR.stars(Object.assign({}, st, { hits: 4, tickets: 0 })), 1);
+  assert.equal(RR.stars(Object.assign({}, st, { hits: 1, tickets: 2 })), 2);
+  assert.equal(RR.stars(Object.assign({}, st, { hits: 3, tickets: 3 })), 2);
+  assert.equal(RR.stars(Object.assign({}, st, { hits: 0, tickets: 3 })), 3);
+  st.god = true;
+  const { ev } = play(st);
+  assert.equal(ev.at(-1).type, 'finish');
+});
+
+test('the endless run: the first bump ends it unless a shield is up; more pieces, more speed, new towns', () => {
+  assert.deepEqual(RR.endlessKinds(0).sort(), ['coins', 'dodge', 'hop']);
+  assert.ok(RR.endlessKinds(1000).includes('oncoming'));
+  assert.ok(RR.endlessSpeed(1200) > RR.endlessSpeed(0));
+  assert.equal(RR.endlessSpeed(1e6), 19);
+  const st = RR.create(RR.ENDLESS, 0.3, 3);
+  st.items.length = 0; st.meter = -1e9;
+  st.shield = true;
+  ahead(st, 'block', 10);
+  let ev = steps(st, 100);
+  assert.ok(ev.some(e => e.type === 'bump' && e.saved));
+  assert.equal(st.shield, false);
+  assert.equal(st.over, false);
+  steps(st, 120);
+  ahead(st, 'block', 10);
+  ev = steps(st, 100);
+  assert.equal(st.over, true);
+  assert.equal(ev.at(-1).type, 'over');
+  const far = RR.create(RR.ENDLESS, 0, 2);
+  const res = play(far, { max: 90 });
+  assert.ok(far.dist > 1200, `got ${Math.round(far.dist)} m`);
+  assert.ok(res.ev.some(e => e.type === 'town'));
+  assert.ok(far.items.some(it => it.k === 'shield'));
+});
+
+test('saves: v3 round trip, v2 stars and tickets carry over, the first game keeps its coins', () => {
   const s = RR.loadSave(null);
-  assert.equal(RR.unlocked(s), 0);
-  assert.equal(RR.endlessOpen(s), false);
-  let out = RR.record(s, 0, { stars: 3, tickets: 3, coins: 30 });
-  assert.equal(out.opened, 1);
-  assert.equal(out.newStars, 3);
-  out = RR.record(s, 1, { stars: 1, tickets: 0, coins: 10 });
-  assert.equal(out.skin, 'blue', 'four stars open the blue shirt');
-  out = RR.record(s, 1, { stars: 2, tickets: 1, coins: 10 });
-  assert.equal(out.newStars, 1);
-  assert.equal(out.skin, null);
-  assert.equal(s.coins, 50);
-  out = RR.record(s, 2, { stars: 1, tickets: 0, coins: 0 });
-  assert.equal(RR.endlessOpen(s), true);
-  assert.equal(RR.recordEndless(s, 812.7, 40).newBest, true);
+  assert.equal(s.v, 3);
+  assert.equal(s.stars.length, 15);
+  let r = RR.record(s, 0, { stars: 2, tickets: 1, coins: 30 });
+  assert.deepEqual(r, { newStars: 2, opened: 1, skin: null, endless: false });
+  RR.record(s, 1, { stars: 1, tickets: 0, coins: 10 });
+  r = RR.record(s, 2, { stars: 1, tickets: 0, coins: 5 });
+  assert.equal(r.endless, true, 'the endless run opens after 1-3');
+  assert.equal(r.skin, 'blue', 'four stars open the blue shirt');
+  assert.equal(RR.record(s, 0, { stars: 1, tickets: 3 }).newStars, 0);
+  assert.equal(s.tickets[0], 3);
+  assert.equal(s.coins, 45);
+  assert.deepEqual(RR.recordEndless(s, 812.6, 9), { newBest: true });
+  assert.deepEqual(RR.recordEndless(s, 500, 1), { newBest: false });
   assert.equal(s.best, 812);
-  assert.equal(RR.recordEndless(s, 300, 0).newBest, false);
-  const again = RR.loadSave(JSON.parse(JSON.stringify(Object.assign(s, { skin: 'blue' }))));
-  assert.equal(again.skin, 'blue');
-  assert.equal(RR.totalStars(again), 6);
+  assert.deepEqual(RR.loadSave(JSON.parse(JSON.stringify(s))), s);
+  const v2 = RR.loadSave({ v: 2, stars: [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 3], tickets: [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], best: 950, coins: 300, skin: 'green', coach: true });
+  assert.deepEqual(v2.stars, [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0]);
+  assert.equal(v2.tickets[11], 2);
+  assert.equal(v2.skin, 'green');
+  assert.equal(v2.coach, true);
+  assert.equal(RR.unlocked(v2), 12);
+  const v1 = RR.loadSave({ coins: 420, best: 999, tutorialDone: true });
+  assert.equal(v1.coins, 420);
+  assert.equal(v1.best, 0);
+  assert.equal(v1.coach, true);
+  const bad = RR.loadSave({ v: 3, stars: [9, -1, 'x', 2.7], tickets: [7], best: -4, coins: 1e12, skin: 'gold' });
+  assert.deepEqual(bad.stars.slice(0, 4), [0, 0, 0, 2]);
+  assert.equal(bad.tickets[0], 0);
+  assert.equal(bad.best, 0);
+  assert.equal(bad.coins, 0);
+  assert.equal(bad.skin, 'orange', 'a shirt needs its stars');
 });

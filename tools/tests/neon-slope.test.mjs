@@ -1,7 +1,7 @@
 // منحدر النيون in real Chromium: a paused scene drawn once (and again only for a resize or a
-// restored context), the first slope with its coach, a crash and the checkpoint, the finish
-// and its stars, steering by keys and by holding a side of the screen, the endless run with
-// three lives, balls, the old save, a full disk, shaders linked at boot, and no errors or
+// restored context), the first slope with its coach, a crash back to the gate, the finish and
+// its stars, steering and jumping by keys and by the screen, the Neon Run with its shield,
+// balls, the old saves, a full disk, reduced motion, shaders linked at boot, and no errors or
 // network requests.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -17,7 +17,7 @@ before(async () => { server = await startTestServer(root); browser = await launc
 after(async () => { await browser?.close(); await server?.close(); });
 
 const KEY = 'sg:neon-slope:save';
-const SAVE = (stars = [], extra = {}) => ({ v: 2, stars: Array.from({ length: 12 }, (_, i) => stars[i] || 0), big: Array(12).fill(0), best: 0, gems: 0, ball: 'neon', coach: true, ...extra });
+const SAVE = (stars = [], extra = {}) => ({ v: 3, stars: Array.from({ length: 15 }, (_, i) => stars[i] || 0), big: Array(15).fill(0), best: 0, gems: 0, ball: 'neon', coach: true, jumpCoach: true, ...extra });
 
 // The game with its loop stepped by hand (performance.now with it), WebGL clears of #gl
 // counted, shader links counted, Kit.dda results and round outcomes recorded, and a storage
@@ -101,19 +101,11 @@ async function until(page, fn, max = 3600) {
   }, [fn.toString(), max]);
   if (!ok) assert.fail('timed out waiting for ' + fn);
 }
-// Puts a red block a few rows ahead in the ball's column.
-// A red block in the ball's column (and its neighbours, for a ball near a column's edge);
-// the tiles on the way there are made plain, so the coach's first warning is the block,
-// not a hole or a ramp before it.
-const blockAhead = (page, rows = 5) => page.evaluate(rows => {
-  const r = __game.run(), c = NS.colOf(r.x), i0 = Math.floor(r.d / NS.TL), i = i0 + rows;
-  const cols = [c - 1, c, c + 1].filter(k => k >= 0 && k < NS.COLS);
-  for (let k = i0; k < i; k++) {
-    const row = r.b.rows[k];
-    for (const col of cols) row.mask |= 1 << col;
-    row.gap = false; row.ramp = 0; row.pad = 0; row.blocks = null;
-  }
-  r.b.rows[i].blocks = cols;
+// Plain tiles for the next rows, then a wall of red blocks across the slope `rows` ahead.
+const wallAhead = (page, rows = 6) => page.evaluate(rows => {
+  const r = __game.run(), i0 = Math.floor(r.d / NS.TL), i = i0 + rows;
+  for (let k = i0; k <= i; k++) Object.assign(NS.rowAt(r, k), { m: 127, bl: [], mv: null, lz: null, ramp: 0, boost: 0, hole: false, big: -1 });
+  NS.rowAt(r, i).bl = [0, 1, 2, 3, 4, 5, 6].map(c => ({ c, h: NS.TALL_H, low: false }));
   return i;
 }, rows);
 
@@ -150,12 +142,13 @@ test('a paused scene is drawn once, and again only for a resize or a restored co
   assert.ok((await state(page)).dist > dist);
 });
 
-test('the first slope: the coach, a crash back to the checkpoint, and the finish with stars', async t => {
+test('the first slope: the coach, a crash back to the gate, and the finish with stars', async t => {
   const page = await game(t);
   assert.match(await page.locator('#playLabel').textContent(), /1-1/);
   assert.equal(await page.locator('#btnEndless').isDisabled(), true);
-  await page.locator('#btnPlay').click();
+  await page.keyboard.press('Enter');
   let s = await state(page);
+  assert.equal(s.mode, 'play', 'Enter plays');
   assert.equal(s.id, 'w1-1');
   assert.equal(s.coach, 1);
   assert.match(s.hint, /←/, 'the coach names the keys');
@@ -165,41 +158,61 @@ test('the first slope: the coach, a crash back to the checkpoint, and the finish
   await page.keyboard.up('ArrowLeft');
   s = await state(page);
   assert.ok(s.x < -0.5, 'the left arrow steers left');
-  assert.equal(await page.locator('#hint').isVisible(), false);
-  // a red block in the ball's way: the coach warns, the crash sends it back to the start
-  await until(page, () => __game.state.grounded && __game.run().d > 20, 600);
-  await blockAhead(page, 6);
   await step(page, 2);
-  assert.match((await state(page)).hint, /الأحمر/);
+  assert.match((await state(page)).hint, /الجواهر/, 'then it asks for gems');
+  // four gems in the ball's column end the coach
+  await page.evaluate(() => { const r = __game.run(), i = Math.floor(r.d / NS.TL); for (let k = i + 2; k < i + 8; k++) NS.rowAt(r, k).gem |= 1 << NS.colOf(r.x); });
+  await until(page, () => __game.state.coach === 0, 240);
+  assert.equal((await log(page)).at(-1), 'tutorial:done');
+  assert.equal((await stored(page)).coach, true);
+  // a wall: the crash costs no run, the ball comes back at the last gate
+  await wallAhead(page, 6);
   await until(page, () => __game.state.crashes > 0, 300);
   assert.equal((await state(page)).dead, true);
-  assert.match(await page.locator('#pop').textContent(), /الأحمر/);
+  assert.match(await page.locator('#pop').textContent(), /اصطدام/);
   await until(page, () => !__game.state.dead, 120);
   s = await state(page);
   assert.equal(s.checkpoint, 0);
   assert.ok(s.dist < 2, 'back at the start');
   assert.equal(s.mode, 'play', 'no game over');
-  // through the first checkpoint, then on to the finish
+  // through a gate, then on to the finish
   await page.evaluate(() => { __game.god = true; });
   await until(page, () => __game.state.checkpoint > 0, 60 * 40);
-  assert.match(await page.locator('#pop').textContent(), /حفظ/);
-  assert.equal(await page.locator('#prog u.past').count(), 1);
+  assert.match(await page.locator('#pop2').textContent(), /حفظ/);
   await until(page, () => __game.state.mode === 'over', 60 * 60);
   s = await state(page);
-  assert.equal(s.stars, 2, 'the finish and at most one crash');
-  assert.deepEqual((await log(page)).slice(-2), ['win', 'tutorial:done']);
-  assert.equal(await page.locator('#overStars .on').count(), 2);
-  assert.match(await page.locator('#overNews').textContent(), /الكبيرة/);
-  assert.deepEqual(await page.evaluate(() => ns.results), [0.8]);
-  const save = await stored(page);
-  assert.equal(save.stars[0], 2);
-  assert.equal(save.coach, true);
-  await page.locator('#btnNext').click();
-  assert.equal((await state(page)).id, 'w1-2');
-  assert.equal((await state(page)).coach, 0);
+  assert.equal(s.stars, s.big === 3 ? 3 : 2, 'the finish and at most one crash');
+  assert.equal((await log(page)).at(-1), 'win');
+  assert.equal(await page.locator('#overStars .on').count(), s.stars);
+  assert.match(await page.locator('#overNews').textContent(), /المنحدر التالي/);
+  assert.deepEqual(await page.evaluate(() => ns.results), [0.75]);
+  assert.equal((await stored(page)).stars[0], s.stars);
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).mode, 'over', 'a key does nothing for the first half second');
+  await step(page, 40);
+  await page.keyboard.press('Enter');
+  s = await state(page);
+  assert.equal(s.id, 'w1-2', 'Enter goes on to the next slope');
+  assert.equal(s.coach, 0);
 });
 
-test('holding the left or the right of the screen steers, and letting go stops', async t => {
+test('a jump hint before the first thing to jump, and Space jumps', async t => {
+  const page = await game(t, { save: SAVE([1], { jumpCoach: false }) });
+  await page.locator('#btnPlay').click();
+  await step(page, 20);
+  await page.evaluate(() => { const r = __game.run(), i = Math.floor(r.d / NS.TL) + 7; NS.rowAt(r, i).bl = [{ c: NS.colOf(r.x), h: NS.LOW_H, low: true }]; });
+  await step(page, 2);
+  assert.match((await state(page)).hint, /اقفز/);
+  await page.keyboard.press('Space');
+  await step(page, 2);
+  assert.equal((await state(page)).jumps, 1);
+  assert.equal((await state(page)).hint, '');
+  assert.equal((await page.evaluate(() => __game.save)).jumpCoach, true);
+  await page.keyboard.press('KeyR');
+  assert.ok((await state(page)).dist < 1, 'R starts the slope again');
+});
+
+test('holding the left or the right of the screen steers; a tap in the middle jumps', async t => {
   const page = await game(t, { save: SAVE([1]) });
   await page.locator('#btnPlay').click();
   await step(page, 30);
@@ -216,6 +229,11 @@ test('holding the left or the right of the screen steers, and letting go stops',
   await step(page, 24);
   await page.mouse.up();
   assert.ok((await state(page)).x < x - 0.8, 'the left side steers left');
+  await until(page, () => __game.state.grounded, 120);
+  const jumps = (await state(page)).jumps;
+  await page.mouse.click(480, 300);
+  await step(page, 2);
+  assert.equal((await state(page)).jumps, jumps + 1);
 });
 
 test('pause, Escape, restart and the map close the round as a quit', async t => {
@@ -234,35 +252,44 @@ test('pause, Escape, restart and the map close the round as a quit', async t => 
   assert.equal(await page.locator('#map').isVisible(), true);
   assert.deepEqual(await log(page), ['round:w2-1', 'quit', 'round:w2-1', 'quit']);
   assert.equal(await page.locator('#zones [data-slope]:not([disabled])').count(), 4);
+  assert.equal(await page.locator('#zones [data-slope]').count(), 15);
   await page.locator('#zones [data-slope="2"]').click();
   assert.equal((await state(page)).id, 'w1-3');
 });
 
-test('the endless run has three lives and keeps the best distance', async t => {
+test('the Neon Run: a score, a shield that saves one crash, and a best kept', async t => {
   const page = await game(t, { save: SAVE([3, 2, 1]) });
   assert.equal(await page.locator('#btnEndless').isDisabled(), false);
   await page.locator('#btnEndless').click();
   let s = await state(page);
   assert.equal(s.id, 'endless');
-  assert.equal(s.lives, 3);
-  assert.equal(await page.locator('#livesBox').isVisible(), true);
+  assert.equal(await page.locator('#scoreBox').isVisible(), true);
   assert.equal(await page.locator('#bigBox').isVisible(), false);
+  assert.equal(await page.locator('#prog').isVisible(), false);
   await step(page, 120);
-  for (let k = 0; k < 3; k++) {
-    await until(page, () => !__game.state.dead && __game.state.grounded, 200);
-    await blockAhead(page, 5);
-    await until(page, () => __game.state.dead || __game.state.mode === 'over' || __game.run().over, 300);
-  }
-  await until(page, () => __game.state.mode === 'over', 200);
+  await page.evaluate(() => { __game.run().shield = true; });
+  await step(page, 2);
+  assert.equal(await page.locator('#shieldBox').isVisible(), true);
+  await wallAhead(page, 6);
+  await until(page, () => !__game.state.shield, 300);
+  assert.match(await page.locator('#pop').textContent(), /الدرع/);
   s = await state(page);
-  assert.equal(s.lives, 0);
-  assert.equal(await page.locator('#overTitle').textContent(), 'رقم قياسي جديد! 🏆');
-  assert.deepEqual((await log(page)).slice(-1), ['end']);
-  assert.ok((await stored(page)).best > 10);
-  assert.deepEqual(await page.evaluate(() => ns.results), [], 'the endless run leaves the difficulty alone');
+  assert.equal(s.mode, 'play');
+  assert.equal(s.over, false);
+  await step(page, 120);
+  await wallAhead(page, 6);
+  await until(page, () => __game.state.mode === 'over', 400);
+  s = await state(page);
+  assert.equal(await page.locator('#overTitle').textContent(), 'رقم جديد! 🏆');
+  assert.equal((await log(page)).at(-1), 'end');
+  assert.ok((await stored(page)).best > 30);
+  assert.equal(await page.evaluate(() => ns.results.length), 1, 'the run has its own difficulty');
+  await step(page, 40);
+  await page.keyboard.press('KeyR');
+  assert.equal((await state(page)).id, 'endless', 'R runs again');
 });
 
-test('balls open with stars; the old save keeps its gems and best distance', async t => {
+test('balls open with stars; the old saves keep their stars, gems and best distance', async t => {
   const page = await game(t, { save: SAVE([3, 3, 3, 1]) });
   assert.equal(await page.locator('#ballNew').isVisible(), true);
   await page.locator('#btnBalls').click();
@@ -271,6 +298,12 @@ test('balls open with stars; the old save keeps its gems and best distance', asy
   assert.equal((await stored(page)).ball, 'lime');
   await page.locator('#ballsBack').click();
   assert.equal(await page.locator('#ballNew').isVisible(), false);
+  const v2 = await game(t, { save: { v: 2, stars: [3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0], big: Array(12).fill(1), best: 640, gems: 99, ball: 'sun', coach: true } });
+  const s2 = await v2.evaluate(() => __game.save);
+  assert.deepEqual(s2.stars.slice(0, 5), [3, 3, 2, 1, 0]);
+  assert.equal(s2.stars.length, 15);
+  assert.equal(s2.ball, 'sun');
+  assert.match(await v2.locator('#playLabel').textContent(), /2-2/);
   const old = await game(t, { save: { v: 1, best: 1834, gems: 420, owned: ['neon', 'lava'], skin: 'lava', runs: 12 } });
   const s = await old.evaluate(() => __game.save);
   assert.equal(s.gems, 420);
@@ -293,26 +326,26 @@ test('a full disk shows a warning that a retry clears', async t => {
   assert.ok((await stored(page)).stars[3] > 0);
 });
 
-test('reduced motion: still pop-ups, no sparks or trail', async t => {
+test('reduced motion: still pop-ups, no sparks, no trail, no shake', async t => {
   const page = await game(t, { save: SAVE([1]), reducedMotion: 'reduce' });
   await page.locator('#btnPlay').click();
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('pop')).animationName), 'ns-pop-still');
   await step(page, 60);
-  await page.evaluate(() => { const r = __game.run(), i = Math.floor(r.d / NS.TL) + 3; r.b.gems.push({ row: i, x: r.x, y: 0.6, big: true }); });
+  await page.evaluate(() => { const r = __game.run(), i = Math.floor(r.d / NS.TL) + 3; for (let k = i - 1; k <= i + 1; k++) Object.assign(NS.rowAt(r, k), { m: 127, bl: [], mv: null, lz: null, hole: false, ramp: 0 }); NS.rowAt(r, i).big = NS.colOf(r.x); });
   await step(page, 40);
   assert.equal((await state(page)).big, 1);
   assert.equal(await page.evaluate(() => __game.sparks), 0);
 });
 
-test('every shader links during boot, not when ramps, pads, sparks or the finish first appear', async t => {
-  const page = await game(t, { save: SAVE([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]) });
+test('every shader links during boot, not when lasers, movers, sparks, shields or the finish first appear', async t => {
+  const page = await game(t, { save: SAVE(Array(14).fill(3)) });
   const boot = await page.evaluate(() => ns.bootLinks);
   assert.ok(boot > 0);
-  await page.evaluate(() => { __game.god = true; __game.start(11); });
+  await page.evaluate(() => { __game.god = true; __game.start(13); });
   await step(page, 60 * 20);
   await page.evaluate(() => { const r = __game.run(); r.d = r.len - 20; });
   await until(page, () => __game.state.mode === 'over', 600);
-  await page.evaluate(() => __game.start(0, 'endless'));
+  await page.evaluate(() => { __game.start(0, 'endless'); __game.run().shield = true; });
   await step(page, 60 * 3);
   assert.equal(await page.evaluate(() => ns.links), boot);
 });

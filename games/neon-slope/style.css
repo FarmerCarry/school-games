@@ -115,3 +115,18 @@ html, body { background: #06031a; }
   .lvl { font-size: 15px; padding: 2px; }
   .world h3 { font-size: 15px; margin-bottom: 3px; }
 }
+
+/* v3: the endless score, the combo, the shield, the jump button for touch screens */
+.score { background: #0c0830cc; border-radius: 999px; padding: 2px 16px; font-size: clamp(16px, 2vw, 22px); }
+.score[hidden], .chip.combo[hidden] { display: none; }
+.score small { font-size: .7em; color: #b9c3ff; }
+#hud .chip.combo { border-color: #ffe14d; color: #ffe14d; box-shadow: 0 0 12px #ffe14d88; }
+#hud .chip.combo.hot { animation: ns-pulse .35s ease-out; }
+#hud .chip.shield { border-color: #7dff3a; box-shadow: 0 0 12px #7dff3a99; }
+.pop.small { top: 32%; font-size: clamp(18px, 2.6vw, 30px); }
+.jumpbtn { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); width: 92px; height: 92px; padding: 0; font-size: 40px; border-radius: 50%; opacity: .85; }
+.jumpbtn[hidden] { display: none; }
+.jumpbtn:hover { transform: translateX(-50%) scale(1.04); }
+.jumpbtn:active { transform: translateX(-50%) translateY(2px); }
+.world h3 small { font-size: .7em; color: #b9c3ff; text-shadow: none; }
+@keyframes ns-pulse { 0% { transform: scale(1.35); } 100% { transform: none; } }

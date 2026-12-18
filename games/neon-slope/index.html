@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-mode="title">
-<canvas id="gl" tabindex="0" aria-label="منحدر النيون. وجّه الكرة بالسهمين يمينًا ويسارًا."></canvas>
+<canvas id="gl" tabindex="0" aria-label="منحدر النيون. وجّه الكرة بالسهمين يمينًا ويسارًا، واقفز بالمسافة."></canvas>
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="ui">
   <div id="flash"></div>
@@ -17,31 +17,35 @@
     <div class="hud-top">
       <div class="chips">
         <span class="chip" id="bigBox" dir="ltr"><span id="bigs"></span></span>
-        <span class="chip" id="livesBox" hidden><span id="lives" dir="ltr"></span></span>
+        <span class="chip shield" id="shieldBox" hidden>🛡</span>
       </div>
       <div class="route">
         <div id="slopeName" class="route-name">النبض الوردي · 1-1</div>
         <div class="prog" id="prog"><i id="progFill"></i><b id="progBall"></b><span class="goal">🏁</span></div>
+        <div class="score" id="scoreBox" hidden><b id="score" dir="ltr">0</b> <small>نقطة</small> · <b id="metres" dir="ltr">0</b> <small>م</small></div>
       </div>
       <div class="chips">
+        <span class="chip combo" id="comboBox" hidden><b id="combo" dir="ltr">×2</b></span>
         <span class="chip gem"><b id="gems" dir="ltr">0</b> <i class="gemico"></i></span>
       </div>
     </div>
     <div id="hint" class="hint" hidden></div>
     <div id="pop" class="pop"></div>
+    <div id="pop2" class="pop small"></div>
   </div>
   <button type="button" id="btnPause" class="ns-btn round hudbtn" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+  <button type="button" id="btnJump" class="ns-btn jumpbtn" aria-label="اقفز" hidden>⬆</button>
 
   <section id="title" class="screen">
     <h1 class="logo">منحدر <span>النيون</span></h1>
-    <p class="tag">وجّه الكرة إلى خط النهاية: تجنّب الأحمر، اقفز من المنحدرات، واجمع الجواهر الكبيرة! 💎</p>
+    <p class="tag">تدحرج، اقفز فوق الحفر والليزر، واجمع الجواهر متتالية لتضاعف نقاطك! 💎</p>
     <button type="button" id="btnPlay" class="ns-btn play" title="العب (Enter)">▶ <span id="playLabel">المنحدر 1-1</span></button>
     <div class="row">
       <button type="button" id="btnMap" class="ns-btn">🗺 المنحدرات <b id="titleStars" dir="ltr">0⭐</b></button>
-      <button type="button" id="btnEndless" class="ns-btn pink">♾ بلا نهاية <b id="titleBest" dir="ltr">0</b></button>
+      <button type="button" id="btnEndless" class="ns-btn pink">⚡ سباق النيون <b id="titleBest" dir="ltr">🔒</b></button>
       <button type="button" id="btnBalls" class="ns-btn">🔮 الكرات <i id="ballNew" class="dot" hidden></i></button>
     </div>
-    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> أو <span dir="ltr"><span class="sg-key">A</span><span class="sg-key">D</span></span> للتوجيه · أو اضغط بالفأرة يمين الشاشة أو يسارها</p>
+    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> للتوجيه · <span class="sg-key">مسافة</span> للقفز · أو بالفأرة: اضغط يمين الشاشة أو يسارها، ووسطها للقفز</p>
   </section>
 
   <section id="map" class="screen dim" hidden>
@@ -65,7 +69,7 @@
       <button type="button" id="btnResume" class="ns-btn go">تابع ▶</button>
       <div class="row">
         <button type="button" id="btnRestart" class="ns-btn">↻ من جديد</button>
-        <button type="button" id="btnMenu" class="ns-btn">🗺 المنحدرات</button>
+        <button type="button" id="btnMenu" class="ns-btn">🏠 خروج</button>
       </div>
     </div>
   </section>
@@ -77,12 +81,12 @@
       <div id="overStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
       <div class="chips">
         <span class="chip big"><small id="oALabel">جواهر</small><b id="oA" dir="ltr">0</b></span>
-        <span class="chip big"><small id="oBLabel">الكبيرة</small><b id="oB" dir="ltr">0</b></span>
+        <span class="chip big"><small id="oBLabel">البلّورات</small><b id="oB" dir="ltr">0</b></span>
         <span class="chip big"><small id="oCLabel">اصطدام</small><b id="oC" dir="ltr">0</b></span>
       </div>
       <p id="overNews" class="news" hidden></p>
       <div class="row">
-        <button type="button" id="overMap" class="ns-btn" aria-label="المنحدرات">🗺</button>
+        <button type="button" id="overMap" class="ns-btn" aria-label="القائمة">🗺</button>
         <button type="button" id="btnAgain" class="ns-btn">↻ مرة أخرى</button>
         <button type="button" id="btnNext" class="ns-btn go" title="التالي (Enter)">التالي ▶</button>
       </div>

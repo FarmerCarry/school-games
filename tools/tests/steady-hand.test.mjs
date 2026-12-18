@@ -43,7 +43,7 @@ async function game(t, { save, dda = 0.3, lastTs, size = [1280, 720] } = {}) {
     Object.defineProperty(window, 'Kit', { configurable: true, get: () => kit, set(value) {
       kit = value;
       kit.loop = (update, render) => {
-        sh.step = (n = 1) => { for (let i = 0; i < n; i++) { update(1 / 60); render(0); } };
+        sh.step = (n = 1, paint = true) => { for (let i = 0; i < n; i++) { update(1 / 60); if (paint) render(0); } };
         return { stop() {} };
       };
       const make = kit.dda;
@@ -289,7 +289,8 @@ test('Wire Rush: opens after 1-3, waits for the spark, scrolls by itself, ends a
   assert.ok(s.dragged > 0);
   // let go of the mouse: the wire runs away
   await page.mouse.move(5, 5);
-  for (let i = 0; i < 80 && !(await state(page)).rush.over; i++) await step(page, 20);
+  // only the last frame is painted: software rendering on a slow CI machine makes each one costly
+  await page.evaluate(() => { for (let i = 0; i < 1600 && !__game.state.rush.over; i++) sh.step(1, false); sh.step(1); });
   s = await state(page);
   assert.equal(s.rush.over, true);
   assert.deepEqual(await log(page), ['round:rush', 'end']);
