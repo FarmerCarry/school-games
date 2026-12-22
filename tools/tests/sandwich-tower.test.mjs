@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
-import { openGame, step, state, log, stored, tap, stepUntil } from '../lib/game-harness.mjs';
+import { openClassicGame, step, state, log, stored, tap, stepUntil } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -21,7 +21,7 @@ after(async () => { await browser?.close(); await server?.close(); });
 
 const KEY = 'sg:sandwich-tower:save';
 const SAVE = (stars = [], extra = {}) => ({ v: 3, stars: Array.from({ length: 20 }, (_, i) => stars[i] || 0), best: 0, eater: 'monster', coach: true, seen: 1, fed: 0, ...extra });
-const open = (t, opts = {}) => openGame(t, { browser, server }, 'sandwich-tower', opts);
+const open = (t, opts = {}) => openClassicGame(t, { browser, server }, 'sandwich-tower', opts);
 // Steps n frames and paints only the last one: waiting does not need every frame drawn, and
 // software rendering on a slow CI machine makes each painted frame cost tens of milliseconds.
 const settle = (page, n) => page.evaluate(n => { h.step(n - 1, false); h.step(1); }, n);

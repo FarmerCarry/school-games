@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
 import { clickControl } from '../ui-input.mjs';
-import { scenarios } from '../game-scenarios.mjs';
+import { classicScenarios } from '../game-scenarios.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
-const scenario = scenarios['blob-battle'];
+const scenario = classicScenarios['blob-battle'];
 let browser, server;
 before(async () => { server = await startTestServer(root); browser = await launchChromium(); });
 after(async () => { await browser?.close(); await server?.close(); });

@@ -36,6 +36,20 @@ async function slugs(page, selector = '#app .tile') {
   return page.locator(selector).evaluateAll(tiles => tiles.map(tile => tile.dataset.slug));
 }
 
+test('the web portal preloads both bold fonts once under its deployment path', async t => {
+  const page = await newPage(t);
+  const requests = [];
+  page.on('request', req => {
+    if (req.url().endsWith('-700-normal.woff2')) requests.push(req.url());
+  });
+  await page.goto(url);
+  await fontsReady(page);
+  const expected = ['baloo-bhaijaan-2-arabic', 'fredoka-latin'].map(name => url + 'shared/fonts/' + name + '-700-normal.woff2');
+  const preloads = page.locator('link[rel="preload"][as="font"][crossorigin="anonymous"]');
+  assert.deepEqual(await preloads.evaluateAll(links => links.map(link => link.href).sort()), expected);
+  assert.deepEqual(requests.sort(), expected);
+});
+
 test('catalog logo settles after its entrance and stays still with reduced motion', async t => {
   const page = await newPage(t);
   await page.goto(url);

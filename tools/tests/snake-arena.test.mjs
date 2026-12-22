@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
-import { openGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
+import { openClassicGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -15,7 +15,7 @@ const env = {};
 before(async () => { env.server = await startTestServer(root); env.browser = await launchChromium(); });
 after(async () => { await env.browser?.close(); await env.server?.close(); });
 const STATS = 'sg:snake-arena:stats';
-const open = (t, opts = {}) => openGame(t, env, 'snake-arena', { failKey: STATS, ...opts });
+const open = (t, opts = {}) => openClassicGame(t, env, 'snake-arena', { failKey: STATS, ...opts });
 
 test('Enter starts a run; the arrows steer, Space boosts, popping a bot counts, a crash and Space play again', async t => {
   const page = await open(t, { dda: 0.3 });
