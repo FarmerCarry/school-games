@@ -1,12 +1,18 @@
-// A rebuilt game in real Chromium with its frame loop stepped by hand: Math.random seeded so a
+// A game in real Chromium with its frame loop stepped by hand: Math.random seeded so a
 // run repeats, every Kit.stats round and outcome logged, every Kit.dda result recorded, a save
 // key that can be told to fail, saves seeded before the first load, and checks that the page
 // logs no errors and asks for nothing from the network.
 //
-//   const page = await openGame(t, ctx, 'tunnel-blitz', { save: {...} });
+//   const page = await openClassicGame(t, ctx, 'tunnel-blitz', { storage: {...} });
 //   await page.evaluate(() => h.step(60));          // one second of game time
 //   await page.evaluate(() => h.log);               // ['round:endless', 'end', ...]
 import assert from 'node:assert/strict';
+
+// Tests for the original saves, shops and per-game debug hooks exercise
+// the retained classic edition explicitly. The default stays on the live route.
+export function openClassicGame(t, env, slug, opts) {
+  return openGame(t, env, slug, { ...opts, classic: true });
+}
 
 export async function openGame(t, { browser, server }, slug, opts = {}) {
   const { seed = 7, dda, storage = {}, failKey = `sg:${slug}:save`, viewport = { width: 1280, height: 720 },
@@ -67,7 +73,8 @@ export async function openGame(t, { browser, server }, slug, opts = {}) {
     };
   }, { seed, dda, storage, failKey });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/${slug}/${query}`);
+  const entry = opts.classic ? 'classic.html' : '';
+  await page.goto(`${server.origin}/games/${slug}/${entry}${query}`);
   await page.waitForFunction(() => window.__game && window.h);
   return page;
 }

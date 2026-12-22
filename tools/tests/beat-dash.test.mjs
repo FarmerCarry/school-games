@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
-import { openGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
+import { openClassicGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -18,7 +18,7 @@ const KEY = 'sg:beat-dash:save';
 const PLAYED = { v: 2, tut: true, attempts: 5, unlocked: 1 };
 
 test('Space plays the first song, the coach shows at the first thorn, a crash retries by itself', async t => {
-  const page = await openGame(t, env, 'beat-dash', { dda: 0.3 });
+  const page = await openClassicGame(t, env, 'beat-dash', { dda: 0.3 });
   assert.equal(await page.evaluate(() => __game.scene), 'title');
   await tap(page, 'Space');
   let s = await state(page);
@@ -39,7 +39,7 @@ test('Space plays the first song, the coach shows at the first thorn, a crash re
 });
 
 test('a finished song opens the next one, and Space plays it', async t => {
-  const page = await openGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
+  const page = await openClassicGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
   await page.click('#b-play');
   await page.evaluate(() => __game.bot(true));
   await stepUntil(page, () => __game.scene === 'win', 2400, 30);
@@ -59,7 +59,7 @@ test('a finished song opens the next one, and Space plays it', async t => {
 });
 
 test('practice respawns at a checkpoint and keeps one round open', async t => {
-  const page = await openGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
+  const page = await openClassicGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
   await page.click('#b-levels');
   await page.check('#b-practice');
   await page.click('.lv[data-i="0"]');
@@ -80,7 +80,7 @@ test('practice respawns at a checkpoint and keeps one round open', async t => {
 });
 
 test('P pauses and keeps Bloop still, R restarts, the menu closes the round', async t => {
-  const page = await openGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
+  const page = await openClassicGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED } });
   await page.evaluate(() => __game.start(0));
   await page.evaluate(() => __game.bot(true));
   await step(page, 120);
@@ -104,7 +104,7 @@ test('P pauses and keeps Bloop still, R restarts, the menu closes the round', as
 });
 
 test('the endless remix scores beats and keeps the best', async t => {
-  const page = await openGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED }, dda: 0.2 });
+  const page = await openClassicGame(t, env, 'beat-dash', { storage: { [KEY]: PLAYED }, dda: 0.2 });
   await page.click('#b-endless');
   await page.evaluate(() => __game.bot(true));
   await step(page, 600);
@@ -122,7 +122,7 @@ test('the endless remix scores beats and keeps the best', async t => {
 });
 
 test('the old game\'s finished songs stay open, colours unlock with stars, and a full disk warns', async t => {
-  const page = await openGame(t, env, 'beat-dash', { storage: {
+  const page = await openClassicGame(t, env, 'beat-dash', { storage: {
     'sg:beat-dash:done': { 'first-song': true, 'neon-steps': true }, 'sg:beat-dash:total': { attempts: 300, jumps: 2000 }, 'sg:beat-dash:tut': 1
   } });
   await page.click('#b-levels');

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
-import { openGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
+import { openClassicGame, step, state, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -17,7 +17,7 @@ after(async () => { await env.browser?.close(); await env.server?.close(); });
 const KEY = 'sg:tunnel-blitz:save';
 
 test('Enter starts a run, the arrows spin the tunnel, the coach goes away, a crash and Space play again', async t => {
-  const page = await openGame(t, env, 'tunnel-blitz', { dda: 0.3 });
+  const page = await openClassicGame(t, env, 'tunnel-blitz', { dda: 0.3 });
   assert.equal((await state(page)).screen, 'title');
   await tap(page, 'Enter');
   let s = await state(page);
@@ -44,7 +44,7 @@ test('Enter starts a run, the arrows spin the tunnel, the coach goes away, a cra
 });
 
 test('the mouse held on one side steers that way', async t => {
-  const page = await openGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { runs: 3, coach: true } } });
+  const page = await openClassicGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { runs: 3, coach: true } } });
   await page.click('#playBtn');
   await step(page, 2);
   const a = (await state(page)).rot;
@@ -59,7 +59,7 @@ test('the mouse held on one side steers that way', async t => {
 });
 
 test('P pauses and keeps the run still, R restarts and the open run counts as a quit', async t => {
-  const page = await openGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { runs: 3, coach: true } } });
+  const page = await openClassicGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { runs: 3, coach: true } } });
   await tap(page, 'Enter');
   await page.evaluate(() => __game.invincible(true));
   await step(page, 60);
@@ -75,7 +75,7 @@ test('P pauses and keeps the run still, R restarts and the open run counts as a 
 });
 
 test('old saves keep their record and ships, and a reached zone can be the start', async t => {
-  const page = await openGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { best: 500, bestZone: 4, orbs: 150, ships: ['blitz', 'bee'], tunnels: ['grid'], ship: 'bee', tunnel: 'grid', runs: 8, mdone: [1, 1, 1] } } });
+  const page = await openClassicGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { best: 500, bestZone: 4, orbs: 150, ships: ['blitz', 'bee'], tunnels: ['grid'], ship: 'bee', tunnel: 'grid', runs: 8, mdone: [1, 1, 1] } } });
   assert.match(await page.textContent('#tBest'), /500/);
   assert.equal(await page.locator('#warpList button').count(), 4);
   await page.click('#warpList button[data-zone="3"]');
@@ -91,7 +91,7 @@ test('old saves keep their record and ships, and a reached zone can be the start
 });
 
 test('the shop sells a ship for orbs, and a full disk warns without losing progress', async t => {
-  const page = await openGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { orbs: 100, runs: 2, coach: true } } });
+  const page = await openClassicGame(t, env, 'tunnel-blitz', { storage: { [KEY]: { orbs: 100, runs: 2, coach: true } } });
   await page.click('#shopBtn');
   await page.click('.item[data-id="bubble"]');
   let saved = await stored(page, KEY);

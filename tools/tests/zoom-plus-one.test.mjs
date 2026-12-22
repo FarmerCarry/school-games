@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../browser.mjs';
 import { startTestServer } from '../test-server.mjs';
-import { openGame, step, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
+import { openClassicGame, step, log, stored, stepUntil, tap } from '../lib/game-harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.SG_ROOT ? path.resolve(repo, process.env.SG_ROOT) : repo;
@@ -16,7 +16,7 @@ before(async () => { env.server = await startTestServer(root); env.browser = awa
 after(async () => { await env.browser?.close(); await env.server?.close(); });
 const KEY = 'sg:zoom-plus-one:save';
 const st = page => page.evaluate(() => __game.state);
-const open = (t, opts = {}) => openGame(t, env, 'zoom-plus-one', opts);
+const open = (t, opts = {}) => openClassicGame(t, env, 'zoom-plus-one', opts);
 
 test('Enter starts; holding ↑ runs and every new keycap row is +1; ← → change lanes; Esc pauses and freezes the road', async t => {
   const page = await open(t);

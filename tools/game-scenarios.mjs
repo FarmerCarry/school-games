@@ -408,6 +408,11 @@ const arcadeControls = {
   'magic-crayon': ['Space', 'rolling']
 };
 export const useClassic = slug => process.env.SG_CLASSIC === '1' && Object.hasOwn(arcadeControls,slug);
+// Keep the controls for the archived pages available to edition-specific
+// tests even when the general smoke suite runs against the 3D catalog.
+export const classicScenarios = Object.fromEntries(
+  Object.keys(arcadeControls).map(slug => [slug, scenarios[slug]])
+);
 for (const [slug, [heldKey, field, action]] of Object.entries(arcadeControls)) {
   if (useClassic(slug)) continue;
   scenarios[slug] = defaults(['#btnPlay'], `${g}.mode === 'play'`, `${g}.state`, action || hold(heldKey),
