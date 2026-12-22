@@ -156,6 +156,17 @@ async function openOfflineGame(page, slug) {
   await frame.waitForLoadState('load');
   assert.ok(await frame.locator('canvas, .sg-overlay, button').count() > 0, slug + ' initializes its game document');
   if (slug === 'tic-tac-toe') {
+    await frame.waitForFunction(() => window.__game?.mode === 'title', undefined, { polling: 50 });
+    await frame.evaluate(() => document.getElementById('duo').click());
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('Digit2');
+    assert.deepEqual(await frame.evaluate(() => __game.state.board.slice(0, 2)), [1, 2], '3D board takes both turns offline');
+    await frame.evaluate(() => {
+      document.getElementById('btnPause').click();
+      document.getElementById('home').click();
+      document.querySelector('.original').click();
+    });
+    await frame.waitForURL('**/classic.html');
     await frame.locator('#localButton').click();
     await frame.locator('#gameBoard [data-move="0"]').click();
     await frame.locator('#gameBoard [data-move="1"]').click();

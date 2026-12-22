@@ -104,8 +104,12 @@
     for (var k = segs.length - 1; k >= 0; k--) {
       var seg = segs[k];
       if (seg.i > carSeg + 22 || seg.i < carSeg - 6) continue;
-      var look = DK.zoneLook(seg.zone);
       var s0 = -seg.ext0, s1 = seg.len + seg.ext1;
+      // Both road directions advance up-screen by SI * S per unit. Keep a
+      // margin for the ramp, slab thickness and the largest camera shake.
+      var sy = cam.sy + (seg.sx + seg.sy - cam.x - cam.y) * SI * S + cam.z * S * 1.15;
+      if (sy - (s0 - seg.w / 2) * SI * S < -80 || sy - (s1 + seg.w / 2) * SI * S > H + 80) continue;
+      var look = DK.zoneLook(seg.zone);
       if (seg.gap) {
         slab(g, rect(seg, seg.gap.b, s1), look, seg.i % 2, t);
         ramp(g, seg, look);
@@ -125,9 +129,11 @@
   A.item = function (g, it, road, t) {
     if (it.taken) return;
     var p = P(it.x, it.y, it.z || 0);
+    if (p[0] < -160 || p[0] > W + 160 || p[1] < -160 || p[1] > H + 240) return;
     if (it.kind === 'coin') {
       var sq = abs(cos(t * 4 + it.t));
-      g.fillStyle = 'rgba(0,0,0,0.15)'; g.beginPath(); g.ellipse(P(it.x, it.y, 0)[0], P(it.x, it.y, 0)[1], 9, 4, 0, 0, TAU); g.fill();
+      var floor = P(it.x, it.y, 0);
+      g.fillStyle = 'rgba(0,0,0,0.15)'; g.beginPath(); g.ellipse(floor[0], floor[1], 9, 4, 0, 0, TAU); g.fill();
       g.fillStyle = '#e8a400'; g.beginPath(); g.ellipse(p[0], p[1] - 8, 11 * sq + 2, 12, 0, 0, TAU); g.fill();
       g.fillStyle = '#ffd640'; g.beginPath(); g.ellipse(p[0], p[1] - 8, 9 * sq + 1, 10, 0, 0, TAU); g.fill();
       g.fillStyle = '#fff7c8'; g.fillRect(p[0] - 1.5 * sq, p[1] - 14, 3 * sq, 8);
@@ -139,7 +145,7 @@
     } else if (it.kind === 'pad') {
       var seg = road.get(it.seg);
       if (!seg) return;
-      var c = rect(seg, it.s - 0.6, it.s + 0.6), hw = seg.w * 0.35;
+      var hw = seg.w * 0.35;
       var dx = DK.DX[seg.dir], dy = DK.DY[seg.dir], lx = DK.LX[seg.dir], ly = DK.LY[seg.dir];
       var glow = 0.6 + 0.4 * sin(t * 10);
       for (var j = 0; j < 2; j++) {
@@ -149,7 +155,6 @@
         g.fillStyle = 'rgba(255,' + (120 + 100 * glow | 0) + ',40,0.95)';
         g.beginPath(); g.moveTo(l1[0], l1[1]); g.lineTo(tip[0], tip[1]); g.lineTo(r1[0], r1[1]); g.closePath(); g.fill();
       }
-      void c;
     } else if (it.kind === 'gate') {
       var sg = road.get(it.seg);
       if (!sg) return;

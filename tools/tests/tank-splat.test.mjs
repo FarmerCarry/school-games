@@ -51,7 +51,7 @@ async function game(t, entries = {}) {
       return setLineDash.apply(this, arguments);
     };
   }, entries);
-  await page.goto(`${server.origin}/games/tank-splat/`);
+  await page.goto(`${server.origin}/games/tank-splat/classic.html`);
   await page.waitForFunction(() => window.__game && window.runtime);
   return page;
 }

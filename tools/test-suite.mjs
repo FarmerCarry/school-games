@@ -18,6 +18,7 @@ export const testFileTimeoutMs = 10 * 60 * 1000;
 // Checks that do not read SG_ROOT run once in the shared suite rather than
 // twice across source and built targets.
 export const SHARED_TESTS = new Set([
+  'arcade-engine.test.mjs',
   'asset-budgets.test.mjs',
   'asset-optimization.test.mjs',
   'balance-replay.test.mjs',

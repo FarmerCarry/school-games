@@ -58,7 +58,7 @@ async function open(t) {
       return write.apply(this, arguments);
     };
   });
-  await page.goto(`${server.origin}/games/balloon-blast/`, { waitUntil: 'load' });
+  await page.goto(`${server.origin}/games/balloon-blast/classic.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.BBData && window.BBEngine && window.BBAI);
   return page;
 }

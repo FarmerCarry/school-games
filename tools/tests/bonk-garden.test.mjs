@@ -51,7 +51,7 @@ async function game(t, { save, failSave = false, reduced = true } = {}) {
       return write.apply(this, arguments);
     };
   }, { save, failSave, KEY });
-  await page.goto(`${server.origin}/games/bonk-garden/`);
+  await page.goto(`${server.origin}/games/bonk-garden/classic.html`);
   await page.waitForFunction(() => window.__game && window.bg.step);
   await page.evaluate(() => document.fonts.ready);
   return page;

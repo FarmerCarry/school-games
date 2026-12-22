@@ -50,7 +50,7 @@ async function game(t, { save, failSave = false, reduced = true, viewport = { wi
       return write.apply(this, arguments);
     };
   }, { save, failSave, KEY });
-  await page.goto(`${server.origin}/games/ball-storm/`);
+  await page.goto(`${server.origin}/games/ball-storm/classic.html`);
   await page.waitForFunction(() => window.__game && window.bs.step);
   await page.evaluate(() => document.fonts.ready);
   return page;

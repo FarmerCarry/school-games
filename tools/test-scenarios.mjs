@@ -36,8 +36,16 @@ try {
       await page.goto(origin + '/games/sandwich-tower/');
       await page.waitForFunction(() => !!window.__game);
       if (selector) await page.evaluate(selector => {
-        const button = document.querySelector(selector);
-        button.replaceWith(button.cloneNode(true)); // Appearance remains, handler is gone.
+        // The pause button is mounted when the player starts the round.
+        const disable = () => {
+          const button = document.querySelector(selector);
+          if (!button) return;
+          observer.disconnect();
+          button.replaceWith(button.cloneNode(true));
+        };
+        const observer = new MutationObserver(disable);
+        observer.observe(document.body, { childList: true, subtree: true });
+        disable();
       },selector);
       if (expected) await assert.rejects(() => runScenario(page,'sandwich-tower'),expected);
       else assert.equal((await runScenario(page,'sandwich-tower')).checks.length,4);

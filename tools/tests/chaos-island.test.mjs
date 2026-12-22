@@ -82,7 +82,7 @@ async function openGame(t, { save, viewport = { width: 1280, height: 720 }, hard
   });
 
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/chaos-island/${query}`);
+  await page.goto(`${server.origin}/games/chaos-island/classic.html${query}`);
   await page.waitForFunction(() => !!window.__game && !!window.__ciTest?.step, null, { timeout: 15000 });
   await page.evaluate(() => __ciTest.step(2));
   return page;

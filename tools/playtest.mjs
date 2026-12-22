@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from './browser.mjs';
 import { startTestServer } from './test-server.mjs';
 import { reportPassed } from './playtest-report.mjs';
-import { runScenario, prepareScenario } from './game-scenarios.mjs';
+import { useClassic, runScenario, prepareScenario } from './game-scenarios.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // SG_ROOT=_site tests the fast build made by tools/build.mjs instead of the source files.
@@ -59,7 +59,7 @@ export async function runPlaytest({
   browser,
   origin,
   slug,
-  pagePath = `/games/${slug}/index.html`,
+  pagePath = `/games/${slug}/${useClassic(slug) ? 'classic' : 'index'}.html`,
   outDir,
   viewport = { width: 1280, height: 720 },
   actions = [{ wait: 1200 }, { shot: 'loaded' }],
@@ -187,7 +187,7 @@ async function main() {
     console.error('usage: node tools/playtest.mjs <slug> [--actions file.json] [--out dir] [--size WxH] [--path /page.html]');
     process.exit(2);
   }
-  const pagePath = args.path || `/games/${slug}/index.html`;
+  const pagePath = args.path || `/games/${slug}/${useClassic(slug) ? 'classic' : 'index'}.html`;
   const outDir = args.out ? path.resolve(args.out) : fs.mkdtempSync(path.join(os.tmpdir(), 'school-games-playtest-'));
   const [vw, vh] = (args.size || '1280x720').split('x').map(Number);
 

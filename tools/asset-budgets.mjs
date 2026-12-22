@@ -35,6 +35,9 @@ function assetPath(root, file, directory = false) {
 }
 
 const OPTIONAL_SHARED = [
+  ['playBytes', 'shared:play', 'shared/play.js'],
+  ['playStylesBytes', 'shared:play-styles', 'shared/play.css'],
+  ['worldBytes', 'shared:world', 'shared/world.js'],
   ['gfxBytes', 'shared:gfx', 'shared/gfx.js'],
   ['juiceBytes', 'shared:juice', 'shared/juice.js'],
   ['webglBytes', 'shared:webgl', 'shared/webgl.js'],

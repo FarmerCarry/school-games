@@ -27,7 +27,7 @@ async function gamePage(t, slug) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, [], 'no uncaught browser errors'));
-  await page.goto(`${origin}/games/${slug}/`);
+  await page.goto(`${origin}/games/${slug}/classic.html`);
   await page.waitForFunction(() => window.__game && window.Kit);
   return page;
 }

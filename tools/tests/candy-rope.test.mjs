@@ -50,7 +50,7 @@ async function game(t, init) {
     };
   });
   if (init) await page.addInitScript(init);
-  await page.goto(`${origin}/games/candy-rope/`);
+  await page.goto(`${origin}/games/candy-rope/classic.html`);
   await page.evaluate(() => __game.resetSave());
   return page;
 }

@@ -12,7 +12,7 @@
 
   var canvas = $('scene');
   var dirty = true;
-  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { dirty = true; } });
+  var view = Kit.fit(canvas, W, H, { alpha: false, maxDpr: 1.5, onResize: function () { dirty = true; } });
   var ctx = view.ctx;
   var fx = Kit.particles(), shake = Kit.shake({ decay: 4 });
   Kit.muteButton({ key: false });   // M is a letter to type here

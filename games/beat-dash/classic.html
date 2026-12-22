@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قفزة الإيقاع</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-scene="title">
+<canvas id="game" tabindex="0" aria-label="قفزة الإيقاع. اضغط المسافة أو انقر للقفز."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+<div id="ui">
+  <div id="hud" hidden>
+    <div class="bar"><i id="hFill"></i><i id="hBest" class="best"></i></div>
+    <div class="hud-row">
+      <span id="hPct" class="pct" dir="ltr">0%</span>
+      <span id="hName" class="name"></span>
+      <span id="hAttempt" class="att"></span>
+      <span id="hNotes" class="notes" aria-label="النغمات المخفية"><i></i><i></i><i></i></span>
+    </div>
+    <div id="coach" class="coach" hidden><span class="sg-key">مسافة</span> اقفز الآن!</div>
+    <div id="splash" class="splash" hidden></div>
+  </div>
+  <button id="b-pause" class="bd-btn round hudbtn" type="button" aria-label="استراحة" title="استراحة (P)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+
+  <section id="scr-title" class="scr">
+    <h1 class="logo"><span>قفزة</span> <span class="b">الإيقاع</span></h1>
+    <p class="tag">اقفز على النبض مع بلوب!</p>
+    <button id="b-play" class="bd-btn play" type="button" title="العب (مسافة)">▶ العب</button>
+    <p id="tNext" class="next"></p>
+    <div class="row">
+      <button id="b-levels" class="bd-btn" type="button">🎵 المراحل</button>
+      <button id="b-endless" class="bd-btn pink" type="button">♾️ بلا نهاية <small id="tEndless" dir="ltr"></small></button>
+      <button id="b-skins" class="bd-btn blue" type="button">🎨 بلوب <i id="skinDot" class="dot" hidden></i></button>
+    </div>
+    <p class="howto"><span class="sg-key">مسافة</span> <span class="sg-key">↑</span> <span class="sg-key">انقر</span> قفز · اضغط مطولًا لتقفز باستمرار · <span class="sg-key">P</span> استراحة</p>
+  </section>
+
+  <section id="scr-levels" class="scr dim" hidden>
+    <div class="card wide">
+      <div class="head">
+        <button id="b-lv-back" class="bd-btn round" type="button" aria-label="رجوع" title="رجوع (Esc)">→</button>
+        <h2>المراحل</h2>
+        <label class="switch"><input id="b-practice" type="checkbox"> <span>تدريب 💎</span></label>
+      </div>
+      <p class="hint">في التدريب تعود إلى آخر 💎 عندما تخسر.</p>
+      <div id="lvList" class="lv-grid"></div>
+    </div>
+  </section>
+
+  <section id="scr-skins" class="scr dim" hidden>
+    <div class="card wide">
+      <div class="head">
+        <button id="b-sk-back" class="bd-btn round" type="button" aria-label="رجوع" title="رجوع (Esc)">→</button>
+        <h2>بلوب</h2>
+        <span class="pill">⭐ <b id="skStars" dir="ltr">0</b></span>
+      </div>
+      <canvas id="skPreview" width="220" height="200"></canvas>
+      <p class="hint">اجمع ⭐ بإنهاء المراحل وإيجاد النغمات المخفية ♪ لتفتح ألوانًا وقبعات.</p>
+      <div id="skList" class="sk-grid"></div>
+      <div id="hatList" class="sk-grid"></div>
+    </div>
+  </section>
+
+  <section id="scr-pause" class="scr dim" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button id="b-resume" class="bd-btn play small" type="button">تابِع ▶</button>
+      <div class="row">
+        <button id="b-restart" class="bd-btn" type="button">↻ من البداية</button>
+        <button id="b-toggle-practice" class="bd-btn" type="button"></button>
+        <button id="b-menu" class="bd-btn" type="button">🏠 القائمة</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scr-win" class="scr dim" hidden>
+    <div class="card">
+      <h2 id="wTitle">أنهيت المرحلة! 🎉</h2>
+      <p id="wSub" class="sub"></p>
+      <div class="chips">
+        <span class="chip"><small>المحاولات</small><b id="wAtt" dir="ltr">1</b></span>
+        <span class="chip"><small>النغمات</small><b id="wNotes" dir="ltr">0/3</b></span>
+        <span class="chip"><small>النجوم</small><b id="wStars" dir="ltr">0</b></span>
+      </div>
+      <p id="wNews" class="news" hidden></p>
+      <div class="row">
+        <button id="b-win-menu" class="bd-btn" type="button">🎵 المراحل</button>
+        <button id="b-win-again" class="bd-btn" type="button">↻ مرة أخرى</button>
+        <button id="b-win-next" class="bd-btn play small" type="button">التالية ◀</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="levels.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

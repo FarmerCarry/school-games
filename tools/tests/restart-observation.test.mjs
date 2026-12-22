@@ -34,7 +34,7 @@ test('Blob restart observation survives legitimate growth before the next async 
       };
     } });
   });
-  await page.goto(server.origin + '/games/blob-battle/');
+  await page.goto(server.origin + '/games/blob-battle/classic.html');
   await page.waitForFunction(() => window.__game && window.stepGame);
   await clickControl(page, '#btnPlay');
   await clickControl(page, '#pauseBtn');

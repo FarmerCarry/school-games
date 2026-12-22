@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>طائرة الفصل</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="ساحة طائرة الفصل"></canvas>
+
+<!-- Live Gameplay HUD -->
+<header id="hud" class="pg-hud" hidden>
+  <div class="pg-hud-bar">
+    <div class="pg-stat dist">📏 <b id="hudDist" dir="ltr">0</b> <span>م</span></div>
+    <div id="hudZone" class="pg-zone-pill">🏫 الفصل المشمس</div>
+    <div class="pg-stat coins">🪙 <b id="hudCoins" dir="ltr">0</b></div>
+  </div>
+  <div class="pg-fuel-wrap" aria-label="وقود نفاث الورق">
+    <span class="pg-fuel-lbl">🚀 نفاث الورق</span>
+    <div class="pg-fuel-track"><div id="hudFuel" class="pg-fuel-fill"></div></div>
+  </div>
+</header>
+<button id="btnPause" class="pg-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)" hidden>⏸</button>
+
+<!-- Title Screen over Live Animated Attract Flight -->
+<section id="scrTitle" class="pg-title">
+  <div class="pg-title-top">
+    <div class="pg-pills">
+      <span class="sg-pill">🏆 الأفضل: <b id="titleBest" dir="ltr">0</b> م</span>
+      <span class="sg-pill">🪙 <b id="titleCoins" dir="ltr">0</b></span>
+    </div>
+    <h1 class="pg-logo">طائرة الفصل</h1>
+    <p class="pg-tag">انطلق بالمطاط وحلّق عبر أرجاء المدرسة!</p>
+  </div>
+
+  <div class="pg-title-bottom">
+    <div class="pg-cta-row">
+      <button id="btnPlay" class="sg-btn good pg-play" type="button">انطلق! ▶</button>
+      <button id="btnShop" class="sg-btn pg-shop-btn" type="button">🛠️ الورشة</button>
+    </div>
+    <div class="pg-keys-hint">
+      <span><span dir="ltr"><span class="sg-key">↑</span> <span class="sg-key">W</span></span> تحليق</span>
+      <span>·</span>
+      <span><span dir="ltr"><span class="sg-key">↓</span> <span class="sg-key">S</span> / <span class="sg-key">انقر</span></span> غوص سريع</span>
+      <span>·</span>
+      <span><span dir="ltr"><span class="sg-key">مسافة</span> <span class="sg-key">D</span> <span class="sg-key">→</span></span> نفاث الورق 🚀</span>
+    </div>
+  </div>
+</section>
+
+<!-- Pause Overlay -->
+<section id="scrPause" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
+  <div class="sg-panel pg-panel">
+    <h2 class="sg-title">استراحة ✈️</h2>
+    <p class="sg-sub">خذ نفسًا وتابع التحليق!</p>
+    <div class="pg-actions">
+      <button id="btnResume" class="sg-btn good" type="button">تابع الطيران ▶</button>
+      <button id="btnRestart" class="sg-btn" type="button">إعادة الإطلاق</button>
+      <button id="btnHome" class="sg-btn secondary" type="button">الرئيسية</button>
+    </div>
+  </div>
+</section>
+
+<!-- Flight Result Overlay -->
+<section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة الرحلة">
+  <div class="sg-panel pg-panel">
+    <h2 id="resTitle" class="sg-title">رحلة رائعة! ✈️</h2>
+    <p id="resSub" class="sg-sub">أحسنت التحليق عبر المدرسة!</p>
+    <div class="pg-res-dist">
+      <b id="resDist" dir="ltr">0</b>
+      <span>متر</span>
+    </div>
+    <div class="pg-res-meta">
+      <span>🏆 الأفضل: <b id="resBest" dir="ltr">0</b> م</span>
+      <span>⭐ الحلقات: <b id="resHoops" dir="ltr">0</b></span>
+      <span id="resZone">🏫 الفصل المشمس</span>
+    </div>
+    <div class="pg-res-wallet">
+      <span>🪙 <b id="resCoins" dir="ltr">+12</b></span>
+      <span>· رصيدك: <b id="resWallet" dir="ltr">12</b></span>
+    </div>
+    <div id="resNextGoal" class="pg-next-goal" hidden>
+      <div id="resNextLabel" class="pg-next-lbl"></div>
+      <div class="pg-next-bar"><div id="resNextFill" class="pg-next-fill"></div></div>
+    </div>
+    <div class="pg-actions">
+      <button id="btnAgain" class="sg-btn good" type="button">حلّق مجددًا ▶</button>
+      <button id="btnResShop" class="sg-btn" type="button">🛠️ الورشة</button>
+      <button id="btnResHome" class="sg-btn secondary" type="button">الرئيسية</button>
+    </div>
+  </div>
+</section>
+
+<!-- Persistent Craft Workshop (Upgrades + 6 Paper Plane Skins) -->
+<section id="scrShop" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="ورشة الطائرات">
+  <div class="sg-panel pg-panel pg-shop-panel">
+    <div class="pg-shop-head">
+      <h2 class="sg-title pg-shop-title">ورشة الطائرات 🛠️</h2>
+      <span class="sg-pill pg-shop-wallet">🪙 <b id="shopCoins" dir="ltr">0</b></span>
+    </div>
+    <div class="pg-shop-sec-lbl">التطويرات</div>
+    <div id="shopUpgrades" class="pg-upg-grid"></div>
+    <div class="pg-shop-sec-lbl">أشكال الطائرة الورقية</div>
+    <div id="shopSkins" class="pg-skins-grid"></div>
+    <div class="pg-actions">
+      <button id="btnShopBack" class="sg-btn secondary" type="button">رجوع</button>
+    </div>
+  </div>
+</section>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

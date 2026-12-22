@@ -36,7 +36,7 @@ async function newPage(t, slug, save) {
     localStorage.setItem('sports-test-time', String(now));
     if (save) localStorage.setItem(`sg:${slug}:save`, JSON.stringify(save));
   }, { slug, save, now });
-  await page.goto(`${base}/games/${slug}/`);
+  await page.goto(`${base}/games/${slug}/classic.html`);
   return page;
 }
 
@@ -46,7 +46,7 @@ async function returnAfter(page, slug, seconds) {
   await page.evaluate(seconds => {
     localStorage.setItem('sports-test-time', String(Number(localStorage.getItem('sports-test-time')) + seconds * 1000));
   }, seconds);
-  await page.goto(`${base}/games/${slug}/`);
+  await page.goto(`${base}/games/${slug}/classic.html`);
 }
 
 test('Critter Mart preserves unclaimed offline earnings and collects later absences exactly once', async t => {

@@ -297,9 +297,9 @@ try {
         assert.ok(element, 'portal creates its game iframe');
         const frame = await element.contentFrame();
         assert.ok(frame, 'local game iframe is accessible to the browser harness');
-        await frame.locator('#localButton').click();
-        await frame.locator('#gameBoard [data-move="0"]').click();
-        await frame.waitForFunction(() => document.getElementById('gameBoard').dataset.moves === '1');
+        await frame.locator('#duo').click();
+        await page.keyboard.press('Digit1');
+        await frame.waitForFunction(() => window.__game.state.board[0] === 1);
       });
 
       for (const slug of GAMES) {

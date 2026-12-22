@@ -144,6 +144,31 @@
       }
     }
   }
+  // Cache the two soft halos at display resolution. Only their intensity
+  // changes as the key pulses. Rebuild on resize and for wider keys.
+  var halos = [];
+  function keyGlow(c, x, y, w, h, r, border, t) {
+    var scale = c.getTransform().a, slot = border ? 1 : 0, halo = halos[slot];
+    var blur = border ? 15 : 28, pad = blur * 2;
+    if (!halo || halo.w !== w || halo.h !== h || halo.scale !== scale) {
+      var image = document.createElement('canvas');
+      image.width = M.ceil(w * scale) + pad * 2;
+      image.height = M.ceil(h * scale) + pad * 2;
+      var layer = Kit.canvas2D(image);
+      layer.translate(pad, pad);
+      layer.scale(scale, scale);
+      layer.shadowColor = layer.strokeStyle = layer.fillStyle = '#fff36b';
+      layer.shadowBlur = blur;
+      layer.lineWidth = 4;
+      rr(layer, 0, 0, w, h, r);
+      if (border) layer.stroke(); else layer.fill();
+      halo = halos[slot] = { w: w, h: h, scale: scale, image: image };
+    }
+    c.save();
+    c.globalAlpha *= 0.8 + 0.2 * M.sin(t * 6);
+    c.drawImage(halo.image, x - pad / scale, y - pad / scale, halo.image.width / scale, halo.image.height / scale);
+    c.restore();
+  }
   // a key cap; st: want | next | ok | done | far
   A.keycap = function (c, x, y, code, st, legend, t, s) {
     var k = KO.KEY[code];
@@ -152,10 +177,9 @@
     c.save();
     if (st === 'done') c.globalAlpha = 0.35;
     if (st === 'far') c.globalAlpha = 0.6;
-    if (st === 'want') { c.shadowColor = '#fff36b'; c.shadowBlur = 24 + 12 * M.sin(t * 6); }
+    if (st === 'want') keyGlow(c, x - w / 2, y - h / 2 + d, w, h, 12 * s, false, t);
     var face = st === 'want' ? '#fff36b' : st === 'ok' ? '#7ee05a' : '#ffffff';
     c.fillStyle = '#8f87c9'; rr(c, x - w / 2, y - h / 2 + d, w, h, 12 * s); c.fill();
-    c.shadowBlur = 0;
     c.fillStyle = face; rr(c, x - w / 2, y - h / 2, w, h, 12 * s); c.fill();
     c.strokeStyle = INK; c.lineWidth = 4 * s; rr(c, x - w / 2, y - h / 2, w, h + d, 12 * s); c.stroke();
     c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -257,26 +281,42 @@
 
   /* ------------------------------------------------------------ the small keyboard */
   // Draws the keyboard at (x, y) u px per key; o: { want, pool, help, legend, t, flash: {code, color, a} }
-  A.board = function (c, x, y, u, o) {
-    var KEYS = KO.KEYS, wantK = o.want ? KO.KEY[o.want] : null;
-    c.fillStyle = '#1c1a3acc'; rr(c, x - 10, y - 10, 15 * u + 20, 5 * u + 20, 14); c.fill();
-    for (var i = 0; i < KEYS.length; i++) {
-      var k = KEYS[i], kx = x + k.x * u + 2, ky = y + k.row * u + 2, kw = k.w * u - 4, kh = u - 4;
-      var inPool = o.pool && o.pool.indexOf(k.code) >= 0;
-      c.fillStyle = k === wantK ? '#fff36b' : o.help >= 1 && wantK && k.finger === wantK.finger && k.finger >= 0 ? A.FINGER_COLORS[k.finger] + '88' : inPool ? '#ffffff' : '#5b5490';
-      rr(c, kx, ky, kw, kh, 5); c.fill();
-      if (o.flash && o.flash.code === k.code) { c.globalAlpha = o.flash.a; c.fillStyle = o.flash.color; rr(c, kx, ky, kw, kh, 5); c.fill(); c.globalAlpha = 1; }
-      if (u >= 26 && kw < 2 * u) {
-        var L = A.labels(k, o.legend);
-        c.fillStyle = inPool || k === wantK ? INK : '#a9a2dd'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '700 ' + M.round(u * 0.42) + 'px ' + FONT;
-        if (k.w <= 1.1) c.fillText(L.big, kx + kw / 2, ky + kh / 2 + 1);
-      }
-      if (k.bump) { c.fillStyle = '#1c1a3a99'; c.fillRect(kx + kw / 2 - 5, ky + kh - 6, 10, 3); }
+  // The letters, home-row marks and finger colours stay still until the
+  // target changes. Cache a single keyboard at the current display scale.
+  var keyboard, keyboardKey;
+  function boardKey(c, x, y, u, o, k, wantK, flash) {
+    var kx = x + k.x * u + 2, ky = y + k.row * u + 2, kw = k.w * u - 4, kh = u - 4;
+    var inPool = o.pool && o.pool.indexOf(k.code) >= 0;
+    c.fillStyle = k === wantK ? '#fff36b' : o.help >= 1 && wantK && k.finger === wantK.finger && k.finger >= 0 ? A.FINGER_COLORS[k.finger] + '88' : inPool ? '#ffffff' : '#5b5490';
+    rr(c, kx, ky, kw, kh, 5); c.fill();
+    if (flash) { c.globalAlpha = flash.a; c.fillStyle = flash.color; c.fill(); c.globalAlpha = 1; }
+    if (u >= 26 && k.w <= 1.1) {
+      c.fillStyle = inPool || k === wantK ? INK : '#a9a2dd'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '700 ' + M.round(u * 0.42) + 'px ' + FONT;
+      c.fillText(A.labels(k, o.legend).big, kx + kw / 2, ky + kh / 2 + 1);
     }
+    if (k.bump) { c.fillStyle = '#1c1a3a99'; c.fillRect(kx + kw / 2 - 5, ky + kh - 6, 10, 3); }
+  }
+  A.board = function (c, x, y, u, o) {
+    var wantK = KO.KEY[o.want], flashK = o.flash && KO.KEY[o.flash.code];
+    var w = 15 * u + 20, h = 5 * u + 20, scale = c.getTransform().a;
+    var key = [u, scale, o.want, o.help, o.legend, (o.pool || []).join(','), flashK && flashK.code].join('|');
+    if (key !== keyboardKey) {
+      if (!keyboard) keyboard = document.createElement('canvas');
+      keyboard.width = M.ceil(w * scale);
+      keyboard.height = M.ceil(h * scale);
+      var layer = Kit.canvas2D(keyboard);
+      layer.scale(keyboard.width / w, keyboard.height / h);
+      layer.fillStyle = '#1c1a3acc'; rr(layer, 0, 0, w, h, 14); layer.fill();
+      KO.KEYS.forEach(function (k) { if (k !== flashK) boardKey(layer, 10, 10, u, o, k, wantK); });
+      keyboardKey = document.fonts && document.fonts.status === 'loading' ? null : key;
+    }
+    c.drawImage(keyboard, x - 10, y - 10, w, h);
+    if (flashK) boardKey(c, x, y, u, o, flashK, wantK, o.flash);
     if (wantK) {
       var wx = x + wantK.x * u + 2, wy = y + wantK.row * u + 2, ww = wantK.w * u - 4;
-      c.save(); c.strokeStyle = '#fff36b'; c.lineWidth = 4; c.shadowColor = '#fff36b'; c.shadowBlur = 12 + 8 * M.sin(o.t * 6);
+      keyGlow(c, wx - 2, wy - 2, ww + 4, u, 7, true, o.t);
+      c.save(); c.strokeStyle = '#fff36b'; c.lineWidth = 4;
       rr(c, wx - 2, wy - 2, ww + 4, u, 7); c.stroke(); c.restore();
       if (o.help >= 2) {
         // an arrow bouncing over the key

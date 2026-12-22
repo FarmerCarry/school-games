@@ -85,7 +85,11 @@ test('every catalog entry is well-formed, including Lucky Lake', () => {
   assert.deepEqual([...lake.roundMinutes], [3, 10]);
   assert.equal(ARABIC.test(lake.blurb), true);
   assert.equal(lake.blurb.includes('\uFFFD'), false);
-  assert.equal(lake.controls.length, 7);
+  assert.equal(lake.controls.length, 8);
+  const touchDuel = lake.controls.find(row => row.keys.includes('المس'));
+  assert.match(touchDuel?.action, /الأول يسار.*الثاني يمين/);
+  assert.deepEqual(Array.from(lake.controls.find(row => row.action === 'اللاعب الأول').keys), ['WASD', 'مسافة']);
+  assert.deepEqual(Array.from(lake.controls.find(row => row.action === 'اللاعب الثاني').keys), ['الأسهم', 'Enter']);
   assert.deepEqual([...Object.keys(lake)].sort(), [
     'blurb', 'cats', 'color', 'controls', 'en', 'inputStyle', 'players', 'roundMinutes', 'slug', 'tip', 'title'
   ]);

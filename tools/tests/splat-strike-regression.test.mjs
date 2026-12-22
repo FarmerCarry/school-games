@@ -48,7 +48,7 @@ async function game(t, { viewport = { width: 960, height: 540 }, init } = {}) {
     }
   });
   if (init) await page.addInitScript(init);
-  await page.goto(`${server.origin}/games/splat-strike/`);
+  await page.goto(`${server.origin}/games/splat-strike/classic.html`);
   await page.waitForFunction(() => window.__game);
   return page;
 }

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ركلة البطولة</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="title">
+<canvas id="game" tabindex="0" aria-label="ملعب ركلة البطولة. صوّب بالفأرة، اضغط مطوّلًا واترك عند الأخضر، والكرة تلتفّ وحدها حول الحائط."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+<div id="ui">
+  <button type="button" id="btnPause" class="fk-btn round hud" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+
+  <section id="scrTitle" class="screen" aria-label="ركلة البطولة">
+    <h1 class="logo">ركلة <span>البطولة</span></h1>
+    <p class="tag">اختر الزاوية، اترك عند الأخضر، والكرة تلتفّ حول الحائط... هدف! ⚽</p>
+    <button type="button" id="btnPlay" class="fk-btn play" aria-label="العب" title="العب (Enter)">▶ <span id="playLabel">المرحلة 1-1</span></button>
+    <button type="button" id="btnSudden" class="fk-btn sudden" disabled>⚡ ركلات بلا توقف <b id="suddenLabel">🔒</b></button>
+    <div class="row">
+      <button type="button" id="btnMap" class="fk-btn light">🗺 الملاعب <b id="titleStars" dir="ltr">0⭐</b></button>
+      <button type="button" id="btnDuo" class="fk-btn blue">👥 لاعبان</button>
+      <button type="button" id="btnBalls" class="fk-btn light">⚽ الكرات <i id="ballsNew" class="dot" hidden></i></button>
+    </div>
+    <p class="howto">🖱 حرّك لتصوّب · اضغط مطوّلًا واترك عند الأخضر · الزوايا العليا ⭐ نقطة إضافية &nbsp;|&nbsp; ⌨ الأسهم و<span class="sg-key">مسافة</span></p>
+  </section>
+
+  <section id="scrMap" class="screen dim" aria-label="الملاعب" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="mapBack" class="fk-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الملاعب</h2><span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span></div>
+      <div id="worlds" class="worlds"></div>
+    </div>
+  </section>
+
+  <section id="scrBalls" class="screen dim" aria-label="الكرات" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="ballsBack" class="fk-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الكرات</h2><span class="chip"><b id="ballsStars" dir="ltr">0⭐</b></span></div>
+      <p class="sub">اجمع النجوم في الملاعب لتفتح كرات جديدة!</p>
+      <div id="balls" class="balls"></div>
+    </div>
+  </section>
+
+  <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button type="button" id="btnResume" class="fk-btn go">تابع ▶</button>
+      <div class="row">
+        <button type="button" id="btnRestart" class="fk-btn">↻ من جديد</button>
+        <button type="button" id="btnHome" class="fk-btn light">🗺 الملاعب</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scrResult" class="screen dim" aria-label="النتيجة" hidden>
+    <div class="card">
+      <h2 id="resTitle">فزت!</h2>
+      <p id="resSub" class="sub"></p>
+      <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
+      <div class="chips">
+        <span class="chip"><small id="resGoalsLabel">أهداف</small><b id="resGoals" dir="ltr">0</b></span>
+        <span class="chip"><small id="resRingsLabel">حلقات</small><b id="resRings" dir="ltr">0</b></span>
+        <span class="chip" id="resPointsChip"><small>نقاط</small><b id="resPoints" dir="ltr">0</b></span>
+      </div>
+      <p id="resNews" class="news" hidden></p>
+      <div class="row">
+        <button type="button" id="resMap" class="fk-btn light" aria-label="الملاعب">🗺</button>
+        <button type="button" id="resAgain" class="fk-btn">↻ مرة أخرى</button>
+        <button type="button" id="resNext" class="fk-btn go" title="التالي (Enter)">التالي ▶</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

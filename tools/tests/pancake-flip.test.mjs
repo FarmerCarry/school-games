@@ -53,7 +53,7 @@ async function openGame(t, { save, periodStart } = {}) {
       }
     });
   }, { save, periodStart, KEY });
-  await page.goto(`${server.origin}/games/pancake-flip/`);
+  await page.goto(`${server.origin}/games/pancake-flip/classic.html`);
   await page.waitForFunction(() => window.__game && window.__pfTest.step);
   return page;
 }

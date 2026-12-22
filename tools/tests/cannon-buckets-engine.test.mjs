@@ -197,12 +197,12 @@ test('save loader upgrades v1 saves cleanly and supports shop purchase & stage u
 });
 
 test('owned files satisfy HTML/CSS/art/SVG platform guardrails', () => {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(gameDir, 'classic.html'), 'utf8');
   assert.match(html, /<html lang="ar" dir="rtl">/);
   assert.doesNotMatch(html, /type="module"/i);
   assert.doesNotMatch(html, /https?:\/\//i);
   for (const id of ['game', 'hud', 'btnLevels', 'btnEndless', 'btnShop', 'btnPause', 'scrLevels', 'scrPause', 'btnResume', 'btnRestart', 'scrResult', 'btnAgain', 'btnResShop', 'scrShop', 'btnShopBack']) {
-    assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
+    assert.ok(html.includes(`id="${id}"`), `classic.html contains #${id}`);
   }
 
   const css = fs.readFileSync(path.join(gameDir, 'style.css'), 'utf8');

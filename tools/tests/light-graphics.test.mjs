@@ -29,7 +29,7 @@ async function open(context, slug) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`${server.origin}/games/${slug}/?gfxauto`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(`${server.origin}/games/${slug}/classic.html?gfxauto`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => !!window.__game, null, { timeout: 60000, polling: 50 });
   return { page, errors };
 }

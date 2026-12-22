@@ -9,8 +9,8 @@
  * Why: the school PCs have slow hard disks. Every file is a separate disk read (and, after
  * GitHub's 10-minute cache expires, a separate check with the server), so the build cuts
  * the number of files a page needs:
- *   - each game becomes ONE html file: its CSS/JS plus shared/kit.js and shared/game.css are
- *     minified and inlined. Fonts, three.js and shared/{artkit,gfx,juice,webgl}.js stay shared files (cached once).
+ *   - inline each game’s own CSS/JS. Cache common game startup code, 3D scene code,
+ *     arcade styles, fonts, three.js and optional libraries once across games.
  *   - the portal becomes one html file with its CSS, JS, storefront catalog and Tier-1 thumbnails inlined,
  *     plus a versioned external js/catalog-details.js for play-page controls/blurbs/tips.
  *   - sw.js: an offline cache. After the first visit the whole site is stored on the PC, pages
@@ -247,36 +247,60 @@ function cssFor(file, htmlDir) {
   return css.replace(/<\/(style)/gi, '<\\/$1');
 }
 
-/* Inline every local stylesheet and script of an html page.
- * three.js and the shared opt-in libraries (artkit, gfx, juice, webgl) stay external
- * (one shared download cached once with ?v=<hash>, not duplicated per game).
- * tools/artkit-demo.html is a review page and is not shipped. */
-const EXTERNAL_SHARED = ['shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js'];
-const EXTERNAL_SHARED_RE = /(?:^|\/)(?:lib\/three\/|shared\/(?:artkit|gfx|juice|webgl)\.js(?:\?[^"]*)?$)/i;
+// Combine only adjacent blocking tags. The portal still loads juice alone and
+// games with a different script order retain their original execution order.
 const sharedBuilt = new Map();
 const sharedVersion = new Map();
+function sharedAsset(rel, code) {
+  sharedBuilt.set(rel, code);
+  sharedVersion.set(rel, crypto.createHash('sha256').update(code).digest('hex').slice(0, 8));
+}
 function loadExternalShared() {
-  for (const rel of EXTERNAL_SHARED) {
+  for (const rel of ['shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js']) {
     const file = path.join(ROOT, rel);
-    if (!fs.existsSync(file)) continue;
-    let code = read(file);
-    if (MINIFY) code = esbuild.transformSync(code, { loader: 'js', minify: true, target: 'chrome100', legalComments: 'none', charset: 'utf8' }).code;
-    sharedBuilt.set(rel, code);
-    sharedVersion.set(rel, crypto.createHash('sha256').update(code).digest('hex').slice(0, 8));
+    if (fs.existsSync(file)) sharedAsset(rel, jsFor(file));
   }
+}
+const bundles = [
+  ['shared/play.js', ['kit.js', 'juice.js']],
+  ['shared/world.js', ['scene.js', 'toys.js', 'arcade.js']],
+  ['shared/play.css', ['game.css', 'arcade.css']]
+];
+function gameBundles(html) {
+  for (const [rel, files] of bundles) {
+    const css = rel.endsWith('.css');
+    const tag = file => css ? '<link rel="stylesheet" href="../../' + file + '">' : '<script src="../../' + file + '"></script>';
+    const pattern = files.map(f => tag('shared/' + f).replaceAll('.', '\\.')).join('\\s*');
+    html = html.replace(new RegExp(pattern, 'g'), () => {
+      if (!sharedBuilt.has(rel)) {
+        const dir = path.join(ROOT, 'shared');
+        const code = files.map(f => css ? cssFor(path.join(dir, f), dir) : jsFor(path.join(dir, f)));
+        sharedAsset(rel, code.join(css ? '\n' : '\n;\n'));
+      }
+      return tag(rel);
+    });
+  }
+  return html;
 }
 function inlinePage(htmlFile, extra) {
   const dir = path.dirname(htmlFile);
-  let html = read(htmlFile);
+  let html = gameBundles(read(htmlFile));
+  function versioned(tag, url) {
+    const rel = posix(path.relative(ROOT, path.resolve(dir, url.split('?')[0])));
+    if (!sharedBuilt.has(rel)) return null;
+    return tag.replace(url, url.split('?')[0] + '?v=' + sharedVersion.get(rel));
+  }
   html = html.replace(/<link\b[^>]*>/gi, tag => {
     if (!/\brel="stylesheet"/i.test(tag)) return tag;
     const href = (tag.match(/\bhref="([^"]+)"/i) || [])[1];
     if (!href || !isLocal(href)) return tag;
-    return '<style>' + cssFor(path.resolve(dir, href), dir) + '</style>';
+    return versioned(tag, href) || '<style>' + cssFor(path.resolve(dir, href), dir) + '</style>';
   });
   html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (tag, attrs) => {
     const src = (attrs.match(/\bsrc="([^"]+)"/i) || [])[1];
-    if (!src || !isLocal(src) || EXTERNAL_SHARED_RE.test(src)) return tag;
+    if (!src || !isLocal(src) || /^(?:\.\.\/)*lib\/three\//.test(src)) return tag;
+    const cached = versioned(tag, src);
+    if (cached) return cached;
     if (extra && extra.skip && extra.skip.includes(src)) return '';
     if (attrs.replace(/\bsrc="[^"]+"/i, '').replace(/\bdefer\b/i, '').trim()) throw new Error(`${htmlFile}: unsupported script attributes: ${tag}`);
     let code = jsFor(path.resolve(dir, src));
@@ -284,14 +308,13 @@ function inlinePage(htmlFile, extra) {
     if (extra && extra.before && extra.before[src]) code = extra.before[src] + '\n' + code;
     return '<script>' + code + '</script>';
   });
-  for (const rel of EXTERNAL_SHARED) {
-    const escaped = rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const ver = sharedVersion.get(rel);
-    if (ver) html = html.replace(new RegExp('(\\bsrc="(?:\\.\\.\\/)*' + escaped + ')(?:\\?[^"]*)?"', 'gi'), '$1?v=' + ver + '"');
-    if (new RegExp(escaped).test(html) && !sharedBuilt.has(rel)) throw new Error(htmlFile + ': ' + rel + ' is missing');
+  for (const [tag, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)) {
+    if (/^(?:\.\.\/)*lib\/three\//.test(src)) continue;
+    const rel = posix(path.relative(ROOT, path.resolve(dir, src.split('?')[0])));
+    if (!isLocal(src) || !sharedBuilt.has(rel) || !rel.endsWith('.js')) {
+      throw new Error(htmlFile + ': scripts left un-inlined: ' + tag);
+    }
   }
-  const left = html.match(/<script\b[^>]*\bsrc="(?!(?:\.\.\/)*(?:lib\/three\/|shared\/(?:artkit|gfx|juice|webgl)\.js(?:\?[^"]*)?))[^"]+"/gi);
-  if (left) throw new Error(`${htmlFile}: scripts left un-inlined: ${left.join(', ')}`);
   return html;
 }
 
@@ -385,9 +408,12 @@ function canRenderPortalSsg(html, visibleGames) {
 function applyPortalSsg(portal, catWindow, tier1Thumbs, bentoGames, starterGame) {
   const siteName = String((catWindow.SITE && catWindow.SITE.name) || 'ألعاب الفسحة');
   const isMulti = g => /[2-9]/.test(String(g.players || ''));
-  const durationLabel = g => Array.isArray(g.roundMinutes)
-    ? 'حوالي \u2066' + g.roundMinutes[0] + '–' + g.roundMinutes[1] + '\u2069 ' + (g.roundMinutes[1] >= 3 && g.roundMinutes[1] <= 10 ? 'دقائق' : 'دقيقة') + ' للجولة'
-    : 'لعب مفتوح';
+  const durationLabel = g => {
+    if (!Array.isArray(g.roundMinutes)) return 'لعب مفتوح';
+    const [min, max] = g.roundMinutes;
+    if (max === 1) return 'دقيقة أو أقل للجولة';
+    return 'حوالي \u2066' + min + '–' + max + '\u2069 ' + (max >= 3 && max <= 10 ? 'دقائق' : 'دقيقة') + ' للجولة';
+  };
   const norm = g => ({
     ...g,
     title: String(g.title || g.slug),
@@ -463,6 +489,8 @@ try {
     const html = inlinePage(path.join(ROOT, 'games', slug, 'index.html'));
     write(`games/${slug}/index.html`, html);
     report.push([`games/${slug}/index.html`, Buffer.byteLength(html)]);
+    const classic = path.join(ROOT, 'games', slug, 'classic.html');
+    if (fs.existsSync(classic)) write(`games/${slug}/classic.html`, inlinePage(classic));
     for (const name of fs.readdirSync(path.join(ROOT, 'games', slug))) {
       if (/\.(?:webp|avif)$/i.test(name)) copy(`games/${slug}/${name}`);
     }
@@ -574,14 +602,14 @@ try {
   for (const rel of Object.keys(rawPrecache).sort()) precache[rel] = rawPrecache[rel];
   // Phase-1 CORE precache for fresh installs: portal, catalog details, shared libraries/fonts,
   // and the top 6 flagship games (starter + top 5 hot games) so the worker activates fast.
-  // lib/three/three.min.js is deferred to Phase-2 (first right after Tier-2 thumbs,
-  // or fetched and cached on demand if a student opens a 3D game early).
+  // All flagship games now require the 3D renderer at boot.
   const coreSet = new Set();
   const addCore = rel => { if (Object.hasOwn(precache, rel)) coreSet.add(rel); };
   addCore('index.html');
   addCore('favicon.svg');
   addCore('manifest.webmanifest');
   addCore('js/catalog-details.js');
+  addCore('lib/three/three.min.js');
   for (const rel of Object.keys(precache)) {
     if (rel.startsWith('shared/')) addCore(rel);
   }
@@ -643,7 +671,7 @@ try {
   for (const [f, b] of report.slice(0, 1)) console.log(`  ${f}: ${(b / 1024).toFixed(0)} KB`);
   if (telemetry) console.log(`  telemetry: the portal sends anonymous play statistics to ${new URL(TELEMETRY_URL).host}`);
   const gb = report.slice(1).map(r => r[1]);
-  console.log(`  games: ${(Math.min(...gb) / 1024).toFixed(0)}–${(Math.max(...gb) / 1024).toFixed(0)} KB each (one file per game)`);
+  console.log(`  games: ${(Math.min(...gb) / 1024).toFixed(0)}–${(Math.max(...gb) / 1024).toFixed(0)} KB of HTML each, plus cached shared files`);
 } finally {
   fs.rmSync(OUT, { recursive: true, force: true });
 }

@@ -70,7 +70,7 @@ async function game(t, { save, reducedMotion = 'no-preference', dda = 0.3 } = {}
     };
   }, { save, dda, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/rail-rush/`);
+  await page.goto(`${server.origin}/games/rail-rush/classic.html`);
   await page.waitForFunction(() => window.__game && window.rr.step);
   return page;
 }

@@ -3,10 +3,8 @@
 A light, ad-free games website **in Arabic** for children aged 5–11: a small Poki-style portal
 with original browser games, all written from scratch for this site. The site and all of its
 games are in Arabic, laid out right-to-left. The games scale from a 5-year-old who has never
-held a mouse to an 11-year-old expert (37 of the 45 games—including Road Hopper, Dino 3D,
-Beat Dash, Word Garden, Robo Swarm and Balloon Blast—adapt
-their difficulty dynamically via `Kit.dda` to how children play on each PC), and none of them
-plays background music.
+held a mouse to an 11-year-old expert. Some games adjust their speed as children play on
+each PC. All games use short sound effects and have a mute button.
 
 - **No ads, no accounts, no profiles, no names, no ages, no chat, no third-party analytics, no links to other sites.**
   Children open a game and play; nothing they type is ever sent.
@@ -30,6 +28,14 @@ the address, the offline ZIP run from a folder and a browser with Global Privacy
 nothing. Details, the exact fields and how to turn it off: [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 
 ## The games (45)
+
+Drift King, Road Hopper and Keyboard Obby keep their existing editions. The other
+42 games open in 3D. Choose **العب** to continue, **المراحل** to pick any of six
+stages or the player-count button for a local match when available. Use **Esc**
+to pause. The browser saves stars and best scores per stage on this PC.
+
+**اللعبة الأصلية** opens the earlier edition with its own modes and saved progress.
+The detailed notes following the table describe those earlier editions.
 
 | Game | English name | Players | Type |
 |---|---|---|---|
@@ -337,18 +343,13 @@ Every level ships with a drawing that solves it, checked in the engine tests.
 The GitHub Actions workflow tests pull requests and builds the faster copy into `_site/`.
 This workflow deploys only a tested `main` build; pull requests validate changes without
 publishing them. It deploys that folder directly with GitHub's Pages artifact and deployment actions
-(see `.github/workflows/build.yml` and `tools/build.mjs`). It looks and plays exactly
-the same, but:
+(see `.github/workflows/build.yml` and `tools/build.mjs`). The build keeps game-specific code in each page and
+caches the common controls, audio, styles and 3D renderer across games. The home
+page includes the featured artwork and loads the rest as you approach it.
 
-- each game is **one file** instead of 6–13 (with `three.min.js` and `shared/artkit.js` shared
-  once across the games that use them), and the home page is one file with all pictures built in,
-  so a slow hard disk has far fewer files to read;
-- after the first visit, every PC keeps the whole site in an **offline cache**: games open
-  without asking the server, still work if the internet drops, and after an update each PC
-  downloads only the files that changed;
-- it can be **installed as an app** (the install icon in Chrome/Edge's address bar);
-- it is also published as **one ZIP** for PCs without internet (see
-  [Running it without the internet](#running-it-without-the-internet)).
+After the first visit, the **offline cache** downloads the catalog and games.
+Later visits reuse unchanged files. You can also install the site from Chrome
+or Edge, or use the [offline ZIP](#running-it-without-the-internet) on PCs without internet.
 
 For updates that publish only after checks pass, use **Settings → Pages → Source:
 GitHub Actions**. Keep editing `main` as usual (for example `js/catalog.js`); the fast
@@ -461,6 +462,19 @@ Everything the home page shows comes from **`js/catalog.js`**:
 
 ## For developers
 
+### The 3D editions
+
+Each `games/<slug>/arcade.js` defines a title and builds a new round. The round
+handles input, steps at 60 Hz and draws through the perspective camera in
+`shared/scene.js`. The geometry, character rigs and scenery are in `shared/toys.js`.
+`shared/arcade.js` manages the menu, HUD, pause, results and storage. Only the
+overlay and controls use Canvas 2D and HTML. Load `track.js`, `arena.js`,
+`rally.js` or `football.js` for games with shared movement or ball physics.
+
+Run `npm run check` for the current catalog and `SG_CLASSIC=1 npm run check`
+for the earlier editions. Both entry points ship in the offline ZIP. The 3D
+editions use the separate `arcade` storage key under each game's namespace.
+
 ```
 index.html, css/, js/     the portal (plain HTML/CSS/JS, no build step)
 js/catalog.js             list of games, categories and site name
@@ -479,7 +493,7 @@ docs/GAME_SPEC.md         the rules every game follows
 docs/PERFORMANCE.md       size limits per game, slow-disk rules and how the fast build is measured
 docs/TELEMETRY.md         the anonymous play statistics: when they are sent, the exact fields, turning them on or off
 tools/playtest.mjs        headless Chromium playtest harness (Playwright)
-tools/build.mjs           builds the fast version (one file per game + offline cache + offline ZIP)
+tools/build.mjs           builds the fast version, shared bundles, offline cache and offline ZIP
 ```
 
 Use Node.js 22 or newer (the CI workflow uses Node 22), then install the pinned

@@ -11,7 +11,7 @@ this file wins and they are updated to match.
 | Play tracking | **Anonymous play statistics only** ("Play statistics" below): the fast build may send what is played on each PC, never who plays it, to the school's own statistics server, and only when the build is given its address (`SG_TELEMETRY_URL`). No names, accounts, profiles or ages; no local play statistics or teacher statistics page; no third-party analytics. Nothing else on the site uses the network. |
 | Players | **No profiles.** No "who's playing", guests, age bands or XP: children open a game and play. Each game's progress and difficulty belong to the PC. |
 | Classroom settings | **None.** No classroom panel, quiet/effects preset, session timer or hand-over. The topbar 🔊 button mutes the portal and the games. |
-| Difficulty | Every game scales from a gentle start to real challenge via tiered levels or endless ramps, and 43 of the 65 games also adapt dynamically (`Kit.dda`) to how children play on that PC. |
+| Difficulty | Games increase the challenge across levels or endless runs. Each current game uses `Kit.dda` to adjust difficulty locally. Earlier editions keep their own settings. |
 
 ## Audience and pillars
 
@@ -22,8 +22,8 @@ this file wins and they are updated to match.
   the right challenge: tiered complexity per game, plus dynamic difficulty (DDA) where
   adaptive pacing helps.
 * **Zero background music.** Only tactile, procedural SFX (see below).
-* **Lightweight.** No audio files, no fetched assets, one file per game in the fast
-  build (with `three.min.js` and `shared/{artkit,gfx,juice,webgl}.js` cached once as shared files),
+* **Lightweight.** No audio files, no fetched assets, a page per edition in the fast
+  build with common scripts and styles cached across games,
   procedural canvas/SVG/three.js art, offline cache.
 * **Private by construction.** There is nothing to identify a child: no names, accounts,
   profiles or ages. Beyond each game's own progress and difficulty in that browser, the only
@@ -65,13 +65,18 @@ time, after a 2 s tail). Any start in a window, or any output above −60 dBFS, 
 
 ```
 games/<slug>/            game code (the UI layer calls Kit.dda, Kit.stats, Kit.track; engines stay pure)
-shared/juice.js          Kit.juice  — procedural SFX engine (opt-in; portal + games; one shared file, not inlined)
+shared/juice.js          Kit.juice  — procedural effects for games and portal
+shared/scene.js          Kit.scene  — camera, mesh batches, picking and lighting
+shared/toys.js           Kit.toys   — characters, props and scenery
+shared/stadium.js        Kit.stands — spectator stands for stadium scenes
+shared/football.js       Kit.football — panel geometry, shots, saves and wall collisions
+shared/arcade.js         Arcade     — 3D game menus, input, rounds, progress and HUD
 shared/artkit.js         Kit.art    — opt-in 2D drawing kit (one shared file, not inlined)
 shared/gfx.js            Kit.gfx    — adaptive light graphics for weak PCs (one shared file, not inlined)
 shared/webgl.js          Kit.webgl  — opt-in WebGL guardrails for 3D games (one shared file, not inlined)
 shared/kit.js            Kit        — lifecycle, input, audio graph, saving, scaling, Kit.dda,
                                       play statistics (Kit.stats, Kit.track, sg:telemetry)
-js/catalog.js            the 65 games, categories and site name (clean English titles in `en`; no search `tags`;
+js/catalog.js            the 45 games, categories and site name (English titles in `en`,
                          the fast build splits play-page controls/blurb/tip into external js/catalog-details.js)
 js/telemetry.js          SGTelemetry — the ONLY network sender: anonymous play statistics
                                       to the school's server, off without an address
@@ -84,30 +89,20 @@ the portal only through `postMessage` via Kit.
 
 ### Byte policy
 
-Kit is inlined into every game page, so every minified byte in `shared/kit.js` costs
-65 bytes of offline cache.
+The fast build puts adjacent Kit and Juice scripts in `shared/play.js`. The 42
+new 3D editions also share `shared/play.css` and `shared/world.js` for common
+styles, rendering, models and controls. Content hashes in the URLs allow reuse
+until the file changes. A script placed between two helpers keeps its execution
+order. The builder preserves that sequence when a bundle would change it.
 
-* The play statistics in `shared/kit.js` (`Kit.stats`, `Kit.track`, `sg:telemetry`):
-  **about 2,060 minified bytes** (measured with the build's esbuild options), about 134 KB of
-  offline cache over the 65 game pages. Further growth needs a budget decision.
-* `shared/gfx.js`: **≤ 3,000 minified bytes**, one external file cached once with
-  `?v=<hash>` (not inlined; loaded by heavy 3D/2D games after `kit.js`).
-* `shared/juice.js`: **≤ 4,600 minified bytes**, one external file cached once with
-  `?v=<hash>` (not inlined; loaded by the portal asynchronously and by 42 games
-  after `kit.js`).
-* `shared/webgl.js`: **≤ 8,500 minified bytes**, one external file cached once with
-  `?v=<hash>` (not inlined; loaded by 3D Three.js games after `kit.js`).
-* `shared/artkit.js`: **≤ 13,000 minified bytes**, one external file cached once with
-  `?v=<hash>`. It is not inlined, so a byte there is paid once per PC, not once per game.
-  Two games load it: Cake Guards (`cake-guards`) and Paint Tanks (`tank-splat`).
-  `tools/artkit-demo.html` is a review page and is not shipped.
-* `js/catalog-details.js`: **≤ 42,000 bytes**, generated by `tools/build.mjs` from
-  `js/catalog.js` with play-page-only `controls`, `blurb`, and `tip` in compact tuple form,
-  loaded lazily via classic `<script async>` with `?v=<hash>` (precached in SW `CORE` and
-  packed into `school-games-offline.zip` so `file://` works identically).
-* Per-game budgets in `tools/asset-budgets.json` are reviewed numbers: when a change
-  legitimately grows a page, raise its budget to the new size plus a small margin and
-  record it in `docs/PERFORMANCE.md`.
+Three.js, WebGL utilities, adaptive graphics and classic art helpers are separate
+cached files. The portal can load Juice independently. Its game instructions,
+descriptions and tips live in `js/catalog-details.js`, available offline and in
+the ZIP. Each earlier edition has a separate `classic.html` entry point.
+
+See [performance measurements](PERFORMANCE.md) for the current sizes, test
+procedure and tradeoffs. Review changes to `tools/asset-budgets.json` against the
+release output from `npm run perf:assets`.
 
 ## Kit (shared/kit.js)
 
@@ -180,8 +175,15 @@ gfx.set(false)       // the child's choice; kept for this game
 
 ### `Kit.webgl` (`shared/webgl.js`) — school-PC WebGL guardrails
 
-Classic zero-dependency IIFE loaded after `shared/kit.js` by 3D Three.js games (kept
-external with `?v=<hash>` in the fast build). Nothing runs at load.
+The 3D games and the three benchmark games load this script after `shared/kit.js`.
+The fast build keeps one versioned copy. Detection runs on first use.
+
+For Canvas 2D, `Kit.fit` accepts `alpha: false` for a fully painted scene and
+`alpha: true` for an overlay. Both opt into `Kit.canvas2D(canvas, alpha)`,
+which requests CPU backing on software renderers. Use the same helper for
+sprites drawn into that canvas to avoid copying between drawing backends.
+Omitting `alpha` keeps the browser defaults and skips detection. The WebGL
+drawing buffer and the 2D overlay remain separate.
 
 * `Kit.webgl.probe(force?)` / `Kit.webgl.isSoftware(glOrRenderer?)`: cached software-GPU
   detection checking `RENDERER` and `WEBGL_debug_renderer_info` (`swiftshader`, `llvmpipe`,

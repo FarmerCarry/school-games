@@ -358,9 +358,14 @@ test('uploadRange, shrinkCount, and blobShadowPool skip 0-count uploads and writ
   assert.deepEqual({ ...attr.updateRanges[0] }, { start: 0, count: 48 });
   const rngRef = attr.updateRanges[0];
   attr.needsUpdate = false;
-  h.webgl.uploadRange(attr, 32);
+  h.webgl.uploadRange(attr, 32, 16);
   assert.equal(attr.updateRanges[0], rngRef, 'reuses range object without allocating');
-  assert.equal(attr.updateRanges[0].count, 32);
+  assert.deepEqual({ ...attr.updateRanges[0] }, { start: 16, count: 32 });
+  h.webgl.uploadRange(attr, 48);
+  assert.equal(attr.updateRanges[0].start, 0);
+  const legacy = { updateRange: {} };
+  h.webgl.uploadRange(legacy, 12, 6);
+  assert.deepEqual(legacy.updateRange, { offset: 6, count: 12 });
 
   const mesh = { count: 10, instanceMatrix: { count: 8, updateRanges: [], needsUpdate: false } };
   assert.equal(h.webgl.shrinkCount(mesh, 0), 0);

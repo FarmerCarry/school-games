@@ -98,7 +98,7 @@ async function openGame(t, { save, dda = 0.20, reducedMotion = 'reduce', size = 
   }, { save, dda });
 
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/desk-karts/`, { timeout: 90000 });
+  await page.goto(`${server.origin}/games/desk-karts/classic.html`, { timeout: 90000 });
   await page.waitForFunction(() => window.__game && window.dk && window.dk.step, null, { timeout: 25000 });
   return page;
 }
@@ -274,7 +274,7 @@ test('caps DPR <= 1.25 via Kit.gfx and fails gracefully with Kit.fail(..., "webg
   const dprCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   t.after(() => dprCtx.close());
   const dprPage = await dprCtx.newPage();
-  await dprPage.goto(`${server.origin}/games/desk-karts/?hq`, { waitUntil: 'load' });
+  await dprPage.goto(`${server.origin}/games/desk-karts/classic.html?hq`, { waitUntil: 'load' });
   await dprPage.waitForFunction(() => !!window.__game, null, { timeout: 25000 });
   const cw = await dprPage.evaluate(() => document.getElementById('scene').width);
   assert.ok(cw <= 1280 * 1.25 + 2, `WebGL backing width respects <= 1.25 DPR cap (got ${cw})`);
@@ -304,7 +304,7 @@ test('caps DPR <= 1.25 via Kit.gfx and fails gracefully with Kit.fail(..., "webg
       }
     });
   });
-  await page.goto(`${server.origin}/games/desk-karts/`, { waitUntil: 'load' });
+  await page.goto(`${server.origin}/games/desk-karts/classic.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => !document.getElementById('scrError').hidden, null, { timeout: 10000 });
   const res = await page.evaluate(() => ({
     errVisible: !document.getElementById('scrError').hidden,

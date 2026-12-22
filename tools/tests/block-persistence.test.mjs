@@ -40,7 +40,7 @@ async function game(t, init) {
     });
   });
   if (init) await page.addInitScript(init);
-  await page.goto(`${origin}/games/block-world/`);
+  await page.goto(`${origin}/games/block-world/classic.html`);
   await page.waitForFunction(() => window.__game && window.stepGame);
   return page;
 }

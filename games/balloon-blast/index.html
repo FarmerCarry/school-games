@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -6,81 +6,19 @@
 <title>معركة البالونات</title>
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
 <link rel="stylesheet" href="../../shared/game.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../shared/arcade.css">
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="ساحة رمي بالونات الماء"></canvas>
-<div id="ui">
-  <div id="hudTop" class="hud-top">
-    <button type="button" id="pauseBtn" class="hud-btn pause" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">❚❚</button>
-    <div class="hud-actions">
-      <button type="button" id="btn2P" class="hud-pill duo" aria-pressed="false">👥 لاعبان</button>
-      <button type="button" id="btnStages" class="hud-pill stage">🗺 المراحل</button>
-      <button type="button" id="btnShop" class="hud-pill shop">🎨 الأبطال</button>
-    </div>
-  </div>
-
-  <div id="startHint" class="start-hint" role="status">حرّك بالفأرة أو الأسهم · انقر أو مسافة لرمي البالون! 💦</div>
-  <button type="button" id="bombBtn" class="hud-btn bomb" hidden>💦 ارمِ بالوناً</button>
-
-  <section id="scrStages" class="scr modal" hidden aria-modal="true" role="dialog" aria-label="المراحل">
-    <div class="panel sheet">
-      <h2>اختر المرحلة 💦</h2>
-      <div class="diffs" id="diffBar" role="group" aria-label="مستوى الصعوبة">
-        <button type="button" data-diff="easy" class="on">سهل</button>
-        <button type="button" data-diff="normal">متوسط</button>
-        <button type="button" data-diff="hero">بطل</button>
-      </div>
-      <p class="sub" id="diffDesc">حماية كاملة من بالونك ودرع فقاعة مجاني</p>
-      <div class="stages" id="stageGrid"></div>
-      <div class="row">
-        <button type="button" id="stagesBack" class="btn blue sm">متابعة اللعب</button>
-      </div>
-    </div>
-  </section>
-
-  <section id="scrShop" class="scr modal" hidden aria-modal="true" role="dialog" aria-label="خزانة الأبطال">
-    <div class="panel sheet">
-      <h2>خزانة الأبطال 🎨</h2>
-      <p class="sub" id="lockerBal">العملات: 0 · النجوم: 0</p>
-      <div class="skins" id="skinGrid"></div>
-      <div class="row">
-        <button type="button" id="shopBack" class="btn blue sm">متابعة اللعب</button>
-      </div>
-    </div>
-  </section>
-
-  <section id="scrPause" class="scr modal" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
-    <div class="panel sheet narrow">
-      <h2>إيقاف مؤقت ⏸</h2>
-      <div class="menu">
-        <button type="button" id="bResume" class="btn go">متابعة اللعب ▶</button>
-        <button type="button" id="bRestart" class="btn gold">إعادة الجولة ↻</button>
-        <button type="button" id="bPause2P" class="btn blue">👥 وضع لاعبين</button>
-        <button type="button" id="bPauseStages" class="btn purple">🗺 المراحل</button>
-      </div>
-    </div>
-  </section>
-
-  <section id="scrResult" class="scr modal" hidden aria-modal="true" role="dialog" aria-label="النتيجة">
-    <div class="panel sheet narrow">
-      <div class="banner" id="resBanner">انتصار ساحق!</div>
-      <div class="stars" id="resStars"></div>
-      <p class="sub" id="resSub"></p>
-      <div class="row">
-        <button type="button" id="rNext" class="btn gold sm" hidden>المرحلة التالية ▶</button>
-        <button type="button" id="rAgain" class="btn go sm">العب مجدداً ↻</button>
-        <button type="button" id="r2P" class="btn blue sm">👥 تحدي لاعبين</button>
-      </div>
-    </div>
-  </section>
-</div>
-
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
-<script src="data.js"></script>
-<script src="engine.js"></script>
-<script src="ai.js"></script>
-<script src="game.js"></script>
+<script src="../../lib/three/three.min.js"></script>
+<script src="../../shared/gfx.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/scene.js"></script>
+<script src="../../shared/toys.js"></script>
+<script src="../../shared/arcade.js"></script>
+<script src="../../shared/arena.js"></script>
+<script src="../../shared/arena-touch.js"></script>
+<script src="arcade.js"></script>
 </body>
 </html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فوضى المغناطيس</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="ساحة فوضى المغناطيس"></canvas>
+
+<!-- Live Gameplay HUD (Zero-Title Instant Ring Boot) -->
+<header id="hud" class="mm-hud">
+  <div id="hudSoloBar" class="mm-bar">
+    <div class="mm-stat score"><span class="mm-lbl">النقاط</span><b id="hudScore" dir="ltr">0</b></div>
+    <div id="hudTimer" class="mm-timer" dir="ltr">30</div>
+    <div class="mm-stat wave"><span class="mm-lbl">الموجة</span><b id="hudWave" dir="ltr">1</b></div>
+    <div class="mm-stat ko"><span class="mm-lbl">إقصاء</span><b id="hudKos" dir="ltr">0/3</b></div>
+    <div class="mm-stat coins"><span class="mm-lbl">🪙</span><b id="hudCoins" dir="ltr">0</b></div>
+  </div>
+  <div id="hudDuoBar" class="mm-bar duo" dir="ltr" hidden>
+    <div class="mm-team p1"><span dir="rtl">اللاعب 1</span><b id="duoKo1">0</b></div>
+    <div id="hudDuoTimer" class="mm-timer">35</div>
+    <div class="mm-team p2"><b id="duoKo2">0</b><span dir="rtl">اللاعب 2</span></div>
+  </div>
+  <div id="hudCombo" class="mm-combo" hidden>سلسلة ×<b id="hudComboVal" dir="ltr">2</b> 🔥</div>
+</header>
+
+<!-- Prominent 1-Click 2P Arena & Garage Bar -->
+<div id="hudTools" class="mm-tools">
+  <button id="btnDuo" class="mm-pill-btn duo" type="button" aria-pressed="false">👥 لاعبان</button>
+  <button id="btnShop" class="mm-pill-btn shop" type="button"><span id="hudSkinIco">⚡</span> المرآب</button>
+</div>
+<button id="btnPause" class="mm-pause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">⏸</button>
+
+<!-- Pause Overlay -->
+<section id="scrPause" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="إيقاف مؤقت">
+  <div class="sg-panel mm-panel">
+    <h2 class="sg-title">استراحة المختبر ⚡</h2>
+    <div class="mm-actions">
+      <button id="btnResume" class="sg-btn good" type="button">تابع اللعب ▶</button>
+      <button id="btnRestart" class="sg-btn" type="button">جولة جديدة</button>
+      <button id="btnPauseDuo" class="sg-btn secondary" type="button">👥 تحدي لاعبين</button>
+      <button id="btnPauseShop" class="sg-btn secondary" type="button">🧲 مرآب المغناطيس</button>
+    </div>
+  </div>
+</section>
+
+<!-- Result Card -->
+<section id="scrResult" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة الجولة">
+  <div class="sg-panel mm-panel">
+    <h2 id="resTitle" class="sg-title">فوز مغناطيسي! 🏆</h2>
+    <p id="resSub" class="sg-sub">أنت بطل حلبة الصدمات!</p>
+    <div id="resSoloBox" class="res-stats">
+      <div class="res-big"><b id="resScore" dir="ltr">0</b><span>نقطة</span></div>
+      <div class="res-mini">
+        <span>💥 إقصاءات: <b id="resKos" dir="ltr">0</b></span>
+        <span>🌊 الموجة: <b id="resWave" dir="ltr">1</b></span>
+        <span>🏆 الأفضل: <b id="resBest" dir="ltr">0</b></span>
+      </div>
+    </div>
+    <div id="resDuoBox" class="res-duo" dir="ltr" hidden>
+      <span class="rs p1" id="resDuo1">0</span>
+      <span class="rs-sep">-</span>
+      <span class="rs p2" id="resDuo2">0</span>
+    </div>
+    <div class="res-wallet">
+      <span>🪙 <b id="resCoins" dir="ltr">+20</b></span>
+      <span>· رصيدك: <b id="resWallet" dir="ltr">20</b></span>
+    </div>
+    <div id="resNextWrap" class="next-unlock" hidden>
+      <div id="resNextLabel" class="next-unlock-lbl"></div>
+      <div class="next-unlock-bar"><div id="resNextFill" class="next-unlock-fill"></div></div>
+    </div>
+    <div class="mm-actions">
+      <button id="btnNextWave" class="sg-btn good" type="button">الموجة التالية ▶</button>
+      <button id="btnAgain" class="sg-btn" type="button">إعادة الموجة</button>
+      <button id="btnResDuo" class="sg-btn secondary" type="button">👥 لاعبان</button>
+      <button id="btnResShop" class="sg-btn secondary" type="button">🧲 المرآب</button>
+    </div>
+  </div>
+</section>
+
+<!-- Magnet Garage Shop -->
+<section id="scrShop" class="sg-overlay" hidden aria-modal="true" role="dialog" aria-label="مرآب المغناطيس">
+  <div class="sg-panel mm-panel shop-panel">
+    <h2 class="sg-title">مرآب المغناطيس 🧲</h2>
+    <p class="sg-sub">🪙 رصيدك: <b id="shopCoins" dir="ltr">0</b></p>
+    <div id="shopGrid" class="shop-grid"></div>
+    <button id="btnShopBack" class="sg-btn good" type="button">العودة للحلبة ▶</button>
+  </div>
+</section>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

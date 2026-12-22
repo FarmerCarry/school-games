@@ -78,7 +78,7 @@ async function openGame(t, { saved } = {}) {
     };
   }, saved);
 
-  await page.goto(`${server.origin}/games/robo-swarm/`);
+  await page.goto(`${server.origin}/games/robo-swarm/classic.html`);
   await page.waitForFunction(() => window.__game && window.rs?.step);
   await page.evaluate(() => rs.step(1));
   return page;

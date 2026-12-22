@@ -53,7 +53,7 @@ async function blob(t, viewport = { width: 960, height: 540 }, seed = 0) {
       return write.apply(this, arguments);
     };
   }, seed);
-  await page.goto(`${server.origin}/games/blob-battle/`);
+  await page.goto(`${server.origin}/games/blob-battle/classic.html`);
   await page.waitForFunction(() => window.__game);
   await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => setTimeout(resolve, 0)); });
   return page;

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ابحث وكبّر</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="ابحث وكبّر"></canvas>
+<div id="ui">
+  <button type="button" id="btnPause" class="sz-btn round hud" aria-label="استراحة" title="استراحة (P / Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+  <button type="button" id="btnHint" class="sz-btn round hud hint" aria-label="تلميح" title="تلميح (H)" hidden><span>💡</span><i id="hintFill"></i></button>
+
+  <section id="scrTitle" class="screen" aria-label="ابحث وكبّر">
+    <h1 class="logo">ابحث <span>وكبّر</span></h1>
+    <p class="tag">ابحث بالعدسة عن الشيء المطلوب وانقر عليه… كلما أسرعت زادت نقاطك!</p>
+    <button type="button" id="btnPlay" class="sz-btn play" aria-label="العب" title="العب (Enter)">▶ <span id="playLabel">الحديقة 1</span></button>
+    <div class="row">
+      <button type="button" id="btnMap" class="sz-btn light">🗺 الأماكن <b id="titleStars" dir="ltr">0⭐</b></button>
+      <button type="button" id="btnHunt" class="sz-btn go">⏱ صيد سريع <b id="huntBest">جديد!</b></button>
+      <button type="button" id="btnAlbum" class="sz-btn pink">📒 الملصقات <b id="titleStickers" dir="ltr">0</b> <i id="albumNew" class="dot" hidden></i></button>
+    </div>
+    <p class="howto">🖱 العدسة تتبع الفأرة · عجلة الفأرة تكبّر · ⌨ الأسهم و Space · أسرع = نقاط أكثر</p>
+  </section>
+
+  <section id="scrMap" class="screen dim" aria-label="الأماكن" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="mapBack" class="sz-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الأماكن</h2><button type="button" id="mapHunt" class="sz-btn go small">⏱ صيد سريع <b id="mapHuntBest">جديد!</b></button><span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span></div>
+      <div id="places" class="places"></div>
+    </div>
+  </section>
+
+  <section id="scrAlbum" class="screen dim" aria-label="الملصقات" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="albumBack" class="sz-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>ألبوم الملصقات</h2><span class="chip"><b id="albumCount" dir="ltr">0</b></span></div>
+      <p class="sub">كل شيء تجده يصير ملصقًا في ألبومك!</p>
+      <div id="album" class="album"></div>
+    </div>
+  </section>
+
+  <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button type="button" id="btnResume" class="sz-btn go">تابع ▶</button>
+      <div class="row">
+        <button type="button" id="btnRestart" class="sz-btn" title="من جديد (R)">↻ من جديد</button>
+        <button type="button" id="btnHome" class="sz-btn light">🗺 الأماكن</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scrResult" class="screen dim" aria-label="النتيجة" hidden>
+    <div class="card">
+      <h2 id="resTitle">وجدتها كلها!</h2>
+      <p id="resSub" class="sub"></p>
+      <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
+      <div class="chips">
+        <span class="chip"><small>نقاط</small><b id="resScore" dir="ltr">0</b></span>
+        <span class="chip"><small id="resTimeLabel">الوقت</small><b id="resTime" dir="ltr">0</b></span>
+        <span class="chip"><small>نقرات خطأ</small><b id="resWrong" dir="ltr">0</b></span>
+      </div>
+      <p id="resNews" class="news" hidden></p>
+      <div class="row">
+        <button type="button" id="resMap" class="sz-btn light" aria-label="الأماكن">🗺</button>
+        <button type="button" id="resAgain" class="sz-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
+        <button type="button" id="resNext" class="sz-btn go" title="التالي (Enter)">التالي ▶</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

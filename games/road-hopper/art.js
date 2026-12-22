@@ -81,6 +81,7 @@
     var items = RH.items(row, t);
     for (var i = 0; i < items.length; i++) {
       var it = items[i], cx = A.sx(it.x), len = it.len * CW;
+      if (cx + len * 0.5 < -64 || cx - len * 0.5 > W + 64) continue;
       if (it.kind === 'log') log(g, cx, y, len, th);
       else if (it.kind === 'pad') pad(g, cx, y, t + row.n);
       else if (it.kind === 'turtle') turtles(g, cx, y, len, it.under, t);

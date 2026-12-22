@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عاصفة الكرات</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="عاصفة الكرات"></canvas>
+
+<div id="ui">
+  <div id="hud" hidden>
+    <button type="button" id="btnPause" class="bs-btn round" aria-label="استراحة" title="استراحة (P / Esc)">⏸</button>
+  </div>
+
+  <section id="scrTitle" class="screen title" aria-label="عاصفة الكرات">
+    <h1 class="logo"><span class="l1">عاصفة</span> <span class="l2">الكرات</span><span class="x3" dir="ltr">×3</span></h1>
+    <div class="chips">
+      <span class="chip">المرحلة <b id="tLevel">1</b></span>
+      <span class="chip">★ <b id="tStars">0</b></span>
+      <span class="chip">أكبر عاصفة <b id="tStorm">×1</b></span>
+    </div>
+    <button type="button" id="btnPlay" class="bs-btn play">▶ العب</button>
+    <div class="trow">
+      <button type="button" id="btnLevels" class="bs-btn">▦ المراحل</button>
+      <button type="button" id="btnSkins" class="bs-btn">🎨 الأشكال</button>
+      <button type="button" id="btnEndless" class="bs-btn endless">∞ بلا نهاية <i id="endLock">🔒</i><small id="endTip"></small></button>
+    </div>
+    <div class="howto">
+      <span><span class="sg-key">الفأرة</span> أو <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> حرّك المضرب</span>
+      <span><span class="sg-key">مسافة</span> أو <span class="sg-key">انقر</span>: أطلق الكرة، ثم أطلق العاصفة</span>
+      <span>مرّ بالحلقات <b dir="ltr">×2</b> <b dir="ltr">×3</b> لتتضاعف الكرات!</span>
+    </div>
+  </section>
+
+  <section id="scrLevels" class="screen dim" aria-label="المراحل" hidden>
+    <div class="card wide">
+      <div class="head"><button type="button" id="lBack" class="bs-btn small">→ رجوع</button><h2>المراحل</h2><span class="chip">★ <b id="lStars">0</b></span></div>
+      <div id="worlds"></div>
+    </div>
+  </section>
+
+  <section id="scrSkins" class="screen dim" aria-label="الأشكال" hidden>
+    <div class="card wide">
+      <div class="head"><button type="button" id="kBack" class="bs-btn small">→ رجوع</button><h2>الأشكال</h2><span class="chip">★ <b id="sStars">0</b></span></div>
+      <p class="hint">النجوم تفتح كرات ومضارب جديدة!</p>
+      <h3>الكرات</h3><div class="skins" id="skBalls"></div>
+      <h3>المضارب</h3><div class="skins" id="skPaddles"></div>
+    </div>
+  </section>
+
+  <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button type="button" id="btnResume" class="bs-btn play">▶ تابع</button>
+      <div class="row">
+        <button type="button" id="btnRestart" class="bs-btn">↻ من جديد</button>
+        <button type="button" id="btnHome" class="bs-btn">⌂ القائمة</button>
+      </div>
+      <p class="hint">اضغط <span class="sg-key">P</span> للمتابعة</p>
+    </div>
+  </section>
+
+  <section id="scrResult" class="screen dim" aria-label="النتيجة" hidden>
+    <div class="card">
+      <h2 id="resTitle">أحسنت!</h2>
+      <div class="stars" id="resStars"><i>★</i><i>★</i><i>★</i></div>
+      <div class="score"><b id="resScore">0</b> <small id="resUnit">نقطة</small></div>
+      <div class="best" id="resBest" hidden>رقم قياسي جديد!</div>
+      <div class="storm" id="resStorm"></div>
+      <div class="news" id="resNews"></div>
+      <div class="row">
+        <button type="button" id="btnMenu" class="bs-btn">⌂ القائمة</button>
+        <button type="button" id="btnAgain" class="bs-btn">↻ مرة أخرى</button>
+        <button type="button" id="btnNext" class="bs-btn play">التالية ▶</button>
+      </div>
+      <p class="hint" id="resKeys"><span class="sg-key">Enter</span> التالية · <span class="sg-key">R</span> مرة أخرى</p>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="levels.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

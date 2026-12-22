@@ -1,149 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ضربة الطلاء</title>
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="../../shared/game.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../shared/arcade.css">
 </head>
 <body>
-<canvas id="gl" tabindex="0"></canvas>
-<div id="ui">
-  <!-- during a match -->
-  <div id="hud" hidden>
-    <div id="drips"></div>
-    <div id="dmg"></div>
-    <div id="xhair"><i></i><i></i><i></i><i></i><b></b></div>
-    <div id="hitmark"></div>
-    <div id="topbar"><div id="timer">2:00</div><div id="scorebar"></div></div>
-    <div id="feed"></div>
-    <div id="callout"></div>
-    <div id="count"></div>
-    <div id="hint"></div>
-    <div id="hpbox"><div class="hp-row"><span class="hp-ico">💧</span><span id="hpNum">100</span></div><div class="bar"><i id="hpBar"></i></div></div>
-    <div id="kit"><span class="ball"></span><b id="balN">2</b><span id="powerBox" hidden><span id="powName"></span> <b id="powT">8</b></span></div>
-    <div id="dead" hidden><div class="dead-t">تلطّخت!</div><div id="deadBy"></div><div class="dead-n">تعود بعد <b id="deadN">3</b></div></div>
-    <div id="board" hidden></div>
-  </div>
-
-  <!-- title -->
-  <section id="title" class="screen">
-    <div class="dollspot" id="tDoll"></div>
-    <div class="corner"><div class="wallet"><span class="coin"></span><b id="tCoins">0</b></div>
-      <div class="lvl">المستوى <b id="tLevel">1</b><div class="xpbar"><i id="tXp"></i></div></div></div>
-    <div class="tpanel">
-      <div class="logo"><span class="l1">ضربة</span><span class="l2">الطلاء</span></div>
-      <div class="tagline">معركة بالطلاء! لطّخ الجميع قبل أن يلطّخوك.</div>
-      <button id="playBtn" class="sg-btn play" type="button">▶ العب</button>
-      <div class="seg" id="modeSeg">
-        <button type="button" data-v="ffa">🎯 الكل ضد الكل</button>
-        <button type="button" data-v="team">🤝 فريقان</button>
-      </div>
-      <div class="maps" id="mapSeg"></div>
-      <div class="trow">
-        <button id="lockerBtn" class="sg-btn secondary" type="button">🎨 الخزانة</button>
-        <button id="setBtn" class="sg-btn secondary" type="button">⚙️ الإعدادات</button>
-        <button id="howBtn" class="sg-btn secondary" type="button">❓ كيف ألعب</button>
-      </div>
-      <div class="records" id="records"></div>
-    </div>
-  </section>
-
-  <!-- locker -->
-  <section id="locker" class="screen" hidden>
-    <div class="dollspot" id="lDoll"></div>
-    <div class="lpanel panel">
-      <div class="lhead">
-        <button id="lBack" class="sg-btn secondary small" type="button">→ رجوع</button>
-        <h2>الخزانة</h2>
-        <div class="wallet in"><span class="coin"></span><b id="lCoins">0</b></div>
-      </div>
-      <div class="tabs" id="lTabs">
-        <button type="button" class="tab on" data-t="colors">💧 الألوان</button>
-        <button type="button" class="tab" data-t="hats">🎩 القبعات</button>
-      </div>
-      <div id="lGrid" class="grid"></div>
-      <div class="ltip" id="lTip">اربح العملات في المباريات لتفتح أشياء جديدة!</div>
-    </div>
-  </section>
-
-  <!-- settings -->
-  <section id="settings" class="screen center" hidden>
-    <div class="panel spanel">
-      <h2>الإعدادات</h2>
-      <div class="srow"><label for="sSens">حساسية الفأرة</label><input id="sSens" type="range" min="0.2" max="3" step="0.05"><b id="sSensV">1.0</b></div>
-      <div class="srow"><label for="sFov">مجال الرؤية</label><input id="sFov" type="range" min="60" max="95" step="1"><b id="sFovV">75</b></div>
-      <div class="srow"><label for="sInv">اعكس حركة الفأرة للأعلى والأسفل</label><button class="tog" id="sInv" type="button" aria-pressed="false"></button></div>
-      <button id="sBack" class="sg-btn" type="button">تم</button>
-    </div>
-  </section>
-
-  <!-- how to play -->
-  <section id="howto" class="screen center" hidden>
-    <div class="panel hpanel">
-      <h2>كيف ألعب؟</h2>
-      <div class="hgrid">
-        <div><span class="sg-key">الفأرة</span> صوّب، و<span class="sg-key">انقر</span> لتطلق الطلاء</div>
-        <div><span dir="ltr"><span class="sg-key">W</span><span class="sg-key">A</span><span class="sg-key">S</span><span class="sg-key">D</span></span> تحرّك</div>
-        <div><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> استدر، و<span class="sg-key">F</span> أطلق بلا فأرة</div>
-        <div><span class="sg-key">مسافة</span> اقفز</div>
-        <div><span class="sg-key">G</span> أو الزر الأيمن: ارمِ بالون طلاء</div>
-        <div><span class="sg-key">Tab</span> جدول النتائج</div>
-        <div><span dir="ltr"><span class="sg-key">P</span><span class="sg-key">Esc</span></span> استراحة</div>
-      </div>
-      <div class="htips">
-        <div>🎯 لطّخ 10 لاعبين قبل الجميع، أو كن على المنصة (أول ثلاثة) عند انتهاء الوقت.</div>
-        <div>🧴 المنظّف يزيل الطلاء عنك · ⚡ الرشاش السريع · 🔴 كرات عملاقة · 🎈 بالونات إضافية</div>
-        <div>🛡️ بعد عودتك تحميك فقاعة لثانيتين.</div>
-      </div>
-      <button id="hBack" class="sg-btn" type="button">فهمت!</button>
-    </div>
-  </section>
-
-  <!-- pause -->
-  <section id="pause" class="screen center" hidden>
-    <div class="panel ppanel">
-      <h2>استراحة</h2>
-      <button id="resumeBtn" class="sg-btn" type="button">▶ تابع</button>
-      <button id="restartBtn" class="sg-btn secondary" type="button">ابدأ من جديد</button>
-      <button id="pSetBtn" class="sg-btn secondary" type="button">الإعدادات</button>
-      <button id="pMenuBtn" class="sg-btn secondary" type="button">القائمة</button>
-      <div class="tiny">اضغط <span class="sg-key">P</span> للمتابعة</div>
-    </div>
-  </section>
-
-  <!-- results -->
-  <section id="over" class="screen center" hidden>
-    <div class="opanel panel">
-      <div id="oTitle">فزت!</div>
-      <div id="oSub"></div>
-      <div id="oBest" hidden>★ رقم قياسي جديد! ★</div>
-      <ol id="oList"></ol>
-      <div class="oreward">
-        <div class="ocoins"><span class="coin"></span> <b id="oCoins">+0</b></div>
-        <div class="oxp">المستوى <b id="oLevel">1</b><div class="xpbar"><i id="oXp"></i></div><span id="oXpT"></span></div>
-      </div>
-      <div id="oLevelUp" hidden></div>
-      <div class="btns">
-        <button id="againBtn" class="sg-btn" type="button">▶ العب مجددًا</button>
-        <button id="oMenuBtn" class="sg-btn secondary" type="button">القائمة</button>
-      </div>
-      <div class="tiny">اضغط <span class="sg-key">Enter</span> أو <span class="sg-key">R</span> لتلعب مجددًا</div>
-    </div>
-  </section>
-</div>
-<button id="pauseBtn" class="sg-mute" type="button" aria-label="استراحة" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="3" width="4.2" height="14" rx="1.2" fill="#fff"/><rect x="11.8" y="3" width="4.2" height="14" rx="1.2" fill="#fff"/></svg></button>
-<div id="nogl" hidden>لعبة ضربة الطلاء تحتاج إلى رسوميات ثلاثية الأبعاد (WebGL)، وهي مُطفأة في هذا المتصفح.</div>
-
-<script src="../../lib/three/three.min.js"></script>
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
-<script src="../../shared/webgl.js"></script>
+<script src="../../lib/three/three.min.js"></script>
 <script src="../../shared/gfx.js"></script>
-<script src="engine.js"></script>
-<script src="art.js"></script>
-<script src="game.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/scene.js"></script>
+<script src="../../shared/toys.js"></script>
+<script src="../../shared/arcade.js"></script>
+<script src="arcade.js"></script>
 </body>
 </html>

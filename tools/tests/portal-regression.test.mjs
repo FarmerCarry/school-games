@@ -37,7 +37,13 @@ async function openGame(page, slug) {
     const frame = document.querySelector('#stage iframe');
     return frame && !frame.hasAttribute('inert') && frame.contentWindow?.Kit && frame.contentDocument.readyState === 'complete' && frame.src.includes(`/games/${s}/`);
   }, slug);
-  return page.frames().find(frame => frame.url().endsWith(`/games/${slug}/index.html`));
+  const game = page.frames().find(frame => frame.url().endsWith(`/games/${slug}/index.html`));
+  if (slug === 'splat-strike' || slug === 'skybound-golf') {
+    await game.locator('.original').click();
+    await game.waitForURL('**/classic.html');
+    await game.waitForFunction(() => !!window.__game);
+  }
+  return game;
 }
 
 test('favorites remain consistent during failed saves and persist after recovery', async t => {
@@ -100,6 +106,31 @@ test('inherited object names show the missing-route page', async t => {
     assert.equal(await page.locator('#stage iframe').count(), 0, route);
     assert.match(await page.locator('#app .empty').innerText(), /لم نجد|مختبئة/, route);
   }
+});
+
+test('the controls guide returns keyboard focus to the same paused round', async t => {
+  const page = await newPage(t);
+  await page.setViewportSize({ width: 390, height: 720 });
+  const frame = await openGame(page, 'word-garden');
+  await frame.locator('#btnPlay').click();
+  await page.keyboard.press('ArrowLeft');
+  await frame.waitForFunction(() => __game.state.cursor === 0);
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForFunction(() => document.activeElement.id === 'favBtn');
+  await frame.waitForFunction(() => __game.mode === 'paused');
+  const back = page.getByRole('button', { name: 'العودة إلى اللعبة', exact: true });
+  for (let i = 0; i < 12 && !(await back.evaluate(b => b === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  assert.ok(await back.evaluate(b => b === document.activeElement), 'reachable by Tab from the play bar');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('#stage iframe'));
+  assert.equal(await frame.evaluate(() => __game.mode), 'paused');
+  await page.keyboard.press('Escape');
+  await frame.waitForFunction(() => __game.mode === 'play');
+  await page.keyboard.press('ArrowLeft');
+  await frame.waitForFunction(() => __game.state.cursor === 1);
+  assert.equal(await frame.evaluate(() => __game.state.tries), 0);
 });
 
 test('Splat Strike retains its Tab scoreboard and Shift+Tab can leave play', async t => {

@@ -73,7 +73,7 @@ async function openTrackedPage(t, slug) {
     await context.close();
     assert.deepEqual(errors, [], `${slug} produced uncaught page errors`);
   });
-  await page.goto(`${server.origin}/games/${slug}/index.html`, { waitUntil: 'load' });
+  await page.goto(`${server.origin}/games/${slug}/${['drift-king','road-hopper','keyboard-obby'].includes(slug) ? 'index' : 'classic'}.html`, { waitUntil: 'load' });
   return { page, cdp };
 }
 

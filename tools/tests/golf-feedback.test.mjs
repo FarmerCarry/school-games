@@ -34,7 +34,7 @@ async function openGame(t, { viewport = { width: 1100, height: 620 }, reducedMot
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'no page errors'); });
-  await page.goto(server.origin + '/games/skybound-golf/');
+  await page.goto(server.origin + '/games/skybound-golf/classic.html');
   await page.waitForFunction(() => window.__game && window.golfTick);
   assert.equal(await page.evaluate(() => __game.phase), 'aim', 'boots directly onto live Hole 1 aiming');
   return page;

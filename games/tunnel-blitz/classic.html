@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نفق السرعة</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="title">
+<canvas id="game" tabindex="0" aria-label="نفق السرعة. دوّر النفق بالسهمين يمينًا ويسارًا."></canvas>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+<div id="ui">
+  <div id="flash"></div>
+  <div id="hud" hidden>
+    <div class="hud-top">
+      <div class="zonebox"><b id="zoneName">المنطقة 1</b><i class="zbar"><i id="zoneFill"></i></i></div>
+      <div class="scorebox"><b id="score" dir="ltr">0</b><small>م</small><span class="best">الأفضل <b id="best" dir="ltr">0</b></span></div>
+      <div class="orbbox"><i class="orb"></i><b id="orbs" dir="ltr">0</b></div>
+    </div>
+    <div class="powers">
+      <span class="pw" id="pwShield" hidden>🛡️</span>
+      <span class="pw" id="pwMagnet" hidden>🧲 <i><i id="magnetFill"></i></i></span>
+      <span class="pw over" id="pwOver" hidden>🌈 أوفردرايف!</span>
+      <span class="pw combo" id="pwCombo" hidden></span>
+    </div>
+    <div id="coach" class="coach" hidden><span dir="ltr"><span class="sg-key">←</span> <span class="sg-key">→</span></span> دوّر النفق ومُرّ من الفتحة!</div>
+    <div id="banner" class="banner" hidden><b id="bannerTitle"></b><small id="bannerSub"></small></div>
+    <div id="pops"></div>
+  </div>
+  <button id="pauseBtn" class="tb-btn round hudbtn" type="button" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
+
+  <section id="title" class="screen">
+    <h1 class="logo"><span class="l1">نفق</span> <span class="l2">السرعة</span></h1>
+    <div class="pills">
+      <span class="pill">🏆 الأفضل <b id="tBest" dir="ltr">0 م</b></span>
+      <span class="pill">🚀 أبعد منطقة <b id="tZone" dir="ltr">1</b></span>
+      <span class="pill"><i class="orb"></i> <b id="tOrbs" dir="ltr">0</b></span>
+    </div>
+    <button id="playBtn" class="tb-btn play" type="button" title="العب (Enter)">▶ العب!</button>
+    <div id="warp" class="warp" hidden><span>انطلق من المنطقة:</span><div id="warpList" class="warplist"></div></div>
+    <div class="row">
+      <button id="shopBtn" class="tb-btn" type="button">🛸 المتجر <i id="shopDot" class="dot" hidden></i></button>
+      <button id="missionsBtn" class="tb-btn pink" type="button">🎯 المهمات <i id="missionDot" class="dot" hidden></i></button>
+    </div>
+    <p class="howto"><span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span></span> أو <span dir="ltr"><span class="sg-key">A</span><span class="sg-key">D</span></span> لتدوير النفق · أو اضغط بالفأرة يمين الشاشة أو يسارها</p>
+  </section>
+
+  <section id="shop" class="screen dim" hidden>
+    <div class="card list">
+      <div class="head">
+        <button id="shopBack" class="tb-btn round" type="button" aria-label="رجوع" title="رجوع (Esc)">→</button>
+        <h2>المتجر</h2>
+        <span class="chip"><i class="orb"></i> <b id="shopOrbs" dir="ltr">0</b></span>
+      </div>
+      <div class="tabs"><button class="tab on" type="button" data-tab="ships">المركبات</button><button class="tab" type="button" data-tab="styles">الأنفاق</button></div>
+      <div id="grid" class="grid"></div>
+      <p class="sub">اجمع كرات الضوء وأنجز المهمات لتشتري المزيد!</p>
+    </div>
+  </section>
+
+  <section id="missions" class="screen dim" hidden>
+    <div class="card list">
+      <div class="head">
+        <button id="missionsBack" class="tb-btn round" type="button" aria-label="رجوع" title="رجوع (Esc)">→</button>
+        <h2>المهمات</h2>
+        <span class="chip"><b id="mCount" dir="ltr">0/0</b></span>
+      </div>
+      <div id="mList" class="mlist"></div>
+      <p class="sub">أنجز مهمة فتظهر مهمة جديدة. الجائزة تصلك فورًا!</p>
+    </div>
+  </section>
+
+  <section id="pause" class="screen dim" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button id="resumeBtn" class="tb-btn go" type="button">تابِع ▶</button>
+      <div class="row">
+        <button id="restartBtn" class="tb-btn" type="button">↻ من جديد</button>
+        <button id="menuBtn" class="tb-btn" type="button">🏠 القائمة</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="over" class="screen dim" hidden>
+    <div class="card">
+      <h2 id="overTitle">اصطدمت!</h2>
+      <p id="newBest" class="news gold" hidden>🏆 رقم قياسي جديد!</p>
+      <div class="bigscore"><b id="oScore" dir="ltr">0</b><small>م</small></div>
+      <p id="oLine" class="sub"></p>
+      <div class="chips">
+        <span class="chip big"><small>المنطقة</small><b id="oZone" dir="ltr">1</b></span>
+        <span class="chip big"><small>كرات الضوء</small><b id="oOrbs" dir="ltr">0</b></span>
+        <span class="chip big"><small>على الحافة</small><b id="oClose" dir="ltr">0</b></span>
+      </div>
+      <div id="oMissions" class="omissions"></div>
+      <p id="oNews" class="news" hidden></p>
+      <div class="row">
+        <button id="overMenu" class="tb-btn" type="button">🏠</button>
+        <button id="overShop" class="tb-btn" type="button">🛸 المتجر</button>
+        <button id="againBtn" class="tb-btn go" type="button" title="مرة أخرى (مسافة)">↻ مرة أخرى</button>
+      </div>
+      <p class="howto small"><span dir="ltr"><span class="sg-key">مسافة</span> <span class="sg-key">Enter</span> <span class="sg-key">R</span></span> للعب مجددًا</p>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -109,7 +109,7 @@ async function student(label, { reducedMotion = 'reduce', deniedStorage = false 
   };
 }
 async function open(player, game, file = false) {
-  await player.page.goto(file ? pathToFileURL(path.join(ROOT, 'games', game, 'index.html')).href : site.origin + '/games/' + game + '/', { waitUntil: 'load' });
+  await player.page.goto(file ? pathToFileURL(path.join(ROOT, 'games', game, 'classic.html')).href : site.origin + '/games/' + game + '/classic.html', { waitUntil: 'load' });
   await mode(player.page, 'computer');
   assert.ok(new URL(player.page.url()).pathname.includes('/games/' + game + '/'), game + ': correct page URL');
   assert.match(await player.page.title(), /إكس أو/, game + ': correct page title');
@@ -343,6 +343,7 @@ async function boardSound() {
     await page.goto(site.origin + '/#/play/' + game, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('#stage').getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
     const frame = page.frames().find(item => item.url().includes('/games/' + game + '/'));
+    await frame.locator('.original').click();
     const sound = frame.locator('#soundButton');
     async function assertSound(muted) {
       await frame.waitForFunction(muted => Kit.audio.muted === muted && !document.getElementById('soundButton').disabled, muted);
@@ -406,6 +407,7 @@ async function portalAndMobile() {
     await page.locator(`#stage iframe[src*="${game}"]`).waitFor();
     await page.waitForFunction(() => document.querySelector('#stage').getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
     const frame = page.frameLocator('#stage iframe');
+    await frame.locator('.original').click();
     await mode(frame, 'computer');
     await page.evaluate(() => document.fonts.ready);
     await frame.locator('body').evaluate(() => document.fonts.ready);

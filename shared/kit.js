@@ -523,9 +523,19 @@
     const nav = win.navigator, hc = nav?.hardwareConcurrency;
     return siteStore.get('gfx-light', 0) == 1 ? 0.85 : is(hc, NU) && hc > 0 && hc <= 4 && (nav.deviceMemory || 4) <= 4 ? 1 : 1.5;
   };
+  // Use the same backing for the display and the sprites it draws. Chromium's
+  // willReadFrequently hint keeps paths and image copies off an emulated GPU.
+  // Only opt in on software renderers. Mesa also ships accelerated drivers.
+  Kit.canvas2D = (canvas, alpha = true) => {
+    const driver = Kit.webgl?.probe?.(), attributes = { alpha };
+    if (driver?.software && (!/mesa/i.test(driver.renderer) || /llvmpipe|softpipe|offscreen/i.test(driver.renderer)))
+      attributes.willReadFrequently = true;
+    return canvas.getContext('2d', attributes);
+  };
   Kit.fit = (canvas, width, height, opts) => {
     opts ||= NO;
-    const ctx = opts.webgl ? null : canvas.getContext('2d'), view = { canvas, width, height, ctx, left: 0, top: 0 }, stStyle = canvas.style;
+    const ctx = opts.webgl ? null : opts.alpha == null ? canvas.getContext('2d') : Kit.canvas2D(canvas, opts.alpha);
+    const view = { canvas, width, height, ctx, left: 0, top: 0 }, stStyle = canvas.style;
     stStyle.position = 'absolute';
     const resize = () => {
       const ww = win.innerWidth, wh = win.innerHeight, s = min(ww / width, wh / height);

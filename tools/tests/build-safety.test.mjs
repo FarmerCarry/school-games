@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -441,3 +442,40 @@ test('portal build splits catalog details, removes SSG dead fallback DOM/handler
   assert.ok(killSw.includes('"js/catalog-details.js"'), 'kill-switch OWN_FILES includes js/catalog-details.js');
 });
 
+
+test('game bundles preserve blocking order, relative font URLs and independent cache versions', t => {
+  const f = fixture(t);
+  const link = name => '<link rel="stylesheet" href="../../shared/' + name + '.css">';
+  const script = name => '<script src="../../shared/' + name + '.js"></script>';
+  const chain = (...names) => names.map(script).join('\n');
+  f.write('shared/game.css', '@font-face { font-family: Test; src: url("fonts/test.woff2"); }');
+  f.write('shared/arcade.css', '.menu { font-family: Test; }');
+  f.write('shared/fonts/test.woff2', 'fixture');
+  for (const name of ['kit', 'juice', 'scene', 'toys', 'arcade']) {
+    f.write('shared/' + name + '.js', 'window.trace.push("' + name + '")');
+  }
+  f.write('games/demo/index.html', '<head>' + link('game') + '\n' + link('arcade') +
+    '</head><body>' + chain('kit', 'juice', 'scene', 'toys', 'arcade') + '</body>');
+  f.write('games/demo/classic.html', script('kit') + '<script src="game.js"></script>' + script('juice'));
+  const built = name => fs.readFileSync(path.join(f.root, '_site', name), 'utf8');
+  const page = () => built('games/demo/index.html');
+  success(run(f));
+  const first = page();
+  for (const name of ['play.js', 'play.css', 'world.js']) {
+    const rel = 'shared/' + name;
+    const hash = crypto.createHash('sha256').update(built(rel)).digest('hex').slice(0, 8);
+    assert.ok(first.includes(rel + '?v=' + hash));
+  }
+  assert.ok(built('shared/play.css').includes('url("fonts/test.woff2")'));
+  const trace = [];
+  for (const name of ['play', 'world']) vm.runInNewContext(built('shared/' + name + '.js'), { window: { trace } });
+  assert.deepEqual(trace, ['kit', 'juice', 'scene', 'toys', 'arcade']);
+  const classic = built('games/demo/classic.html');
+  assert.doesNotMatch(classic, /shared\/play\.js/);
+  assert.match(classic, /push\("kit"\).*gameReady.*shared\/juice\.js/s);
+  f.write('shared/toys.js', 'window.trace.push("new toys")');
+  success(run(f));
+  assert.notEqual(first, page());
+  const normalize = text => text.replace(/world\.js\?v=[a-f0-9]{8}/, 'world.js');
+  assert.equal(normalize(first), normalize(page()));
+});

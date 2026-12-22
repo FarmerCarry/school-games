@@ -57,7 +57,7 @@ async function openGame(t, { save, periodStart, failSave = false } = {}) {
       return origSet.apply(this, arguments);
     };
   }, { save, periodStart, failSave, KEY });
-  await page.goto(`${server.origin}/games/cannon-buckets/`);
+  await page.goto(`${server.origin}/games/cannon-buckets/classic.html`);
   await page.waitForFunction(() => window.__game && window.__cbTest.step);
   return page;
 }

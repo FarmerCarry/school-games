@@ -84,7 +84,7 @@ async function game(t, { save, reducedMotion = 'no-preference' } = {}) {
     };
   }, { save, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/neon-slope/`);
+  await page.goto(`${server.origin}/games/neon-slope/classic.html`);
   await page.waitForFunction(() => window.__game && window.ns.step);
   return page;
 }

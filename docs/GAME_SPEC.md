@@ -52,6 +52,8 @@ still has English text, converting it to Arabic is part of your job.**
 ```
 games/<slug>/
   index.html     the game (required)
+  classic.html   preserved earlier edition, when available
+  arcade.js      3D game definition and round logic for shared-engine games
   thumb.svg      400×400 tile art for the home page (required)
   *.js / *.css   any other files the game needs (optional, keep them in this folder)
 ```
@@ -65,6 +67,11 @@ A game may only use files from its own folder plus these shared ones:
 | `../../shared/artkit.js`            | optional 2D cartoon drawing kit (`Kit.art`); stays one shared external file in the fast build |
 | `../../shared/game.css`             | base page styles, the Fredoka font, overlay/panel/button/keycap classes |
 | `../../lib/three/three.min.js`      | three.js r159 (classic script, gives `window.THREE`) for 3D games |
+| `../../shared/gfx.js` and `webgl.js` | adaptive quality, WebGL setup and context recovery |
+| `../../shared/scene.js` and `toys.js` | perspective camera, geometry, models and scenery |
+| `../../shared/arcade.js` and `arcade.css` | round lifecycle, input, saving and controls |
+| `../../shared/track.js`, `rally.js`, `arena.js` or `football.js` | shared movement and ball physics where needed |
+| `../../shared/stadium.js` | spectator stands for the `stadium` background in both football games and Egg Rush |
 
 ## Hard rules
 
@@ -106,10 +113,10 @@ A game may only use files from its own folder plus these shared ones:
    With three.js, cap `devicePixelRatio` at 1.5 and keep draw calls low.
    A heavy 3D game also offers light graphics with `Kit.gfx` (see `docs/ARCHITECTURE.md`).
 9. **Fast-build friendly.** Load your files with plain `<script src="…"></script>` and
-   `<link rel="stylesheet" href="…">` tags (no extra attributes) — `tools/build.mjs` inlines
-   them into one file per game (keeping `three.min.js` and `shared/artkit.js` as shared cached
-   files paid once per PC). Don't read canvases back with `toDataURL`/`getImageData` in
-   loops or every frame (each read waits for the graphics card); make images once and reuse them.
+   `<link rel="stylesheet" href="…">` tags (no extra attributes). The builder inlines the
+   game-specific code and caches shared scripts and styles across games. Follow the script
+   order in `games/free-kick/index.html` for a new 3D edition. Avoid repeated canvas
+   readback with `toDataURL` or `getImageData` in loops. Make images once and reuse them.
 10. **No console errors** at any point: loading, playing, pausing, dying, restarting,
    resizing or reloading.
 11. **Zero background music.** No game, menu, pause screen, result screen or portal page may play

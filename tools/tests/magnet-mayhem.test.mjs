@@ -48,7 +48,7 @@ async function openGame(t) {
       }
     });
   });
-  await page.goto(`${server.origin}/games/magnet-mayhem/`);
+  await page.goto(`${server.origin}/games/magnet-mayhem/classic.html`);
   await page.waitForFunction(() => !!window.__game);
   return page;
 }

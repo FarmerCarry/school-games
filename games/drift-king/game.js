@@ -9,7 +9,7 @@
   var fmt = Kit.fmt;
 
   var canvas = $('game');
-  var view = Kit.fit(canvas, W, H, { maxDpr: 1.5, onResize: function () { drawn = false; } });
+  var view = Kit.fit(canvas, W, H, { alpha: false, maxDpr: 1.5, onResize: function () { drawn = false; } });
   var ctx = view.ctx;
   var pointer = Kit.pointer(view);
   var fx = Kit.particles(), shake = Kit.shake({ decay: 3 });

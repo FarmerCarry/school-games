@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>جزيرة الفوضى</title>
+  <link rel="stylesheet" href="../../shared/game.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="play">
+  <canvas id="scene" tabindex="0" aria-label="جزيرة الفوضى — سباق الكنوز"></canvas>
+
+  <!-- In-game HUD (always visible on zero-title instant island boot) -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="chip chip-time" id="hudTime" aria-label="الوقت">⏱ <b dir="ltr">45</b></div>
+        <div class="chip chip-p1" id="hudP1" aria-label="نجوم اللاعب الأول"><span class="p-tag">1</span>⭐ <b id="hudP1Stars">0</b></div>
+        <div class="chip chip-p2" id="hudP2" hidden aria-label="نجوم اللاعب الثاني"><span class="p-tag">2</span>⭐ <b id="hudP2Stars">0</b></div>
+        <div class="chip chip-rival" id="hudRival" aria-label="المنافس">👑 <b id="hudRivalStars">0</b></div>
+      </div>
+
+      <div class="disaster-pill" id="disasterPill" hidden>
+        <span class="pill-ico" id="pillIcon"></span>
+        <span class="pill-name" id="pillName"></span>
+        <span class="pill-track"><span class="pill-fill" id="pillFill"></span></span>
+      </div>
+
+      <div class="hud-right">
+        <button type="button" class="hud-pill" id="btnDuo" aria-pressed="false" title="تبديل لاعب واحد / لاعبان">👥 لاعبان</button>
+        <button type="button" class="hud-pill hud-shop" id="btnShop" title="الألوان والقبعات">👑</button>
+        <button type="button" class="ico-btn" id="btnPause" aria-label="إيقاف مؤقت" title="استراحة (P / Esc)">⏸</button>
+      </div>
+    </div>
+
+    <!-- Non-blocking disaster warning toast -->
+    <div class="disaster-card" id="disasterCard" hidden role="status" aria-live="polite">
+      <div class="card-ico" id="cardIcon"></div>
+      <div class="card-txt">
+        <div class="card-name" id="cardName">وابل النيازك</div>
+        <div class="card-hint" id="cardHint">اهرب من الدوائر!</div>
+      </div>
+    </div>
+
+    <!-- Treasure Fever / Crown drop toast -->
+    <div class="round-toast" id="roundToast" hidden></div>
+
+    <!-- Zero-title ready control pill (vanishes on first move!) -->
+    <div class="ghost-hint" id="ghostHint">
+      <span id="hintKeys" dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span> / 🖱️ · <span class="sg-key">مسافة</span></span>
+      <span class="ghost-lbl">اجمع النجوم والتيجان!</span>
+    </div>
+  </div>
+
+  <!-- Wardrobe / Skins Drawer -->
+  <div class="screen scr-shop" id="scrShop" hidden>
+    <div class="shop-drawer">
+      <div class="shop-head">
+        <h2>👑 المظهر</h2>
+        <span class="mini-pill" id="shopCoins">🪙 <b>0</b></span>
+      </div>
+      <div class="shop-sec">الألوان</div>
+      <div class="shop-grid" id="colorGrid"></div>
+      <div class="shop-sec">القبعات</div>
+      <div class="shop-grid" id="hatGrid"></div>
+      <button type="button" class="sg-btn good shop-done" id="btnShopBack">تم ✓</button>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div class="sg-overlay" id="scrPause" hidden>
+    <div class="sg-panel ci-panel">
+      <h2 class="panel-title">استراحة</h2>
+      <div class="panel-btns">
+        <button type="button" class="sg-btn good" id="btnResume">متابعة</button>
+        <button type="button" class="sg-btn" id="btnRestart">إعادة</button>
+        <button type="button" class="sg-btn secondary" id="btnPauseShop">👑 المظهر</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Overlay -->
+  <div class="sg-overlay" id="scrResult" hidden>
+    <div class="sg-panel ci-panel res-panel">
+      <div class="new-best" id="resNewBest" hidden>🎉 رقم قياسي جديد!</div>
+      <h2 class="panel-title" id="resTitle">ملك الكنوز!</h2>
+      <div class="res-stars" id="resStars" aria-label="النجوم">
+        <span class="star" data-i="1">★</span>
+        <span class="star" data-i="2">★</span>
+        <span class="star" data-i="3">★</span>
+      </div>
+      <div class="res-sub" id="resSub"></div>
+      <div class="res-stats">
+        <div class="res-stat"><span class="lbl">نجومك</span><b id="resP1">0</b></div>
+        <div class="res-stat"><span class="lbl" id="resOppLbl">المنافس</span><b id="resOpp">0</b></div>
+        <div class="res-stat"><span class="lbl">العملات</span><b id="resCoins">+0</b></div>
+      </div>
+      <div class="panel-btns">
+        <button type="button" class="sg-btn good" id="btnAgain">العب مجددًا</button>
+        <button type="button" class="sg-btn" id="btnResDuo">👥 لاعبان</button>
+        <button type="button" class="sg-btn secondary" id="btnResShop">👑 المظهر</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WebGL Error / Context Loss Fallback -->
+  <div class="sg-overlay" id="scrError" hidden>
+    <div class="sg-panel ci-panel">
+      <h2 class="panel-title">تعذّر تشغيل الرسوم ثلاثية الأبعاد</h2>
+      <p class="sg-sub">يحتاج هذا المتصفح إلى دعم WebGL لتشغيل جزيرة الفوضى.</p>
+      <button type="button" class="sg-btn" onclick="location.reload()">أعد المحاولة</button>
+    </div>
+  </div>
+  <div class="ctx-notice" id="ctxNotice" hidden role="status">جارٍ استعادة الرسوم…</div>
+  <div class="sr-only" id="live" aria-live="polite"></div>
+
+  <script src="../../lib/three/three.min.js"></script>
+  <script src="../../shared/kit.js"></script>
+  <script src="../../shared/webgl.js"></script>
+  <script src="../../shared/gfx.js"></script>
+  <script src="../../shared/juice.js"></script>
+  <script src="engine.js"></script>
+  <script src="art.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

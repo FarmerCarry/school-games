@@ -56,7 +56,7 @@ async function game(t, { save, dda, reducedMotion = 'reduce', size = [1280, 720]
     };
   }, { save, dda });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/lucky-lake/`);
+  await page.goto(`${server.origin}/games/lucky-lake/classic.html`);
   await page.waitForFunction(() => window.__game && window.ll.step);
   return page;
 }

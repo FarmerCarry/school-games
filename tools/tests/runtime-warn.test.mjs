@@ -32,6 +32,8 @@ async function openMerge(page) {
   await page.goto(`${origin}/#/play/merge-2048`);
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('aria-busy') === 'false' && document.querySelector('#stageMsg').hidden);
   const frame = page.frames().find(item => item.url().includes('/games/merge-2048/'));
+  await frame.locator('.original').click();
+  await frame.waitForURL('**/classic.html');
   await frame.waitForFunction(() => window.__game && window.__game.state().screen === 'play');
   return frame;
 }

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -6,90 +6,19 @@
 <title>كأس الترجيح</title>
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
 <link rel="stylesheet" href="../../shared/game.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../shared/arcade.css">
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="كأس الترجيح: ملعب ركلات الترجيح"></canvas>
-<p id="live" class="sr-only" aria-live="polite"></p>
-
-<div id="hud" hidden>
-  <button type="button" id="btnPause" class="pc-btn round" aria-label="استراحة" title="استراحة (P / Esc)">❚❚</button>
-  <div id="board" class="board">
-    <div class="side you"><b id="nYou">أنت</b><span id="scYou" class="sc">0</span><span id="dotsYou" class="dots"></span></div>
-    <div class="mid"><small id="stage">ثمن النهائي</small><span class="vs">ضد</span><span id="turn" class="turn">⚽ دورك: سدّد!</span></div>
-    <div class="side them"><b id="nThem">الخصم</b><span id="scThem" class="sc">0</span><span id="dotsThem" class="dots"></span></div>
-  </div>
-  <div class="fire" title="الصاعقة"><span>🔥 الصاعقة</span><div class="bar"><i id="fireBar"></i></div></div>
-  <div id="specials" class="specials">
-    <button type="button" id="btnChip" class="pc-btn mini" title="بانينكا: ركلة ناعمة في الوسط (C)">🪶 بانينكا <kbd>C</kbd></button>
-    <button type="button" id="btnFire" class="pc-btn mini fire-btn" title="تسديدة الصاعقة (F)" disabled>🔥 الصاعقة <kbd>F</kbd></button>
-  </div>
-  <p id="prompt" class="prompt"></p>
-  <p id="banner" class="banner" hidden></p>
-</div>
-
-<section id="scrTitle" class="screen">
-  <h1 class="logo">كأس <span>الترجيح</span> ⚽</h1>
-  <p class="tag">سدّد في الزاوية، اقرأ نظرة المسدّد، وتصدَّ ببطولة! 5 فرق حتى الكأس الذهبية.</p>
-  <button type="button" id="btnPlay" class="pc-btn play">▶ العب</button>
-  <div class="row">
-    <button type="button" id="btnCup" class="pc-btn">🏆 الكأس</button>
-    <button type="button" id="btnStriker" class="pc-btn">🎯 الهدّاف</button>
-    <button type="button" id="btnDuo" class="pc-btn">👥 لاعبان</button>
-    <button type="button" id="btnShop" class="pc-btn yellow">🧤 القفازات</button>
-  </div>
-  <div class="row chips"><span class="chip">⭐ <b id="tStars">0</b>/15</span><span class="chip">🪙 <b id="tCoins">0</b></span><span class="chip">🎯 <b id="tStreak">0</b></span></div>
-</section>
-
-<section id="scrCup" class="screen dim" hidden>
-  <div class="card wide">
-    <div class="head"><h2>طريق الكأس</h2><button type="button" id="btnCupBack" class="pc-btn round" aria-label="رجوع">→</button></div>
-    <div id="cupList" class="cup"></div>
-  </div>
-</section>
-
-<section id="scrShop" class="screen dim" hidden>
-  <div class="card wide">
-    <div class="head"><h2>القفازات</h2><span class="chip">🪙 <b id="sCoins">0</b></span><button type="button" id="btnShopBack" class="pc-btn round" aria-label="رجوع">→</button></div>
-    <div id="gloveList" class="gloves"></div>
-    <p id="shopMsg" class="hint">اربح العملات من كل مباراة واشترِ قفازات جديدة.</p>
-  </div>
-</section>
-
-<section id="scrPause" class="screen dim" hidden>
-  <div class="card">
-    <h2>استراحة</h2>
-    <button type="button" id="btnResume" class="pc-btn play small">▶ أكمل</button>
-    <div class="row">
-      <button type="button" id="btnRestart" class="pc-btn">↻ من جديد</button>
-      <button type="button" id="btnMenu" class="pc-btn">🏠 القائمة</button>
-    </div>
-  </div>
-</section>
-
-<section id="scrOver" class="screen dim" hidden>
-  <div class="card">
-    <h2 id="oTitle">فزت!</h2>
-    <p id="oSub" class="sub"></p>
-    <div id="oStars" class="stars" aria-hidden="true"></div>
-    <div class="stats">
-      <div class="stat"><b id="oScore">0</b><small>النقاط</small></div>
-      <div class="stat"><b id="oCoins">0</b><small>🪙 عملات</small></div>
-      <div class="stat"><b id="oBest">0</b><small>أفضل</small></div>
-    </div>
-    <p id="oNext" class="hint"></p>
-    <div class="row">
-      <button type="button" id="btnNext" class="pc-btn play small">▶ التالي</button>
-      <button type="button" id="btnAgain" class="pc-btn">↻ مرة أخرى</button>
-      <button type="button" id="btnOMenu" class="pc-btn">🏠</button>
-    </div>
-  </div>
-</section>
-
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
-<script src="engine.js"></script>
-<script src="art.js"></script>
-<script src="game.js"></script>
+<script src="../../lib/three/three.min.js"></script>
+<script src="../../shared/gfx.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/scene.js"></script>
+<script src="../../shared/toys.js"></script>
+<script src="../../shared/arcade.js"></script>
+<script src="../../shared/stadium.js"></script>
+<script src="../../shared/football.js"></script>
+<script src="arcade.js"></script>
 </body>
 </html>

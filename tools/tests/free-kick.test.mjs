@@ -64,7 +64,7 @@ async function game(t, { save, old, dda = 0.3, lastTs } = {}) {
     };
   }, { save, old, dda, lastTs, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/free-kick/`);
+  await page.goto(`${server.origin}/games/free-kick/classic.html`);
   await page.waitForFunction(() => window.__game && window.fk.step);
   return page;
 }

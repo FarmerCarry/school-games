@@ -29,7 +29,7 @@ test('Egg Rush 3D browser: zero-title Track 1 boot, 1-hand steer/jump, pause/res
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(`${server.origin}/games/egg-rush/index.html`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${server.origin}/games/egg-rush/classic.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.__game && window.__game.state.screen === 'play', null, { timeout: 30000 });
 
     // Zero-title boot starts directly on Track 1-1 waiting silently until first input
@@ -117,7 +117,7 @@ test('Egg Rush 3D Kit.gfx caps maxDpr at 1.25 on HiDPI displays', async () => {
   });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${server.origin}/games/egg-rush/index.html`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${server.origin}/games/egg-rush/classic.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
     const perf = await page.evaluate(() => window.__game.perfInfo());
     assert.equal(perf.maxDpr, 1.25);

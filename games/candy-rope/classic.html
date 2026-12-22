@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حبل الحلوى</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv" tabindex="0"></canvas>
+
+<div id="ui">
+  <!-- in-game HUD buttons (zero-title direct L1 boot) -->
+  <div id="hud">
+    <button class="hb" id="bLevels" type="button" aria-label="المراحل" title="خريطة المراحل"><span class="ico">🗺️</span></button>
+    <button class="hb" id="bStyle" type="button" aria-label="الأزياء" title="الأزياء"><span class="ico">🎩</span><em class="newdot" id="styleNew" hidden>جديد</em></button>
+    <button class="hb" id="bHint" type="button" aria-label="تلميح" title="تلميح (H)"><span class="bulb"></span></button>
+    <button class="hb" id="bRestart" type="button" aria-label="إعادة" title="إعادة (R)"><span class="rst">&#x21bb;</span></button>
+    <button class="hb" id="bPause" type="button" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P)"><span class="pz"></span><span class="pz"></span></button>
+  </div>
+
+  <!-- BOXES -->
+  <section id="sBoxes" class="scr dim" hidden>
+    <div class="panel wide">
+      <div class="phead">
+        <button class="sg-btn secondary small" id="bxBack" type="button">&rarr; رجوع</button>
+        <h2>اختر صندوقًا</h2>
+        <div class="starcount" id="bxStars"></div>
+      </div>
+      <div class="boxes" id="bxList"></div>
+    </div>
+  </section>
+
+  <!-- LEVELS -->
+  <section id="sLevels" class="scr dim" hidden>
+    <div class="panel wide">
+      <div class="phead">
+        <button class="sg-btn secondary small" id="lvBack" type="button">&rarr; الصناديق</button>
+        <h2 id="lvTitle">الصندوق</h2>
+        <div class="starcount" id="lvStars"></div>
+      </div>
+      <div class="grid" id="lvGrid"></div>
+    </div>
+  </section>
+
+  <!-- STYLE -->
+  <section id="sStyle" class="scr dim" hidden>
+    <div class="panel wide">
+      <div class="phead">
+        <button class="sg-btn secondary small" id="stBack" type="button">&rarr; رجوع</button>
+        <h2>الأزياء</h2>
+        <div class="starcount" id="stStars"></div>
+      </div>
+      <h3>شكل الحلوى</h3>
+      <div class="picks" id="stCandy"></div>
+      <h3>قبعة قضّوم</h3>
+      <div class="picks" id="stHat"></div>
+      <p class="note">اجمع النجوم لتفتح المزيد!</p>
+    </div>
+  </section>
+
+  <!-- PAUSE -->
+  <section id="sPause" class="scr dim" hidden>
+    <div class="panel">
+      <h2 class="big">استراحة</h2>
+      <div class="col">
+        <button class="sg-btn good" id="pResume" type="button">&#9654; تابع</button>
+        <button class="sg-btn secondary" id="pRestart" type="button">&#x21bb; أعد المرحلة <span class="sg-key">R</span></button>
+        <button class="sg-btn secondary" id="pLevels" type="button">المراحل</button>
+        <button class="sg-btn secondary" id="pStyle" type="button">الأزياء</button>
+      </div>
+      <p class="note"><span class="sg-key">P</span> أو <span class="sg-key">Esc</span> للمتابعة</p>
+    </div>
+  </section>
+
+  <!-- WIN -->
+  <section id="sWin" class="scr" hidden>
+    <div class="panel win">
+      <div class="ribbon" id="wTitle">لذيذ!</div>
+      <div class="bigstars" id="wStars"><i></i><i></i><i></i></div>
+      <div class="wlevel" id="wLevel"></div>
+      <div class="newbest" id="wBest" hidden>رقم قياسي جديد!</div>
+      <div class="unlocks" id="wUnlocks"></div>
+      <div class="row">
+        <button class="sg-btn secondary" id="wLevels" type="button">المراحل</button>
+        <button class="sg-btn secondary" id="wReplay" type="button">&#x21bb; مرة أخرى <span class="sg-key">R</span></button>
+        <button class="sg-btn good" id="wNext" type="button">التالي &#9664; <span class="sg-key">Enter</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAIL -->
+  <section id="sFail" class="scr" hidden>
+    <div class="panel fail">
+      <h2 class="big" id="fTitle">يا خسارة!</h2>
+      <p class="reason" id="fReason"></p>
+      <div class="row">
+        <button class="sg-btn secondary" id="fLevels" type="button">المراحل</button>
+        <button class="sg-btn secondary" id="fHint" type="button">تلميح <span class="sg-key">H</span></button>
+        <button class="sg-btn secondary" id="fSkip" type="button" hidden>تخطَّ المرحلة</button>
+        <button class="sg-btn good" id="fRetry" type="button">&#x21bb; حاول مجددًا <span class="sg-key">R</span></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" hidden></div>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="solutions.js"></script>
+<script src="draw.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

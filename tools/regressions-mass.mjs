@@ -135,7 +135,7 @@ export async function testSnake({ page, origin }) {
     window.requestAnimationFrame = callback => { window.massFrame = callback; return 1; };
     window.cancelAnimationFrame = () => {};
   });
-  await page.goto(`${origin.replace(/\/$/, '')}/games/snake-arena/index.html`);
+  await page.goto(`${origin.replace(/\/$/, '')}/games/snake-arena/classic.html`);
   // The game rejects starts during its first 250 ms as a double-click guard.
   // Poll with a timer: this fixture deliberately controls requestAnimationFrame.
   await page.waitForFunction(() => window.__game && performance.now() >= 250, null, { polling: 25 });

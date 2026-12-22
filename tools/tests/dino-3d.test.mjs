@@ -96,7 +96,7 @@ async function openGame(t, { save, ddaStart = {}, deniedStorage = false, disable
     };
   }, { save, ddaStart, deniedStorage, disableWebGL, hardware });
 
-  await page.goto(`${server.origin}/games/dino-3d/${query}`);
+  await page.goto(`${server.origin}/games/dino-3d/classic.html${query}`);
   if (!disableWebGL) {
     await page.waitForFunction(() => !!window.Dino3DGame && !!window.__game && window.dinoProbe.ready === 1, null, { polling: 40 });
   }

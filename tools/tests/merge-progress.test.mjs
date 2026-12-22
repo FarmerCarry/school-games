@@ -29,7 +29,7 @@ async function gamePage(t, ...inits) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, [], 'game should not throw browser errors'));
-  await page.goto(origin + '/games/merge-2048/');
+  await page.goto(origin + '/games/merge-2048/classic.html');
   await page.waitForFunction(() => !!window.__game);
   return page;
 }

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -6,78 +6,17 @@
 <title>حديقة الكلمات</title>
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
 <link rel="stylesheet" href="../../shared/game.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../shared/arcade.css">
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="حديقة الكلمات"></canvas>
-<div id="ui">
-  <button type="button" id="btnPause" class="wg-btn round hud" aria-label="استراحة" title="استراحة (Esc)" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="2" fill="currentColor"/></svg></button>
-
-  <section id="scrTitle" class="screen" aria-label="حديقة الكلمات">
-    <h1 class="logo">حديقة <span>الكلمات</span></h1>
-    <p class="tag">التقط الحرف الناقص من الفقاعات... فتنبت زهرة! 🌷</p>
-    <div class="langs">
-      <button type="button" data-lang="ar" class="wg-btn lang"><span class="glyph">أ ب ت</span><b>عربي</b><small id="nextAr">المرحلة 1-1</small></button>
-      <button type="button" data-lang="en" class="wg-btn lang en"><span class="glyph" dir="ltr">a b c</span><b dir="ltr">English</b><small id="nextEn">المرحلة 1-1</small></button>
-    </div>
-    <div class="row">
-      <button type="button" id="btnMap" class="wg-btn light">🗺 المراحل</button>
-      <button type="button" id="btnRush" class="wg-btn pink">⏱ سباق الحروف <b id="rushBest">عربي</b></button>
-      <span class="chip flowers" aria-label="أزهار حديقتي">🌷 <b id="titleFlowers" dir="ltr">0</b></span>
-    </div>
-    <p class="howto">🖱 انقر على الفقاعة · ⌨ أو اضغط الحرف نفسه · أسرع = نقاط أكثر</p>
-  </section>
-
-  <section id="scrMap" class="screen dim" aria-label="المراحل" hidden>
-    <div class="card list">
-      <div class="head">
-        <button type="button" id="mapBack" class="wg-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button>
-        <div class="tabs"><button type="button" id="mapAr" class="wg-btn tab">عربي</button><button type="button" id="mapEn" class="wg-btn tab" dir="ltr">English</button></div>
-        <button type="button" id="mapRush" class="wg-btn pink small">⏱ سباق الحروف <b id="mapRushBest">عربي</b></button>
-        <span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span>
-      </div>
-      <div id="worlds" class="worlds"></div>
-    </div>
-  </section>
-
-  <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
-    <div class="card">
-      <h2>استراحة</h2>
-      <button type="button" id="btnResume" class="wg-btn go">تابع ▶</button>
-      <div class="row">
-        <button type="button" id="btnRestart" class="wg-btn">↻ من جديد</button>
-        <button type="button" id="btnHome" class="wg-btn light">🗺 المراحل</button>
-      </div>
-    </div>
-  </section>
-
-  <section id="scrResult" class="screen dim" aria-label="النتيجة" hidden>
-    <div class="card">
-      <h2 id="resTitle">ممتاز!</h2>
-      <p id="resSub" class="sub"></p>
-      <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
-      <div class="chips">
-        <span class="chip"><small>نقاط</small><b id="resScore" dir="ltr">0</b></span>
-        <span class="chip"><small id="resTimeLabel">الوقت</small><b id="resTime" dir="ltr">0</b></span>
-        <span class="chip"><small>أخطاء</small><b id="resErr" dir="ltr">0</b></span>
-        <span class="chip"><small>أزهار</small><b id="resFlowers" dir="ltr">+0</b></span>
-      </div>
-      <p id="resNews" class="news" hidden></p>
-      <div class="row">
-        <button type="button" id="resMap" class="wg-btn light" aria-label="المراحل">🗺</button>
-        <button type="button" id="resAgain" class="wg-btn">↻ مرة أخرى</button>
-        <button type="button" id="resNext" class="wg-btn go" title="التالي (Enter)">التالي ▶</button>
-      </div>
-    </div>
-  </section>
-</div>
-
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
-<script src="words.js"></script>
-<script src="engine.js"></script>
-<script src="pics.js"></script>
-<script src="art.js"></script>
-<script src="game.js"></script>
+<script src="../../lib/three/three.min.js"></script>
+<script src="../../shared/gfx.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/scene.js"></script>
+<script src="../../shared/toys.js"></script>
+<script src="../../shared/arcade.js"></script>
+<script src="arcade.js"></script>
 </body>
 </html>

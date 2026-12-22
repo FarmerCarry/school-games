@@ -180,7 +180,7 @@ test('save loader migrates v1 saves cleanly and supports Pan Shop + Order progre
 });
 
 test('static files obey platform contracts: RTL, classic scripts, zero blur, clean thumb.svg', () => {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(gameDir, 'classic.html'), 'utf8');
   assert.match(html, /<html\s+lang="ar"\s+dir="rtl">/);
   assert.doesNotMatch(html, /type="module"|fetch\s*\(/);
   for (const id of [
@@ -188,7 +188,7 @@ test('static files obey platform contracts: RTL, classic scripts, zero blur, cle
     'scrLevels', 'scrPause', 'btnResume', 'btnRestart',
     'scrResult', 'btnAgain', 'btnResShop', 'scrShop', 'btnShopBack'
   ]) {
-    assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
+    assert.ok(html.includes(`id="${id}"`), `classic.html contains #${id}`);
   }
 
   const css = fs.readFileSync(path.join(gameDir, 'style.css'), 'utf8');

@@ -106,6 +106,9 @@ export function installObservers({ target, active, ready }) {
       return visible(document.getElementById('chips')) && visible(document.querySelector('.bento-grid .hero-tile')) &&
         images.length > 0 && images.every(artworkReady);
     }
+    if (document.getElementById('arcade')) {
+      return visible(document.getElementById('world')) && visible(document.getElementById('btnPlay'));
+    }
     if (target === 'splat-strike') return visible(document.getElementById('title')) && visible(document.getElementById('playBtn')) && document.getElementById('mapSeg')?.children.length > 0;
     if (target === 'steady-hand') return visible(document.getElementById('scrTitle')) &&
       visible(document.getElementById('btnPlay')) && [...document.querySelectorAll('canvas')].some(visible);
@@ -122,7 +125,8 @@ export function installObservers({ target, active, ready }) {
   function startReady() {
     if (target === 'portal') return usefulScreen();
     if (!window.__game && !window.GolfArt && !document.getElementById('boardApp')) return false;
-    const button = target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
+    const button = document.getElementById('arcade') ? document.getElementById('btnPlay')
+      : target === 'splat-strike' || target === 'rail-rush' ? document.getElementById('playBtn')
       : target === 'steady-hand' ? document.getElementById('btnPlay')
       : target === 'tic-tac-toe' ? document.getElementById('localButton') : null;
     return usefulScreen() && (!button || !button.disabled);

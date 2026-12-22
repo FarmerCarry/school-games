@@ -179,7 +179,13 @@ const gameFrame = (page, slug) => page.frames().find(frame => frame.url().includ
 async function play(page, slug) {
   await page.locator(`.catalog-grid .tile[data-slug="${slug}"]`).click();
   await ready(page);
-  return gameFrame(page, slug);
+  const frame = gameFrame(page, slug);
+  // These assertions cover the original board's local/rematch telemetry contract.
+  if (slug === 'tic-tac-toe') {
+    await frame.locator('.original').click();
+    await frame.waitForURL('**/classic.html');
+  }
+  return frame;
 }
 // A real two-player round of tic-tac-toe: the first seat takes the top row; 'local' ends neutrally.
 async function localRound(page) {
@@ -646,7 +652,7 @@ test('a hidden page sends what waits by fetch with keepalive, keeps it until the
   await page.goto(origin + '/#/play/steady-hand');
   await ready(page);
   await page.frameLocator('#stage iframe').locator('#btnPlay').click();
-  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.state?.screen === 'play');
+  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.mode === 'play');
   await page.evaluate(() => new Promise(r => {
     const w = document.querySelector('#stage iframe').contentWindow;
     w.requestAnimationFrame(() => w.requestAnimationFrame(r));
@@ -1074,7 +1080,7 @@ test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart 
   await ready(page);
   // Start a round, paint active frames, and hide the page to trigger a gp heartbeat with non-zero frames.
   await page.frameLocator('#stage iframe').locator('#btnPlay').click();
-  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.state?.screen === 'play');
+  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.mode === 'play');
   await page.evaluate(() => new Promise(r => {
     const w = document.querySelector('#stage iframe').contentWindow;
     w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
@@ -1092,7 +1098,7 @@ test('gp heartbeats include cumulative [il, f] when non-zero, and close/restart 
   await ready(page);
   // Start another round after restart, paint frames, then leave to home: close() also calls pull(1).
   await page.frameLocator('#stage iframe').locator('#btnPlay').click();
-  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.state?.screen === 'play');
+  await page.waitForFunction(() => document.querySelector('#stage iframe')?.contentWindow?.__game?.mode === 'play');
   await page.evaluate(() => new Promise(r => {
     const w = document.querySelector('#stage iframe').contentWindow;
     w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));

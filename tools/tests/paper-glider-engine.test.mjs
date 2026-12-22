@@ -216,7 +216,7 @@ test('persistent workshop save buys upgrades & skins, applies results, and track
 });
 
 test('static contract: uniform DOM IDs, zero-text thumb.svg <12KB, cached alpha:false canvas, no blur/module', () => {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(gameDir, 'classic.html'), 'utf8');
   const css = fs.readFileSync(path.join(gameDir, 'style.css'), 'utf8');
   const art = fs.readFileSync(path.join(gameDir, 'art.js'), 'utf8');
   const svg = fs.readFileSync(path.join(gameDir, 'thumb.svg'), 'utf8');
@@ -229,7 +229,7 @@ test('static contract: uniform DOM IDs, zero-text thumb.svg <12KB, cached alpha:
     'scrResult', 'btnAgain', 'btnResShop', 'btnResHome',
     'scrShop', 'btnShopBack'
   ]) {
-    assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
+    assert.ok(html.includes(`id="${id}"`), `classic.html contains #${id}`);
   }
 
   assert.doesNotMatch(css, /backdrop-filter/i);

@@ -331,15 +331,16 @@
     return { renderer, gl: renderer.getContext(), software, light, ratio };
   }
 
-  function uploadRange(attr, count) {
+  function uploadRange(attr, count, start = 0) {
     if (!attr || !(count > 0)) return;
     const r = attr._sgRng || (attr._sgRng = { start: 0, count: 0 });
+    r.start = start | 0;
     r.count = count | 0;
     if (attr.updateRanges) {
       attr.updateRanges.length = 0;
       attr.updateRanges.push(r);
     } else if (attr.updateRange) {
-      attr.updateRange.offset = 0;
+      attr.updateRange.offset = r.start;
       attr.updateRange.count = r.count;
     }
     attr.needsUpdate = true;

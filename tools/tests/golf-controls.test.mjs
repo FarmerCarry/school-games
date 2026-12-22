@@ -17,7 +17,7 @@ before(async () => {
     pages: {
       '/golf-parent': `<!doctype html><html><body>
         <button id="before">Before game</button>
-        <iframe name="golf" title="Golf" src="/games/skybound-golf/" style="display:block;width:1280px;height:720px"></iframe>
+        <iframe name="golf" title="Golf" src="/games/skybound-golf/classic.html" style="display:block;width:1280px;height:720px"></iframe>
         <button id="after">After game</button>
         <script>addEventListener('message', e => {
           const frame = document.querySelector('iframe');
@@ -54,7 +54,7 @@ async function manualGame(t, save = null) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'no browser errors'); });
-  await page.goto(`${origin}/games/skybound-golf/`);
+  await page.goto(`${origin}/games/skybound-golf/classic.html`);
   await page.waitForFunction(() => window.__game && window.golfTick);
   assert.equal(await page.evaluate(() => __game.phase), 'aim', 'boots directly onto live Hole 1 aiming with zero title/intro lockout');
   assert.equal(await page.evaluate(() => __game.holeIndex), 0);

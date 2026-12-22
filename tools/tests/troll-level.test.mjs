@@ -82,7 +82,7 @@ async function game(t, { save, old, dda = 0.5, lastTs, touch = false } = {}) {
     }
   }, { save, old, dda, lastTs, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/troll-level/`);
+  await page.goto(`${server.origin}/games/troll-level/classic.html`);
   await page.waitForFunction(() => window.__game && window.sl.step);
   return page;
 }

@@ -80,7 +80,7 @@ test('every THREE.* symbol referenced by 3D games and shared/webgl.js is listed 
   const gameDirs = find3DGameDirs();
   assert.ok(gameDirs.length >= 8, `expected at least 8 3D games, found ${gameDirs.length}`);
 
-  const files = [path.join(REPO, 'shared/webgl.js')];
+  const files = [path.join(REPO, 'shared/webgl.js'), path.join(REPO, 'shared/scene.js')];
   for (const dir of gameDirs) walkSourceFiles(dir, files);
 
   const { referenced, dynamicAccess } = scanReferencedSymbols(files);

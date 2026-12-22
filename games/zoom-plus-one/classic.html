@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>زوووم +1</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="زوووم +1: طريق المفاتيح العملاقة"></canvas>
+<p id="live" class="sr-only" aria-live="polite"></p>
+
+<div id="hud" hidden>
+  <button type="button" id="btnPause" class="zp-btn round" aria-label="استراحة" title="استراحة (P / Esc)">❚❚</button>
+  <div class="chip cups" title="الكؤوس">🏆 <b id="hWins">0</b></div>
+  <div class="chip stage">المرحلة <b id="hStage">1</b></div>
+  <div class="speed"><b id="hSpeed" dir="ltr">0</b><small>⚡ سرعة</small><span id="hGain" class="gain" dir="rtl">+1 لكل خطوة</span><span id="hTurbo" class="turbo" hidden>🌈 ×2</span></div>
+  <div class="need"><div class="bar"><i id="hBar"></i></div><span id="hNeed">للوصول إلى الجزيرة تحتاج ⚡ 40</span></div>
+  <p id="coach" class="coach" hidden></p>
+  <p id="banner" class="banner" hidden></p>
+</div>
+
+<section id="scrTitle" class="screen">
+  <h1 class="logo">زوووم <span>+1</span></h1>
+  <p class="tag">كل مفتاح تدوس عليه = <b>+1</b> سرعة! اقفز فوق بحر الجيلي إلى الجزيرة التالية.</p>
+  <div class="row chips">
+    <span class="chip">المرحلة <b id="tStage">1</b></span>
+    <span class="chip">⚡ <b id="tSpeed" dir="ltr">0</b></span>
+    <span class="chip">🏆 <b id="tWins">0</b></span>
+  </div>
+  <button type="button" id="btnPlay" class="zp-btn play">▶ اجرِ!</button>
+  <div class="row">
+    <button type="button" id="btnShop" class="zp-btn yellow">🛍️ المتجر<i id="shopDot" class="dot" hidden></i></button>
+    <button type="button" id="btnRebirth" class="zp-btn purple" hidden>🔁 ولادة جديدة</button>
+  </div>
+  <p class="howto"><kbd>↑</kbd> أو <kbd>مسافة</kbd> أو <kbd>الفأرة</kbd> مطولًا: اجرِ · <kbd>←</kbd> <kbd>→</kbd> أو حرّك الفأرة: غيّر المسار · اترك الزر على <b class="green">الأخضر</b> في آخر المنحدر: قفزة مثالية!</p>
+</section>
+
+<section id="scrPause" class="screen dim" hidden>
+  <div class="card">
+    <h2>استراحة</h2>
+    <div class="stats"><div class="stat"><b id="pSpeed" dir="ltr">0</b><small>⚡ سرعتك</small></div><div class="stat"><b id="pNeed" dir="ltr">0</b><small>تحتاج للقفز</small></div></div>
+    <button type="button" id="btnResume" class="zp-btn play small">▶ أكمل</button>
+    <div class="row">
+      <button type="button" id="btnRestart" class="zp-btn">↻ من جديد</button>
+      <button type="button" id="btnPShop" class="zp-btn yellow">🛍️ المتجر</button>
+      <button type="button" id="btnMenu" class="zp-btn">🏠 القائمة</button>
+    </div>
+  </div>
+</section>
+
+<section id="scrShop" class="screen dim" hidden>
+  <div class="card wide">
+    <div class="head"><h2>المتجر</h2><span class="chip">🏆 <b id="sWins">0</b></span><button type="button" id="btnShopDone" class="zp-btn round" aria-label="رجوع">✔</button></div>
+    <div class="ups">
+      <button type="button" class="up" data-item="shoes"><span class="ic">👟</span><b>أحذية نطّاطة</b><small class="ds"></small><span class="price"></span></button>
+      <button type="button" class="up" data-item="winx"><span class="ic">🏆</span><b>كؤوس مضاعفة</b><small class="ds"></small><span class="price"></span></button>
+    </div>
+    <h3>العدّاؤون</h3>
+    <div id="runners" class="runners"></div>
+    <p id="shopMsg" class="hint">كل قفزة تربح كؤوسًا، حتى لو وقعت في الجيلي!</p>
+  </div>
+</section>
+
+<section id="scrRebirth" class="screen dim" hidden>
+  <div class="card">
+    <h2>ولادة جديدة؟</h2>
+    <p class="sub">ترجع إلى المرحلة 1 وسرعتك صفر، لكن كل خطوة بعدها تعطيك <b id="rbMult">×2</b> للأبد! كؤوسك وأحذيتك وعدّاؤوك تبقى معك.</p>
+    <div class="row">
+      <button type="button" id="btnRebirthGo" class="zp-btn purple">🔁 نعم، ولادة جديدة!</button>
+      <button type="button" id="btnRebirthNo" class="zp-btn">ليس الآن</button>
+    </div>
+  </div>
+</section>
+
+<section id="scrError" class="screen dim" hidden><div class="card"><h2>عذرًا!</h2><p class="sub">حدث خطأ. أعد تحميل الصفحة.</p></div></section>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

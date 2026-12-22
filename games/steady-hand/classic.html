@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سلك الشرارة</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="سلك الشرارة"></canvas>
+<div id="ui">
+  <button type="button" id="btnPause" class="sh-btn round hud" aria-label="استراحة" title="استراحة (P / Esc)" hidden>⏸</button>
+
+  <section id="scrTitle" class="screen" aria-label="سلك الشرارة">
+    <h1 class="logo">سلك <span>الشرارة</span></h1>
+    <p class="tag">امشِ بالشرارة في السلك المضيء إلى المصباح النائم... ولا تلمس الحافة!</p>
+    <button type="button" id="btnPlay" class="sh-btn play" aria-label="العب" title="العب (Enter)">▶ <span id="playLabel">المرحلة 1</span></button>
+    <button type="button" id="btnRush" class="sh-btn rush" disabled>⚡ سباق السلك <b id="rushLabel">🔒</b></button>
+    <div class="row">
+      <button type="button" id="btnMap" class="sh-btn light">🗺 المراحل <b id="titleStars" dir="ltr">0⭐</b></button>
+      <button type="button" id="btnSkins" class="sh-btn pink">✨ الشرارات <i id="skinsNew" class="dot" hidden></i></button>
+    </div>
+    <p class="howto">🖱 لا تحتاج إلى الضغط: الشرارة تتبع الفأرة · 🔋 كل لمسة تأخذ خانة من البطارية · ⌨ أو الأسهم</p>
+  </section>
+
+  <section id="scrMap" class="screen dim" aria-label="المراحل" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="mapBack" class="sh-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>المراحل</h2><span class="chip"><b id="mapStars" dir="ltr">0⭐</b></span></div>
+      <div id="worlds" class="worlds"></div>
+    </div>
+  </section>
+
+  <section id="scrSkins" class="screen dim" aria-label="الشرارات" hidden>
+    <div class="card list">
+      <div class="head"><button type="button" id="skinsBack" class="sh-btn round light" aria-label="رجوع" title="رجوع (Esc)">→</button><h2>الشرارات</h2><span class="chip"><b id="skinsStars" dir="ltr">0⭐</b></span></div>
+      <p class="sub">اجمع النجوم لتفتح ألوانًا جديدة لشرارتك!</p>
+      <div id="skins" class="skins"></div>
+    </div>
+  </section>
+
+  <section id="scrPause" class="screen dim" aria-label="استراحة" hidden>
+    <div class="card">
+      <h2>استراحة</h2>
+      <button type="button" id="btnResume" class="sh-btn go">تابع ▶</button>
+      <div class="row">
+        <button type="button" id="btnRestart" class="sh-btn" title="من جديد (R)">↻ من جديد</button>
+        <button type="button" id="btnHome" class="sh-btn light">🏠 خروج</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scrResult" class="screen dim" aria-label="النتيجة" hidden>
+    <div class="card">
+      <h2 id="resTitle">أضأت المصباح!</h2>
+      <p id="resSub" class="sub"></p>
+      <div id="resStars" class="stars" dir="ltr"><i>★</i><i>★</i><i>★</i></div>
+      <div class="chips">
+        <span class="chip"><small>لمسات</small><b id="resTouch" dir="ltr">0</b></span>
+        <span class="chip"><small>الوقت</small><b id="resTime" dir="ltr">0</b></span>
+        <span class="chip"><small>البرق</small><b id="resBolts" dir="ltr">0</b></span>
+        <span id="resCrown" class="chip crown"><small>👑 وقت التاج</small><b id="resGold" dir="ltr">0</b></span>
+      </div>
+      <p id="resNews" class="news" hidden></p>
+      <div class="row">
+        <button type="button" id="resMap" class="sh-btn light" aria-label="المراحل">🗺</button>
+        <button type="button" id="resAgain" class="sh-btn" title="مرة أخرى (R)">↻ مرة أخرى</button>
+        <button type="button" id="resNext" class="sh-btn go" title="التالي (Enter)">التالي ▶</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scrOver" class="screen dim" aria-label="نهاية السباق" hidden>
+    <div class="card">
+      <h2 id="overTitle">انقطع السلك!</h2>
+      <p class="sub">سباق السلك</p>
+      <div class="big"><b id="overScore" dir="ltr">0</b><small>نقطة</small></div>
+      <div class="chips">
+        <span class="chip"><small>المسافة (م)</small><b id="overMetres" dir="ltr">0</b></span>
+        <span class="chip"><small>البرق</small><b id="overBolts" dir="ltr">0</b></span>
+        <span class="chip"><small>الأفضل</small><b id="overBest" dir="ltr">0</b></span>
+      </div>
+      <div class="row">
+        <button type="button" id="overHome" class="sh-btn light" aria-label="القائمة">🏠</button>
+        <button type="button" id="overAgain" class="sh-btn go" title="مرة أخرى (R / Enter)">↻ مرة أخرى</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="levels.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

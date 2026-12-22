@@ -48,7 +48,7 @@ async function open(t) {
       }
     });
   });
-  await page.goto(`${server.origin}/games/crab-volley/`, { waitUntil: 'load' });
+  await page.goto(`${server.origin}/games/crab-volley/classic.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.CV);
   return page;
 }

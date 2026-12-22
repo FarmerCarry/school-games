@@ -22,7 +22,7 @@ test('engine.js is pure: zero DOM, zero Kit, zero Math.random, zero storage/netw
 });
 
 test('static asset & contract checks: zero-title RTL HTML, zero-blur CSS, clean thumb.svg, 60fps art.js', () => {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(gameDir, 'classic.html'), 'utf8');
   assert.match(html, /<html\s+lang="ar"\s+dir="rtl">/);
   assert.doesNotMatch(html, /type\s*=\s*["']module["']/i);
   assert.doesNotMatch(html, /id="scrTitle"/, 'zero-title boot removes blocking title overlay');
@@ -32,7 +32,7 @@ test('static asset & contract checks: zero-title RTL HTML, zero-blur CSS, clean 
     'scrResult', 'btnNextWave', 'btnAgain', 'btnResDuo', 'btnResShop',
     'scrShop', 'btnShopBack'
   ]) {
-    assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
+    assert.ok(html.includes(`id="${id}"`), `classic.html contains #${id}`);
   }
 
   const css = fs.readFileSync(path.join(gameDir, 'style.css'), 'utf8');

@@ -53,7 +53,7 @@ async function game(t, { save, failSave = false, reduced = true } = {}) {
       return write.apply(this, arguments);
     };
   }, { save, failSave, KEY });
-  await page.goto(`${server.origin}/games/frog-pinball/`);
+  await page.goto(`${server.origin}/games/frog-pinball/classic.html`);
   await page.waitForFunction(() => window.__game && window.fp.step);
   await page.evaluate(() => document.fonts.ready);
   return page;

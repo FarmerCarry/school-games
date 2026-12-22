@@ -44,7 +44,7 @@ async function gamePage(t, slug) {
       }
     });
   });
-  await page.goto(`${origin}/games/${slug}/`);
+  await page.goto(`${origin}/games/${slug}/classic.html`);
   await page.waitForFunction(() => window.__game && window.stepGame);
   return page;
 }

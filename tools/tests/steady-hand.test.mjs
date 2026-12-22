@@ -65,7 +65,7 @@ async function game(t, { save, dda = 0.3, lastTs, size = [1280, 720] } = {}) {
     };
   }, { save, dda, lastTs, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/steady-hand/`);
+  await page.goto(`${server.origin}/games/steady-hand/classic.html`);
   await page.waitForFunction(() => window.__game && window.sh.step);
   return page;
 }

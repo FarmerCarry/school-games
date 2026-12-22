@@ -26,11 +26,11 @@ test('data.js and engine.js are pure: zero DOM, zero Kit, zero Math.random, zero
 });
 
 test('static asset & contract checks: RTL HTML, zero-blur CSS, 60fps art.js, clean thumb.svg', () => {
-  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(gameDir, 'classic.html'), 'utf8');
   assert.match(html, /<html\s+lang="ar"\s+dir="rtl">/);
   assert.doesNotMatch(html, /type\s*=\s*["']module["']/i);
   for (const id of ['game', 'hud', 'playBtn', 'pauseBtn', 'pause', 'resumeBtn', 'restartBtn', 'confirm', 'yesBtn', 'noBtn', 'welcome', 'collectBtn', 'result', 'shop']) {
-    assert.ok(html.includes(`id="${id}"`), `index.html contains #${id}`);
+    assert.ok(html.includes(`id="${id}"`), `classic.html contains #${id}`);
   }
   const css = fs.readFileSync(path.join(gameDir, 'style.css'), 'utf8');
   assert.doesNotMatch(css, /backdrop-filter\s*:/i);

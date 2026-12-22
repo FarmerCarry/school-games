@@ -54,7 +54,7 @@ async function open(t, { save, failSave = false, prefer = [5, 7, 3, 8, 6, 4, 2, 
   }, { save, failSave, KEY, prefer });
   // the computer thinks on a timer: the page clock stands still until a test lets it run
   await page.clock.install();
-  await page.goto(`${server.origin}/games/tic-tac-toe/`);
+  await page.goto(`${server.origin}/games/tic-tac-toe/classic.html`);
   await page.waitForFunction(() => window.__game && window.ctl.step);
   await page.clock.pauseAt(Date.now() + 60_000);
   return page;

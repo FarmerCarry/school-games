@@ -555,6 +555,39 @@ test('telemetry: frames count only while engaged and in a round, never the first
   assert.ok(updates > 0, 'the loop still runs its updates');
 });
 
+test('2D software backing is opt-in, preserves transparency and leaves hardware renderers alone', () => {
+  const { Kit } = harness();
+  const calls = [];
+  const canvas = {
+    style: {},
+    getContext(type, opts) {
+      assert.equal(type, '2d');
+      calls.push(opts && { ...opts });
+      return { setTransform() {} };
+    }
+  };
+  Kit.canvas2D(canvas);
+  assert.deepEqual(calls.pop(), { alpha: true }, 'also works without the WebGL utility');
+  let probes = 0;
+  let driver = { software: true, renderer: 'Google SwiftShader' };
+  Kit.webgl = { probe() { probes++; return driver; } };
+  Kit.fit(canvas, 960, 540);
+  assert.equal(calls.pop(), undefined);
+  Kit.fit(canvas, 960, 540, { webgl: true });
+  assert.equal(probes, 0, 'no probing for classic games or WebGL drawing buffers');
+  Kit.fit(canvas, 960, 540, { alpha: false });
+  Kit.canvas2D(canvas);
+  assert.deepEqual(calls.splice(0), [
+    { alpha: false, willReadFrequently: true },
+    { alpha: true, willReadFrequently: true }
+  ]);
+  for (const renderer of ['Mesa Intel UHD', 'ANGLE (NVIDIA)', 'Mesa llvmpipe']) {
+    driver = { software: renderer.includes('Mesa'), renderer };
+    Kit.fit(canvas, 960, 540, { alpha: true });
+    assert.equal(!!calls.pop().willReadFrequently, renderer.includes('llvmpipe'));
+  }
+});
+
 test('Kit.fit defaults maxDpr to 1.5, enforces Math.min(maxDpr, lightCap()), and clamps gfx-light to 0.85', () => {
   const makeCanvas = () => ({ style: {}, width: 0, height: 0, getContext: () => ({ setTransform() {} }), getBoundingClientRect: () => ({ left: 0, top: 0 }) });
   const fitWith = ({ dpr = 2, stored = {}, nav, opts } = {}) => {

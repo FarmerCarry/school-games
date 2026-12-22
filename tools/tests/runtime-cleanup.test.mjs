@@ -83,7 +83,7 @@ async function game(t, id, { deferFonts = false } = {}) {
       };
     }
   }, { id, deferFonts });
-  await page.goto(`${server.origin}/games/${id}/`);
+  await page.goto(`${server.origin}/games/${id}/classic.html`);
   await page.waitForFunction(() => window.__game);
   await page.evaluate(deferred => deferred ? runtime.waitNativeFonts() : document.fonts.ready, deferFonts);
   return page;

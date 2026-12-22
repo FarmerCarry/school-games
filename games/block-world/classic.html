@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عالم المكعبات</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="عالم المكعبات: اسحب بالفأرة أو استخدم الأسهم للحفر نحو صندوق الكنز بالأسفل، ومسافة أو نقرة يمين لتفجير TNT."></canvas>
+<button type="button" id="pausebtn" class="pbtn" aria-label="إيقاف مؤقت" title="إيقاف مؤقت (P / Esc)">❚❚</button>
+<button type="button" id="playBtn" hidden aria-hidden="true" tabindex="-1">ابدأ</button>
+
+<div id="ui">
+  <!-- Zero-Title Live Vertical Mine HUD -->
+  <div id="hud">
+    <div class="hud-left">
+      <div class="stat-pill stage-pill"><span>⛏️</span><b id="hudStage">منجم 1</b></div>
+      <div class="stat-pill gem-pill"><span>💎</span><b id="hudGems" dir="ltr">0</b></div>
+      <div class="stat-pill time-pill"><span>⏱️</span><b id="hudTime" dir="ltr">0</b><span>ث</span></div>
+      <div class="fuel-pill" title="وقود النفاثة">
+        <span>🚀</span>
+        <div class="fuel-bar"><i id="fuelFill"></i></div>
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <div class="mode-toggle" role="group" aria-label="وضع اللعب">
+        <button type="button" id="modeSurv" class="mbtn on" aria-pressed="true">⛏️ منجم الكنز</button>
+        <button type="button" id="modeFree" class="mbtn" aria-pressed="false">🧱 وضع البناء</button>
+      </div>
+      <button type="button" id="resumeStageBtn" class="resume-chip" hidden>▶ تابع منجم 2</button>
+      <div class="stratum-pill" id="hudStratum">العشب والتراب</div>
+    </div>
+
+    <button type="button" id="tntBtn" class="tnt-fab" aria-label="إسقاط قنبلة TNT" title="قنبلة TNT (مسافة أو نقرة يمين)">
+      <span class="tnt-ico">💣</span>
+      <span class="tnt-meta">
+        <span class="tnt-row"><b>قنبلة TNT</b><small id="tntAmmo" dir="ltr">3/3</small></span>
+        <span class="tnt-key"><span class="sg-key">مسافة</span> أو نقرة يمين</span>
+      </span>
+    </button>
+
+    <div id="coachStrip" class="coach-strip">
+      <span>⛏️ اسحب بالفأرة أو <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">↓</span><span class="sg-key">→</span></span> للحفر للأسفل</span>
+      <span>•</span>
+      <span>💣 <span class="sg-key">مسافة</span> تفجير TNT</span>
+    </div>
+
+    <!-- Creative / Build Sandbox 4-block quick-build bar -->
+    <div id="sandboxBar" class="sandbox-bar" hidden role="group" aria-label="اختر مكعب للبناء (نقرة يمين)"></div>
+
+    <div id="banner" class="mine-banner" hidden></div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <section id="pause" class="ov dim" aria-label="إيقاف مؤقت" hidden>
+    <div class="panel pause-panel">
+      <h2>استراحة</h2>
+      <div class="pause-stats" id="pauseStats"></div>
+      <div class="btn-row">
+        <button type="button" class="sg-btn good" id="resumeBtn">▶ متابعة</button>
+        <button type="button" class="sg-btn" id="restartBtn">↻ أعد المنجم</button>
+      </div>
+      <div class="hint2"><span dir="ltr"><span class="sg-key">P</span></span> متابعة • <span dir="ltr"><span class="sg-key">R</span></span> إعادة</div>
+    </div>
+  </section>
+
+  <!-- Victory Result Card with 1-Click Upgrades & Next Deeper Shaft -->
+  <section id="result" class="ov dim" aria-label="نتيجة المنجم" hidden>
+    <div class="panel result-panel">
+      <h2 id="resTitle">🎉 فتحت صندوق الكنز!</h2>
+      <div class="res-stars" id="resStars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
+      <div class="res-summary">
+        <div class="stat-pill gem-pill"><span>💎</span><b id="resGems" dir="ltr">+0</b></div>
+        <div class="stat-pill star-pill"><span>🏆</span><b id="resScore" dir="ltr">0</b></div>
+        <div class="stat-pill time-pill"><span>⏱️</span><b id="resTime" dir="ltr">0</b><span>ث</span></div>
+        <div class="stat-pill"><span>🏦 رصيدك:</span><b id="resBank" dir="ltr">0</b></div>
+      </div>
+      <div id="resSub" class="res-sub"></div>
+
+      <div class="up-head">⚡ طوّر حفّارك وقنابل TNT للمنجم الأعمق</div>
+      <div id="upgradeGrid" class="up-grid"></div>
+
+      <div class="btn-row">
+        <button type="button" class="hero-play" id="againBtn">▶ المنجم التالي</button>
+        <button type="button" class="sg-btn secondary" id="replayBtn">↻ أعد نفس المنجم</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script src="render.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

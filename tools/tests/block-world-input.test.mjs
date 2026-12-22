@@ -50,7 +50,7 @@ async function openMine(t) {
       }
     });
   });
-  await page.goto(`${origin}/games/block-world/`);
+  await page.goto(`${origin}/games/block-world/classic.html`);
   await page.waitForFunction(() => window.__game && window.stepGame);
   return page;
 }

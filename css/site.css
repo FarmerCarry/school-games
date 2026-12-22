@@ -62,11 +62,11 @@ body {
   font-weight: 500;
   color: var(--ink);
   background-color: var(--sky);
+  /* Paint the two dots together in one repeating tile. */
   background-image:
-    radial-gradient(circle at 12px 12px, rgba(255, 255, 255, 0.55) 2.2px, transparent 3px),
-    radial-gradient(circle at 36px 36px, rgba(255, 255, 255, 0.35) 1.6px, transparent 2.4px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' fill='white'%3E%3Ccircle cx='12' cy='12' r='2.6' opacity='.55'/%3E%3Ccircle cx='36' cy='36' r='2' opacity='.35'/%3E%3C/svg%3E"),
     linear-gradient(180deg, #c9eaff 0%, var(--sky) 40%, var(--sky-2) 100%);
-  background-size: 48px 48px, 48px 48px, 100% 100%;
+  background-size: 48px 48px, 100% 100%;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
 }
@@ -100,7 +100,7 @@ h1, h2, h3 { font-weight: 700; margin: 0; }
   align-items: center;
   gap: 14px;
   padding: 0 var(--pad);
-  background: rgba(255, 255, 255, 0.96);
+  background: #fcfeff;
   box-shadow: 0 3px 0 rgba(28, 34, 80, 0.08), 0 6px 18px rgba(28, 34, 80, 0.08);
 }
 
@@ -115,10 +115,11 @@ h1, h2, h3 { font-weight: 700; margin: 0; }
 .logo:empty { width: 199px; }
 .logo-svg { display: block; height: 48px; width: auto; overflow: visible; }
 .logo-svg .lw { font-family: var(--font); font-weight: 700; font-size: 36px; text-anchor: middle; }
-.logo-word { animation: logoBob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 80%; }
+/* Let the logo settle while students browse. Hover still plays the jump. */
+.logo-word { animation: logoBob 2.4s ease-in-out; transform-box: fill-box; transform-origin: 50% 80%; }
 .logo-icon { transform-box: fill-box; transform-origin: 50% 50%; }
-.logo-spark path { transform-box: fill-box; transform-origin: 50% 50%; animation: twinkle 2.4s ease-in-out infinite; }
-.logo-spark .sp2 { animation-delay: 1.2s; }
+.logo-spark path { transform-box: fill-box; transform-origin: 50% 50%; animation: twinkle 1.6s ease-in-out; }
+.logo-spark .sp2 { animation-delay: 0.8s; }
 .logo:hover { transform: rotate(2deg) scale(1.04); }
 .logo:hover .logo-icon { animation: wiggle 0.5s ease; }
 .logo:hover .logo-word { animation: logoJump 0.6s cubic-bezier(.3, 1.6, .5, 1); }
@@ -252,6 +253,7 @@ body.route-play { --hdr: 48px; }
   width: 100%;
   margin: 0 auto;
   overflow-x: auto;
+  scroll-padding-inline: 9px;
   scrollbar-width: none;
 }
 .chips::-webkit-scrollbar { display: none; }
@@ -313,6 +315,7 @@ body.route-play { --hdr: 48px; }
 .chip.on .chip-ico { background: rgba(255, 255, 255, 0.24); }
 .chip.on .chip-cnt { background: #fff; color: var(--cc); }
 .chip.on:hover { color: #fff; }
+.chip:focus-visible { outline-offset: 2px; outline-width: 3px; }
 
 /* ------------------------------------------------------------ main */
 .app {
@@ -330,9 +333,8 @@ body.route-play { --hdr: 48px; }
 .sec { margin: 14px 0 24px; }
 .bento-sec { margin-top: 6px; margin-bottom: 20px; }
 .shelf-sec { margin: 14px 0 20px; }
-.sec:not(.bento-sec) { content-visibility: auto; contain-intrinsic-size: auto 500px; }
-.shelf-sec { contain-intrinsic-size: auto 230px; }
-.app.restoring .sec:not(.bento-sec) { content-visibility: visible; }
+/* Reserve the actual grid height from the first layout. Square cards need
+   no image bytes to size themselves, even in a two-column phone layout. */
 .sec-head {
   display: flex;
   align-items: center;
@@ -379,6 +381,8 @@ body.route-play { --hdr: 48px; }
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--gap);
+  /* Keep the featured art together when the next shelf scrolls into view. */
+  transform: translateZ(0);
 }
 .hero-wrap {
   grid-column: span 2;
@@ -399,7 +403,23 @@ body.route-play { --hdr: 48px; }
   position: relative;
   display: block;
 }
+/* Skip offscreen card contents without estimating the height of whole shelves.
+   Leave enough room around the square for the hover lift and focus ring. */
+@supports (overflow-clip-margin: 36px) {
+  .grid .tile-wrap {
+    aspect-ratio: 1;
+    content-visibility: auto;
+    overflow-clip-margin: 36px;
+  }
+}
+/* Desktop already keeps a texture per card. Reuse it as cards scroll
+   under the header, including when they return from outside the viewport. */
+@media (min-width: 900px) and (max-resolution: 1.5dppx) {
+  .tile-wrap { transform: translateZ(0); }
+  .grid .tile-wrap { content-visibility: visible; }
+}
 .tile {
+  scroll-margin-block: 12px;
   position: relative;
   display: block;
   width: 100%;
@@ -408,7 +428,7 @@ body.route-play { --hdr: 48px; }
   border-radius: var(--radius);
   background: var(--c);
   box-shadow: var(--shadow);
-  transition: transform 0.2s cubic-bezier(.3, 1.6, .5, 1), box-shadow 0.2s ease;
+  transition: transform 0.2s cubic-bezier(.3, 1.6, .5, 1);
   isolation: isolate;
   cursor: pointer;
 }
@@ -461,8 +481,46 @@ body.route-play { --hdr: 48px; }
   opacity: 1;
   transform: none;
 }
-.tile-fav:hover { transform: scale(1.14); background: #fff; }
+.tile-fav:hover { transform: scale(1.14); }
+@media (hover: hover) and (pointer: fine) {
+  .tile-fav:not(.on):is(:hover, :focus-visible) { background: var(--ink); }
+  .tile-fav.on:is(:hover, :focus-visible) { background: #fff; border-color: #ff9ab6; }
+}
 .tile-fav:active { transform: scale(0.92); }
+.tile-wrap .badges { max-width: calc(100% - 48px); flex-wrap: wrap; justify-content: flex-end; }
+
+/* Touch screens have no hover reveal. Keep a compact heart with a larger
+   tap area, clear of both the badges and the adjacent game. */
+@media (any-pointer: coarse) {
+  .tile-wrap .tile-fav {
+    inset-inline-start: 2px;
+    top: 2px;
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+    transform: none;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    touch-action: manipulation;
+  }
+  .tile-fav span {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: rgba(20, 24, 56, 0.82);
+    box-shadow: 0 2px 4px rgba(20, 24, 56, 0.3);
+    font-size: 16px;
+  }
+  .tile-fav.on span { background: #fff; border-color: #ff9ab6; }
+  .tile-fav:active span { transform: scale(0.92); }
+  .tile-wrap .badges { max-width: calc(100% - 56px); gap: 3px; }
+  .tile-wrap .badge:not(.badge-crown) { min-width: 23px; height: 23px; font-size: 12px; }
+  .tile-wrap .badge.badge-new { padding-inline: 5px; }
+}
 
 .art {
   position: absolute;
@@ -487,8 +545,11 @@ body.route-play { --hdr: 48px; }
   -webkit-user-drag: none;
 }
 .tile.loaded .art img { opacity: 1; }
-.tile.loaded .art { background: none; }
-.bento-grid .art img { opacity: 1; transition: none; }
+.tile.loaded, .tile.loaded .art { background: none; }
+/* Avoid repainting several rows of layered gradients and translucent
+   thumbnails on a fast scroll. Broken thumbnails retain the fallback art. */
+.grid .tile:not(.loaded):not(.noimg) .art { background: var(--c); }
+.grid .art img, .bento-grid .art img { opacity: 1; transition: none; }
 
 /* Fallback art: created lazily only when the thumbnail can't load. */
 .fb {
@@ -909,6 +970,7 @@ body.route-play { --hdr: 48px; }
 .stage-wrap { width: min(100%, calc((100vh - 122px) * 16 / 9)); max-width: 100%; }
 .stage {
   position: relative;
+  container-type: inline-size;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 20px;
@@ -983,6 +1045,40 @@ body.route-play { --hdr: 48px; }
 .stage-msg[hidden] { display: none; }
 .stage-msg span { font-size: 18px; font-weight: 500; opacity: 0.85; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+/* The player can be short in landscape even on a wide screen. Give the
+   controls a full row and keep both recovery actions inside the frame. */
+@container (max-width: 500px) {
+  .stage.loading .stage-loading {
+    display: grid;
+    grid-template-columns: auto minmax(0, max-content);
+    place-content: center;
+    padding: 10px 14px;
+    gap: 12px 18px;
+    font-size: clamp(16px, 5.6cqw, 20px);
+    line-height: 1.4;
+  }
+  .stage-art-wrap, .stage-thumb {
+    width: clamp(44px, 16cqw, 76px);
+    height: clamp(44px, 16cqw, 76px);
+    border-radius: 12px;
+  }
+  .stage-spin { width: 26px; height: 26px; bottom: -6px; inset-inline-end: -8px; }
+  .stage-cue {
+    grid-column: 1 / -1;
+    justify-self: center;
+    gap: 6px 8px;
+    padding: 6px 10px;
+    border-radius: 16px;
+    font-size: 14px;
+  }
+  .stage-cue .keys { justify-content: center; }
+  .stage-msg { padding: 10px 14px; font-size: 18px; gap: 7px; line-height: 1.4; }
+  .stage-msg .empty-emoji { display: none; }
+  .stage-msg span { font-size: 14px; }
+  .stage-actions { gap: 8px; }
+  .stage-actions .pbtn { font-size: 14px; height: 44px; padding: 0 12px; }
+}
 
 /* Play next: one game offered between rounds, docked compactly at top-center of the stage
    (games place result buttons in the middle/bottom and HUDs in the corners; stays inside stage for fullscreen). */
@@ -1114,12 +1210,26 @@ body.route-play { --hdr: 48px; }
 .pbtn.fs:hover { background: #00578c; }
 .pbtn.pop .heart { animation: pop 0.45s cubic-bezier(.3, 1.8, .5, 1); }
 .pbtn.spin > span:first-child { animation: spin 0.5s ease; }
-.heart { display: inline-block; }
+.pbtn.fav .heart {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.pbtn.fav.on .heart { fill: currentColor; }
 
 /* A short laptop viewport produces a narrower stage than its window. Keep
    its three actions together while preserving clear heart control visibility. */
 .stage-wrap.compact .play-bar { flex-wrap: nowrap; gap: 8px; padding-inline: 10px; }
-.stage-wrap.compact .pb-info { flex: 1 1 auto; }
+.stage-wrap.compact .pb-info { flex: 1 1 0; container-type: inline-size; }
+.stage-wrap.compact .pb-title {
+  font-size: 17px;
+  font-size: clamp(16px, 10cqi, 22px);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .stage-wrap.compact .pb-btns { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
 .stage-wrap.compact .pb-lbl { display: none; }
 .stage-wrap.compact .update-note { flex: 0 1 auto; min-width: 0; padding: 5px 12px; font-size: 14px; }
@@ -1141,6 +1251,8 @@ body.route-play { --hdr: 48px; }
 .ctl-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 .ctl-list.ctl-collapsed .ctl-extra { display: none; }
 .ctl-more {
+  min-height: 44px;
+  scroll-margin-block: 8px;
   margin-top: 6px;
   padding: 3px 11px;
   border: 0;
@@ -1153,6 +1265,10 @@ body.route-play { --hdr: 48px; }
 }
 .ctl-more:hover { background: #dfeaff; }
 .keys { display: flex; flex-wrap: wrap; gap: 4px; direction: ltr; unicode-bidi: isolate; }
+/* Start the Arabic guide on the right while arrow pairs still read left to right. */
+@media (pointer: coarse) {
+  .keys .gesture { order: 1; }
+}
 .act { font-size: 13.5px; font-weight: 700; color: var(--ink-soft); }
 .kc {
   display: inline-flex;
@@ -1265,7 +1381,32 @@ body.route-play { --hdr: 48px; }
 .play-bar.has-update .pb-btns .pb-lbl,
 .stage-wrap.compact .play-bar.has-update .pb-btns .pbtn.fav .pb-lbl { display: none; }
 .stage-wrap.compact .play-bar.has-update .pb-btns .pbtn.fav { width: 38px; padding: 0; }
+/* The stage can be much narrower than the viewport in landscape. Give
+   an available update its own row so it never covers the title or buttons. */
+.stage-wrap.compact .play-bar.has-update { flex-wrap: wrap; }
+.stage-wrap.compact .play-bar.has-update .update-note {
+  order: 1;
+  flex: 1 0 100%;
+  min-height: 44px;
+  justify-content: center;
+}
 .update-note b { color: #1c2250; text-decoration: underline; text-underline-offset: 3px; }
+/* Very short landscape windows have space beside the game but none below
+   the controls. Widen just the toolbar for as long as the update is visible. */
+@media (min-width: 440px) and (max-height: 540px) {
+  .stage-wrap.compact .play-bar.has-update {
+    --row: min(550px, 100vw - 32px);
+    width: max(100%, var(--row));
+    margin-inline: min(0px, 50% - var(--row) / 2);
+    flex-wrap: nowrap;
+  }
+  .stage-wrap.compact .play-bar.has-update .update-note { order: 0; flex: 0 0 auto; }
+  .stage-wrap.compact .update-note .un-star { display: none; }
+  .stage-wrap.compact .update-note .un-text { font-size: 0; }
+  .stage-wrap.compact .update-note b { font-size: 14px; }
+  .stage-wrap.compact .pb-btns .pbtn.fav .pb-lbl { display: none; }
+  .stage-wrap.compact .pb-btns .pbtn.fav { width: 38px; padding: 0; }
+}
 .update-note .un-star, .update-note .un-icon { font-size: 20px; }
 .update-note .un-icon { display: inline-block; animation: update-spin 2.4s ease-in-out infinite; }
 .update-note:hover { background: #ffd83a; }
@@ -1302,7 +1443,7 @@ body.route-play { --hdr: 48px; }
 }
 @media (max-width: 700px) {
   .starter-hint { display: none; }
-  :root { --hdr: 108px; }
+  :root { --hdr: 60px; }
   body.route-play { --hdr: 48px; }
   .topbar { flex-wrap: wrap; gap: 4px; padding-block: 5px; }
   .route-play .topbar { flex-wrap: nowrap; }
@@ -1329,10 +1470,34 @@ body.route-play { --hdr: 48px; }
   .stage-wrap.compact .pb-btns .pbtn.fav .pb-lbl,
   .pbtn.fav .pb-lbl { display: none; }
   .stage-wrap.compact .pb-btns .pbtn.fav { width: 38px; padding: 0; }
-  .stage-msg { padding: 10px; font-size: 17px; gap: 8px; }
-  .stage-msg span { font-size: 14px; }
-  .stage-actions { gap: 8px; }
-  .stage-actions .pbtn { font-size: 14px; height: 36px; padding: 0 12px; }
+}
+@media (pointer: coarse) {
+  .play-bar .pbtn { min-width: 44px; min-height: 44px; }
+  .stage-wrap.compact .play-bar { gap: 5px; padding-inline: 6px; }
+  .stage-wrap.compact .pb-btns { gap: 5px; }
+  .stage-wrap.compact .pb-btns .pbtn.fav { width: 44px; padding: 0; }
+  .stage-wrap.compact .pb-btns .pbtn.fav .pb-lbl { display: none; }
+}
+@media (max-width: 500px) {
+  :root { --hdr: 108px; }
+  body:not(.route-play) .topbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 38px;
+    grid-template-rows: 46px 40px;
+    gap: 6px 10px;
+    align-content: center;
+    padding-bottom: 8px;
+  }
+  .logo { grid-area: 1 / 1 / 2 / 3; justify-self: start; }
+  .tc { grid-area: 1 / 2 / 2 / -1; justify-self: end; }
+  .new-student, body:not(.route-play) .surprise {
+    margin: 0;
+    justify-content: center;
+    height: 38px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+  .ns-text, body:not(.route-play) .surprise-text { display: inline; }
 }
 @media (max-width: 400px) {
   .logo-svg { height: 38px; }
@@ -1341,6 +1506,16 @@ body.route-play { --hdr: 48px; }
   .tc i { display: none; }
   .tc small { font-size: 10px; }
   .tc b { font-size: 12.5px; }
+}
+
+/* Keep a focused cover and its title visible below the header on
+   landscape phones. Nine equal tiles fit three rows on narrow screens. */
+@media (orientation: landscape) and (max-height: 440px) and (max-width: 780px) {
+  .bento-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero-wrap { grid-area: auto; }
+}
+@media (orientation: landscape) and (max-height: 440px) and (min-width: 781px) {
+  .bento-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 /* ------------------------------------------------------------ animations */
@@ -1355,8 +1530,9 @@ body.route-play { --hdr: 48px; }
   100% { transform: translateY(0) scale(1); }
 }
 @keyframes twinkle {
-  0%, 100% { transform: scale(0.6) rotate(0); opacity: 0.4; }
-  50% { transform: scale(1.15) rotate(45deg); opacity: 1; }
+  0%, 100% { transform: none; opacity: 1; }
+  30% { transform: scale(0.6) rotate(0); opacity: 0.4; }
+  70% { transform: scale(1.15) rotate(45deg); opacity: 1; }
 }
 @keyframes wiggle {
   0%, 100% { transform: rotate(0); }
@@ -1395,10 +1571,17 @@ body.route-play { --hdr: 48px; }
 }
 
 .pbtn[hidden], .offline-status [hidden] { display: none; }
-.offline-status { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; }
+/* The offline check starts after load. Reserve space for its status and retry
+   control so the bottom of the catalog stays put when they appear. */
+.offline-status { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; min-height: 38px; margin-top: 10px; font-size: 15px; }
 .offline-status span { padding: 4px 12px; }
+@media (max-width: 500px) {
+  .offline-status { min-height: 81px; align-content: center; }
+}
 
 @media (prefers-reduced-motion: reduce) {
+  .logo-word, .logo-spark path, .logo-icon { animation: none !important; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+[data-sg-motion="reduce"] :is(.logo-word, .logo-spark path, .logo-icon) { animation: none !important; }
 [data-sg-motion="reduce"] *, [data-sg-motion="reduce"] *::before, [data-sg-motion="reduce"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }

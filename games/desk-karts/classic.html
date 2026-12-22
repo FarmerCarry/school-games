@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سباق المكاتب</title>
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="play">
+<canvas id="scene" tabindex="0" aria-label="حلبة سباق المكاتب ثلاثية الأبعاد"></canvas>
+
+<!-- Non-Blocking Live Racing HUD -->
+<div id="hud" class="hud">
+  <div class="hud-top">
+    <div class="hud-stats">
+      <button id="btnPause" class="icon-btn" type="button" aria-label="استراحة" title="استراحة (P / Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button>
+      <div class="pill place-pill p1st" id="hudPlaceWrap"><span class="ico">🏆</span><b id="hudPlace" dir="ltr">1/4</b></div>
+      <div class="pill prog-pill"><b id="hudProg" dir="ltr">0%</b></div>
+      <div class="pill coin-pill"><span class="ico">🪙</span><b id="hudCoins" dir="ltr">0</b></div>
+    </div>
+
+    <div class="track-tabs" role="group" aria-label="اختر الحلبة">
+      <button class="tab-btn active" type="button" data-track="0">1 الحساب</button>
+      <button class="tab-btn" type="button" data-track="1">2 الرسم</button>
+      <button class="tab-btn" type="button" data-track="2">3 العلوم</button>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btnDuo" class="chip-btn" type="button" aria-pressed="false" title="تبديل لاعب واحد أو لاعبين">👥 لاعبان</button>
+      <button id="btnGarage" class="chip-btn" type="button" title="كراج السيارات">🎨 الكراج</button>
+    </div>
+  </div>
+
+  <div id="banner" class="banner" hidden role="status"></div>
+
+  <div id="gridCue" class="grid-cue" role="status">
+    <span id="gridCueText">بدّل المسار بـ ← → أو الفأرة · واضغط مسافة للتيربو! 🏎️</span>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="minimap-wrap"><canvas id="minimap" width="136" height="92" aria-hidden="true"></canvas></div>
+    <div class="hud-right-bottom">
+      <button id="p1ItemSlot" class="item-slot dash-ready" type="button" aria-label="سلاح أو تيربو">
+        <span class="item-tag" id="p1ItemTag">تيربو</span>
+        <span class="item-ico" id="p1ItemIco">⚡</span>
+        <span class="item-key" id="p1ItemKey">مسافة / انقر</span>
+      </button>
+      <div class="item-slot p2-slot dash-ready" id="p2ItemSlot" hidden aria-label="سلاح اللاعب 2">
+        <span class="item-tag">2P</span>
+        <span class="item-ico" id="p2ItemIco">⚡</span>
+        <span class="item-key">↑ / Enter</span>
+      </div>
+      <div class="speed-pill" id="hudSpeedWrap">
+        <b id="hudSpeed" dir="ltr">0</b>
+        <span class="speed-unit">كم/س</span>
+        <span class="speed-bolt" aria-hidden="true">⚡</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Garage Overlay (Non-blocking modal from HUD) -->
+<div id="scrGarage" class="overlay" hidden aria-modal="true" role="dialog" aria-label="كراج السيارات">
+  <div class="card card-wide">
+    <div class="card-head"><h2>🎨 كراج السيارات</h2><span class="mini-pill" id="garageCoins">🪙 <b>0</b></span></div>
+    <div class="garage-sec"><h3>هيكل السيارة</h3><div id="bodyGrid" class="skin-grid"></div></div>
+    <div class="garage-sec"><h3>لون الطلاء</h3><div id="paintGrid" class="paint-grid"></div></div>
+    <div class="card-foot"><button id="btnGarageBack" class="sg-btn good" type="button">رجوع للسباق ▶</button></div>
+  </div>
+</div>
+
+<!-- Pause Overlay -->
+<div id="scrPause" class="overlay" hidden aria-modal="true" role="dialog" aria-label="استراحة">
+  <div class="card">
+    <h2>⏸ استراحة</h2>
+    <p class="card-sub" id="pauseSub">مكتب الحساب · 3 مسارات سريعة!</p>
+    <p class="keys-sub">
+      <span dir="ltr"><span class="sg-key">←</span><span class="sg-key">→</span> / <span class="sg-key">AD</span> / الفأرة</span> مسار ·
+      <span dir="ltr"><span class="sg-key">مسافة</span> / <span class="sg-key">↑</span> / انقر</span> سلاح وتيربو
+    </p>
+    <div class="btn-col">
+      <button id="btnResume" class="sg-btn good" type="button">▶ متابعة</button>
+      <button id="btnRestart" class="sg-btn" type="button">🔄 إعادة السباق</button>
+      <button id="btnPauseDuo" class="sg-btn secondary" type="button">👥 وضع لاعبين</button>
+    </div>
+  </div>
+</div>
+
+<!-- Result Overlay -->
+<div id="scrResult" class="overlay" hidden aria-modal="true" role="dialog" aria-label="نتيجة السباق">
+  <div class="card">
+    <div id="resNewBest" class="new-best" hidden>🏆 رقم قياسي جديد!</div>
+    <h2 id="resTitle">المركز الأول! 🏆</h2>
+    <div id="resStars" class="res-stars" aria-label="النجوم"><span class="star" data-i="1">★</span><span class="star" data-i="2">★</span><span class="star" data-i="3">★</span></div>
+    <div class="res-grid">
+      <div class="res-box"><span>المركز</span><b id="resPlace" dir="ltr">1/4</b></div>
+      <div class="res-box"><span>النقاط</span><b id="resScore" dir="ltr">0</b></div>
+      <div class="res-box"><span>العملات</span><b id="resCoins" dir="ltr">+0</b></div>
+    </div>
+    <div class="btn-row">
+      <button id="btnNext" class="sg-btn good" type="button">الحلبة التالية ▶</button>
+      <button id="btnAgain" class="sg-btn" type="button">سباق مجددًا 🔄</button>
+      <button id="btnResGarage" class="sg-btn secondary" type="button">🎨 الكراج</button>
+    </div>
+  </div>
+</div>
+
+<div id="scrError" class="overlay" hidden><div class="card"><h2>⚠️ تعذّر تشغيل العرض ثلاثي الأبعاد</h2><p class="card-sub">متصفح هذا الجهاز لا يدعم WebGL حاليًا. جرّب تحديث الصفحة أو فتحها في متصفح أحدث.</p></div></div>
+<div id="ctxNotice" class="banner banner-warn" hidden>جاري استعادة رسومات الحلبة...</div>
+<div id="live" class="sr-only" aria-live="polite"></div>
+
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/gfx.js"></script>
+<script src="../../shared/webgl.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="../../lib/three/three.min.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

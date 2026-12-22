@@ -85,7 +85,7 @@ async function openGame(t, { save, reducedMotion = 'reduce' } = {}) {
   }, { save });
 
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/recess-kitchen/`, { waitUntil: 'load' });
+  await page.goto(`${server.origin}/games/recess-kitchen/classic.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.rk && window.rk.run, null, { timeout: 15000 });
   return page;
 }

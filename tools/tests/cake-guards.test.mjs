@@ -40,7 +40,7 @@ async function game(t, { saved, reducedMotion = 'no-preference' } = {}) {
       return drawImage.apply(this, arguments);
     };
   }, saved);
-  await page.goto(`${server.origin}/games/cake-guards/`);
+  await page.goto(`${server.origin}/games/cake-guards/classic.html`);
   await page.waitForFunction(() => window.__game && window.cg.step);
   return page;
 }

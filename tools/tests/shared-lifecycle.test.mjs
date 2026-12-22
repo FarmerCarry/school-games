@@ -44,7 +44,7 @@ async function embeddedGame(t, slug) {
       gameMessages.push(e.data);
       if(e.data === 'sg:focus-portal') document.querySelector('#outside').focus();
     });
-  </script><iframe width="1280" height="720" src="${server.origin}/games/${slug}/index.html"></iframe>` }));
+  </script><iframe width="1280" height="720" src="${server.origin}/games/${slug}/classic.html"></iframe>` }));
   await page.goto(fixtureUrl);
   const frame = page.frames().find(f => f.parentFrame());
   await frame.waitForFunction(() => window.__game && window.stepGame);
@@ -123,13 +123,9 @@ test('shared preferences follow system motion, persist overrides and expose mute
 });
 
 test('optional font download failures preserve playable games in the real portal', async t => {
-  const cases = [
-    { slug: 'critter-mart', start: '#playBtn', playing: () => __game.mode === 'play' },
-    { slug: 'snake-arena', start: '#btnPlay', playing: () => __game.state === 'play' },
-    { slug: 'blob-battle', start: '#btnPlay', playing: () => __game.info().state === 'play' },
-    { slug: 'troll-level', start: '#btn-play', playing: () => __game.mode === 'play' },
-    { slug: 'block-burst', start: null, playing: () => __game.state === 'play' }
-  ];
+  const cases = ['critter-mart','snake-arena','blob-battle','troll-level','block-burst'].map(slug => ({
+    slug, start: '#btnPlay', playing: () => __game.mode === 'play'
+  }));
   for (const game of cases) await t.test(game.slug, async t => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
     t.after(() => context.close());

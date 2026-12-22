@@ -348,6 +348,73 @@ const heldKeys = {
 };
 for (const [slug, key] of Object.entries(heldKeys)) scenarios[slug].heldKey = key;
 
+// The archived editions still have their own entry points and controls.
+// Run SG_CLASSIC=1 npm run check to exercise those exact scenarios.
+// Each observation is tied to a player's action. Watching score or elapsed
+// time would pass even with the controls disconnected.
+const arcadeControls = {
+  'rail-rush': ['ArrowRight', 'racers[0].lane'],
+  'dino-3d': ['Space', 'racers[0].h'],
+  'egg-rush': ['ArrowRight', 'racers[0].x'],
+  'desk-karts': ['ArrowRight', 'racers[0].x'],
+  'neon-slope': ['ArrowRight', 'racers[0].x'],
+  'zoom-plus-one': ['ArrowUp', 'distance'],
+  'cloud-hop': ['Space', 'z'],
+  'troll-level': ['ArrowRight', 'x'],
+  'beat-dash': ['Space', 'jumps'],
+  'tunnel-blitz': ['ArrowRight', 'angle'],
+  'paper-glider': ['ArrowRight', 'x'],
+  'block-world': ['ArrowRight', 'x'],
+  'robo-swarm': ['Space', 'dashes'],
+  'balloon-blast': ['Space', 'placed'],
+  'magnet-mayhem': ['Space', 'people[0].cool'],
+  'chaos-island': ['Space', 'jumps'],
+  'tank-splat': ['Space', 'fired'],
+  'splat-strike': ['KeyF', 'fired'],
+  'snake-arena': ['ArrowRight', 'turns'],
+  'blob-battle': ['ArrowRight', 'x'],
+  'merge-2048': [null, 'moves', async page => {
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowLeft');
+  }],
+  'tic-tac-toe': ['Digit1', 'moves'],
+  'word-garden': ['Digit1', 'tries'],
+  'seek-zoom': ['ArrowRight', 'cursor'],
+  'steady-hand': ['ArrowRight', 'x'],
+  'critter-mart': ['Digit1', 'actions'],
+  'bonk-garden': ['KeyS', 'swings'],
+  'block-burst': [null, 'selected', async page => {
+    const [x,y] = await page.evaluate(() => {
+      const [u,v] = window.__game.project(4.75,.48,0);
+      // The portal scenario adapter maps this 1280x720 space to its iframe.
+      return [u*4/3, v*4/3];
+    });
+    await page.mouse.click(x,y);
+  }],
+  'free-kick': [null, 'shots', hold('Space')],
+  'penalty-cup': [null, 'shots', hold('Space')],
+  'crab-volley': ['Space', 'flips'],
+  'recess-kitchen': ['Space', 'flips'],
+  'skybound-golf': ['ArrowRight', 'angle'],
+  'lucky-lake': ['Space', 'rods[0].casts'],
+  'sandwich-tower': ['Space', 'drops'],
+  'pancake-flip': [null, 'flips', hold('Space')],
+  'ball-storm': ['Space', 'launches'],
+  'frog-pinball': ['ArrowLeft', 'flips'],
+  'cake-guards': ['Space', 'shots'],
+  'cannon-buckets': ['Space', 'shots'],
+  'candy-rope': ['ArrowLeft', 'cuts'],
+  'magic-crayon': ['Space', 'rolling']
+};
+export const useClassic = slug => process.env.SG_CLASSIC === '1' && Object.hasOwn(arcadeControls,slug);
+for (const [slug, [heldKey, field, action]] of Object.entries(arcadeControls)) {
+  if (useClassic(slug)) continue;
+  scenarios[slug] = defaults(['#btnPlay'], `${g}.mode === 'play'`, `${g}.state`, action || hold(heldKey),
+    '#btnPause', `${g}.mode === 'paused'`, '#btnRestart', `${g}.state.elapsed < 2 && ${g}.state.errors === 0`,
+    {heldKey, inputSnapshot: `${g}.state.${field}`});
+}
+
 async function evaluate(page, expr) { return page.evaluate(expr); }
 async function requireState(page, expr, label, timeout = 7000) {
   try { await page.waitForFunction(expr, null, { timeout, polling: 40 }); }
@@ -396,10 +463,10 @@ export async function performInput(page, slug, {repeat = false} = {}) {
   const s = scenarios[slug];
   await focusSurface(page);
   const watch = repeat ? null : await watchInput(page, s);
-  if (repeat && slug === 'tic-tac-toe') {
+  if (repeat && useClassic(slug) && slug === 'tic-tac-toe') {
     const legal = page.locator('[data-move]:enabled');
     if (await legal.count()) await legal.first().click();
-  } else if (repeat && slug === 'skybound-golf') {
+  } else if (repeat && useClassic(slug) && slug === 'skybound-golf') {
     if (await evaluate(page, `${g}.phase === 'aim' && document.getElementById('modal').hidden`)) await hold('Space', 320)(page);
     else if (await evaluate(page, `${g}.phase === 'holed' && !document.getElementById('result-content').hidden`)) await click('#next-hole')(page);
     else await page.waitForTimeout(250);

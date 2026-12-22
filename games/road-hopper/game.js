@@ -6,7 +6,10 @@
   var Kit = window.Kit, RH = window.RH, A = RH.art, J = Kit.juice, M = Math;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game');
-  var view = Kit.fit(canvas, A.W, A.H, { maxDpr: 1.5 });
+  var dirty = true;
+  function invalidate() { dirty = true; }
+  var view = Kit.fit(canvas, A.W, A.H, { alpha: false, maxDpr: 1.5, onResize: invalidate });
+  canvas.addEventListener('contextrestored', invalidate);
   var g = view.ctx;
   var fx = Kit.particles(), shake = Kit.shake({ decay: 6 });
   Kit.muteButton();
@@ -29,6 +32,7 @@
   var SCREENS = { title: 'scrTitle', pause: 'scrPause', over: 'scrOver', chars: 'scrChars', machine: 'scrMachine' };
   function setScreen(s) {
     screen = s;
+    invalidate();
     for (var k in SCREENS) $(SCREENS[k]).hidden = k !== s;
     $('hud').hidden = !(s === 'play' || s === 'pause');
     document.body.dataset.screen = s;
@@ -273,6 +277,9 @@
   }
 
   function render() {
+    // The frozen round has no new frames once the last particles settle.
+    if (!dirty && (screen === 'pause' || screen === 'over')) return;
+    dirty = !!(fx.list.length || shake.x || shake.y);
     var w = screen === 'title' || screen === 'chars' || screen === 'machine' ? demo : G.w;
     if (!w) return;
     var t = w.t, sel = w === demo ? 'chick' : save.sel;

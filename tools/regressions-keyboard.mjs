@@ -46,8 +46,7 @@ export async function testNativeControlGame({ browser, origin, slug }) {
   page.on('pageerror', e => errors.push(e.message));
   try {
     await page.goto(`${origin}/games/${slug}/`, { waitUntil: 'load' });
-    await page.waitForFunction(slug => !!window.Kit && (slug === 'dino-3d' ? !!window.Dino3DGame
-      : !!window.__game || !!document.getElementById('gameBoard')?.dataset.moves), slug);
+    await page.waitForFunction(slug => !!window.Kit && (!!window.Dino3DGame || !!window.__game || !!document.getElementById('gameBoard')?.dataset.moves), slug);
     await page.evaluate(() => {
       const panel = document.createElement('div');
       panel.id = 'regression-controls';
@@ -142,7 +141,7 @@ export async function testGameTab({ browser, origin }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   try {
-    await page.goto(`${origin}/games/merge-2048/`);
+    await page.goto(`${origin}/games/merge-2048/classic.html`);
     await page.waitForFunction(() => !!window.__game);
     await page.locator('#btnPause').focus();
     await page.keyboard.press('Escape');
@@ -153,7 +152,7 @@ export async function testGameTab({ browser, origin }) {
     // Exercise the supported drag-to-look fallback without depending on a
     // headless operating-system pointer-lock grant.
     await page.addInitScript(() => { HTMLCanvasElement.prototype.requestPointerLock = undefined; });
-    await page.goto(`${origin}/games/splat-strike/`);
+    await page.goto(`${origin}/games/splat-strike/classic.html`);
     await page.waitForFunction(() => !!window.__game);
     await page.locator('#setBtn').click();
     await page.locator('#sSens').focus();

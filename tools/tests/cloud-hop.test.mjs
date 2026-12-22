@@ -50,7 +50,7 @@ async function game(t, { save, failSave = false, reduced = true } = {}) {
       return write.apply(this, arguments);
     };
   }, { save, failSave, KEY });
-  await page.goto(`${server.origin}/games/cloud-hop/`);
+  await page.goto(`${server.origin}/games/cloud-hop/classic.html`);
   await page.waitForFunction(() => window.__game && window.ch.step);
   await page.evaluate(() => document.fonts.ready);
   return page;

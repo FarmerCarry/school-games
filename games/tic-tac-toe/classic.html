@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إكس أو</title>
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="stylesheet" href="../../shared/game.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<main id="boardApp" data-mode="computer" data-land="0" tabindex="-1">
+  <header class="game-header">
+    <div class="modes" role="group" aria-label="طريقة اللعب">
+      <button type="button" id="pcButton" class="pill-btn" aria-pressed="true">🏆 الرحلة</button>
+      <button type="button" id="localButton" class="pill-btn" aria-pressed="false">👫 صديق</button>
+    </div>
+    <h1 class="logo"><span class="lx">إكس</span> <span class="lo">أو</span></h1>
+    <div class="top-tools match-actions">
+      <span class="star-pill" title="نجومك">⭐ <b id="starCount" dir="ltr">0</b></span>
+      <button type="button" id="pauseButton" class="pill-btn icon" aria-label="استراحة" title="استراحة (P / Esc)">⏸</button>
+    </div>
+  </header>
+
+  <section class="arena" aria-label="ساحة اللعب">
+    <div class="side me">
+      <div class="avatar" id="faceOne" aria-hidden="true">😀</div>
+      <div class="who" id="nameOne">أنت</div>
+      <div class="pips" id="pipsOne" dir="ltr"></div>
+      <div class="mark-tag" id="tagOne"></div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="rule" id="ruleLine"></div>
+      <div id="gameBoard" class="board" dir="ltr" role="grid" aria-label="لوحة إكس أو" tabindex="-1" data-size="3" data-moves="0" data-turn="1" data-winner="0" data-draw="false"></div>
+      <svg id="winLine" class="win-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="0" x2="0" y2="0"/></svg>
+      <div id="banner" class="banner" hidden></div>
+      <div class="clock" id="clock" hidden><i id="clockBar"></i></div>
+    </div>
+
+    <div class="side them">
+      <div class="bubble" id="bubble" hidden></div>
+      <div class="avatar" id="faceTwo" aria-hidden="true">🐥</div>
+      <div class="who" id="nameTwo">كتكوت</div>
+      <div class="pips" id="pipsTwo" dir="ltr"></div>
+      <div class="mark-tag" id="tagTwo"></div>
+    </div>
+  </section>
+
+  <footer class="bar">
+    <p id="turnLine" class="turn" aria-live="polite">دورك! اختر مربعًا</p>
+    <div class="acts match-actions">
+      <button type="button" id="nextBotButton" class="go-btn main" hidden>الخصم التالي ▶</button>
+      <button type="button" id="rematchButton" class="go-btn" hidden>الجولة التالية ▶</button>
+      <button type="button" id="leaveMatch" class="go-btn soft small">🗺 الخريطة</button>
+    </div>
+  </footer>
+
+  <!-- the journey map: also the menu -->
+  <section id="mapLayer" class="layer map" hidden aria-label="الخريطة">
+    <div class="map-card">
+      <div class="map-head">
+        <h2>رحلة إكس أو</h2>
+        <button type="button" id="mapClose" class="pill-btn">✕ رجوع</button>
+      </div>
+      <p class="map-sub">اهزم كل خصم في مباراة قصيرة: من يفز بجولتين أولًا يربح. كل فوز يفتح الخصم التالي!</p>
+      <div id="lands" class="lands"></div>
+      <div class="map-row">
+        <div class="mini-card speed">
+          <h3>⚡ تحدي السرعة</h3>
+          <p>اهزم الكمبيوتر مرة بعد مرة قبل أن ينفد الوقت!</p>
+          <p class="best">أفضل سلسلة: <b id="bestStreak" dir="ltr">0</b></p>
+          <button type="button" id="speedButton" class="go-btn">ابدأ ⚡</button>
+        </div>
+        <div class="mini-card friend">
+          <h3>👫 العب مع صديق</h3>
+          <div class="boards">
+            <button type="button" class="board-pick" data-local="classic">كلاسيك</button>
+            <button type="button" class="board-pick" data-local="vanish">المتلاشية 👻</button>
+            <button type="button" class="board-pick" data-local="big">الكبيرة 4×4</button>
+            <button type="button" class="board-pick" data-local="magic">السحرية ✨</button>
+          </div>
+        </div>
+        <div class="mini-card skins">
+          <h3>🎨 العلامات</h3>
+          <div id="skinRow" class="skin-row"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pauseLayer" class="layer dim" hidden aria-label="استراحة">
+    <div class="card">
+      <h2>استراحة ⏸</h2>
+      <p class="res-news">اللوحة تنتظرك!</p>
+      <div class="row">
+        <button type="button" id="resumeButton" class="go-btn">تابع ▶</button>
+        <button type="button" id="restartRound" class="go-btn soft">↻ أعد الجولة</button>
+        <button type="button" id="pauseMap" class="go-btn soft">🗺 الخريطة</button>
+      </div>
+      <p class="keys-hint"><span class="sg-key">P</span> للمتابعة · <span class="sg-key">R</span> لإعادة الجولة</p>
+    </div>
+  </section>
+</main>
+<script src="../../shared/kit.js"></script>
+<script src="../../shared/juice.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -22,6 +22,8 @@
   /* ------------------------------------------------------------ strings */
   var T = {
     exitHint: 'اضغط <b>Shift + Tab</b> من مساحة اللعب للعودة إلى أزرار اللعبة خارج الإطار.',
+    touchHint: 'المس زرّ <b>ملء الشاشة</b> أسفل اللعبة لتكبيرها، أو أدر جهازك أفقيًا.',
+    touchFsFail: 'تعذّر ملء الشاشة. جرّب تدوير جهازك أفقيًا.',
     home: 'الرئيسية',
     hot: 'الأكثر حماسًا الآن',
     hotNav: 'الأكثر حماسًا',
@@ -55,7 +57,7 @@
     controlsMore: function (n) { return '+ عرض الكل (' + n + ')'; },
     controlsLess: 'عرض أقل',
     help: 'نصائح ومعلومات',
-    tip1: 'المفاتيح لا تعمل؟ <b>انقر على اللعبة</b> أولًا!',
+    refocus: 'العودة إلى اللعبة',
     tip2: 'اضغط <b>ملء الشاشة</b> لتكبير اللعبة.',
     tip3: 'اضغط <b>P</b> أو <b>Esc</b> للإيقاف المؤقت، وزر 🔊 لكتم الصوت.',
     fav: 'أضف للمفضلة',
@@ -81,10 +83,16 @@
     openEnded: 'لعب مفتوح',
     // Isolate the numeric range so RTL prose keeps its low-to-high order in
     // both the visible label and the plain-text tile tooltip.
-    duration: function (min, max) { return 'حوالي \u2066' + min + '–' + max + '\u2069 ' + minutesWord(max) + ' للجولة'; },
+    duration: function (min, max) {
+      if (max === 1) return 'دقيقة أو أقل للجولة';
+      return 'حوالي \u2066' + min + '–' + max + '\u2069 ' + minutesWord(max) + ' للجولة';
+    },
     pointer: 'الفأرة',
+    touch: 'اللمس',
+    tap: 'المس',
     keyboard: 'لوحة المفاتيح',
     mixedInput: 'الفأرة ولوحة المفاتيح',
+    touchInput: 'اللمس أو لوحة المفاتيح',
     oneButtonHint: 'زر واحد أثناء اللعب؛ قد تحتاج الفأرة لاختيار القوائم والترقيات.',
     friendHint: 'العبوا معًا على الجهاز نفسه — دون حسابات.',
     titleNotFound: 'لم نجد اللعبة',
@@ -476,36 +484,28 @@
     return (t && t[slug]) ? t[slug] : 'games/' + esc(slug) + '/thumb.svg';
   }
   var thumbIO = null;
-  var thumbLoadPending = false;
-  function attachLazyObserver(root) {
-    if (thumbIO) { thumbIO.disconnect(); thumbIO = null; }
-    if (!root || typeof IntersectionObserver !== 'function') return;
-    var imgs = root.querySelectorAll('.grid img[loading="lazy"], .shelf-grid img[loading="lazy"]');
-    if (!imgs.length) return;
-    thumbIO = new IntersectionObserver(function (entries) {
-      for (var i = 0; i < entries.length; i++) {
-        if (!entries[i].isIntersecting) continue;
-        var img = entries[i].target;
-        img.loading = 'eager';
-        img.setAttribute('loading', 'eager');
-        thumbIO.unobserve(img);
-      }
-    }, { rootMargin: '400px 0px' });
-    for (var i = 0; i < imgs.length; i++) thumbIO.observe(imgs[i]);
-  }
+  // Let the first shelf paint before asking Chromium to decode the entire
+  // catalog. Native lazy loading can fetch several screens ahead on fast links.
   function observeLazyThumbs(root) {
     if (thumbIO) { thumbIO.disconnect(); thumbIO = null; }
-    if (!root) return;
-    if (document.readyState === 'complete') {
-      attachLazyObserver(root);
-      return;
-    }
-    if (thumbLoadPending) return;
-    thumbLoadPending = true;
-    window.addEventListener('load', function () {
-      thumbLoadPending = false;
-      if (!current) attachLazyObserver($('#app'));
-    }, { once: true });
+    if (!root || typeof IntersectionObserver !== 'function') return;
+    var imgs = root.querySelectorAll('.grid img[data-src]');
+    if (!imgs.length) return;
+    thumbIO = new IntersectionObserver(function (entries, observer) {
+      if (observer !== thumbIO) return;
+      for (var i = 0; i < entries.length; i++) {
+        if (!entries[i].isIntersecting) continue;
+        var card = entries[i].target;
+        observer.unobserve(card);
+        var img = card.querySelector('img[data-src]');
+        if (!img) continue;
+        img.loading = 'eager';
+        img.src = img.getAttribute('data-src');
+        img.removeAttribute('data-src');
+      }
+    }, { rootMargin: '820px 0px' });
+    // A card has a known size even when the browser skips painting its children.
+    for (var i = 0; i < imgs.length; i++) thumbIO.observe(imgs[i].closest('.tile-wrap'));
   }
   function markImgLoad(img) {
     var art = img && img.parentNode, tile = art && art.parentNode;
@@ -553,19 +553,20 @@
     if (isMulti(g)) { badges += '<b class="badge p2" aria-hidden="true">👥</b>'; tip += ' · ' + T.p2Badge; }
     var tileCls = 'tile' + (opts.hero ? ' hero-tile' : '') + (opts.compact ? ' tile-compact' : '');
     var loadMode = opts.eager ? 'eager' : 'lazy';
+    var defer = opts.favBtn && !opts.eager && typeof IntersectionObserver === 'function';
     var imgAttrs = opts.hero
       ? ' loading="eager" fetchpriority="high" decoding="sync"'
       : ' loading="' + loadMode + '" decoding="async"';
     var anchor = '<a class="' + tileCls + '" href="#/play/' + enc(g.slug) + '" data-slug="' + esc(g.slug) + '" title="' + esc(tip) + '"' +
       ' style="--c:' + g.color + ';--c2:' + deepen(g.color, 0.45) + '" aria-label="' + esc(g.title) + '">' +
       '<span class="art">' +
-        '<img src="' + thumbSrc(g.slug) + '" alt=""' + imgAttrs + ' draggable="false">' +
+        '<img ' + (defer ? 'data-src' : 'src') + '="' + thumbSrc(g.slug) + '" alt=""' + imgAttrs + ' draggable="false">' +
       '</span>' +
       (badges ? '<span class="badges">' + badges + '</span>' : '') +
       '<span class="label" aria-hidden="true">' + esc(g.title) + '</span>' +
       '</a>';
     if (!opts.favBtn) return anchor;
-    var fav = isFav(g.slug);
+    var fav = opts.favorites ? opts.favorites.indexOf(g.slug) >= 0 : isFav(g.slug);
     var favLabel = (fav ? T.favOn : T.fav) + ': ' + g.title;
     return '<div class="tile-wrap' + (opts.hero ? ' hero-wrap' : '') + '">' + anchor +
       '<button type="button" class="tile-fav' + (fav ? ' on' : '') + '" data-fav-slug="' + esc(g.slug) + '" aria-pressed="' + fav + '" aria-label="' + esc(favLabel) + '" title="' + esc(fav ? T.favOn : T.fav) + '"><span aria-hidden="true">' + (fav ? '❤️' : '🤍') + '</span></button>' +
@@ -573,9 +574,10 @@
   }
   function gridHTML(list, cls, opts) {
     opts = opts || {};
+    var favorites = opts.favBtn === false ? null : loadFavs();
     var srcAttr = opts.tmSrc ? ' data-tm-src="' + esc(opts.tmSrc) + '"' : '';
     return '<div class="grid ' + (cls || '') + '"' + srcAttr + '>' + list.map(function (g) {
-      return tileHTML(g, { favBtn: opts.favBtn !== false, eager: opts.eager, compact: opts.compact });
+      return tileHTML(g, { favBtn: opts.favBtn !== false, favorites: favorites, eager: opts.eager, compact: opts.compact });
     }).join('') + '</div>';
   }
   function sectionHTML(icon, title, inner, more, secCls) {
@@ -626,7 +628,18 @@
       el.removeAttribute('data-ssg');
       el.innerHTML = chipsHTML(route);
       chipsKey = route.name + (route.id || '') + ':' + getFavs().length;
+      revealChip(el);
     }
+  }
+
+  // Only pan the category strip. A deep link or a return from a game
+  // must leave the document at its own scroll position.
+  function revealChip(strip) {
+    var chip = $('a:focus', strip) || $('a.on', strip);
+    if (!chip || strip.scrollWidth <= strip.clientWidth) return;
+    var row = strip.getBoundingClientRect(), rect = chip.getBoundingClientRect();
+    if (rect.left < row.left + 8) strip.scrollLeft += Math.floor(rect.left - row.left - 8);
+    else if (rect.right > row.right - 8) strip.scrollLeft += Math.ceil(rect.right - row.right + 8);
   }
 
   function renderQuick(route) {
@@ -793,25 +806,62 @@
   }
 
   var MOUSE_RE = /انقر|نقر|الفأرة|فأرة|الماوس|اسحب|سحب|click|mouse|drag/i;
+  var GESTURE_RE = /^(المس|لمس|اسحب|اضغط مطو)/;
+  function touchGuide() {
+    return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+  function playInput(g) {
+    if (touchGuide()) {
+      if (g.inputStyle === 'mixed') return T.touchInput;
+      if (g.inputStyle === 'pointer') return T.touch;
+    }
+    return INPUT_LABELS[g.inputStyle] || '';
+  }
+  // Use the same first gesture during loading and in the guide. Keep the
+  // original keyboard order in the catalog for desktop and shared devices.
+  function guideRows(g) {
+    if (!touchGuide()) return g.controls;
+    var touch = [], other = [];
+    g.controls.forEach(function (c) {
+      var raw = Array.isArray(c.keys) ? c.keys : [c.keys];
+      var keys = raw.map(function (key) { return key === 'انقر' ? T.tap : key; })
+        .filter(function (key, i, all) { return all.indexOf(key) === i; });
+      // Lead each mixed row with its gesture as well. Preserve the order
+      // of arrow pairs and keyboard combinations after it.
+      var gestures = keys.filter(function (k) { return GESTURE_RE.test(k); });
+      if (gestures.length) {
+        var keyboard = keys.filter(function (k) { return !GESTURE_RE.test(k); });
+        touch.push({ keys: gestures.concat(keyboard), action: c.action });
+      } else other.push({ keys: keys, action: c.action });
+    });
+    return touch.concat(other);
+  }
+  var arrowNames = { '←': 'سهم اليسار', '→': 'سهم اليمين', '↑': 'سهم الأعلى', '↓': 'سهم الأسفل' };
   function keycap(k) {
     var s = String(k);
-    var mouse = MOUSE_RE.test(s);
+    if (Object.prototype.hasOwnProperty.call(arrowNames, s)) {
+      return '<kbd class="kc" dir="ltr" role="img" aria-label="' + arrowNames[s] + '">' + s + '</kbd>';
+    }
+    var touch = GESTURE_RE.test(s);
+    var mouse = touch || MOUSE_RE.test(s);
     var ar = /[؀-ۿ]/.test(s);
-    var cls = 'kc' + (mouse ? ' mouse' : '') + (s.length > 2 && !mouse ? ' wide' : '');
-    return '<kbd class="' + cls + '" dir="' + (ar ? 'rtl' : 'ltr') + '">' + (mouse ? '<span class="kc-ico" aria-hidden="true">🖱️</span>' : '') + '<span>' + esc(s) + '</span></kbd>';
+    var cls = 'kc' + (touch ? ' mouse gesture' : mouse ? ' mouse' : '') + (s.length > 2 && !mouse ? ' wide' : '');
+    return '<kbd class="' + cls + '" dir="' + (ar ? 'rtl' : 'ltr') + '">' + (mouse ? '<span class="kc-ico" aria-hidden="true">' + (touch ? '👆' : '🖱️') + '</span>' : '') + '<span>' + esc(s) + '</span></kbd>';
   }
   function controlsBodyHTML(g, pending) {
     var CAP = 4;
     var extra = g.controls.length > CAP;
-    var rows = g.controls.map(function (c, idx) {
+    var rows = guideRows(g).map(function (c, idx) {
       // Keys keep keyboard order (← → reads left to right) even on an RTL page.
       var keys = (Array.isArray(c.keys) ? c.keys : [c.keys]).map(keycap).join('');
       return '<li' + (idx >= CAP ? ' class="ctl-extra"' : '') + '><span class="keys" dir="ltr">' + keys + '</span><span class="act">' + esc(c.action || '') + '</span></li>';
     }).join('');
-    var moreBtn = extra ? '<button type="button" class="ctl-more" id="ctlMore" aria-expanded="false">' + T.controlsMore(g.controls.length) + '</button>' : '';
+    var moreBtn = extra ? '<button type="button" class="ctl-more" id="ctlMore" aria-controls="ctlList" aria-expanded="false">' + T.controlsMore(g.controls.length) + '</button>' : '';
     var list = rows ? '<ul class="ctl-list' + (extra ? ' ctl-collapsed' : '') + '" id="ctlList">' + rows + '</ul>' + moreBtn
       : (pending ? '' : '<p class="muted">' + T.controlsNone + '</p>');
-    return '<h3>🎮 ' + T.controls + '</h3>' + list + '<p class="exit-hint">' + T.tip1 + ' ' + T.exitHint + '</p>';
+    var hint = touchGuide() && g.inputStyle !== 'keyboard' ? T.touchHint : T.exitHint;
+    return '<h3>🎮 ' + T.controls + '</h3>' + list + '<p class="exit-hint">' + hint + '</p>' +
+      '<button type="button" class="ctl-more" id="returnGame" aria-controls="stage">' + T.refocus + '</button>';
   }
   function controlsHTML(g, meta) {
     return '<div class="card controls">' + (meta ? '<div class="pb-meta">' + meta + '</div>' : '') +
@@ -820,7 +870,12 @@
   function helpBodyHTML(g) {
     return (g.blurb ? '<p>' + esc(g.blurb) + '</p>' : '') + '<p>' + T.tip2 + '</p><p>' + (g.tip || T.tip3) + '</p>';
   }
-  function wireControlsMore() {
+  function wireControls() {
+    $('#returnGame').addEventListener('click', function () {
+      $('#stage').scrollIntoView({ block: 'nearest' });
+      if ($('#stageMsg').hidden) activateGame();
+      else focusPortal();
+    });
     var ctlMore = $('#ctlMore');
     if (!ctlMore) return;
     ctlMore.addEventListener('click', function () {
@@ -830,6 +885,8 @@
       var total = list.children.length;
       ctlMore.setAttribute('aria-expanded', String(!collapsed));
       ctlMore.textContent = collapsed ? T.controlsMore(total) : T.controlsLess;
+      // Revealing rows above the button can push keyboard focus off screen.
+      if (ctlMore.matches(':focus-visible')) ctlMore.scrollIntoView({ block: 'nearest' });
     });
   }
   function hydratePlayDetails(slug) {
@@ -837,7 +894,7 @@
     var g = BY_SLUG[slug];
     if (!g) return;
     var ctlBody = $('#ctlBody');
-    if (ctlBody) { ctlBody.innerHTML = controlsBodyHTML(g, false); wireControlsMore(); }
+    if (ctlBody) { ctlBody.innerHTML = controlsBodyHTML(g, false); wireControls(); }
     var helpBody = $('#helpBody');
     if (helpBody) helpBody.innerHTML = helpBodyHTML(g);
     var stage = $('#stage'), sl = stage && $('.stage-loading', stage);
@@ -847,7 +904,7 @@
     }
   }
   function loadingCueHTML(g) {
-    var first = g.controls && g.controls[0];
+    var first = guideRows(g)[0];
     if (!first) return '';
     var keys = (Array.isArray(first.keys) ? first.keys : [first.keys]).slice(0, 4).map(keycap).join('');
     return '<div class="stage-cue"><span class="keys" dir="ltr">' + keys + '</span><span class="stage-cue-act">' + esc(first.action || '') + '</span></div>';
@@ -863,7 +920,7 @@
       var c = CAT_BY_ID[id];
       return '<a class="mini-chip" href="#/c/' + enc(id) + '" style="--cc:' + catColor(id) + '"><span aria-hidden="true">' + esc(c.icon || '') + '</span> ' + esc(c.label) + '</a>';
     }).join('');
-    var pl = '<span class="players">' + playersLabel(g.players) + '</span><span class="players">⏱️ ' + durationLabel(g) + '</span><span class="players">' + esc(INPUT_LABELS[g.inputStyle] || '') + '</span>';
+    var pl = '<span class="players">' + playersLabel(g.players) + '</span><span class="players">⏱️ ' + durationLabel(g) + '</span><span class="players">' + esc(playInput(g)) + '</span>';
 
     // Visible 3-tile «العب بعدها» rail in sidebar: top non-recent visible S-tier picks.
     var rail = nextCandidates(g.slug).slice(0, 3);
@@ -898,7 +955,7 @@
               '<a class="pbtn back" id="backGames" href="' + esc(playReturn ? playReturn.hash : '#/') + '" aria-label="' + T.returnGames + '" title="' + T.returnGames + '"><span aria-hidden="true">‹</span><span class="pb-lbl">' + T.backShort + '</span></a>' +
               '<div class="pb-info"><h1 class="pb-title">' + esc(g.title) + '</h1></div>' +
               '<div class="pb-btns">' +
-                '<button type="button" class="pbtn fav' + (fav ? ' on' : '') + '" id="favBtn" aria-pressed="' + fav + '" aria-label="' + (fav ? T.favOn : T.fav) + '" title="' + (fav ? T.favOn : T.fav) + '"><span class="heart" aria-hidden="true">' + (fav ? '❤️' : '🤍') + '</span><span class="pb-lbl">' + (fav ? T.favOn : T.fav) + '</span></button>' +
+                '<button type="button" class="pbtn fav' + (fav ? ' on' : '') + '" id="favBtn" aria-pressed="' + fav + '" aria-label="' + (fav ? T.favOn : T.fav) + '" title="' + (fav ? T.favOn : T.fav) + '"><svg class="heart" aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M12 21C10 19 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-8 11-10 13Z"/></svg><span class="pb-lbl">' + (fav ? T.favOn : T.fav) + '</span></button>' +
                 '<button type="button" class="pbtn" id="restartBtn" aria-label="' + T.restart + '" title="' + T.restart + '"><span aria-hidden="true">🔄</span><span class="pb-lbl">' + T.restart + '</span></button>' +
                 '<button type="button" class="pbtn fs" id="fsBtn" aria-label="' + T.fs + '" title="' + T.fs + '">' + FS_ICON + '<span class="pb-lbl">' + T.fs + '</span></button>' +
               '</div>' +
@@ -1214,7 +1271,7 @@
     try {
       if (isFullscreen()) { exitFullscreen(); return; }
       var fn = stage.requestFullscreen || stage.webkitRequestFullscreen;
-      if (!fn) { toast(T.fsNone); return; }
+      if (!fn) { toast(touchGuide() ? T.touchFsFail : T.fsNone); return; }
       var p = fn.call(stage);
       if (p && p.then) {
         p.then(function () {
@@ -1222,10 +1279,10 @@
           // Remember entry here as well so a quick exit still pauses play.
           hadFullscreen = isFullscreen();
           focusGame();
-        }, function () { toast(T.fsFail); });
+        }, function () { toast(touchGuide() ? T.touchFsFail : T.fsFail); });
       } else focusGame();
     } catch (e) {
-      toast(T.fsFail);
+      toast(touchGuide() ? T.touchFsFail : T.fsFail);
     }
   }
   function onFsChange() {
@@ -1269,7 +1326,6 @@
       b.setAttribute('aria-pressed', on);
       b.title = on ? T.favOn : T.fav;
       b.setAttribute('aria-label', b.title);
-      $('.heart', b).textContent = on ? '❤️' : '🤍';
       $('.pb-lbl', b).textContent = on ? T.favOn : T.fav;
       b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
       if (on) burst(b, ['❤️', '💖', '✨', '💗']);
@@ -1278,7 +1334,7 @@
       // After a mouse click the keys go back to the game (so Space doesn't press this button again).
       if (e.detail) activateGame();
     });
-    wireControlsMore();
+    wireControls();
     if (!detailsLoaded) ensureCatalogDetails(function () { hydratePlayDetails(slug); });
     $('#restartBtn').addEventListener('click', function () {
       var b = this;
@@ -1431,10 +1487,13 @@
     } else {
       observeLazyThumbs(app);
     }
-    // Returning to a scrolled browse view needs exact section heights so scroll
-    // restoration and scroll anchoring never drift against placeholder sizes.
-    app.classList.toggle('restoring', !!(returnState && returnState.scroll > 0));
     window.scrollTo(0, returnState ? returnState.scroll : 0);
+    if (!current && (route.name !== 'home' || chipsEl.scrollLeft)) {
+      revealChip(chipsEl);
+      if (document.fonts && document.fonts.status === 'loading') {
+        document.fonts.ready.then(function () { revealChip(chipsEl); });
+      }
+    }
     // A replaced navigation link must not leave keyboard users at the document root.
     // The heading announces the destination; the next Tab reaches its games.
     if (!current && (moveFocus || returnState)) {
@@ -1621,6 +1680,56 @@
     location.hash = hash;
   }
 
+  function focusTile(tile) {
+    tile.focus({ preventScroll: true });
+    tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function focusChip(chip) {
+    chip.focus({ preventScroll: true });
+    revealChip(chip.parentElement);
+    chip.parentElement.scrollIntoView({ block: 'nearest' });
+  }
+  // Follow the physical arrow on both the RTL shelves and the two-row hero.
+  // Measure wrappers so the focus/hover animation never changes the target.
+  function moveTile(tile, key) {
+    var grid = tile.closest('.grid, .bento-grid');
+    if (!grid) return false;
+    var from = tile.parentElement.getBoundingClientRect(), next, best = Infinity;
+    var vertical = key === 'ArrowUp' || key === 'ArrowDown';
+    var sign = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
+    function search(cards) {
+      Array.prototype.forEach.call(cards, function (other) {
+        if (other === tile) return;
+        var to = other.parentElement.getBoundingClientRect();
+        var x = (to.left + to.right - from.left - from.right) / 2;
+        var y = (to.top + to.bottom - from.top - from.bottom) / 2;
+        var gap = vertical ? Math.abs(y) - (to.height + from.height) / 2 : Math.abs(x) - (to.width + from.width) / 2;
+        if (gap < 0 || (vertical ? y : x) * sign <= 0) return;
+        var distance = gap + Math.abs(vertical ? x : y);
+        if (distance < best) { best = distance; next = other; }
+      });
+    }
+    var cards = grid.querySelectorAll('a.tile');
+    if (key === 'Home' || key === 'End') next = cards[key === 'Home' ? 0 : cards.length - 1];
+    else search(cards);
+    // At a vertical edge continue through whichever shelves are present.
+    // Limit layout reads to one adjacent grid, even on the full catalog.
+    if (!next && vertical) {
+      var shelves = document.querySelectorAll('#app .bento-grid, #app .grid');
+      var adjacent = shelves[Array.prototype.indexOf.call(shelves, grid) + sign];
+      if (adjacent) search(adjacent.querySelectorAll('a.tile'));
+      else if (sign < 0) {
+        var active = $('#chips a.on');
+        if (!active) return false;
+        focusChip(active);
+        return true;
+      }
+    }
+    if (!next) return false;
+    focusTile(next);
+    return true;
+  }
+
   var SCROLL_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ' ': 1, Spacebar: 1, PageUp: 1, PageDown: 1 };
   function onKey(e) {
     if (surpriseOpen && e.key === 'Escape') {
@@ -1630,6 +1739,28 @@
     }
     var t = e.target;
     var inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    if (!current && !surpriseOpen && !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      if (e.key === 'ArrowDown' && t.matches?.('#chips a.chip, #app h1, #app h2')) {
+        var first = $('#app .tile-wrap > a.tile');
+        if (first) {
+          e.preventDefault();
+          focusTile(first);
+        }
+        return;
+      }
+      if (/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key) && t.matches?.('#chips a.chip')) {
+        var strip = t.parentElement, links = strip.querySelectorAll('a.chip');
+        var i = Array.prototype.indexOf.call(links, t);
+        var target = e.key === 'Home' ? 0 : e.key === 'End' ? links.length - 1 : i + (e.key === 'ArrowLeft' ? 1 : -1);
+        e.preventDefault();
+        if (links[target]) focusChip(links[target]);
+        return;
+      }
+      if (/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key) && t.matches?.('.tile-wrap > a.tile') && moveTile(t, e.key)) {
+        e.preventDefault();
+        return;
+      }
+    }
     // Native controls keep their own keyboard behavior and focus.
     var onControl = t && t.closest && t.closest('button, a[href], input, textarea, select, summary, [role="button"], [role="slider"]');
     if (current && !surpriseOpen && !inField && !onControl && SCROLL_KEYS[e.key]) {
@@ -1660,6 +1791,28 @@
     }
   }
   function tileFrom(e) { var t = e.target; return t && t.closest ? t.closest('.tile[data-slug]') : null; }
+  function updateFavoritesView(button, on) {
+    var shelf = $('#homeFavsWrap'), grid = button.closest('.favorites-grid');
+    var active = grid && document.activeElement === button;
+    var index = active ? Array.prototype.indexOf.call(grid.children, button.parentNode) : -1;
+    if (shelf) {
+      shelf.innerHTML = homeFavsInner();
+      observeLazyThumbs($('#app'));
+    } else if (grid && parseRoute().name === 'favorites') {
+      var count = getFavs().length;
+      // Removing a card halfway down a long list should keep the remaining
+      // cards, their decoded artwork and the reader's scroll position.
+      if (!on && count && grid.children.length === count + 1) {
+        if (thumbIO) thumbIO.unobserve(button.parentNode);
+        button.parentNode.remove();
+        $('#app .banner p').textContent = nGames(count);
+      } else render();
+    }
+    if (index < 0) return;
+    var hearts = document.querySelectorAll('.favorites-grid .tile-fav');
+    var next = hearts[Math.min(index, hearts.length - 1)] || $('#homeFavsWrap ~ .sec .tile, #app .empty .big-btn');
+    if (next) next.focus();
+  }
   function watchTiles() {
     // Quick heart toggle directly on home/category/favorites tiles.
     document.addEventListener('click', function (e) {
@@ -1682,9 +1835,7 @@
       if (on) { juice('pop'); burst(favEl, ['❤️', '💖', '✨', '💗']); }
       else juice('tap');
       refreshChips();
-      var homeFavs = $('#homeFavsWrap');
-      if (homeFavs) { homeFavs.innerHTML = homeFavsInner(); observeLazyThumbs($('#app')); }
-      else if (parseRoute().name === 'favorites') render();
+      updateFavoritesView(favEl, on);
       toast(result.saved ? (on ? T.favAdded : T.favRemoved) : T.favTemporary);
     });
     // A game tile or the starter card plays the select sound (never a hover sound).

@@ -51,7 +51,7 @@ async function gamePage(t, save = null, meta = null, init) {
     });
   }, { save, meta });
   if (init) await page.addInitScript(init);
-  await page.goto(origin + '/games/critter-mart/');
+  await page.goto(origin + '/games/critter-mart/classic.html');
   await page.waitForFunction(() => window.__game && window.stepGame);
   return page;
 }

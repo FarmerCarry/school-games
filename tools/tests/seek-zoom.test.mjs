@@ -65,7 +65,7 @@ async function game(t, { save, dda = 0.3, lastTs } = {}) {
     };
   }, { save, dda, lastTs, KEY });
   const page = await ctx.newPage();
-  await page.goto(`${server.origin}/games/seek-zoom/`);
+  await page.goto(`${server.origin}/games/seek-zoom/classic.html`);
   await page.waitForFunction(() => window.__game && window.sz.step);
   return page;
 }

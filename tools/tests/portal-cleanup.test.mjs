@@ -22,8 +22,8 @@ after(async () => {
   await server?.close();
 });
 
-async function newPage(t) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+async function newPage(t, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', ...options });
   t.after(() => context.close());
   const page = await context.newPage();
   const errors = [];
@@ -35,6 +35,54 @@ async function newPage(t) {
 async function slugs(page, selector = '#app .tile') {
   return page.locator(selector).evaluateAll(tiles => tiles.map(tile => tile.dataset.slug));
 }
+
+test('catalog logo settles after its entrance and stays still with reduced motion', async t => {
+  const page = await newPage(t);
+  await page.goto(url);
+  const parts = page.locator('#logo .logo-word, #logo .logo-spark path');
+  await parts.first().waitFor();
+  const running = () => parts.evaluateAll(nodes => nodes.flatMap(node =>
+    node.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName)));
+  assert.equal(await parts.count(), 3);
+  await parts.evaluateAll(nodes => nodes.forEach(node => {
+    for (const motion of node.getAnimations()) motion.finish();
+  }));
+  assert.deepEqual(await running(), []);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await parts.first().waitFor();
+  assert.ok(await parts.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).animationName === 'none')));
+});
+
+test('arrow keys connect the selected category to its games, including short landscape viewports', async t => {
+  const page = await newPage(t);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto(url);
+  const first = page.locator('#app .tile-wrap > a.tile').first();
+  const category = page.locator('#chips a.on');
+  await fontsReady(page);
+  await category.focus();
+  await page.keyboard.press('Shift+ArrowDown');
+  assert.ok(await category.evaluate(el => el === document.activeElement));
+  for (const target of ['#/', '#/c/skills']) {
+    if (target !== '#/') {
+      await page.locator('#chips a[href="#/c/skills"]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#chips a.on[href="#/c/skills"]');
+    }
+    await page.keyboard.press('ArrowDown');
+    await animationFrames(page, 2);
+    assert.ok(await first.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return el === document.activeElement && rect.top >= document.querySelector('.topbar').getBoundingClientRect().bottom &&
+        rect.bottom <= innerHeight;
+    }));
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await category.getAttribute('href'), target);
+    assert.ok(await category.evaluate(el => el === document.activeElement));
+  }
+});
 
 test('category chips replace the search box, and old search links open the home page', async t => {
   const page = await newPage(t);
@@ -168,4 +216,89 @@ test('play keeps controls visible, offers keyboard-operable help and limits reco
   assert.equal(new Set(recommended).size, recommended.length);
   assert.equal(recommended.includes('tic-tac-toe'), false);
   assert.equal(await page.locator('.stage-loading svg').evaluate(element => getComputedStyle(element).animationName), 'none', 'loaded games do not keep the hidden spinner running');
+});
+
+test('phone loading cues and control guides lead with touch while keeping keyboard-only guidance', async t => {
+  const page = await newPage(t, { hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 } });
+  const first = page.locator('#ctlList li:first-child .keys');
+  await page.goto(url + '#/play/rail-rush');
+  await first.waitFor();
+  assert.match(await first.innerText(), /اسحب/);
+  assert.equal(await page.locator('.stage-cue .keys').textContent(), await first.textContent());
+  assert.match(await page.locator('.pb-meta').innerText(), /اللمس أو لوحة المفاتيح/);
+  assert.match(await page.locator('.exit-hint').innerText(), /ملء الشاشة/);
+  await page.locator('#stage').evaluate(stage => {
+    stage.requestFullscreen = stage.webkitRequestFullscreen = undefined;
+  });
+  await page.tap('#fsBtn');
+  assert.match(await page.locator('#toast').innerText(), /تدوير جهازك/);
+  assert.equal(await page.locator('#ctlList li').count(), 4);
+  assert.ok(await page.locator('#ctlList').getByRole('img', { name: 'سهم اليسار' }).isVisible());
+  await page.goto(url + '#/play/road-hopper');
+  await page.waitForFunction(() => document.querySelector('#ctlList li .keys')?.textContent.includes('المس'));
+  assert.equal(await first.locator('.kc').count(), 1);
+  await page.goto(url + '#/play/ball-storm');
+  await page.waitForFunction(() => document.querySelector('#ctlList li .keys')?.textContent.includes('اسحب'));
+  assert.deepEqual(await first.locator('.kc').allTextContents(), ['👆اسحب', '←', '→']);
+  const [gesture, left, right] = await first.locator('.kc').evaluateAll(keys => keys.map(k => k.getBoundingClientRect().x));
+  assert.ok(left < right && right < gesture, 'the gesture leads on the right of the Arabic guide');
+  assert.equal(await page.locator('.stage-cue .keys').textContent(), await first.textContent());
+  await page.goto(url + '#/play/keyboard-obby');
+  await page.waitForFunction(() => document.querySelector('#ctlList li .keys')?.textContent.includes('الحروف'));
+  assert.doesNotMatch(await page.locator('.pb-meta').innerText(), /اللمس/);
+  assert.match(await page.locator('.exit-hint').innerText(), /Shift \+ Tab/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
+
+test('the Arabic control guide names the arrows and keeps the expanded toggle in view', async t => {
+  const page = await newPage(t);
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.goto(url + '#/play/desk-karts');
+  const more = page.locator('#ctlMore');
+  await more.waitFor({ state: 'visible' });
+  assert.equal(await more.getAttribute('aria-controls'), 'ctlList');
+  assert.ok((await more.boundingBox()).height >= 44);
+  for (const name of ['سهم اليسار', 'سهم اليمين', 'سهم الأعلى', 'سهم الأسفل']) {
+    assert.equal(await page.locator('#ctlList').getByRole('img', { name, exact: true }).count(), 1);
+  }
+  await page.keyboard.press('Tab');
+  await more.focus();
+  await more.evaluate(button => button.scrollIntoView({ block: 'end', behavior: 'instant' }));
+  await page.keyboard.press('Enter');
+  assert.equal(await more.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('.ctl-extra:visible').count(), 2);
+  await page.waitForFunction(() => document.querySelector('#ctlMore').getBoundingClientRect().bottom <= innerHeight + 1);
+  assert.ok(await more.evaluate(button => button === document.activeElement));
+  await page.keyboard.press('Space');
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('.ctl-extra:visible').count(), 0);
+});
+
+test('the compact play bar has a visible outlined heart and persists its pressed state', async t => {
+  const page = await newPage(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url + '#/play/egg-rush');
+  const button = page.locator('#favBtn');
+  const check = async on => {
+    await button.waitFor();
+    assert.equal(await button.getAttribute('aria-pressed'), String(on));
+    const heart = await button.locator('svg.heart').evaluate(svg => {
+      const style = getComputedStyle(svg);
+      return [style.stroke, style.fill, style.color, svg.getBoundingClientRect().width];
+    });
+    assert.equal(heart[0], heart[2]);
+    assert.equal(heart[1], on ? heart[2] : 'none');
+    assert.ok(heart[3] >= 18);
+  };
+  await check(false);
+  const title = await button.getAttribute('aria-label');
+  await button.click();
+  await check(true);
+  assert.notEqual(await button.getAttribute('aria-label'), title);
+  await page.reload();
+  await check(true);
+  await button.focus();
+  await page.keyboard.press('Space');
+  await check(false);
+  assert.equal(await button.getAttribute('aria-label'), title);
 });
