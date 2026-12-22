@@ -8,7 +8,7 @@ These are local release sizes from `npm run build` with no telemetry endpoint. T
 
 | Asset | Observed bytes | Limit in bytes | Purpose |
 | --- | ---: | ---: | --- |
-| `index.html` | 214,614 | 260,000 | Portal shell, storefront, styles and featured art |
+| `index.html` | 214,906 | 260,000 | Portal shell, storefront, styles and featured art |
 | `js/catalog-details.js` | 23,590 | 42,000 | Play instructions, summaries and tips |
 | `lib/three/three.min.js` | 471,248 | 540,000 | Three.js r159 |
 | `shared/play.js` | 20,284 | 22,500 | Kit and audio for all 45 game pages |
@@ -19,8 +19,12 @@ These are local release sizes from `npm run build` with no telemetry endpoint. T
 | `shared/juice.js` | 4,164 | 4,600 | Audio for the portal and standalone consumers |
 | `shared/webgl.js` | 8,222 | 8,500 | WebGL utilities |
 | `games/<slug>/index.html` | 3,046–58,140 | per game | Game-specific code |
-| Offline precache, 142 files | 4,595,362 | 5,200,000 | All files in the service worker manifest |
-| Offline ZIP, 147 files | 1,768,339 | — | Distribution with licenses, worker and version information |
+| Offline precache, 142 files | 4,595,654 | 5,200,000 | All files in the service worker manifest |
+| Offline ZIP, 147 files | 1,768,577 | — | Distribution with licenses, worker and version information |
+
+The portal preloads the two bold fonts on HTTP and HTTPS. When a downloaded
+folder is opened directly, the stylesheet loads them because Edge blocks
+cross-origin preload requests for local files.
 
 Exact byte counts can vary with the build configuration and line endings. Budget changes require review.
 

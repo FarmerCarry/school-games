@@ -7,8 +7,20 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#bfe5ff">
-<link rel="preload" as="font" href="shared/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2" type="font/woff2" crossorigin>
-<link rel="preload" as="font" href="shared/fonts/fredoka-latin-700-normal.woff2" type="font/woff2" crossorigin>
+<script>
+// Edge rejects CORS preloads from file URLs. Opened from disk, let the stylesheet load the fonts.
+if (location.protocol === 'https:' || location.protocol === 'http:') {
+  for (const name of ['baloo-bhaijaan-2-arabic', 'fredoka-latin']) {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'font';
+    link.type = 'font/woff2';
+    link.crossOrigin = 'anonymous';
+    link.href = 'shared/fonts/' + name + '-700-normal.woff2';
+    document.head.appendChild(link);
+  }
+}
+</script>
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="route-home">
