@@ -215,15 +215,15 @@
       var e = W.ev[i], v;
       switch (e.type) {
         case 'fire':
-          if (e.e === p) { A.kick = 1; Kit.audio.noise({ dur: 0.07, vol: 0.12, filter: 1400 }); Kit.audio.tone({ freq: 520, to: 260, dur: 0.06, vol: 0.05, type: 'sine' }); }
-          else if ((v = near(e.e.x, e.e.z)) > 0.2) Kit.audio.noise({ dur: 0.05, vol: 0.05 * v, filter: 900 });
+          if (e.e === p) { A.kick = 1; J.splat(); }
+          else if ((v = near(e.e.x, e.e.z)) > 0.2) J.pop();
           break;
         case 'lob':
           if (e.e === p) J.whoosh(0.4);
           break;
         case 'hit':
           if (!calm) A.burst(e.x, e.y, e.z, e.by.color, e.by === p ? 10 : 6, 3.5);
-          if (e.by === p) { hitMark(false); Kit.track.hit(); Kit.audio.tone({ freq: 880, to: 1320, dur: 0.07, vol: 0.09, type: 'triangle' }); }
+          if (e.by === p) { hitMark(false); Kit.track.hit(); J.gem(); }
           if (e.e === p) { gotHit(e.by); }
           break;
         case 'splat':
@@ -310,7 +310,7 @@
   }
   function gotHit(by) {
     shakeT = calm ? 0 : 0.25;
-    Kit.audio.noise({ dur: 0.12, vol: 0.14, filter: 700 });
+    J.land();
     if (by) { dmgFrom = { x: by.x, z: by.z }; dmgT = 0; }
     // paint drips on the screen in the colour that hit you
     var d = $('drips');

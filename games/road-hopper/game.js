@@ -66,7 +66,8 @@
     Kit.keys.reset();
     paintHud(true);
     setScreen('play');
-    hint(save.tipRuns < 3 ? 'اضغط <kbd>↑</kbd> لتقفز إلى الأمام!' : '');
+    hint(save.tipRuns < 3 ? (matchMedia('(pointer: coarse)').matches
+      ? 'المس أمامك لتقفز!' : 'اضغط <kbd>↑</kbd> لتقفز إلى الأمام!') : '');
     say('انطلق! اضغط السهم للأعلى للقفز');
   }
   function closeRound() { if (G.open) { G.open = false; Kit.stats.end('quit'); } }
@@ -112,6 +113,7 @@
     $('oMachine').hidden = !(save.coins >= RH.MACHINE_COST && RH.machineLeft(save).length);
     G.overT = 0;
     setScreen('over');
+    $('roundRecap').scrollTop = 0;
     if (newBest && prevBest > 0 && J) J.levelUp();
     else if (done.length && J) J.chime(3);
     say((REASONS[w.hero.dead] || '') + ' النتيجة ' + score);
@@ -189,7 +191,7 @@
         case 'die':
           Kit.track.miss();
           p = heroScreen();
-          if (e.cause === 'water' || e.cause === 'edge') { fx.burst(p[0], p[1] + 30, { count: 30, colors: ['#ffffff', '#9fe7ff', '#44c6ff'], speed: 260, life: 0.7, size: 7, gravity: 600 }); if (J) J.fail(); if (Kit.audio) Kit.audio.noise({ dur: 0.35, vol: 0.2, filter: 1200, to: 300 }); }
+          if (e.cause === 'water' || e.cause === 'edge') { fx.burst(p[0], p[1] + 30, { count: 30, colors: ['#ffffff', '#9fe7ff', '#44c6ff'], speed: 260, life: 0.7, size: 7, gravity: 600 }); if (J) J.splash(); }
           else if (e.cause === 'hawk') { if (J) J.whoosh(1); }
           else { shake.add(e.cause === 'train' ? 14 : 9); fx.burst(p[0], p[1], { count: 20, colors: ['#ffffff', '#ffd23f', '#ff4d6d'], speed: 300, life: 0.5, size: 6 }); if (J) { J.impact(1); J.fail(); } }
           hint('');
@@ -336,7 +338,7 @@
     if (screen !== 'play' || !G.w || G.w.hero.dead) return;
     $('pScore').textContent = fmt(G.w.best);
     $('pMissions').innerHTML = missionsHTML(save.missions);
-    setScreen('pause'); say('استراحة');
+    setScreen('pause'); $('pMissions').scrollTop = 0; say('استراحة');
   }
   function resume() { if (screen !== 'pause') return; Kit.keys.reset(); setScreen('play'); }
   function toMenu() { closeRound(); G.w = null; setScreen('title'); }
@@ -408,6 +410,12 @@
   on('btnAgain', start);
   on('btnRestart', start);
   on('btnPause', pause);
+  // Keep the browser's scroll keys available inside the two scrollable lists.
+  ['pMissions', 'roundRecap'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) {
+      if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(e.code)) e.stopPropagation();
+    });
+  });
   on('btnResume', resume);
   on('btnMenu', toMenu);
   on('oMenu', toMenu);

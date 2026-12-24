@@ -7,7 +7,7 @@
   'use strict';
   var W = 1280, H = 720, M = Math, X0 = FP.X0, T = FP.TABLE;
   var SLUG = 'frog-pinball';
-  var J = Kit.juice, AU = Kit.audio;
+  var J = Kit.juice;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game'), ui = $('ui');
   var calm = function () { return Kit.motion.reduced(); };
@@ -402,37 +402,23 @@
   }
 
   /* -------------------------------------------------------- sounds and fx */
-  var LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-  function note(base, i) { return base * M.pow(2, LADDER[M.min(LADDER.length - 1, i)] / 12); }
   var S = {
-    flip: function () { AU.noise({ dur: 0.035, vol: 0.1, filter: 2600 }); AU.tone({ freq: 210, to: 120, type: 'square', dur: 0.04, vol: 0.05 }); },
-    thwack: function (p) { J.impact(0.15 + 0.35 * p); },
-    boing: function (combo) {
-      var f = note(220, combo - 1);
-      AU.tone({ freq: f, to: f * 2.4, type: 'sine', dur: 0.1, vol: 0.24 });
-      AU.tone({ freq: f * 2.4, to: f * 1.5, type: 'triangle', dur: 0.16, vol: 0.12, delay: 0.08 });
-    },
-    sling: function () { AU.tone({ freq: 880, to: 420, type: 'triangle', dur: 0.06, vol: 0.13 }); AU.noise({ dur: 0.03, vol: 0.06, filter: 3500 }); },
-    quack: function (i) {
-      var f = 560 + i * 40;
-      AU.tone({ freq: f, to: f * 0.6, type: 'sawtooth', dur: 0.1, vol: 0.1 });
-      AU.tone({ freq: f * 0.95, to: f * 0.55, type: 'sawtooth', dur: 0.12, vol: 0.1, delay: 0.12 });
-    },
-    gulp: function () { AU.tone({ freq: 460, to: 80, type: 'sine', dur: 0.24, vol: 0.32 }); AU.noise({ dur: 0.12, vol: 0.1, filter: 700, to: 150 }); },
-    burp: function (big) {
-      var n = big ? 9 : 6;
-      for (var i = 0; i < n; i++) AU.tone({ freq: (i % 2 ? 92 : 108) - i * 2, to: 70, type: 'sawtooth', dur: 0.075, vol: 0.15, delay: i * 0.055 });
-      AU.noise({ dur: n * 0.055, vol: 0.12, filter: 420, to: 120 });
-    },
-    boost: function () { J.whoosh(0.6); AU.tone({ freq: 300, to: 900, type: 'triangle', dur: 0.14, vol: 0.12 }); },
-    orbit: function () { J.whoosh(0.9); [0, 4, 7, 12].forEach(function (s, i) { AU.tone({ freq: 523 * M.pow(2, s / 12), type: 'triangle', dur: 0.1, vol: 0.13, delay: 0.05 + i * 0.06 }); }); },
-    spin: function (w) { AU.tone({ freq: 1500 + M.min(1500, w * 40), type: 'triangle', dur: 0.025, vol: 0.05 }); },
-    kick: function () { J.jump(1); AU.tone({ freq: 140, to: 520, type: 'square', dur: 0.12, vol: 0.06 }); },
-    launch: function (p) { AU.tone({ freq: 110, to: 420 + p * 400, type: 'triangle', dur: 0.22, vol: 0.2 }); AU.noise({ dur: 0.18, vol: 0.1, filter: 1600, to: 300 }); },
-    saved: function () { J.pop(0.4); J.chime(1); },
-    drain: function () { AU.tone({ freq: 760, to: 160, type: 'sine', dur: 0.55, vol: 0.2 }); },
-    wall: function (p) { J.land(0.2 + p * 0.5); },
-    clack: function () { AU.tone({ freq: 1800, to: 1200, type: 'triangle', dur: 0.03, vol: 0.08 }); }
+    flip: Kit.juice.key,
+    thwack: Kit.juice.impact,
+    boing: Kit.juice.spring,
+    sling: Kit.juice.snip,
+    quack: Kit.juice.pop,
+    gulp: Kit.juice.bubble,
+    burp: Kit.juice.splat,
+    boost: Kit.juice.whoosh,
+    orbit: Kit.juice.power,
+    spin: Kit.juice.tap,
+    kick: Kit.juice.kick,
+    launch: Kit.juice.spring,
+    saved: Kit.juice.chime,
+    drain: Kit.juice.fail,
+    wall: Kit.juice.land,
+    clack: Kit.juice.snap
   };
   function float(text, x, y, color, size, vy) {
     if (floats.length > 36) floats.shift();
@@ -479,7 +465,7 @@
         burst(ev.x, ev.y, ['#ffd93d', '#ffffff', '#ff8cc6'], 30, 380, 0.8);
         setMood('cheer', 1.2);
         break;
-      case 'ducksUp': AU.tone({ freq: 400, to: 800, type: 'triangle', dur: 0.12, vol: 0.1 }); break;
+      case 'ducksUp': J.spring(); break;
       case 'gulp':
         S.gulp(); Kit.track.hit();
         tongue.k = 1; tongue.x = ev.from[0]; tongue.y = ev.from[1];
@@ -524,8 +510,8 @@
         break;
       case 'wall': if (time - wallAt > 0.09) { wallAt = time; S.wall(ev.p); } break;
       case 'clack': S.clack(); break;
-      case 'bud': AU.tone({ freq: 520, to: 980, type: 'sine', dur: 0.09, vol: 0.12 }); burst(ev.x, ev.y + 10, ['#ff8cc6', '#63d062', '#ffffff'], 8, 180); break;
-      case 'nudge': AU.tone({ freq: 300, to: 500, type: 'triangle', dur: 0.08, vol: 0.08 }); break;
+      case 'bud': J.pop(); burst(ev.x, ev.y + 10, ['#ff8cc6', '#63d062', '#ffffff'], 8, 180); break;
+      case 'nudge': J.tap(); break;
       case 'progress':
         if (world.L.m !== 'score' && world.L.m !== 'free' && ev.prog < ev.goal && ev.prog > 0) J.coin(M.min(5, ev.prog));
         break;

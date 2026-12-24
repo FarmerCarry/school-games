@@ -256,7 +256,7 @@ function sharedAsset(rel, code) {
   sharedVersion.set(rel, crypto.createHash('sha256').update(code).digest('hex').slice(0, 8));
 }
 function loadExternalShared() {
-  for (const rel of ['shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js']) {
+  for (const rel of ['shared/foley.js', 'shared/artkit.js', 'shared/gfx.js', 'shared/juice.js', 'shared/webgl.js']) {
     const file = path.join(ROOT, rel);
     if (fs.existsSync(file)) sharedAsset(rel, jsFor(file));
   }

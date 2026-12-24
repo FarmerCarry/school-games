@@ -376,6 +376,37 @@ test('Neon Slope separates steering drags from jump taps', async (t) => {
   assert.equal(await page.evaluate(() => __game.state.racers[0].h), 0);
 });
 
+test('Neon Slope can jump while steering, change direction and cancel both fingers', async t => {
+  const page = await open(t, 'neon-slope', { hasTouch: true, reducedMotion: 'reduce' });
+  const touch = await multiTouch(page);
+  await page.tap('#btnPlay');
+  await touch('Start', [480, 320]);
+  await touch('Move', [657, 320]);
+  await page.waitForFunction(() => __game.state.racers[0].x > 1);
+  await touch('Start', [657, 320], [210, 377]);
+  await page.waitForFunction(() => __game.state.racers[0].h > 0.5);
+  assert.ok(await page.evaluate(() => __game.state.racers[0].x > 1));
+  await touch('Move', [295, 320], [210, 377]);
+  await page.waitForFunction(() => __game.state.racers[0].x < 0);
+  await touch('Cancel');
+  await page.waitForFunction(() => !__game.state.racers[0].h);
+  await page.touchscreen.tap(480, 300);
+  await page.waitForFunction(() => __game.state.racers[0].h > 0.5);
+});
+
+test('Neon Slope shows existing star records and validates ring counts on its map', async t => {
+  const page = await open(t, 'neon-slope');
+  await page.evaluate(() => localStorage.setItem('sg:neon-slope:arcade', JSON.stringify([
+    { best: 917, stars: 2 }, { rings: 2 }, { rings: -1 }, { rings: 80 }, { rings: '2' }
+  ])));
+  await page.reload();
+  await clickControl(page, '#map');
+  assert.equal(await page.locator('#level0').getAttribute('title'), 'الأفضل 917');
+  assert.match(await page.locator('#level1').getAttribute('aria-label'), /الحلقات 2 من 3/);
+  assert.deepEqual(await page.locator('.level').evaluateAll(rows =>
+    rows.map(row => row.querySelectorAll('.earned').length)), [0, 2, 0, 3, 0, 0]);
+});
+
 test('Dino swipes switch lanes and slide without jumping on touch down', async (t) => {
   const { page, touch } = await tabletRound(t, 'dino-3d');
   await touch('Start', 400, 200);

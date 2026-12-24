@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var W = 1280, H = 720, M = Math;
-  var J = Kit.juice, AU = Kit.audio;
+  var J = Kit.juice;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game'), ui = $('ui');
   var calm = function () { return Kit.motion.reduced(); };
@@ -375,20 +375,12 @@
   }
 
   /* -------------------------------------------------------- sounds and fx */
-  function ladder(i) { i = M.max(0, M.min(14, i)); return M.pow(2, (12 * M.floor(i / 5) + [0, 2, 4, 7, 9][i % 5]) / 12); }
   function boing(id, streak, power) {
-    var f = 300 * ladder(M.max(0, (streak || 1) - 1)), T = AU.tone, N = AU.noise;
-    if (power > 1.3) { T({ freq: 180, to: 960, type: 'sine', dur: 0.4, vol: 0.2 }); J.whoosh(0.8); }
-    switch (id) {
-      case 'jelly': T({ freq: f, to: f * 1.5, type: 'sine', dur: 0.07, vol: 0.16 }); T({ freq: f * 1.1, to: f * 1.9, type: 'sine', dur: 0.1, vol: 0.14, delay: 0.08 }); break;
-      case 'donut': T({ freq: f * 0.6, to: f * 0.32, type: 'triangle', dur: 0.18, vol: 0.2 }); T({ freq: f * 1.2, to: f * 1.9, type: 'sine', dur: 0.12, vol: 0.1 }); break;
-      case 'duck': T({ freq: f * 2, to: f * 1.5, type: 'sawtooth', dur: 0.08, vol: 0.07 }); T({ freq: f * 1.8, to: f * 1.3, type: 'sawtooth', dur: 0.1, vol: 0.07, delay: 0.08 }); break;
-      case 'pickle': N({ dur: 0.08, vol: 0.12, filter: 1400, to: 500 }); T({ freq: f * 0.8, to: f * 1.7, type: 'sine', dur: 0.14, vol: 0.18 }); break;
-      case 'fatira': N({ dur: 0.12, vol: 0.12, filter: 2600, to: 600 }); T({ freq: f, to: f * 1.5, type: 'triangle', dur: 0.12, vol: 0.14 }); break;
-      case 'boba': T({ freq: f * 1.4, to: f * 0.6, type: 'sine', dur: 0.1, vol: 0.18 }); T({ freq: f * 0.7, to: f * 1.9, type: 'sine', dur: 0.12, vol: 0.18, delay: 0.08 }); break;
-      case 'gold': T({ freq: f * 2, to: f * 2.1, type: 'triangle', dur: 0.22, vol: 0.12 }); T({ freq: f, to: f * 2, type: 'sine', dur: 0.14, vol: 0.14 }); break;
-      default: T({ freq: f, to: f * 2.3, type: 'sine', dur: 0.17, vol: 0.2 }); T({ freq: f * 0.5, to: f * 1.1, type: 'triangle', dur: 0.12, vol: 0.1 });
-    }
+    if (power > 1.3) J.whoosh(0.8);
+    if (id === 'gold') J.gem();
+    else if (id === 'jelly' || id === 'boba') J.bubble();
+    else if (id === 'pickle' || id === 'fatira') J.splat();
+    else J.spring(power);
   }
   function float(text, x, y, color, size, vy) {
     if (floats.length > 36) floats.shift();
@@ -417,7 +409,7 @@
         boing(cid, e.b, e.c);
         if (!calm()) burst(sx, sy, e.a === 'tramp' ? ['#ff5fa2', '#ffe14f', '#4fe0b0', '#6ec8ff'] : ['#ffffff', '#e8f4ff'], e.a === 'tramp' ? 16 : 8, e.a === 'tramp' ? 280 : 160, { life: 0.4, gravity: 200 });
         if (e.a === 'tramp') { float('قوس قزح! 🌈', sx, sy - 110, '#ffe14f', 44, -95); shake.add(5); }
-        else if (e.a === 'jelly') { float('بلوبب!', sx, sy - 110, '#7dff9a', 46, -90); shake.add(6); AU.tone({ freq: 140, to: 520, type: 'sine', dur: 0.45, vol: 0.18 }); }
+        else if (e.a === 'jelly') { float('بلوبب!', sx, sy - 110, '#7dff9a', 46, -90); shake.add(6); J.bubble(); }
         else if (e.b > 1 && e.b % 5 === 0) float(CHEERS[(e.b / 5 - 1) % CHEERS.length], sx, sy - 105, '#ffe14f', 40, -80);
         break;
       case 'hop': boing(cid, 1, 1); break;
@@ -451,8 +443,8 @@
         Kit.track.hit();
         float(POWER_NAME[e.a] || '!', sx, sy - 120, '#7fd8ff', 50, -80);
         burst(sx, sy - 40, ['#fff', '#7fd8ff', '#ffe14f'], 22, 340, { gravity: 100 });
-        if (e.a === 'balloon') AU.tone({ freq: 260, to: 620, type: 'sine', dur: 0.3, vol: 0.18 });
-        else if (e.a === 'hat') AU.tone({ freq: 400, to: 900, type: 'triangle', dur: 0.45, vol: 0.14 });
+        if (e.a === 'balloon') J.spring();
+        else if (e.a === 'hat') J.power();
         else { J.whoosh(1); shake.add(6); }
         break;
       case 'powerEnd':
@@ -473,21 +465,21 @@
         break;
       case 'zap':
         Kit.track.miss();
-        AU.noise({ dur: 0.25, vol: 0.18, filter: 5000, to: 1400 });
+        J.whoosh();
         float('ززز!', sx, sy - 100, '#ffe14f', 54, -70);
         shake.add(8); flash = 0.6; flashColor = '255,240,120';
         break;
       case 'crumble':
-        AU.noise({ dur: 0.18, vol: 0.2, filter: 1900, to: 300 });
+        J.land();
         view.crumble(e.a + ox, e.b, e.c);
         burst(e.a + ox, H - (e.b - w.cam) + 8, ['#d98f3e', '#efb262', '#6b3a1f'], 14, 220, { gravity: 700, size: 7 });
         break;
       case 'regrow':
-        if (M.abs(e.b - w.cam - 360) < 400) AU.tone({ freq: 500, to: 900, type: 'sine', dur: 0.1, vol: 0.06 });
+        if (M.abs(e.b - w.cam - 360) < 400) J.pop();
         break;
       case 'fall':
         Kit.track.miss();
-        AU.tone({ freq: 1000, to: 260, type: 'sine', dur: 0.45, vol: 0.12 });
+        J.fail();
         break;
       case 'rescued':
         J.pop(0.9);
@@ -496,7 +488,7 @@
         break;
       case 'falling':
         Kit.track.miss(); lost();
-        AU.tone({ freq: 1000, to: 180, type: 'sine', dur: 0.8, vol: 0.13 });
+        J.fail();
         break;
       case 'lose':
         lost(); showResult();
@@ -515,7 +507,7 @@
       case 'mile':
         if (!duoMode) {
           if (e.a % 25 === 0) { J.chime(1); float(CHEERS[(e.a / 25 - 1) % CHEERS.length], 640, 200, '#ffe14f', 48, -60); }
-          else AU.tone({ freq: 880, to: 1320, type: 'triangle', dur: 0.08, vol: 0.06 });
+          else J.gem();
           if (!w.level && best0 > 0 && !passedBest && w.height > best0) {
             passedBest = true; showBanner('رقم قياسي جديد!', '#ffe14f', 1.5); J.levelUp();
           }

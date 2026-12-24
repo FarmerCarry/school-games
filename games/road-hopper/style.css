@@ -38,6 +38,9 @@ kbd { display: inline-block; font: inherit; font-size: .85em; background: #fff; 
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 #hud button { pointer-events: auto; }
 #btnPause { position: fixed; top: 12px; left: 72px; }
+body[data-screen="pause"] #hud { visibility: hidden; }
+#roundRecap { display: contents; }
+:is(#pMissions, #roundRecap):focus-visible { outline: 3px solid #663bb7; outline-offset: 1px; border-radius: 12px; }
 .score { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
 .score b { font-size: 64px; line-height: 1; text-shadow: 0 5px 0 var(--ink); }
 .score small { font-size: 18px; -webkit-text-stroke: 2px var(--ink); }
@@ -77,3 +80,163 @@ kbd { display: inline-block; font: inherit; font-size: .85em; background: #fff; 
 .ch.locked { cursor: default; color: #8f88a8; }
 .ch small { font-size: 12px; color: #6b6385; font-weight: 700; }
 #mCanvas { width: 300px; height: 250px; }
+
+[data-sg-motion="reduce"] :is(.card, .rh-btn, .newbest) { animation: none; transition: none; }
+[data-sg-motion="reduce"] .rh-btn { transform: none; }
+
+/* Keep round actions in view while missions and rewards scroll. */
+@media (max-height: 620px), (max-width: 500px) {
+  :is(#scrPause, #scrOver) .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(94vw, 490px);
+    height: min(94vh, 370px);
+    padding: 10px 10px 12px;
+    border-radius: 20px;
+    gap: 6px;
+  }
+  #scrPause .card { max-height: min(94vh, 298px); }
+  :is(#scrPause, #scrOver) h2 {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    font-size: clamp(18px, 5.5vw, 23px);
+    line-height: 1.25;
+  }
+  #scrPause .sub { grid-area: 1 / 2; justify-self: end; font-size: 15px; }
+  #pMissions, #roundRecap {
+    grid-column: 1 / -1;
+    align-self: stretch;
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #roundRecap { display: flex; flex-direction: column; gap: 6px; }
+  #roundRecap > * { flex: none; }
+  #roundRecap :is(.unlock, .newbest) { font-size: clamp(13px, 3.7vw, 18px); padding: 2px; }
+  #roundRecap .stats { justify-content: center; gap: 4px; }
+  #roundRecap .stat { flex: 1; min-width: 0; flex-direction: row; gap: 4px; padding: 4px 0; border-radius: 10px; }
+  #roundRecap .stat b { font-size: clamp(16px, 5vw, 24px); }
+  #roundRecap small { font-size: clamp(12px, 3.8vw, 15px); }
+  #roundRecap .row { order: 1; gap: 5px; padding-bottom: 5px; }
+  #roundRecap .missions { order: 2; width: 100%; }
+  #roundRecap .row:not(:has(:not([hidden]))), #scrOver .keys { display: none; }
+  #roundRecap .row .rh-btn { padding-inline: 10px; }
+  :is(#scrPause, #scrOver) .mi { flex: none; font-size: 15px; padding-block: 3px; }
+  :is(#scrPause, #scrOver) .card > .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  :is(#scrPause, #scrOver) .rh-btn, #scrTitle .rh-btn {
+    min-height: 44px;
+    padding: 4px 0;
+    font-size: clamp(13px, 4.1vw, 18px);
+    white-space: nowrap;
+    border-width: 3px;
+    border-radius: 14px;
+    box-shadow: 0 4px 0 var(--ink);
+  }
+  #scrTitle { gap: 8px; }
+  #scrTitle .row, #scrTitle .pick { gap: 7px; }
+  #scrTitle .rh-btn { padding: 4px 10px; }
+  #scrTitle .round { width: 44px; height: 44px; }
+  #scrTitle .play { padding-inline: 36px; font-size: clamp(22px, 6vh, 32px); }
+  .logo { font-size: min(13vw, 14vh); -webkit-text-stroke-width: 2.5px; text-shadow: 0 5px var(--ink); }
+  .pname { font-size: 16px; padding: 3px 8px; min-width: 120px; }
+  #scrTitle .keys { font-size: 14px; }
+  #scrTitle .tag { font-size: 15px; }
+}
+@media (max-height: 390px), (max-width: 500px) {
+  #scrTitle :is(.keys, .or) { display: none; }
+  #btnPause { left: 6px; top: 6px; width: 44px; height: 44px; font-size: 17px; border: 3px solid; }
+  .score { flex-direction: row; gap: 6px; align-items: center; -webkit-text-stroke-width: 2px; }
+  .score b { font-size: clamp(28px, 10vh, 42px); text-shadow: 0 2px var(--ink); }
+  .score small { font-size: 14px; }
+  .coins { top: 10px; right: 60px; font-size: 16px; padding: 1px 6px; }
+  .coin { width: 16px; height: 16px; }
+  .powers { top: 55px; right: 6px; gap: 3px; }
+  .powers span { font-size: 14px; padding: 0 5px; }
+  .hint, .warn { padding: 2px 8px; border: 2px solid var(--ink); line-height: 1.28; font-size: clamp(13px, 4vw, 17px); bottom: 6px; box-shadow: 0 3px var(--ink); }
+  .warn { top: auto; }
+  .banner { font-size: 26px; }
+  .combo { top: 25%; left: 10%; font-size: 21px; }
+}
+@media (max-height: 314px), (max-width: 500px) {
+  #scrTitle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    align-content: center;
+    justify-items: center;
+    width: min(96vw, 430px);
+    margin: auto;
+    gap: clamp(6px, 4.2vh, 12px) 6px;
+  }
+  #scrTitle .logo, #scrTitle .row { grid-column: 1 / -1; }
+  #scrTitle .logo { font-size: clamp(28px, 11vw, 46px); }
+  #scrTitle .tag { display: none; }
+  #scrTitle .play { width: 100%; padding-inline: 0; font-size: clamp(19px, 6vw, 24px); }
+  #scrTitle .row, #scrTitle .pick { gap: 5px; }
+  #scrTitle .round { padding: 0; width: 40px; }
+  #scrTitle .pick { width: 100%; }
+  #scrTitle .row .rh-btn { padding-inline: 5px; }
+  .pname { min-width: 0; flex: 1; padding-inline: 1px; font-size: clamp(13px, 4vw, 16px); }
+  .chip { padding: 0 9px; font-size: 14px; }
+  .score { left: 20%; transform: none; }
+}
+@media (max-width: 354px) {
+  #tGift span { display: none; }
+  #tGift { min-width: 40px; }
+  #scrTitle .row .rh-btn { padding-inline: 3px; }
+  #scrTitle .row:has(#tGift:not([hidden])) .cnt { display: none; }
+}
+@media (max-height: 195px) {
+  #scrTitle .chips { display: none; }
+  #scrOver .card, #scrPause .card { padding: 6px 6px 10px; }
+}
+
+/* Keep the character picker and the prize machine usable in the portal frame. */
+@media (max-height: 500px), (max-width: 500px) {
+  :is(#scrChars, #scrMachine) .card {
+    display: grid;
+    width: min(94vw, 540px);
+    height: min(94vh, 430px);
+    border-radius: 20px;
+    padding: 4px 7px 7px;
+    gap: 4px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  :is(#scrChars, #scrMachine) .head {
+    grid-column: 1 / -1;
+    flex-direction: row-reverse;
+    justify-content: start;
+    gap: 8px;
+    padding-right: 32px;
+  }
+  :is(#scrChars, #scrMachine) h2 { font-size: clamp(17px, 5vw, 24px); }
+  :is(#scrChars, #scrMachine) .round { width: 42px; height: 40px; box-shadow: 0 3px var(--ink); }
+  #scrChars .keys { display: none; }
+  #cGrid { height: 100%; overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
+  .ch { padding: 0 2px 4px; font-size: 13px; }
+  .ch canvas { width: 56px; height: 56px; }
+  #scrMachine .card {
+    width: min(94vw, 430px);
+    height: min(94vh, 255px);
+    grid-template-columns: 39% 1fr;
+    grid-template-rows: auto 1fr auto auto;
+    gap: 2px;
+  }
+  #mCanvas { grid-row: 2 / 4; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  #scrMachine .sub, #scrMachine .chip { font-size: clamp(13px, 4vw, 17px); line-height: 1.2; }
+  #mPull { padding: 3px 0; min-height: 40px; font-size: 18px; box-shadow: 0 3px var(--ink); }
+  #mMsg { grid-column: 1 / -1; padding-top: 4px; }
+}
+@media (max-height: 230px) {
+  #scrMachine .sub > span:first-child { display: none; }
+  #scrMachine .chip { padding: 0 5px; }
+  #roundRecap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  #roundRecap .row { grid-column: 2; grid-row: 1; flex-wrap: nowrap; }
+  #roundRecap .row .rh-btn { width: 40px; padding-inline: 0; font-size: 16px; }
+  #roundRecap .row span { display: none; }
+  #roundRecap .stat { flex-direction: column; padding-block: 0; gap: 0; line-height: 1; }
+  #roundRecap .stat small { font-size: 12px; }
+  #roundRecap .stats { grid-column: 1; grid-row: 1; min-height: 42px; }
+  #roundRecap :is(p, .missions) { grid-column: 1 / -1; }
+}

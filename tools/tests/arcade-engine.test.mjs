@@ -558,6 +558,55 @@ for (const slug of ['egg-rush', 'neon-slope', 'desk-karts', 'zoom-plus-one']) {
   });
 }
 
+test('a keyboard player can clear every Neon Slope route and collect all three rings', () => {
+  const routes = new Set();
+  for (let level = 1; level <= 6; level++) {
+    const { s, press, step, won, draw } = round('neon-slope', level);
+    routes.add(JSON.stringify(s.gates.map(g => [g.x, g.ring, g.jump])));
+    const ball = s.racers[0];
+    for (const gate of s.gates) {
+      const dx = gate.x - ball.x;
+      // Let steering coast to rest after releasing the key.
+      if (Math.abs(dx) > 0.3) press(dx > 0 ? 'ArrowRight' : 'ArrowLeft', Math.round(Math.abs(dx) * 60 / 9.7));
+      for (let frames = 0; frames < 240 && s.distance < gate.z; frames++) {
+        if ((gate.ring || gate.jump) && (gate.z - s.distance) < ball.speed * 0.43 && !ball.h) press('Space');
+        else step();
+      }
+      draw();
+      assert.ok(s.distance >= gate.z && !gate.hit, 'clean crossing at ' + gate.z + ' on level ' + level);
+    }
+    step(180);
+    assert.equal(won(), true);
+    assert.equal(s.done, 3);
+    assert.equal(s.errors, 0);
+  }
+  assert.equal(routes.size, 6);
+});
+
+test('a Neon Slope shield absorbs one collision and a missed jump gives no ring', () => {
+  const { s, step, press, won } = round('neon-slope');
+  const ball = s.racers[0];
+  const rollTo = z => {
+    for (let i = 0; i < 300 && s.distance < z; i++) step();
+    assert.ok(s.distance >= z);
+  };
+  rollTo(s.gates[0].z - 6);
+  assert.match(s.announcement, /اقفز الآن/);
+  press('Space');
+  rollTo(s.gates[0].z);
+  assert.ok(ball.boost > 0 && ball.shield);
+  rollTo(s.gates[1].z);
+  assert.equal(ball.shield, false);
+  assert.equal(s.life, 4);
+  rollTo(s.gates[3].z);
+  assert.equal(s.life, 3);
+  const idle = round('neon-slope');
+  idle.step(1800);
+  assert.equal(idle.s.done, 0);
+  assert.equal(idle.won(), false);
+  assert.equal(won(), undefined);
+});
+
 test('Sneaky Levels accepts projected taps at every jump and respects manual steering', () => {
   const { r, s, step, draw, won } = round('troll-level', 6);
   for (let i = 1; i <= s.goal; i++) {

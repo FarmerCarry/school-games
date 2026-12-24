@@ -949,7 +949,6 @@
                 loadingCueHTML(g) +
               '</div>' +
               '<div class="stage-msg" id="stageMsg" role="alert" hidden><div class="empty-emoji" aria-hidden="true">🛠️</div><b>' + T.loadFailed + '</b><span>' + T.loadFailedSub + '</span><div class="stage-actions"><button type="button" class="pbtn" id="gameRetry">' + T.retry + '</button><a class="pbtn" href="' + esc(playReturn ? playReturn.hash : '#/') + '">' + T.returnGames + '</a></div></div>' +
-              '<div class="next-card" id="nextCard" hidden></div>' +
             '</div>' +
             '<div class="play-bar" id="playBar">' +
               '<a class="pbtn back" id="backGames" href="' + esc(playReturn ? playReturn.hash : '#/') + '" aria-label="' + T.returnGames + '" title="' + T.returnGames + '"><span aria-hidden="true">‹</span><span class="pb-lbl">' + T.backShort + '</span></a>' +
@@ -960,6 +959,7 @@
                 '<button type="button" class="pbtn fs" id="fsBtn" aria-label="' + T.fs + '" title="' + T.fs + '">' + FS_ICON + '<span class="pb-lbl">' + T.fs + '</span></button>' +
               '</div>' +
             '</div>' +
+            '<div class="next-card" id="nextCard" hidden></div>' +
           '</div>' +
         '</div>' +
         '<aside class="play-side" id="playSide">' +
@@ -1184,8 +1184,6 @@
     clearTimeout(nextTimer);
     clearTimeout(rescueTimer);
     if (!card) return;
-    // The stage's own mousedown/click hand the keys to the game; a click here is for the card.
-    card.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     card.addEventListener('click', function (e) {
       e.stopPropagation();
       var go = e.target.closest('.next-go'), x = e.target.closest('.next-x');

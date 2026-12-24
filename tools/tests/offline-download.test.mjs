@@ -174,9 +174,12 @@ test('the fast build ships itself as one school-games/ folder in a ZIP that the 
   assert.ok(Object.hasOwn(precache, 'index.html'));
   assert.ok(Object.hasOwn(precache, 'js/catalog-details.js'), 'catalog details is precached');
   assert.ok(Object.hasOwn(precache, 'shared/gfx.js'), 'shared/gfx.js is precached');
+  const bank = /src="(?:\.\.\/\.\.\/)?shared\/foley\.js\?v=[a-f0-9]{8}" defer/;
+  assert.ok(Object.hasOwn(precache, 'shared/foley.js'));
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), bank);
   const core = JSON.parse(worker.match(/^var CORE = (.+);$/m)[1]);
   for (const dependency of ['lib/three/three.min.js', 'shared/play.js', 'shared/play.css',
-    'shared/world.js']) {
+    'shared/world.js', 'shared/foley.js']) {
     assert.ok(core.includes(dependency), dependency + ' is available to the first 3D titles offline');
     assert.ok(names.includes(dependency), dependency + ' is in the offline folder');
   }
@@ -184,10 +187,12 @@ test('the fast build ships itself as one school-games/ folder in a ZIP that the 
     assert.ok(Object.hasOwn(precache, 'games/' + slug + '/index.html'), slug + ' is precached');
     const page = fs.readFileSync(path.join(out, 'games', slug, 'index.html'), 'utf8');
     assert.match(page, /src="\.\.\/\.\.\/shared\/play\.js\?v=[a-f0-9]{8}"/);
+    assert.match(page, bank, slug + ' uses the cached bank');
     const original = 'games/' + slug + '/classic.html';
     if (fs.existsSync(path.join(repo, original))) {
       assert.match(page, /href="\.\.\/\.\.\/shared\/play\.css\?v=[a-f0-9]{8}"/);
       assert.match(page, /src="\.\.\/\.\.\/shared\/world\.js\?v=[a-f0-9]{8}"/);
+      assert.match(fs.readFileSync(path.join(out, original), 'utf8'), bank);
       assert.ok(Object.hasOwn(precache, original) && names.includes(original), original + ' works offline');
     }
   }

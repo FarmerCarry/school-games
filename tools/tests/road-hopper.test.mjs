@@ -105,6 +105,59 @@ test('Esc pauses and freezes the road; P resumes; Restart counts the open run as
   assert.deepEqual(await log(page), ['round:endless', 'quit', 'round:endless', 'quit']);
 });
 
+test('on a phone only missions scroll and the three pause actions remain tappable', async t => {
+  const page = await open(t, { viewport: { width: 362, height: 204 } });
+  await tap(page, 'Enter');
+  await page.click('#btnPause');
+  const actions = () => page.locator('#scrPause button').evaluateAll(buttons => buttons.map(button => {
+    const { x, y, width, height, right, bottom } = button.getBoundingClientRect();
+    return x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight && height >= 44 &&
+      document.elementFromPoint(x + width / 2, y + height / 2) === button;
+  }));
+  assert.deepEqual(await actions(), [true, true, true]);
+  await page.focus('#pMissions');
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => document.querySelector('#pMissions').scrollTop > 0);
+  assert.deepEqual(await actions(), [true, true, true]);
+  await page.click('#btnResume');
+  assert.equal((await st(page)).screen, 'play');
+  await page.click('#btnPause');
+  await page.click('#btnRestart');
+  assert.equal((await st(page)).screen, 'play');
+  await page.click('#btnPause');
+  await page.click('#btnMenu');
+  assert.equal((await st(page)).screen, 'title');
+});
+
+test('the narrowest portal frame fits Play, rewards, character selection and replay', async t => {
+  const save = { v: 2, owned: ['chick'], sel: 'chick', coins: 220, stats: { games: 2 }, tipRuns: 1 };
+  const page = await open(t, { viewport: { width: 292, height: 164 }, storage: { [KEY]: save } });
+  await page.evaluate(() => document.fonts.ready);
+  const check = async ids => {
+    for (const id of ids) {
+      assert.equal(await page.locator('#' + id).evaluate(el => {
+        const { x, y, width, height, right, bottom } = el.getBoundingClientRect();
+        const target = document.elementFromPoint(x + width / 2, y + height / 2);
+        return x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight && el.contains(target);
+      }), true, id);
+    }
+  };
+  await check(['btnPlay', 'cPrev', 'cNext', 'btnChars', 'btnMachine', 'tGift']);
+  await page.click('#btnChars');
+  await check(['cBack']);
+  await page.click('#cBack');
+  await page.click('#btnMachine');
+  await check(['mPull', 'mBack']);
+  await page.click('#mPull');
+  assert.equal((await stored(page, KEY)).coins, 120);
+  await page.click('#mBack');
+  await page.click('#btnPlay');
+  await die(page);
+  await check(['btnAgain', 'oGift', 'oMachine', 'oChars', 'oMenu']);
+  await page.click('#btnAgain');
+  assert.equal((await st(page)).screen, 'play');
+});
+
 test('standing still: the hawk warning shows, then the hawk takes the hero', async t => {
   const page = await open(t);
   await tap(page, 'Enter');

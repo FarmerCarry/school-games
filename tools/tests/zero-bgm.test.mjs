@@ -94,7 +94,10 @@ function instrument() {
     if (!d || typeof d.value !== 'function') return;
     const real = d.value;
     Object.defineProperty(proto, name, { ...d, value: function (...args) {
-      starts.push([performance.now(), this.constructor.name]);
+      const buffer = this.buffer;
+      const sample = buffer?.sampleRate === 24000 && !this.loop && buffer.duration < 1.5 &&
+        buffer.getChannelData(0).some(v => Math.abs(v) > 0.01);
+      starts.push([performance.now(), this.constructor.name, !!sample]);
       return real.apply(this, args);
     } });
   };
@@ -228,12 +231,17 @@ describe('no catalog game plays background music on its title or pause screen', 
     assert.equal(await page.evaluate(() => window.Kit.audio.muted), false, `${slug}: a muted game would schedule nothing`);
     await page.waitForTimeout(TAIL_MS);
     const title = await idleWindow(page);
+    const beforeStart = await page.evaluate(() => window.sgStarts.length);
 
     let paused = { starts: [], peak: 0 };
     for (let i = 0; i < s.start.length; i++) if (!s.startIf || await page.evaluate(s.startIf[i])) await patient(() => s.start[i](page));
     await page.evaluate(() => { document.activeElement?.blur(); window.Kit?.keys.reset(); });
     await requireState(page, s.active, `${slug}: Start must reach gameplay`);
     if (s.ready) await requireState(page, s.ready, `${slug}: countdown must reach active play`);
+    const events = await page.evaluate(n => window.sgStarts.slice(n), beforeStart);
+    assert.ok(events.length > 0, slug + ' must play an effect on Start');
+    assert.ok(events.every(([, kind, sample]) => kind === 'AudioBufferSourceNode' && sample),
+      slug + ' only uses nonempty one-shot recordings');
     if (!s.noPause) {
       if (s.beforePause) await s.beforePause(page);
       if (typeof s.pause === 'function') await s.pause(page);

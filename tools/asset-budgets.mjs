@@ -39,6 +39,7 @@ const OPTIONAL_SHARED = [
   ['playStylesBytes', 'shared:play-styles', 'shared/play.css'],
   ['worldBytes', 'shared:world', 'shared/world.js'],
   ['gfxBytes', 'shared:gfx', 'shared/gfx.js'],
+  ['foleyBytes', 'shared:foley', 'shared/foley.js'],
   ['juiceBytes', 'shared:juice', 'shared/juice.js'],
   ['webglBytes', 'shared:webgl', 'shared/webgl.js'],
   ['catalogDetailsBytes', 'portal:catalog-details', 'js/catalog-details.js']

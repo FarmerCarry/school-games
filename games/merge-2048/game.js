@@ -102,40 +102,18 @@
 
   var fx = { parts: [], floats: [], rings: [], big: null, shake: 0, sx: 0, sy: 0, bx: 0, by: 0, shim: 0, shimCol: '#ffd23f' };
 
-  /* -------------------------------------------- Audio (Zero BGM, Pentatonic Chimes!) */
-  var A = Kit.audio, PENTA = [0, 2, 4, 7, 9], slideN = 0;
   function log2(v) { return Math.round(Math.log(Math.max(2, v)) / Math.LN2); }
-  function noteFreq(k) { var i = Math.max(0, k - 1); return 261.63 * Math.pow(2, (12 * Math.floor(i / 5) + PENTA[i % 5]) / 12); }
-  function tn(f, dur, vol, to, tp, dl) {
-    var ac = A.ctx; if (!ac || A.muted) return;
-    var t0 = ac.currentTime + (dl || 0);
-    var osc = ac.createOscillator(); osc.type = tp ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(f, t0);
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-    var g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(vol, t0 + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g); g.connect(A.master);
-    osc.start(t0); osc.stop(t0 + dur + 0.02);
-  }
   var sfx = {
-    slide: function () { var f = (slideN++ & 1) ? 210 : 236; tn(f * 1.4, 0.06, 0.06, f, 0, 0); },
-    merge: function (v, i) {
-      if (i > 3) return;
-      var k = log2(v), f = noteFreq(k), d = i * 0.048;
-      tn(f * 0.78, 0.18, 0.22, f, 1, d);
-      tn(f * 2, 0.14, 0.07, 0, 0, d + 0.012);
-    },
-    blocked: function () { tn(145, 0.11, 0.22, 95, 1); },
-    hammer: function () { J.impact(0.95); tn(620, 0.18, 0.22, 180, 1); tn(980, 0.12, 0.12, 1480, 0, 0.04); },
-    hammerReady: function () { J.chime(2); },
-    undo: function () { tn(860, 0.20, 0.16, 340, 0); },
-    win: function () { J.levelUp(); [523, 659, 784, 1047, 1319].forEach(function (f, i) { tn(f, 0.18, 0.22, 0, 1, i * 0.09); }); },
-    lose: function () { J.fail(); }
+    slide: Kit.juice.whoosh,
+    merge: Kit.juice.snap,
+    blocked: Kit.juice.error,
+    hammer: Kit.juice.impact,
+    hammerReady: Kit.juice.power,
+    undo: Kit.juice.back,
+    win: Kit.juice.levelUp,
+    lose: Kit.juice.fail
   };
 
-  /* -------------------------------------------- Sprite & Board Caches */
   function res() { return view.scale * view.dpr; }
   function sprite(th, v, s) {
     var key = th.id + ':' + v + ':' + Math.round(s * 10);

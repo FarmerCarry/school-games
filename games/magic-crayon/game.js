@@ -237,7 +237,7 @@
     if (G.w.ink + G.drawLen + d > G.budget) return;
     G.draw.push(p.x, p.y); G.drawLen += d;
     var now = performance.now();
-    if (now - lastScribble > 70) { lastScribble = now; Kit.audio.noise({ dur: 0.05, vol: 0.05, filter: 1800 + M.random() * 900 }); }
+    if (now - lastScribble > 70) { lastScribble = now; Kit.juice.ink(); }
   });
   function endDraw() {
     if (!G.draw) return;

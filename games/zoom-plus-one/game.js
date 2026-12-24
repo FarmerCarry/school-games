@@ -210,7 +210,7 @@
       var r = runnerScreen();
       switch (ev.type) {
         case 'step':
-          if (++stepSound % (world.v > 18 ? 3 : world.v > 10 ? 2 : 1) === 0 && Kit.audio) Kit.audio.tone({ freq: 420 + (ev.row % 12) * 40, type: 'triangle', dur: 0.05, vol: 0.05 });
+          if (++stepSound % (world.v > 18 ? 3 : world.v > 10 ? 2 : 1) === 0 && J) J.land();
           float('+' + fmt(ev.gain), r.x + (ev.row % 2 ? 1 : -1) * r.s * 0.5, r.y - r.s * 1.2, world.turbo > 0 ? '#ffe14f' : '#ffffff', 24 + M.min(14, ('' + ev.gain).length * 3), 0.7, 90);
           break;
         case 'gate':
@@ -259,7 +259,7 @@
           break;
         case 'fall': {
           if (J) { J.pop(1); J.fail(); }
-          if (Kit.audio) Kit.audio.tone({ freq: 620, to: 110, type: 'sine', dur: 0.4, vol: 0.16 });
+          if (J) J.fail();
           endTry('lose', ev.stage);
           dda.result(M.min(0.8, ev.frac * 0.8));
           world.busy = busy();

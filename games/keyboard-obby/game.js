@@ -254,7 +254,7 @@
   });
   function again() { if (settled && settled.rush) startRush(); else start(idx); }
   function on(id, fn) { $(id).addEventListener('click', fn); }
-  on('btnPlay', function () { start(nextLevel()); });
+  on('btnPlay', function () { if (J) J.select(); start(nextLevel()); });
   on('btnRush', function () { if (J) J.select(); startRush(); });
   on('mapRush', function () { if (J) J.select(); startRush(); });
   on('btnMap', function () { if (J) J.tap(); setScreen('map'); });
@@ -297,7 +297,7 @@
         case 'ok':
           Kit.track.hit();
           flash = { code: e.key, color: '#7ee05a', a: 1 };
-          if (J) J.streak(Math.min(8, run.combo + 1));
+          if (J) J.key();
           if (coach === 1) { coach = 2; coachT = 0; }
           break;
         case 'wrong':

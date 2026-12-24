@@ -60,10 +60,6 @@
   function say(t) { $('live').textContent = t; }
   function levelDef() { return G.endless ? ENDLESS : LEVELS[G.li]; }
   var ENDLESS = { id: 'endless', name: 'بلا نهاية', speed: 1, endless: true, colors: ['#1a0838', '#ffd23f', '#38f0ff'], root: 62 };
-  var ROOTS = [60, 62, 64, 57, 59, 61];
-  var TUNE = [0, 2, 4, 2, 3, 4, 5, 4];
-  var PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
-
   /* ------------------------------------------------------------ title, levels, skins */
   function nextLevel() {
     for (var i = 0; i < IDS.length; i++) if (open(i) && !save.done[IDS[i]]) return i;
@@ -228,29 +224,16 @@
     say('أنهيت المرحلة');
   }
 
-  /* ------------------------------------------------------------ sound: the player plays the tune */
-  function noteHz(step) {
-    var root = G.endless ? ENDLESS.root : ROOTS[G.li % ROOTS.length], deg = PENTA[TUNE[step % TUNE.length]];
-    return 440 * Math.pow(2, (root + deg - 69) / 12);
-  }
-  function tone(o) { if (Kit.audio && Kit.audio.tone) Kit.audio.tone(o); }
-  function playNote(kind) {
-    var beat = Math.round(G.s.x / 4), f = noteHz(beat);
-    if (kind === 'jump') { tone({ freq: f, type: 'triangle', dur: 0.16, vol: 0.12 }); tone({ freq: f * 2, type: 'sine', dur: 0.1, vol: 0.04 }); }
-    else if (kind === 'ring') { tone({ freq: f * 1.5, type: 'sine', dur: 0.2, vol: 0.14 }); tone({ freq: f * 2, type: 'sine', dur: 0.22, vol: 0.08, delay: 0.04 }); }
-    else if (kind === 'pad') { tone({ freq: f / 2, to: f * 2, type: 'triangle', dur: 0.2, vol: 0.14 }); }
-  }
-
   /* ------------------------------------------------------------ events */
   function handle(s) {
     var p;
     for (var i = 0; i < s.ev.length; i++) {
       var e = s.ev[i];
       switch (e.type) {
-        case 'jump': playNote('jump'); Kit.stats.act(); p = me(); fx.burst(p[0], p[1], { count: 4, color: '#ffffff', speed: 90, life: 0.3, size: 5, gravity: 200 }); break;
+        case 'jump': Kit.juice.jump(); Kit.stats.act(); p = me(); fx.burst(p[0], p[1], { count: 4, color: '#ffffff', speed: 90, life: 0.3, size: 5, gravity: 200 }); break;
         case 'land': G.land = 1; if (e.power > 0.3) { p = me(); fx.burst(p[0], p[1], { count: 6, color: levelDef().colors[2], speed: 120, life: 0.3, size: 5, gravity: 300 }); } break;
-        case 'ring': playNote('ring'); p = me(); fx.burst(p[0], p[1] - 20, { count: 10, color: '#ffd23f', speed: 200, life: 0.4, size: 6, gravity: 0 }); break;
-        case 'pad': playNote('pad'); if (J) J.whoosh(1); break;
+        case 'ring': Kit.juice.gem(); p = me(); fx.burst(p[0], p[1] - 20, { count: 10, color: '#ffd23f', speed: 200, life: 0.4, size: 6, gravity: 0 }); break;
+        case 'pad': Kit.juice.spring(); if (J) J.whoosh(1); break;
         case 'mode': if (J) J.whoosh(e.mode === 'glide' ? 1.2 : 0.7); say(e.mode === 'glide' ? 'اضغط مطولًا لترتفع' : 'عُد للقفز'); break;
         case 'speed': if (J) J.whoosh(1.4); shake.add(3); break;
         case 'coin':

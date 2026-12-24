@@ -15,7 +15,7 @@
   const Kit = {}, win = window, doc = document, M = Math;
   const ct = id => clearTimeout(id);
   const max = M.max, min = M.min, flr = M.floor, rndI = M.round;
-  const PD = 'pointerdown', PM = 'pointermove', KD = 'keydown', VC = 'visibilitychange', TR = 'triangle', RD = 'reduce', SY = 'system', FL = 'full', TB = 'Tab', PX = 'px', BTN = 'button', BO = 'boolean', NU = 'number', ST = 'string', FN = 'function', OB = 'object', ER = 'error';
+  const PD = 'pointerdown', PM = 'pointermove', KD = 'keydown', VC = 'visibilitychange', RD = 'reduce', SY = 'system', FL = 'full', TB = 'Tab', PX = 'px', BTN = 'button', BO = 'boolean', NU = 'number', ST = 'string', FN = 'function', OB = 'object', ER = 'error';
   const isArr = Array.isArray;
   const rnd = () => M.random();
   const bi = () => rnd() * 2 - 1;
@@ -408,63 +408,11 @@
     if (k == null || k === 'sg:site:muted') { personalMuted = getMuted(); paintAudio(); }
   });
 
-  const at = (p, v, t) => p.setValueAtTime(v, t);
-  const expRamp = (p, v, t) => p.exponentialRampToValueAtTime(v, t);
-  const voice = (opts, defDur, build) => {
-    const ctx = audio.ctx;
-    if (!ctx || personalMuted) return;
-    opts ||= NO;
-    const t0 = ctx.currentTime + (opts.delay || 0), end = t0 + (opts.dur || defDur);
-    const g = ctx.createGain(), gg = g.gain;
-    gg.value = 0;
-    at(gg, 0.0001, t0);
-    const [src, node] = build(ctx, opts, t0, end, gg);
-    expRamp(gg, 0.0001, end);
-    node.connect(g); g.connect(audio.master);
-    src.start(t0); src.stop(end + 0.02);
-  };
-  audio.tone = opts => voice(opts, 0.12, (ctx, o, t0, end, gg) => {
-    const osc = ctx.createOscillator(), fr = osc.frequency;
-    osc.type = o.type || 'square';
-    at(fr, o.freq || 440, t0);
-    if (o.to) expRamp(fr, max(1, o.to), end);
-    expRamp(gg, o.vol ?? 0.3, t0 + (o.attack || 0.005));
-    return [osc, osc];
-  });
-
-  let noiseBuf = null;
-  audio.noise = opts => voice(opts, 0.25, (ctx, o, t0, end, gg) => {
-    if (!noiseBuf) {
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = bi();
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    gg.linearRampToValueAtTime(o.vol ?? 0.3, t0 + 0.003);
-    let node = src;
-    if (o.filter) {
-      const f = ctx.createBiquadFilter(), fr = f.frequency;
-      f.type = 'lowpass';
-      at(fr, o.filter, t0);
-      if (o.to) expRamp(fr, max(20, o.to), end);
-      src.connect(f); node = f;
-    }
-    return [src, node];
-  });
-
-  const sfxTone = (freq, to, type, dur, vol) => () => audio.tone({ freq, to, type, dur, vol });
-  const sfxSeq = (a, dur, vol, step) => () => each(a, (freq, i) => audio.tone({ freq, type: TR, dur, vol, delay: i * step }));
-  const arp = [523, 659, 784, 1047];
-  Kit.sfx = {
-    click: sfxTone(660, 0, TR, 0.05, 0.15),
-    land: sfxTone(160, 80, TR, 0.08, 0.25),
-    pop: sfxTone(500, 1200, 'sine', 0.08, 0.3),
-    boom: () => audio.noise({ dur: 0.6, vol: 0.5, filter: 1200, to: 60 }),
-    power: sfxSeq(arp, 0.09, 0.15, 0.06),
-    win: sfxSeq([...arp, 784, 1047], 0.16, 0.3, 0.1),
-    lose: sfxSeq([392, 330, 262, 196], 0.22, 0.3, 0.15)
-  };
+  // Legacy callers share the same effect bus and mute behaviour as the 3D games.
+  Kit.sfx = {};
+  for (const [key, cue] of Object.entries({
+    click: 'tap', land: 'land', pop: 'pop', boom: 'boom', power: 'power', win: 'levelUp', lose: 'fail'
+  })) Kit.sfx[key] = () => Kit.juice?.[cue]();
 
   /* ------------------------------------------------------------ keyboard */
   let held = {}, hit = {}, tabCapture = null;
