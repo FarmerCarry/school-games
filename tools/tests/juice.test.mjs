@@ -6,10 +6,16 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
+const clips = readFileSync(new URL('../../shared/foley.js', import.meta.url), 'utf8');
+const load = window => {
+  window.atob = atob;
+  vm.runInNewContext(clips, { window });
+};
 const source = readFileSync(new URL('../../shared/juice.js', import.meta.url), 'utf8');
 const kitSource = readFileSync(new URL('../../shared/kit.js', import.meta.url), 'utf8');
 const SOUNDS = ['tap', 'select', 'back', 'toggle', 'error', 'hover', 'streak', 'impact', 'chime', 'coin', 'pop',
-  'whoosh', 'jump', 'land', 'star', 'levelUp', 'fail', 'countdown'];
+  'whoosh', 'jump', 'land', 'star', 'levelUp', 'fail', 'countdown', 'key', 'skid', 'engine', 'bubble', 'snap', 'splash', 'snip',
+  'bite', 'power', 'prize', 'gem', 'kick', 'boom', 'splat', 'ink', 'spring', 'cheer', 'crash'];
 const LOW = ['tap', 'hover', 'streak', 'impact', 'coin', 'pop', 'whoosh', 'jump', 'land'];
 const ODD = [undefined, null, NaN, -1, -Infinity, Infinity, 1e9, 0, 0.5, 1, 2, 3, 13, '2', true, false, {}, [], Symbol('odd'), () => 1, 10n];
 
@@ -37,7 +43,7 @@ function audioApi() {
       contexts.push(this);
     }
     node(kind, params, extra = {}) {
-      const n = { kind, context: this, outputs: [], connect(target) { n.outputs.push(target); return target; }, disconnect() {}, ...extra };
+      const n = { kind, context: this, outputs: [], connect(target) { n.outputs.push(target); return target; }, disconnect() { n.disconnected = true; }, ...extra };
       for (const [name, value] of Object.entries(params)) n[name] = new Param(value);
       this.nodes.push(n);
       return n;
@@ -65,8 +71,8 @@ function audioApi() {
     createBufferSource() { return this.source('buffer', { playbackRate: 1 }, { loop: false, buffer: null }); }
     createBuffer(channels, length, rate) {
       finite(channels, length, rate);
-      const data = new Float32Array(length);
-      return { length, sampleRate: rate, numberOfChannels: channels, getChannelData: () => data };
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { length, sampleRate: rate, numberOfChannels: channels, getChannelData: i => data[i] };
     }
     resume() { this.resumed++; const p = Promise.reject(new Error('not allowed yet')); this.caught = false; const c = p.catch.bind(p); p.catch = fn => { this.caught = true; return c(fn); }; return p; }
   }
@@ -74,7 +80,7 @@ function audioApi() {
 }
 
 // Portal mode: no Kit; window.Juice with its own context on the first gesture.
-function portal({ stored = {}, audio = true } = {}) {
+function portal({ stored = {}, audio = true, math = Math } = {}) {
   const api = audioApi(), listeners = {}, values = new Map(Object.entries(stored));
   const window = {
     localStorage: { getItem: key => values.get(key) ?? null },
@@ -82,15 +88,17 @@ function portal({ stored = {}, audio = true } = {}) {
   };
   if (audio) window.AudioContext = api.Context;
   const emit = (type, event = {}) => (listeners[type] || []).forEach(l => l.fn(event));
-  vm.runInNewContext(source, { window });
+  load(window);
+  vm.runInNewContext(source, { window, Math: math });
   return { ...api, window, listeners, values, emit, J: window.Juice };
 }
 // Game mode against a stand-in Kit.audio.
-function game({ muted = false } = {}) {
+function game({ muted = false, slug = "" } = {}) {
   const api = audioApi(), ctx = new api.Context(), listeners = {};
   const master = ctx.createGain();
   master.gain.value = 0.5;
-  const window = { Kit: { audio: { ctx: null, master: null, muted } }, addEventListener(type) { listeners[type] = true; } };
+  const window = { location: { pathname: '/games/' + slug + '/index.html' }, Kit: { audio: { ctx: null, master: null, muted } }, addEventListener(type) { listeners[type] = true; } };
+  load(window);
   vm.runInNewContext(source, { window });
   return { ...api, ctx, master, window, listeners, kit: window.Kit.audio, J: window.Kit.juice, attach() { Object.assign(window.Kit.audio, { ctx, master }); } };
 }
@@ -112,31 +120,42 @@ test('juice: every documented sound exists and survives odd arguments without a 
   for (const name of SOUNDS) assert.doesNotThrow(() => h.J[name].call(null, 1, 2, 3));
 });
 
-test('juice: every source is a one-shot that starts after a silent envelope start and stops within 1.5 s', () => {
+test('juice: each action plays a single bounded recording through the shared limiter', () => {
   const h = portal();
   h.emit('keydown');
   const ctx = h.contexts[0];
-  playAll(h.J, ctx, [undefined, 0, 0.5, 1, 2, 3, 40, -5, 1e9]);
-  const all = sources(ctx);
-  for (const s of all) {
-    assert.ok(Number.isFinite(s.started) && Number.isFinite(s.stopped), s.kind + ' is started and stopped');
-    assert.ok(s.stopped > s.started && s.stopped <= s.started + 1.5, `${s.kind} stops ${s.stopped - s.started} s after its start`);
-    assert.ok(s.loop !== true, 'never loops');
-    if (s.kind === 'buffer') assert.ok(s.buffer && s.buffer.length === ctx.sampleRate, 'noise uses the cached one-second buffer');
+  for (const name of SOUNDS) {
+    ctx.currentTime += 2;
+    const before = sources(ctx).length;
+    h.J[name]();
+    assert.equal(sources(ctx).length, before + 1, name);
+    const src = sources(ctx).at(-1), buf = src.buffer, gain = src.outputs[0];
+    assert.equal(src.kind, 'buffer');
+    assert.equal(src.loop, false);
+    assert.equal(src.started, ctx.currentTime);
+    assert.ok(buf.length / buf.sampleRate / src.playbackRate.value < 1.5);
+    assert.ok(gain.gain.value > 0 && gain.gain.value <= .6);
+    assert.equal(gain.outputs[0].outputs[0].kind, 'compressor');
+    for (let i = 0; i < buf.numberOfChannels; i++) {
+      const data = buf.getChannelData(i);
+      assert.ok(data.every(v => Math.abs(v) < 1));
+      assert.ok(data.some(v => Math.abs(v) > .01));
+      assert.equal(data[0], 0);
+      assert.equal(data.at(-1), 0);
+    }
   }
-  assert.equal(new Set(all.filter(s => s.kind === 'buffer').map(s => s.buffer)).size, 1, 'one noise buffer for the context');
-  // Each voice gain starts silent, rises, and falls exponentially before its source stops.
-  const bus = ctx.nodes.find(n => n.kind === 'compressor') && ctx.nodes.find(n => n.kind === 'gain' && n.outputs[0]?.kind === 'compressor');
-  const voices = ctx.nodes.filter(n => n.kind === 'gain' && n.outputs[0] === bus);
-  assert.equal(voices.length, all.length, 'one envelope per source, all on the juice bus');
-  for (const g of voices) {
-    const [first, attack, fall] = g.gain.events;
-    assert.deepEqual([first[0], first[1], attack[0], fall[0], g.gain.events.length], ['set', 0, 'linear', 'exp', 3]);
-    assert.ok(attack[1] > 0 && attack[1] <= 0.6 && fall[1] <= attack[1] / 999, 'falls about 60 dB');
-  }
-  const longest = Math.max(...all.map(s => s.stopped - s.started));
-  assert.ok(longest <= 1.42, 'no source is longer than 1.42 s');
   assert.deepEqual(h.errors, []);
+});
+
+test('juice: all game profiles reference real clips and the bank covers the catalog', () => {
+  const h = portal(), catalog = { window: {} };
+  vm.runInNewContext(readFileSync(new URL('../../js/catalog.js', import.meta.url), 'utf8'), catalog);
+  const profiles = h.window.SG_PROFILES;
+  assert.deepEqual(Object.keys(profiles).sort(), Array.from(catalog.window.GAMES, g => g.slug).sort());
+  for (const profile of Object.values(profiles)) for (const [name, clip] of Object.entries(profile)) {
+    assert.ok(SOUNDS.includes(name));
+    assert.ok(h.window.SG_FOLEY[clip], clip);
+  }
 });
 
 test('juice: bus -> limiter -> master, made once per context, with a fast first release', () => {
@@ -185,8 +204,8 @@ test('juice: the portal makes no AudioContext before a gesture and follows sg:si
     const other = portal({ stored: { 'sg:site:muted': raw } });
     other.emit('pointerdown'); other.J.tap();
     if (raw === 'not json') {
-      // master, then (when sounding) bus + limiter and tap's oscillator, noise, filter and two envelopes
-      assert.equal(other.contexts[0].nodes.length, 1 + 2 + 5, `stored ${raw}`);
+      // master, then (when sounding) bus + limiter and one source with its gain
+      assert.equal(other.contexts[0].nodes.length, 1 + 2 + 2, `stored ${raw}`);
     } else {
       assert.equal(other.contexts.length, 0, `stored ${raw} skips creating AudioContext while muted`);
     }
@@ -269,6 +288,7 @@ test('juice: works on the real Kit audio graph', () => {
   document.documentElement = target();
   const context = { window, document };
   vm.runInNewContext(kitSource, context);
+  load(window);
   vm.runInNewContext(source, context);
   const { Kit } = window;
   Kit.juice.levelUp();
@@ -295,19 +315,26 @@ test('juice: at most 14 voices; busy gameplay sounds are skipped when full, UI a
   for (let k = 0; k < 40; k++) {
     ctx.currentTime = k * 0.026;
     const n = ctx.nodes.length;
-    h.J.whoosh(0);                                // one 0.42 s noise voice
+    h.J.whoosh(0);
     played.push(ctx.nodes.length > n);
   }
-  const voices = sources(ctx).map(s => [s.started, s.started + 0.42]);
+  const voices = sources(ctx).map(s => [s.started, s.started + s.buffer.length / s.buffer.sampleRate / s.playbackRate.value]);
   const overlap = t => voices.filter(([a, b]) => a <= t && t < b).length;
   assert.equal(Math.max(...voices.map(([a]) => overlap(a))), 14, 'the cap is reached and held');
   assert.ok(played.includes(false) && played.filter(Boolean).length < 40, 'some were skipped');
   assert.deepEqual(played.slice(0, 14), Array(14).fill(true));
   assert.equal(played[14], false);
-  // Full again: a pop is skipped, a level-up still plays.
-  ctx.currentTime = 2; for (let k = 0; k < 14; k++) { ctx.currentTime += 0.026; h.J.whoosh(0); }
-  let n = ctx.nodes.length; h.J.pop(); assert.equal(ctx.nodes.length, n, 'low priority skipped when full');
-  for (const name of SOUNDS.filter(s => !LOW.includes(s))) { n = ctx.nodes.length; h.J[name](1); assert.ok(ctx.nodes.length > n, name + ' plays when full'); }
+  // Fill independently. Back and toggle share a recording, as do two rewards.
+  for (const name of SOUNDS.slice(0, 18).filter(s => !LOW.includes(s))) {
+    ctx.currentTime += 2;
+    for (let k = 0; k < 14; k++) { ctx.currentTime += 0.026; h.J.whoosh(0); }
+    const n = ctx.nodes.length;
+    h.J.pop();
+    assert.equal(ctx.nodes.length, n, 'low priority skipped when full');
+    h.J[name](1);
+    assert.ok(ctx.nodes.length > n, name + ' plays when full');
+    assert.equal(sources(ctx).slice(-15).filter(v => !v.disconnected).length, 14);
+  }
 });
 
 test('juice: the same sound within 25 ms plays once; other sounds are not held back', () => {
@@ -328,33 +355,24 @@ test('juice: the same sound within 25 ms plays once; other sounds are not held b
   assert.equal(count(), s, 'arguments do not make it a different sound');
 });
 
-test('juice: each play varies its pitch by at most 2 %, keeping its own intervals', () => {
-  const h = portal();
+test('juice: subtle speed variation reuses a single decoded buffer without a pitch ladder', () => {
+  let draws = 0;
+  const math = Object.create(Math);
+  math.random = () => { draws++; return Math.random(); };
+  const h = portal({ math });
   h.emit('pointerdown');
   const ctx = h.contexts[0];
-  const ratios = [];
-  for (let k = 0; k < 300; k++) {
-    ctx.currentTime = 1 + k * 0.03;
-    const from = ctx.nodes.length;
-    h.J.select();
-    const [a, b] = ctx.nodes.slice(from).filter(n => n.kind === 'oscillator').map(o => o.frequency.events[0][1]);
-    ratios.push(a / 784);
-    assert.ok(Math.abs(b / a - 1175 / 784) < 1e-9, 'both notes move together');
+  for (let i = 0; i < 80; i++) {
+    ctx.currentTime += .2;
+    h.J.streak(i);
   }
-  assert.ok(ratios.every(r => r >= 0.98 && r <= 1.02), 'within 2 %');
-  assert.ok(Math.max(...ratios) - Math.min(...ratios) > 0.03, 'and it does vary');
-  // The streak climbs a pentatonic ladder and stays at the top.
-  const base = [];
-  for (const n of [1, 2, 3, 4, 5, 6, 13, 99]) {
-    ctx.currentTime += 0.1;
-    const from = ctx.nodes.length;
-    h.J.streak(n);
-    const [o] = ctx.nodes.slice(from).filter(node => node.kind === 'oscillator');
-    base.push(o.frequency.events[1][1]);
-  }
-  const semitones = base.map(f => 12 * Math.log2(f / 392));
-  assert.deepEqual(semitones.map(s => Math.round(s) || 0).slice(0, 6), [0, 2, 4, 7, 9, 12]);
-  assert.ok(Math.abs(semitones[6] - 28) < 0.4 && Math.abs(semitones[7] - 28) < 0.4, 'capped at the 13th step');
+  const list = sources(ctx);
+  assert.equal(list.length, 80);
+  assert.equal(draws, 0, 'sound effects must leave gameplay randomness untouched');
+  assert.equal(new Set(list.map(s => s.buffer)).size, 1);
+  const ratios = list.map(s => s.playbackRate.value);
+  assert.ok(ratios.every(r => r >= .98 && r <= 1.02));
+  assert.ok(Math.max(...ratios) - Math.min(...ratios) > .02);
 });
 
 test('juice: the script has no timers, loops or music', () => {
@@ -362,4 +380,50 @@ test('juice: the script has no timers, loops or music', () => {
   for (const banned of [/setInterval/, /setTimeout/, /requestAnimationFrame/, /\.loop\s*=/, /\bmusic\b/i, /\bfetch\b/, /\bconsole\b/, /\.then\s*\(/]) {
     assert.doesNotMatch(code, banned);
   }
+});
+
+test('juice: quiet cuts active recordings, and missing audio never blocks controls', () => {
+  const h = portal();
+  h.emit('pointerdown');
+  const ctx = h.contexts[0], bank = h.window.SG_FOLEY;
+  delete h.window.SG_FOLEY;
+  h.J.select();
+  assert.equal(sources(ctx).length, 0);
+  h.window.SG_FOLEY = bank;
+  h.J.levelUp();
+  h.J.setQuiet(true);
+  assert.ok(sources(ctx)[0].disconnected);
+  h.J.setQuiet(false);
+  h.J.levelUp();
+  assert.equal(sources(ctx).length, 2);
+  assert.equal(sources(ctx)[1].onended, undefined);
+  ctx.currentTime += 2;
+  h.J.tap();
+  assert.ok(sources(ctx)[1].disconnected);
+  assert.ok(sources(ctx)[1].outputs[0].disconnected);
+  assert.ok(!sources(ctx)[2].disconnected);
+});
+
+test('juice: every recording is reachable and game profiles select the right buffers', () => {
+  const h = portal();
+  h.emit('pointerdown');
+  const expected = new Set();
+  function verify(J, ctx, name, id) {
+    ctx.currentTime += 2;
+    J[name]();
+    const [channels, data] = h.window.SG_FOLEY[id];
+    const buffer = sources(ctx).at(-1).buffer;
+    assert.equal(buffer.numberOfChannels, channels, id);
+    assert.equal(buffer.length * channels, atob(data).length, id);
+    expected.add(id);
+  }
+  for (const [slug, profile] of Object.entries(h.window.SG_PROFILES)) {
+    const g = game({ slug });
+    g.attach();
+    for (const [name, clip] of Object.entries(profile)) verify(g.J, g.ctx, name, clip);
+  }
+  for (const id of Object.keys(h.window.SG_FOLEY)) {
+    if (!expected.has(id)) verify(h.J, h.contexts[0], id === 'drift' ? 'error' : id, id);
+  }
+  assert.equal(expected.size, Object.keys(h.window.SG_FOLEY).length);
 });

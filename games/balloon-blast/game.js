@@ -50,7 +50,7 @@
     pause: function (on) { if (Kit.juice) Kit.juice.toggle(!!on); },
     splash: function (cells) {
       if (Kit.juice) { Kit.juice.whoosh(Math.min(1, 0.68 + (cells || 3) * 0.04)); Kit.juice.pop(0.75); if (cells >= 6) Kit.juice.streak(3); }
-      if (Kit.audio && typeof Kit.audio.noise === 'function') { try { Kit.audio.noise({ dur: 0.14, vol: 0.16, filter: 1200 }); } catch (e) {} }
+      if (Kit.juice) Kit.juice.splat();
     }
   };
 

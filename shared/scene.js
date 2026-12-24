@@ -238,10 +238,12 @@ Kit.scene = (slug, canvas, onLost, onRestored) => {
     new T.TorusGeometry(0.39, 0.105, 5, 14));
   const jewel = batch(new T.OctahedronGeometry(0.55), 400);
   const glow = batch(block, 800, bright);
-  // One instance pool per panel colour reuses the toys' existing lighting
-  // program. Build these once, only for games that register the model.
-  function model(build) {
-    const parts = build(T).map(([geometry, color]) => ({ draw: batch(geometry, 4), color }));
+  // Each panel colour shares the existing toy or glow shader. Allocate
+  // these pools once, only for games that register the model.
+  function model(build, options) {
+    const parts = build(T).map(([geometry, color]) => ({
+      draw: batch(geometry, 4, options?.unlit ? bright : lit), color
+    }));
     return () => {
       for (const part of parts) part.draw(0, 0, 0, 1, 1, 1, part.color);
     };

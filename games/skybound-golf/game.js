@@ -37,19 +37,13 @@
   syncGfxUI(!!gfx.light);
 
   /* Bespoke Golf Foley (Zero-BGM: strictly silent while aiming, paused & on modals) */
-  const au = Kit.audio;
-  const tn = (freq, to, type, dur, vol, delay = 0) => au?.tone?.({ freq, to, type, dur, vol, delay });
-  const nz = (dur, vol, filter, to, delay = 0) => au?.noise?.({ dur, vol, filter, to, delay });
-  const sfxStrike = p => {
-    p = clamp01(p);
-    if (p < 0.38) { tn(390 + p * 160, 155, 'sine', 0.065, 0.22); nz(0.014, 0.11, 2100, 750); }
-    else if (p < 0.72) { J.impact(p * 0.68); tn(940, 420, 'triangle', 0.075, 0.16); }
-    else { J.impact(p); J.whoosh(p * 0.72); tn(1680, 1120, 'triangle', 0.09, 0.17); tn(2480, 1760, 'sine', 0.055, 0.08); }
+  const sfxStrike = power => {
+    J.impact(clamp01(power));
+    if (power > 0.72) J.whoosh(power);
   };
   const sfxCup = (res, maxed) => {
     if (maxed) return J.fail();
-    tn(980, 760, 'triangle', 0.045, 0.22); tn(1260, 880, 'triangle', 0.045, 0.2, 0.055);
-    tn(820, 520, 'triangle', 0.05, 0.18, 0.11); tn(215, 92, 'sine', 0.12, 0.28, 0.16);
+    J.snap();
     res && (res.medal === 'hio' || res.medal === 'eagle' || res.medal === 'birdie') ? J.levelUp() : J.star(clamp(res?.stars || 1, 1, 3));
   };
 
@@ -363,18 +357,18 @@
       if (k === 'strike') { sfxStrike(ev.power); if (ev.power > 0.85 && !Kit.motion.reduced()) hitStop = 0.035; }
       else if (k === 'wall') {
         const v = clamp((ev.impact || ev.speed || 6) / 18, 0.25, 0.95);
-        if (ev.mat === 'gold' || ev.mat === 'neon') { tn(640 + v * 120, 470, 'triangle', 0.085, 0.2 * v); tn(1280, 960, 'sine', 0.06, 0.1 * v); }
-        else { tn(310 + v * 110, 165, 'triangle', 0.055, 0.22 * v); nz(0.015, 0.12 * v, 1750, 520); }
-      } else if (k === 'bumper') { J.jump(0.75); tn(245, 590, 'sine', 0.14, 0.22); tn(490, 330, 'triangle', 0.1, 0.12, 0.055); Kit.track.hit(); spawnPop('ارتداد!', ev, 1.1, 'cyan'); }
-      else if (k === 'boost') { J.whoosh(0.88); tn(340, 1080, 'triangle', 0.18, 0.18); Kit.track.hit(); spawnPop('اندفاع!', ev, 1.1, 'big'); }
-      else if (k === 'gate') { tn(430, 205, 'triangle', 0.08, 0.22); nz(0.024, 0.13, 1400, 420); }
-      else if (k === 'sand') { nz(0.16, 0.22, 660, 185); tn(118, 62, 'sine', 0.075, 0.14); Kit.track.miss(); spawnPop('رمال!', ev, 0.9, 'coral'); }
+        if (ev.mat === 'gold' || ev.mat === 'neon') { J.gem(v); }
+        else { J.land(v); }
+      } else if (k === 'bumper') { J.jump(0.75); Kit.track.hit(); spawnPop('ارتداد!', ev, 1.1, 'cyan'); }
+      else if (k === 'boost') { J.whoosh(0.88); Kit.track.hit(); spawnPop('اندفاع!', ev, 1.1, 'big'); }
+      else if (k === 'gate') { J.snap(); }
+      else if (k === 'sand') { J.ink(); Kit.track.miss(); spawnPop('رمال!', ev, 0.9, 'coral'); }
       else if (k === 'star') { const n = sim.collectedStars.length || 1; J.coin(clamp(n + 1, 1, 5)); J.chime(clamp(n, 1, 3)); Kit.track.hit(); updateHUD(true); spawnPop('نجمة ذهبية!', ev, 1.2, 'big'); }
-      else if (k === 'lipout') { tn(1180, 910, 'triangle', 0.055, 0.2); tn(1520, 1080, 'sine', 0.068, 0.15, 0.045); showCallout('قريب جدًا من الحفرة!', 'cyan', 1.6); spawnPop('على الحافة!', ev, 1.1, 'cyan'); }
+      else if (k === 'lipout') { J.key(); showCallout('قريب جدًا من الحفرة!', 'cyan', 1.6); spawnPop('على الحافة!', ev, 1.1, 'cyan'); }
       else if (k === 'oob') {
         hadOob = true; const w = ev.reason === 'water' || ev.surface === 'water';
-        if (w) { tn(520, 185, 'sine', 0.09, 0.22); tn(260, 740, 'sine', 0.11, 0.17, 0.06); nz(0.22, 0.19, 1600, 340, 0.02); }
-        else tn(620, 175, 'sine', 0.25, 0.18);
+        if (w) { J.splash(); }
+        else J.fail();
         Kit.track.miss(); showCallout(w ? 'في الماء! +1 ضربة' : 'خارج الملعب! +1 ضربة', 'coral', 1.7); updateHUD(true);
       } else if (k === 'cup') {
         commitHole(); sfxCup(sim.result, false); Kit.track.hit();

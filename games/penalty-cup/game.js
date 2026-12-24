@@ -142,14 +142,14 @@
     if (ev.corner) sub = 'في الزاوية! ' + sub; else if (ev.perfect && ev.type === 'goal') sub = 'تسديدة مثالية ' + sub;
     banner(line + (sub ? '<small>' + sub + '</small>' : ''), ev.golden ? 'gold' : good ? 'good' : 'bad', 1.2);
     if (ev.type === 'goal') {
-      if (J) { J.levelUp(); } if (Kit.audio) Kit.audio.noise({ dur: 0.9, vol: 0.18, filter: 1800, to: 600 });
+      if (J) J.cheer();
       shake.add(6); G.cheer = 1.6;
       fx.burst(A.gx(ev.x), A.gy(ev.y), { count: 40, colors: ['#ffd23f', '#ffffff', G.mode === 'cup' && ev.side === 'them' ? G.team.colors[0] : '#3ddc84'], speed: 420, life: 0.9, size: 8 });
     } else if (ev.type === 'save') {
       if (J) { J.impact(0.8); if (ev.side === 'them' || G.mode === 'duo') J.chime(ev.golden ? 3 : 2); }
       shake.add(4);
       fx.burst(A.gx(ev.x), A.gy(ev.y), { count: ev.golden ? 40 : 18, colors: ev.golden ? ['#ffd23f', '#fff'] : ['#ffffff', '#3ec1ff'], speed: 320, life: 0.6, size: 7 });
-    } else if (ev.type === 'post') { if (Kit.audio) Kit.audio.tone({ freq: 1400, to: 900, type: 'square', dur: 0.25, vol: 0.12 }); }
+    } else if (ev.type === 'post') { if (J) J.gem(); }
     else if (J) J.fail();
     say(line.replace(/<[^>]+>/g, ''));
     G.phase = 'result'; G.t = 0; G.last = ev;

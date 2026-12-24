@@ -185,10 +185,11 @@ window.Arcade = (() => {
       dda = Kit.dda(slug, { id: 'arcade' });
     const safe = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : 0);
     const saved = store.get('arcade', null);
-    const records = Array.from({ length: 6 }, (_, i) => ({
-      best: safe(saved?.[i]?.best),
-      stars: Math.min(3, safe(saved?.[i]?.stars))
-    }));
+    const { collection } = spec;
+    const records = Array.from({ length: 6 }, (_, i) => {
+      const row = saved?.[i];
+      return { best: safe(row?.best), stars: Math.min(3, safe(row?.stars)), ...collection?.read(row, safe) };
+    });
     const notice = Kit.saveStatus({ retry: save });
     function save() {
       if (store.set('arcade', records)) notice.saved();
@@ -297,6 +298,7 @@ window.Arcade = (() => {
       records.forEach((r, i) => {
         const button = btn('level' + i, 'الأفضل ' + r.best, () => start(i + 1, 1));
         rating(button.querySelector('canvas'), r.stars);
+        collection?.display(button, r);
       });
       const current = get('level' + (level - 1));
       current.setAttribute('aria-current', 'step');
@@ -336,6 +338,7 @@ window.Arcade = (() => {
       if (count === 1) {
         r.best = Math.max(r.best, score);
         r.stars = Math.max(stars, r.stars);
+        if (won) collection?.update(r, s);
         save();
         dda.result(won);
       }

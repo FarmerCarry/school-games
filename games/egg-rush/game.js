@@ -3,7 +3,7 @@
  * Golden Balance bonus coins, Kit.gfx + maxDpr<=1.25 + Kit.webgl.pacer, and DDA. */
 (function () {
   'use strict';
-  var J = Kit.juice, AU = Kit.audio, W = 1280, H = 720, M = Math;
+  var J = Kit.juice, W = 1280, H = 720, M = Math;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), ui = $('ui');
   var calm = function () { return Kit.motion.reduced(); };
@@ -428,9 +428,9 @@
   }
 
   /* ------------------------------------------------------------ sound */
-  function cluck() { AU.tone({ freq: 900, to: 1400, type: 'square', dur: 0.06, vol: 0.06 }); AU.tone({ freq: 1100, to: 700, type: 'square', dur: 0.08, vol: 0.06, delay: 0.08 }); }
-  function boing() { AU.tone({ freq: 160, to: 520, type: 'sine', dur: 0.25, vol: 0.18 }); }
-  function splash() { AU.noise({ dur: 0.3, vol: 0.18, filter: 2200, to: 400 }); }
+  function cluck() { J.pop(); }
+  function boing() { J.spring(); }
+  function splash() { J.splash(); }
 
   function completeTut() {
     if (tutStarted && !tutDone) { tutDone = true; save.coach = true; Kit.stats.tutorial('done'); }

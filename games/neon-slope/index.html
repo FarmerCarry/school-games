@@ -7,8 +7,15 @@
 <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
 <link rel="stylesheet" href="../../shared/game.css">
 <link rel="stylesheet" href="../../shared/arcade.css">
+<style>
+#arcade .level:nth-child(5) { background: linear-gradient(#ff9284, #e34336); }
+.rings { display: flex; gap: .22em; margin-bottom: .1em; }
+.rings i { width: .56em; height: .56em; border: .13em solid #655e91; border-radius: 50%; background: #2e2150; box-shadow: 0 0 0 .045em #221042; }
+.rings .earned { border-color: #ffdc19; border-top-color: #fff5a6; box-shadow: 0 .04em 0 .06em #a45000, inset 0 .05em #ae5407; }
+</style>
 </head>
 <body>
+<script src="../../shared/foley.js" defer></script>
 <script src="../../shared/kit.js"></script>
 <script src="../../shared/juice.js"></script>
 <script src="../../lib/three/three.min.js"></script>
@@ -17,7 +24,6 @@
 <script src="../../shared/scene.js"></script>
 <script src="../../shared/toys.js"></script>
 <script src="../../shared/arcade.js"></script>
-<script src="../../shared/track.js"></script>
 <script src="arcade.js"></script>
 </body>
 </html>

@@ -448,11 +448,13 @@ the player acknowledges it.
 
 ### Sound
 
-There is no background music anywhere: no menu or game music, loops or jingles. Every
-sound is a short effect made in code when something happens (a pop, a jump, a reward),
-from the shared juice engine (`shared/juice.js`) or the game's own synthesizer. The 🔊
-button mutes everything. `tools/tests/zero-bgm.test.mjs` checks every game's title and pause
-screens for silence.
+The portal and all game editions use a single collection of short OpenAI Sound
+recordings. The 🔊 button mutes them everywhere. There is no music, including on
+menus and result screens. The cache and downloadable ZIP include the effects,
+so playing never needs a sound service or an API key.
+
+Run `node --test tools/tests/juice.test.mjs tools/tests/zero-bgm.test.mjs`
+to check the mixer, action sounds and silence on title and pause screens.
 
 Everything the home page shows comes from **`js/catalog.js`**:
 
@@ -483,7 +485,8 @@ js/telemetry.js           the only network sender: anonymous play statistics to 
 games/<slug>/             one folder per game (index.html + thumb.svg + its own files)
 shared/kit.js             tiny helper library all games use (sound, saving, input, scaling, lifecycle,
                           difficulty control Kit.dda, play statistics Kit.stats and Kit.track)
-shared/juice.js           procedural sound effects (Kit.juice in games, Juice in the portal; kept as one shared file in the fast build)
+shared/foley.js           cached OpenAI Sound recordings and game profiles
+shared/juice.js           one-shot mixer (Kit.juice in games, Juice in the portal)
 shared/artkit.js          2D cartoon drawing kit (Kit.art; kept as one shared file in the fast build)
 shared/webgl.js           school-PC WebGL guardrails for 3D games (Kit.webgl; kept as one shared file in the fast build)
 shared/game.css           shared game page styles + the Fredoka font

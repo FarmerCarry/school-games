@@ -169,6 +169,28 @@ test('a round end offers one play-next game that hides when the next round start
   await page.waitForFunction(s => location.hash === '#/play/' + s, next);
 });
 
+test('a play-next suggestion leaves the game and toolbar free for touch at every size', async t => {
+  const page = await newPage(t, { hasTouch: true, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+  await page.goto(url + '#/play/road-hopper');
+  const game = page.frameLocator('#stage iframe');
+  for (const id of ['btnPlay', 'btnPause', 'btnMenu']) await game.locator('#' + id).tap();
+  await page.waitForSelector('#nextCard.show');
+  await game.locator('#btnChars').tap();
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await animationFrames(page, 2, 'stage toolbar at ' + width);
+    const rect = selector => page.locator(selector).boundingBox();
+    const [bar, next, close] = await Promise.all(['#playBar', '#nextCard', '.next-x'].map(rect));
+    assert.ok(next.y >= bar.y + bar.height, 'suggestion stays below the toolbar');
+    assert.ok(next.x >= 0 && next.x + next.width <= width);
+    assert.ok(close.width >= 44 && close.height >= 44);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await game.locator('#cBack').tap();
+  await game.locator('#btnPlay').tap();
+  await page.waitForSelector('#nextCard', { state: 'hidden' });
+});
+
 test('desktop and narrow grids retain DOM order, visible cards and RTL reading order', async t => {
   const page = await newPage(t);
   await page.goto(url);

@@ -21,8 +21,8 @@ this file wins and they are updated to match.
 * **Every game scales.** A 5-year-old novice and an 11-year-old expert must both find
   the right challenge: tiered complexity per game, plus dynamic difficulty (DDA) where
   adaptive pacing helps.
-* **Zero background music.** Only tactile, procedural SFX (see below).
-* **Lightweight.** No audio files, no fetched assets, a page per edition in the fast
+* **No music.** Actions and results trigger short recorded effects.
+* **Lightweight.** One shared recording bank and one page per edition in the fast
   build with common scripts and styles cached across games,
   procedural canvas/SVG/three.js art, offline cache.
 * **Private by construction.** There is nothing to identify a child: no names, accounts,
@@ -33,27 +33,10 @@ this file wins and they are updated to match.
 
 ## Zero-BGM policy (hard rule)
 
-No game, menu, pause screen, result screen or portal page may play background music:
-no music loops, sequencers, step schedulers, melody/arpeggio beds, ambient music
-drones or "menu jingles" that repeat. Allowed:
-
-* **One-shot SFX** caused by the player or by a game event (a jump, a pop, a goal).
-* **Short one-shot cues** of at most ~2 s: win/lose/level-up/reward fanfares.
-* **Action-tied continuous sounds** whose level follows the player's own input and
-  that fall silent when the input stops (an engine while the throttle is held, a
-  rolling ball, wind while steering). They must be silent on title, pause and result
-  screens.
-
-Rhythm-style games keep their beat as a **visual** pulse driven by the game clock,
-and may quantise the pitch of player-triggered SFX to a scale (the player "plays" the
-notes); they never schedule notes on their own.
-
-No music toggles, no `music` save keys, no "الموسيقى" buttons. Old saves that carry
-a `music` key are simply ignored.
-
-Also allowed: **game-state warning cues during play** (a low-health heartbeat, a gust
-warning) and a vehicle's own motion sound while it moves under the player's control;
-both stop on title, pause and result screens.
+All playable editions and the portal use one-shot effects only. There are no
+melodies, jingles, ambient beds, loops or automatic music cues. Rhythm games
+keep their timing visual. Old saves with a music key continue to load and the
+key is ignored. Sound settings use the existing shared mute preference.
 
 Guard: `tools/tests/zero-bgm.test.mjs` (browser suite) counts every
 `AudioScheduledSourceNode.start()`, `AudioBufferSourceNode.start()` and
@@ -65,7 +48,8 @@ time, after a 2 s tail). Any start in a window, or any output above −60 dBFS, 
 
 ```
 games/<slug>/            game code (the UI layer calls Kit.dda, Kit.stats, Kit.track; engines stay pure)
-shared/juice.js          Kit.juice  — procedural effects for games and portal
+shared/foley.js                     — shared OpenAI Sound clips and game profiles
+shared/juice.js          Kit.juice  — mixer for games and portal
 shared/scene.js          Kit.scene  — camera, mesh batches, picking and lighting
 shared/toys.js           Kit.toys   — characters, props and scenery
 shared/stadium.js        Kit.stands — spectator stands for stadium scenes
@@ -86,6 +70,13 @@ js/offline.js            the fast build's offline cache controller and «new ver
 
 Games never touch storage outside `Kit.store`, never use the network, and talk to
 the portal only through `postMessage` via Kit.
+
+The shared 3D arcade stores six stage records in the game's `arcade` key. Each
+record keeps `best` and `stars`. A game can use `spec.collection` to add stage
+collectibles. Its `read(row, safe)` handles missing or older data, `update(record,
+state)` runs on a solo win, and `display(button, record)` adds the result to
+the level picker. Neon Slope keeps the highest number of rings collected in
+one successful run of each stage. Classic saves stay in their original keys.
 
 ### Byte policy
 
@@ -208,26 +199,24 @@ the Kit audio graph when present (`Kit.audio.unlock/ctx/master/muted`); in the p
 it creates its own lazily-unlocked `AudioContext` and reads `sg:site:muted` at every
 sound (plus `Juice.setQuiet(bool)`). Never plays before a user gesture. Respects mute in every call.
 
-Engine: a juice bus → `DynamicsCompressor` (limiter) → master; cached noise buffers;
-a cap of 14 simultaneous sounds (one sound may use several oscillators; new
-low-priority sounds are skipped when full, UI and reward cues always play);
-the same sound within 25 ms is dropped (no flams when a child mashes); ±2 % random
-pitch variation so repeats never sound machine-gunned.
+A deferred local script, `shared/foley.js`, supplies 26 edited recordings made with
+OpenAI Sound. Each entry holds a channel count and base64 audio, one channel
+after another, at 24 kHz. Each byte represents a signed logarithmic amplitude
+(µ = 255). The mixer decodes a clip into an AudioBuffer on first use and reuses
+it. Short centered hits use mono. The skid, collision, splash, air and crowd
+effects retain stereo. A missing bank leaves play silent.
 
-```js
-J.tap()            J.select()        J.back()          J.toggle(on)     J.error()
-J.hover()          // very soft; the portal does not use it by default
-J.streak(n)        // pitch-shifted pluck climbing a pentatonic ladder with the combo
-J.impact(power)    // 0..1: transient click + noise burst + pitched thump
-J.chime(level)     // 1..3: inharmonic bell partials, sparkle at higher levels
-J.coin(n)          J.pop(size)       J.whoosh(speed)   J.jump(h)        J.land(power)
-J.star(i)          // 1..3 ascending star award
-J.levelUp()        // rising flourish + chime, ≤ 1.2 s, one-shot
-J.fail()           // gentle, never harsh
-J.countdown(i)
-```
+The game folder selects an entry in `SG_PROFILES`. It maps familiar calls like
+`J.impact(power)`, `J.pop(size)` and `J.coin(combo)` to action-specific recordings.
+The default mappings in `shared/juice.js` also serve the portal. Direct cues
+include `J.key()`, `J.skid()`, `J.splash()` and `J.bite()`.
 
-Every sound is a one-shot under 1.5 s. Juice never loops and has no music API.
+Each play connects a fresh one-shot source through its own gain to the common
+bus, compressor and master. Playback speed varies by at most 2%. Repeats of
+the same recording within 25 ms are skipped, with longer gaps for tires and
+crowds. At 14 simultaneous voices a reward or UI cue replaces the oldest
+lower-priority sound first. Muting disconnects active sources. No effect lasts
+1.5 seconds. The bank ships in the worker cache and offline ZIP.
 
 ## Portal
 
@@ -237,9 +226,10 @@ category chips and quick filters (there is no search box: children rarely used i
 old `#/search/…` links open the home page). Featured games (catalog `hot: <rank>`, chosen
 from the play statistics as the games children stay with longest) lead the list. A game
 opens in an iframe with fullscreen, restart and favourite buttons, and its controls and tips
-beside it. When a round ends (`sg:round`), a small "play next" card in the stage's corner
-offers one featured game that shares categories with this one; it hides when the next round
-starts, and ✕ hides it for the rest of the visit. The topbar 🔊 button
+beside it. When a round ends (`sg:round`), a small "play next" card below the toolbar
+suggests another game. The card stays outside the fullscreen stage so it cannot
+cover game controls. It hides when the next round starts, and ✕ hides it for
+the rest of the visit. The topbar 🔊 button
 saves `sg:site:muted` (which Kit and Juice read) and tells the open game at once. The
 reduced-motion choice `sg:site:motion` is shared with the games through `Kit.motion`.
 The portal stores only favourites, recent games and these two preferences, and, while its

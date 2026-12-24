@@ -1,5 +1,5 @@
 /* Cake Guards — Active Frosting Cannon Defense: instant 1.5s waves, live cursor/Space frosting blaster,
- * magnetized coins, 1-click bottom turret bar, 1-tap pad build/upgrade, Kit.dda & Kit.juice. */
+ * magnetized coins, 1-click bottom turret bar, 1-tap pad build/upgrade, Kit.dda & J. */
 (function () {
   'use strict';
   const CG = window.CG, A = CG.art, J = Kit.juice;
@@ -32,7 +32,7 @@
     splash: () => J.impact(0.45),
     pop: c => { J.pop(0.5); if (c >= 3 && c % 2 === 1) J.streak(Math.min(12, c)); },
     bossPop: () => { J.impact(1); J.levelUp(); },
-    chomp: () => { Kit.audio.noise({ dur: 0.1, vol: 0.22, filter: 900 }); J.error(); },
+    chomp: () => { J.bite(); J.error(); },
     wave: () => J.countdown(0),
     clear: () => J.chime(2),
     boss: () => J.impact(0.85),

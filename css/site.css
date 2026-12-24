@@ -1080,24 +1080,20 @@ body.route-play { --hdr: 48px; }
   .stage-actions .pbtn { font-size: 14px; height: 44px; padding: 0 12px; }
 }
 
-/* Play next: one game offered between rounds, docked compactly at top-center of the stage
-   (games place result buttons in the middle/bottom and HUDs in the corners; stays inside stage for fullscreen). */
+/* Keep suggestions outside the game, including when menus open between rounds. */
 .next-card {
-  position: absolute;
-  left: 50%;
-  top: 10px;
-  z-index: 2;
   display: flex;
+  margin: 14px auto 0;
+  width: fit-content;
+  max-width: 100%;
   align-items: center;
-  gap: 6px;
-  max-width: calc(100% - 140px);
+  gap: 10px;
   opacity: 0;
-  transform: translate(-50%, -16px) scale(0.96);
+  transform: translateY(-6px) scale(0.96);
   transition: opacity 0.25s ease, transform 0.35s cubic-bezier(.3, 1.6, .5, 1);
 }
 .next-card[hidden] { display: none; }
-.next-card.show { opacity: 1; transform: translate(-50%, 0); }
-.next-card.next-rescue .next-go { background: rgba(255, 255, 255, 0.96); box-shadow: 0 3px 0 rgba(28, 34, 80, 0.2), 0 8px 20px rgba(0, 0, 0, 0.24); }
+.next-card.show { opacity: 1; transform: none; }
 .next-go {
   display: flex;
   align-items: center;
@@ -1107,7 +1103,7 @@ body.route-play { --hdr: 48px; }
   border-radius: 18px;
   background: #fff;
   color: var(--ink);
-  box-shadow: 0 4px 0 rgba(28, 34, 80, 0.25), 0 10px 24px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 4px 0 rgba(28, 34, 80, 0.12), 0 6px 14px rgba(28, 34, 80, 0.12);
   transition: transform 0.15s cubic-bezier(.3, 1.8, .5, 1);
 }
 .next-go:hover, .next-go:focus-visible { transform: translateY(-2px) scale(1.03); }
@@ -1135,8 +1131,8 @@ body.route-play { --hdr: 48px; }
 }
 .next-x {
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: rgba(16, 20, 43, 0.78);

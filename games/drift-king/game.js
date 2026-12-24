@@ -107,6 +107,7 @@
     G.camZone = 0; G.zoneBlend = 0; fx.clear();
     camSnap();
     Kit.stats.round('run');
+    if (J) J.engine(0.55);
     Kit.track.tier(dda.tier);
     G.coach = !save.coach;
     if (G.coach) Kit.stats.tutorial('start');
@@ -195,7 +196,7 @@
           } else if (e.q === 'close') { pop('على الحافة! +1', p[0], p[1] - 70, '#ff8a3d'); if (J) J.whoosh(0.5); }
           else if (G.coach) { G.coach = false; save.coach = true; persist(); Kit.stats.tutorial('done'); }
           break;
-        case 'turbo': p = carScreen(); pop('🔥 تيربو! النقاط ×2', p[0], p[1] - 110, '#ff4fd8'); if (J) J.levelUp(); shake.add(5); break;
+        case 'turbo': p = carScreen(); pop('🔥 تيربو! النقاط ×2', p[0], p[1] - 110, '#ff4fd8'); if (J) J.engine(); shake.add(5); break;
         case 'coin': p = A.P(e.x, e.y, e.z); if (J) J.coin(w.run.coins % 8); fx.burst(p[0], p[1] - 8, { count: 5, color: '#ffd640', speed: 140, life: 0.4, size: 5, gravity: 200 }); break;
         case 'gem': p = A.P(e.x, e.y, e.z); pop('💎 +10', p[0], p[1] - 40, '#38f0ff'); if (J) J.chime(3); break;
         case 'pad': p = carScreen(); pop('⚡ سرعة! +5', p[0], p[1] - 70, '#ff8a3d'); if (J) J.whoosh(1); shake.add(4); break;
@@ -269,6 +270,8 @@
     }
     var hold = holding();
     if (hold) Kit.stats.act();
+    // Respond at steering onset, even when the turn misses the corner.
+    if (J && !w.car.air && hold !== w.car.hold) J.skid();
     DK.step(w, dt, hold);
     handle(w);
     // the ghost recorder: a point every tenth of a second

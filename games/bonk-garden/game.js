@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var W = 1280, H = 720, M = Math, INK = '#2a1d4e';
-  var J = Kit.juice, AU = Kit.audio;
+  var J = Kit.juice;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game'), ui = $('ui');
   var calm = function () { return Kit.motion.reduced(); };
@@ -341,14 +341,14 @@
 
   /* -------------------------------------------------------- sounds and fx */
   var HSFX = {
-    squeak: function () { AU.tone({ freq: 900, to: 1600, type: 'sine', dur: 0.07, vol: 0.16 }); AU.tone({ freq: 1600, to: 760, type: 'sine', dur: 0.11, vol: 0.14, delay: 0.06 }); },
-    chicken: function () { AU.tone({ freq: 520, to: 1150, type: 'sawtooth', dur: 0.12, vol: 0.08 }); AU.tone({ freq: 1150, to: 430, type: 'square', dur: 0.22, vol: 0.05, delay: 0.1 }); },
-    bread: function () { for (var i = 0; i < 3; i++) AU.noise({ dur: 0.05, vol: 0.24, filter: 2800 - i * 600, delay: i * 0.045 }); },
-    spoon: function () { AU.tone({ freq: 160, to: 640, type: 'triangle', dur: 0.12, vol: 0.2 }); AU.tone({ freq: 640, to: 230, type: 'triangle', dur: 0.26, vol: 0.16, delay: 0.1 }); },
-    pillow: function () { AU.noise({ dur: 0.3, vol: 0.22, filter: 900, to: 140 }); },
-    fish: function () { AU.noise({ dur: 0.16, vol: 0.28, filter: 1700, to: 200 }); AU.tone({ freq: 330, to: 90, type: 'sine', dur: 0.16, vol: 0.2 }); },
-    balloon: function () { AU.tone({ freq: 430, to: 300, type: 'square', dur: 0.14, vol: 0.06 }); AU.tone({ freq: 1250, to: 1600, type: 'sine', dur: 0.12, vol: 0.12, delay: 0.03 }); },
-    gold: function () { J.chime(1); AU.tone({ freq: 900, to: 1600, type: 'sine', dur: 0.07, vol: 0.13 }); }
+    squeak: Kit.juice.pop,
+    chicken: Kit.juice.spring,
+    bread: Kit.juice.bite,
+    spoon: Kit.juice.snap,
+    pillow: Kit.juice.land,
+    fish: Kit.juice.splat,
+    balloon: Kit.juice.bubble,
+    gold: Kit.juice.gem
   };
   function hammerSfx(id) { (HSFX[id] || HSFX.squeak)(); }
   var HFX = {
@@ -362,7 +362,7 @@
   function bannerUp() { return !!banner && banner.t < banner.max - 0.25; }
   function showBanner(text, color, secs, sub) { banner = { text: text, sub: sub || '', color: color || '#fff', t: 0, max: secs || 1.5 }; }
   function headOf(i) { var h = world.holes[i]; return { x: h.x, y: h.y - h.h * 0.75 }; }
-  function siren() { for (var i = 0; i < 4; i++) AU.tone({ freq: i % 2 ? 720 : 1040, to: i % 2 ? 1040 : 720, type: 'triangle', dur: 0.14, vol: 0.08, delay: i * 0.14 }); }
+  function siren() { J.power(); }
 
   function handle(ev) {
     var p, h;
@@ -374,13 +374,13 @@
         Kit.track.cue();
         h = world.holes[ev.hole];
         if (!ev.free) {
-          AU.tone({ freq: 240 + M.random() * 90, to: 520, type: 'sine', dur: 0.06, vol: 0.05 });
+          Kit.juice.pop();
           view.puff(h.x, h.y + h.ry * 0.3, 4, world.spec.world === 2 ? '#f2f0fa' : '#fff3dc', h.rx * 0.8);
         }
         if (ev.first && INTROS[ev.kind] && (ev.kind === world.spec.intro)) intro = { hole: ev.hole, id: ev.id, text: INTROS[ev.kind], t: 0 };
         break;
       case 'hop':
-        AU.tone({ freq: 500, to: 900, type: 'sine', dur: 0.06, vol: 0.06 });
+        Kit.juice.jump();
         h = world.holes[ev.hole];
         view.puff(h.x, h.y + h.ry * 0.6, 4, '#ffffff', h.rx * 0.6);
         break;
@@ -406,7 +406,7 @@
       case 'clank':
         p = headOf(ev.hole);
         if (!ev.extra) { Kit.track.hit(); J.streak(M.min(13, ev.combo)); }
-        AU.tone({ freq: 1900, to: 1750, type: 'triangle', dur: 0.14, vol: 0.14 });
+        Kit.juice.gem();
         J.impact(0.2);
         if (!calm()) view.fly(p.x, p.y - 10, ham.x < p.x ? 1 : -1, 'helmet');
         view.burst(p.x - 24, p.y - 14, 'تِنك!', '#c9e6ff', false);
@@ -435,14 +435,14 @@
         break;
       case 'escape':
         if (ev.heart) {
-          AU.tone({ freq: 620, to: 190, type: 'triangle', dur: 0.32, vol: 0.18 });
+          Kit.juice.error();
           heartPop = 1; shake.add(5);
           h = world.holes[ev.hole];
           float('-1', h.x, h.y - h.h * 0.5, '#ff6b6b', 40);
         }
         break;
       case 'pie': {
-        AU.noise({ dur: 0.28, vol: 0.26, filter: 1500, to: 150 });
+        Kit.juice.boom();
         var sx = 300 + M.random() * 680, sy = 250 + M.random() * 300;
         view.splat(sx, sy);
         float('سبلاط!', sx, sy - 40, '#ffffff', 46, -60);
@@ -456,7 +456,7 @@
         break;
       case 'time':
         decide();
-        AU.tone({ freq: 1900, to: 2050, type: 'sine', dur: 0.3, vol: 0.14 });
+        Kit.juice.gem();
         showBanner('انتهى الوقت!', '#ffffff', 1.2);
         Kit.stats.busy();
         break;
@@ -550,7 +550,7 @@
     }
     if (!sp.endless && !w.waiting && w.phase === 'play') {
       var left = M.ceil(sp.dur - w.t);
-      if (left <= 5 && left > 0 && left !== lastTick) { lastTick = left; AU.tone({ freq: 1250, type: 'triangle', dur: 0.05, vol: 0.09 }); }
+      if (left <= 5 && left > 0 && left !== lastTick) { lastTick = left; Kit.juice.tap(); }
     }
     if (w.frenzy > 0 && M.floor(w.t * 2) !== M.floor((w.t - dt) * 2)) Kit.stats.busy();
   }

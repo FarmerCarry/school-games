@@ -68,87 +68,24 @@
   if (!(prog.hat >= 0 && prog.hat < Art.HATS.length) || Art.HATS[prog.hat].need > totalStars()) prog.hat = 0;
 
   /* ------------------------------------------------------------ sound */
-  function softAudio(K) {
-    var bufs = [];
-    function noiseBuf(ctx) {
-      for (var i = 0; i < bufs.length; i++) if (bufs[i].c === ctx) return bufs[i].b;
-      var b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0);
-      for (var j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
-      bufs.push({ c: ctx, b: b }); if (bufs.length > 3) bufs.shift();
-      return b;
-    }
-    function autoDisc(src, f, g) {
-      src.onended = function () {
-        src.onended = null;
-        try { src.disconnect(); } catch (e) { /* ignore */ }
-        if (f) try { f.disconnect(); } catch (e) { /* ignore */ }
-        try { g.disconnect(); } catch (e) { /* ignore */ }
-      };
-    }
-    return {
-      get ctx() { return K.ctx; }, get muted() { return K.muted; }, unlock: function () { return K.unlock(); },
-      tone: function (o) {
-        var ctx = K.ctx; if (!ctx || K.muted) return;
-        var t0 = ctx.currentTime + (o.delay || 0), dur = o.dur || 0.12, vol = o.vol == null ? 0.3 : o.vol;
-        var type = o.type || 'triangle', f0 = o.freq || 440;
-        var osc = ctx.createOscillator(), g = ctx.createGain(), out = osc, f = null;
-        osc.type = type; osc.frequency.setValueAtTime(f0, t0);
-        if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.to), t0 + dur);
-        if (o.lp || type === 'square' || type === 'sawtooth') {
-          f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.6;
-          f.frequency.setValueAtTime(o.lp || Math.min(8000, Math.max(f0, o.to || 0) * 3.2 + 300), t0);
-          osc.connect(f); out = f;
-        }
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.006));
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        out.connect(g); g.connect(K.master);
-        autoDisc(osc, f, g); osc.start(t0); osc.stop(t0 + dur + 0.03);
-      },
-      noise: function (o) {
-        var ctx = K.ctx; if (!ctx || K.muted) return;
-        var t0 = ctx.currentTime + (o.delay || 0), dur = o.dur || 0.25, vol = o.vol == null ? 0.3 : o.vol;
-        var src = ctx.createBufferSource(), g = ctx.createGain(), out = src, f = null;
-        src.buffer = noiseBuf(ctx);
-        if (o.filter) {
-          f = ctx.createBiquadFilter(); f.type = o.band ? 'bandpass' : 'lowpass'; f.Q.value = o.band || 0.7;
-          f.frequency.setValueAtTime(o.filter, t0);
-          if (o.to) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t0 + dur);
-          src.connect(f); out = f;
-        }
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.004));
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        out.connect(g); g.connect(K.master);
-        autoDisc(src, f, g); src.start(t0, Math.random() * Math.max(0, 0.9 - dur)); src.stop(t0 + dur + 0.03);
-      }
-    };
-  }
-  var A = softAudio(Kit.audio);
-  function tn(f, d, v, dl, ty, to) { var o = { freq: f, type: ty || 'triangle', dur: d, vol: v }; if (dl) o.delay = dl; if (to) o.to = to; A.tone(o); }
-  function ns(d, v, flt, to, dl, band, atk) { var o = { dur: d, vol: v, filter: flt }; if (to) o.to = to; if (dl) o.delay = dl; if (band) o.band = band; if (atk) o.attack = atk; A.noise(o); }
   var SFX = {
-    cut: function () { var v = 0.9 + Math.random() * 0.2; ns(0.11, 0.2, 4200 * v, 1500, 0, 1.1, 0.002); tn(1400 * v, 0.08, 0.12, 0, 'triangle', 650 * v); },
-    star: function (n) { var f = [784, 988, 1175][clamp(n - 1, 0, 2)]; tn(f, 0.08, 0.16); tn(f * 1.5, 0.22, 0.2, 0.06, 'sine'); tn(f * 2, 0.18, 0.08, 0.12, 'sine'); },
-    tick: function (n) { tn(1200 + n * 200, 0.06, 0.12, 0, 'sine'); },
-    attach: function () { tn(260, 0.12, 0.25, 0, 'triangle', 560); tn(560, 0.1, 0.12, 0.08, 'sine', 760); },
-    bubble: function () { tn(180, 0.25, 0.28, 0, 'sine', 620); tn(400, 0.15, 0.1, 0.12, 'sine', 900); },
-    pop: function () { tn(500, 0.07, 0.3, 0, 'sine', 1400); ns(0.06, 0.18, 5000); },
-    puff: function () { ns(0.32, 0.32, 1600, 250); tn(140, 0.2, 0.2, 0, 'sine', 70); },
-    bounce: function () { tn(160, 0.2, 0.32, 0, 'sine', 540); tn(90, 0.16, 0.18, 0, 'triangle', 240); },
-    gummy: function () { tn(190, 0.22, 0.3, 0, 'sine', 620); tn(340, 0.16, 0.18, 0.05, 'triangle', 740); },
-    spike: function () { ns(0.3, 0.3, 2600, 200); tn(420, 0.22, 0.14, 0, 'square', 90); },
-    eat: function () {
-      for (var i = 0; i < 3; i++) { ns(0.07, 0.26, 1400, 0, i * 0.17); tn(190 - i * 12, 0.08, 0.2, i * 0.17, 'triangle', 110); }
-      [523, 659, 784, 1047].forEach(function (f, i) { tn(f, 0.14, 0.26, 0.55 + i * 0.08); });
-      tn(1319, 0.4, 0.18, 0.87, 'sine');
-    },
-    lose: function () { tn(330, 0.28, 0.28, 0, 'triangle', 300); tn(294, 0.28, 0.28, 0.3, 'triangle', 262); tn(247, 0.6, 0.28, 0.6, 'triangle', 175); },
-    ooh: function () { tn(330, 0.22, 0.12, 0, 'sine', 520); },
-    click: function () { tn(700, 0.04, 0.12); tn(1050, 0.06, 0.08, 0.03, 'sine'); },
-    winStar: function (i) { var k = Math.pow(1.26, i); tn(660 * k, 0.1, 0.18); tn(1320 * k, 0.3, 0.16, 0.05, 'sine'); },
-    unlock: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tn(f, 0.14, 0.22, i * 0.07); }); },
-    whoosh: function () { ns(0.18, 0.12, 4000, 900); }
+    cut: Kit.juice.snip,
+    star: Kit.juice.star,
+    tick: Kit.juice.tap,
+    attach: Kit.juice.snap,
+    bubble: Kit.juice.bubble,
+    pop: Kit.juice.pop,
+    puff: Kit.juice.whoosh,
+    bounce: Kit.juice.spring,
+    gummy: Kit.juice.splat,
+    spike: Kit.juice.impact,
+    eat: Kit.juice.bite,
+    lose: Kit.juice.fail,
+    ooh: Kit.juice.jump,
+    click: Kit.juice.tap,
+    winStar: Kit.juice.star,
+    unlock: Kit.juice.power,
+    whoosh: Kit.juice.whoosh
   };
 
   /* ------------------------------------------------------------ particles */

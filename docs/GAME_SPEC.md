@@ -63,7 +63,8 @@ A game may only use files from its own folder plus these shared ones:
 | Path (from the game folder)          | What it is                                                    |
 |-------------------------------------|---------------------------------------------------------------|
 | `../../shared/kit.js`               | helpers: sound, saving, keys, mouse, canvas scaling, loop, particles, lifecycle, difficulty (`Kit.dda`) |
-| `../../shared/juice.js`             | optional procedural sound effects (`Kit.juice`); load it after `kit.js` |
+| `../../shared/foley.js`             | deferred local recordings and per-game mappings |
+| `../../shared/juice.js`             | one-shot mixer (`Kit.juice`) loaded after `kit.js` |
 | `../../shared/artkit.js`            | optional 2D cartoon drawing kit (`Kit.art`); stays one shared external file in the fast build |
 | `../../shared/game.css`             | base page styles, the Fredoka font, overlay/panel/button/keycap classes |
 | `../../lib/three/three.min.js`      | three.js r159 (classic script, gives `window.THREE`) for 3D games |
@@ -85,8 +86,8 @@ A game may only use files from its own folder plus these shared ones:
    fast build sets that server's address (`SG_TELEMETRY_URL`). Never names, accounts,
    profiles, ages or age bands, and nothing typed. Nothing else on the site uses the network:
    games report only to the portal, through `Kit.stats` and `Kit.track` (below).
-   All art is drawn in code (canvas, SVG, CSS, three.js geometry). Sound is synthesized with
-   WebAudio (`Kit.juice`, `Kit.sfx` / `Kit.audio.tone` / `Kit.audio.noise`, or your own synth code).
+   All art is drawn in code (canvas, SVG, CSS, three.js geometry). Use the shared
+   OpenAI Sound recordings through `Kit.juice` or the legacy `Kit.sfx` aliases.
 3. **Kid-safe.** Cartoon only: no blood, gore, realistic guns, scary horror, bad words, romance or chat.
    Shooter games (the teacher asked for one) use chunky, colourful **toy paint/foam/water blasters**:
    hits make paint splats, a defeated character pops into paint/confetti and respawns.
@@ -119,22 +120,10 @@ A game may only use files from its own folder plus these shared ones:
    readback with `toDataURL` or `getImageData` in loops. Make images once and reuse them.
 10. **No console errors** at any point: loading, playing, pausing, dying, restarting,
    resizing or reloading.
-11. **Zero background music.** No game, menu, pause screen, result screen or portal page may play
-   background music: no music loops, sequencers, step schedulers, melody/arpeggio beds, ambient
-   music drones or "menu jingles" that repeat. Allowed:
-   - **One-shot SFX** caused by the player or by a game event (a jump, a pop, a goal).
-   - **Short one-shot cues** of at most ~2 s: win/lose/level-up/reward fanfares.
-   - **Action-tied continuous sounds** whose level follows the player's own input and that fall
-     silent when the input stops (an engine while the throttle is held, a rolling ball, wind
-     while steering). They must be silent on title, pause and result screens.
-
-   Rhythm-style games keep their beat as a **visual** pulse driven by the game clock, and may
-   quantise the pitch of player-triggered SFX to a scale (the player "plays" the notes); they
-   never schedule notes on their own. No music toggles, no `music` save keys, no "الموسيقى"
-   buttons. Old saves that carry a `music` key are simply ignored. Guard:
-   `tools/tests/zero-bgm.test.mjs` (browser suite) counts every `AudioScheduledSourceNode.start()`
-   call in every catalog game during idle windows on the title screen and the pause screen; any
-   start in those windows fails.
+11. **No music.** Only use one-shot effects tied to actions and game events.
+    Keep rhythm cues visual. Do not play tunes, arpeggios, loops or jingles.
+    Ignore old music preferences. The browser checks in `tools/tests/zero-bgm.test.mjs`
+    verify that Start plays an effect and that title and pause screens stay silent.
 
 Tic-tac-toe uses a DOM board that boots live against its next cup opponent, with
 «الكأس» and «صديق» mode buttons in place of rule 6's arcade title screen. In local two-player mode, players share the same mouse
@@ -234,10 +223,10 @@ function roundOver(won, accuracy) {
   `value()` for continuous knobs (speed, size, spawn rate, aim assist). Kit saves the state
   in `Kit.store(slug)` under `dda`; a game never writes that key.
 
-**Sound effects: `Kit.juice`.** Load `<script src="../../shared/juice.js"></script>` after
-`kit.js`. Every call is a one-shot under 1.5 s, silent while muted or before the first key
-press or click, so it is safe to call on every event (mashing is
-fine: repeats within 25 ms are dropped and at most 14 voices sound at once):
+**Sound effects.** Include `<script src="../../shared/foley.js" defer></script>`
+before Kit and load `shared/juice.js` after Kit. Register the slug in
+`SG_PROFILES` in the bank. Use these `Kit.juice` methods for gameplay events.
+
 `tap()`, `select()`, `back()`, `toggle(on)`, `error()`, `hover()`, `streak(combo)`,
 `impact(power 0..1)`, `chime(1..3)`, `coin(n)`, `pop(size 0..1)`, `whoosh(speed 0..1)`,
 `jump(h 0..1)`, `land(power 0..1)`, `star(1..3)`, `levelUp()`, `fail()`, `countdown(3, 2, 1, 0)`.
