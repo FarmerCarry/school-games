@@ -122,8 +122,15 @@ test('tic-tac-toe keeps bounded DOM, listeners, timers, and JS heap across 10 re
     await page.waitForFunction(() => document.getElementById('gameBoard')?.dataset.winner !== '0', null, { timeout: 5000 });
     await clickControl(page, '#rematchButton');
     await page.waitForFunction(() => document.getElementById('gameBoard')?.dataset.moves === '0', null, { timeout: 5000 });
-    if (r === 2) warmup = await measure(page, cdp);
-    if (r === 10) final = await measure(page, cdp);
+    if (r === 2 || r === 10) {
+      // A reset clears the board before the cell transitions and win banner
+      // finish. Compare both heaps at rest, after Chromium releases old marks.
+      await page.evaluate(() => Promise.all(document.getAnimations()
+        .filter(a => Number.isFinite(a.effect.getComputedTiming().endTime))
+        .map(a => a.finished.catch(() => {}))));
+      if (r === 2) warmup = await measure(page, cdp);
+      else final = await measure(page, cdp);
+    }
   }
   assertBounded('tic-tac-toe', warmup, final);
 });
