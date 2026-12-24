@@ -82,6 +82,8 @@
 
   const slug = W.location?.pathname.match(/\/games\/([^/]+)/)?.[1];
   const voices = new Set(), last = new Map();
+  // Audio variation must not advance the game's random course or item sequence.
+  let variation = 1;
   const cues = {
     tap: 'tap', hover: 'tap', select: 'snap', back: 'key', toggle: 'key', error: 'drift',
     jump: 'jump', land: 'kick', pop: 'jump', whoosh: 'air', impact: 'smack',
@@ -93,9 +95,13 @@
   };
   const priority = new Set(['select','back','toggle','error','levelUp','fail','star','chime','countdown','prize','power','cheer']);
   const volume = { hover: .14, tap: .32, land: .38, key: .4, jump: .48, coin: .46, pop: .43, skid: .41, engine: .48, cheer: .5 };
+  function release(voice) {
+    voice.node.disconnect();
+    voice.gain.disconnect();
+    voices.delete(voice);
+  }
   function clear() {
-    for (const voice of voices) voice.node.disconnect();
-    voices.clear();
+    for (const voice of voices) release(voice);
     last.clear();
   }
   if (kit) kit.onMuteChange?.(on => { if (on) clear(); });
@@ -106,25 +112,25 @@
     const id = name === 'countdown' && value === 0 ? 'snap' : W.SG_PROFILES?.[slug]?.[name] || cues[name];
     const now = c.currentTime, high = priority.has(name);
     if (now - last.get(id) < (id === 'cheer' ? .65 : id === 'skid' ? .28 : .025)) return;
-    for (const v of voices) if (v.end <= now) voices.delete(v);
+    // One-shot sources stop naturally. Retire them on the next cue or mute
+    // using the audio clock, without adding an event listener per sound.
+    for (const v of voices) if (v.end <= now) release(v);
     if (voices.size >= 14) {
       if (!high) return;
       const victim = [...voices].find(v => !v.high) || voices.values().next().value;
-      victim.node.disconnect();
-      voices.delete(victim);
+      release(victim);
     }
     const buffer = sample(c, id), node = c.createBufferSource(), gain = c.createGain();
     const strength = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : .65;
-    const rate = .98 + Math.random() * .04;
+    variation = (variation * 16807) % 2147483647;
+    const rate = .98 + variation / 2147483647 * .04;
     const end = now + buffer.length / buffer.sampleRate / rate;
     node.buffer = buffer;
     node.playbackRate.value = rate;
     gain.gain.value = (volume[name] || volume[id] || .6) * (.72 + .28 * strength);
     node.connect(gain).connect(bus);
-    const voice = { node, end, high };
-    node.onended = () => { voices.delete(voice); node.disconnect(); gain.disconnect(); };
     node.start(now);
-    voices.add(voice);
+    voices.add({ node, gain, end, high });
     last.set(id, now);
   }
   for (const name of Object.keys(cues)) J[name] = value => {

@@ -80,7 +80,7 @@ function audioApi() {
 }
 
 // Portal mode: no Kit; window.Juice with its own context on the first gesture.
-function portal({ stored = {}, audio = true } = {}) {
+function portal({ stored = {}, audio = true, math = Math } = {}) {
   const api = audioApi(), listeners = {}, values = new Map(Object.entries(stored));
   const window = {
     localStorage: { getItem: key => values.get(key) ?? null },
@@ -89,7 +89,7 @@ function portal({ stored = {}, audio = true } = {}) {
   if (audio) window.AudioContext = api.Context;
   const emit = (type, event = {}) => (listeners[type] || []).forEach(l => l.fn(event));
   load(window);
-  vm.runInNewContext(source, { window });
+  vm.runInNewContext(source, { window, Math: math });
   return { ...api, window, listeners, values, emit, J: window.Juice };
 }
 // Game mode against a stand-in Kit.audio.
@@ -356,7 +356,10 @@ test('juice: the same sound within 25 ms plays once; other sounds are not held b
 });
 
 test('juice: subtle speed variation reuses a single decoded buffer without a pitch ladder', () => {
-  const h = portal();
+  let draws = 0;
+  const math = Object.create(Math);
+  math.random = () => { draws++; return Math.random(); };
+  const h = portal({ math });
   h.emit('pointerdown');
   const ctx = h.contexts[0];
   for (let i = 0; i < 80; i++) {
@@ -365,6 +368,7 @@ test('juice: subtle speed variation reuses a single decoded buffer without a pit
   }
   const list = sources(ctx);
   assert.equal(list.length, 80);
+  assert.equal(draws, 0, 'sound effects must leave gameplay randomness untouched');
   assert.equal(new Set(list.map(s => s.buffer)).size, 1);
   const ratios = list.map(s => s.playbackRate.value);
   assert.ok(ratios.every(r => r >= .98 && r <= 1.02));
@@ -392,8 +396,12 @@ test('juice: quiet cuts active recordings, and missing audio never blocks contro
   h.J.setQuiet(false);
   h.J.levelUp();
   assert.equal(sources(ctx).length, 2);
-  sources(ctx)[1].onended();
+  assert.equal(sources(ctx)[1].onended, undefined);
+  ctx.currentTime += 2;
+  h.J.tap();
   assert.ok(sources(ctx)[1].disconnected);
+  assert.ok(sources(ctx)[1].outputs[0].disconnected);
+  assert.ok(!sources(ctx)[2].disconnected);
 });
 
 test('juice: every recording is reachable and game profiles select the right buffers', () => {
