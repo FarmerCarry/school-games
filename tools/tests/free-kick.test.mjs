@@ -220,28 +220,37 @@ test('a lost stage: no stars, no next stage, a tip, and the same stage again', a
   assert.equal(s.shots, 0);
 });
 
-test('Sudden Death: three balls, misses cost one, the record is saved', async t => {
-  const page = await game(t, { save: SAVE([1]) });
-  assert.equal(await page.locator('#btnSudden').isDisabled(), false);
-  await page.locator('#btnSudden').click();
-  let s = await state(page);
-  assert.deepEqual([s.mode, s.id, s.balls], ['sudden', 'sudden', 3]);
-  assert.equal(await kick(page, 'away', 2.0), 'goal');
-  s = await state(page);
-  assert.equal(s.score, 2, 'goal + top corner');
-  for (let k = 0; k < 3; k++) await kick(page, 9, 1.2);
-  await until(page, () => __game.state.screen === 'result');
-  s = await state(page);
-  assert.deepEqual([s.goals, s.balls, s.over], [1, 0, true]);
-  assert.deepEqual(await log(page), ['round:sudden', 'end']);
-  assert.deepEqual(await page.evaluate(() => fk.results), [0.1]);
-  assert.equal(await page.locator('#resStars').isVisible(), false);
-  assert.equal(await page.locator('#resPoints').textContent(), '2');
-  assert.equal((await stored(page)).sudden, 2);
-  await page.locator('#resMap').click();
-  assert.equal((await state(page)).screen, 'title');
-  assert.match(await page.locator('#suddenLabel').textContent(), /2/);
-});
+// Same perfect corner kick, with the random ring clear of the ball or on its path.
+// Pin just the course seed so both scores and saved records are checked every run.
+for (const [seed, points] of [[1, 2], [37, 3]]) {
+  test(`Sudden Death: three balls, misses cost one, a ${points}-point record is saved`, async t => {
+    const page = await game(t, { save: SAVE([1]) });
+    assert.equal(await page.locator('#btnSudden').isDisabled(), false);
+    await page.evaluate(seed => {
+      const create = FK.createEndless;
+      FK.createEndless = dial => create(dial, seed);
+    }, seed);
+    await page.locator('#btnSudden').click();
+    let s = await state(page);
+    assert.deepEqual([s.mode, s.id, s.balls], ['sudden', 'sudden', 3]);
+    assert.equal(await kick(page, 'away', 2.0), 'goal');
+    s = await state(page);
+    assert.deepEqual([s.goals, s.corners, s.rings], [1, 1, points - 2]);
+    assert.equal(s.score, points, 'goal + top corner + any ring hit');
+    for (let k = 0; k < 3; k++) await kick(page, 9, 1.2);
+    await until(page, () => __game.state.screen === 'result');
+    s = await state(page);
+    assert.deepEqual([s.goals, s.balls, s.over], [1, 0, true]);
+    assert.deepEqual(await log(page), ['round:sudden', 'end']);
+    assert.deepEqual(await page.evaluate(() => fk.results), [0.1]);
+    assert.equal(await page.locator('#resStars').isVisible(), false);
+    assert.equal(await page.locator('#resPoints').textContent(), String(points));
+    assert.equal((await stored(page)).sudden, points);
+    await page.locator('#resMap').click();
+    assert.equal((await state(page)).screen, 'title');
+    assert.match(await page.locator('#suddenLabel').textContent(), new RegExp(String(points)));
+  });
+}
 
 test('two players take turns for ten kicks and the winner is named', async t => {
   const page = await game(t, { save: SAVE() });
